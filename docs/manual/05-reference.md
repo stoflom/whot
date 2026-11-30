@@ -109,7 +109,7 @@ picture sits a strip of that image's face cards.
 ## 5.6 Rule bar (bottom)
 
 Appears whenever faces are selected:
-`N selected · [Apply] [Accept] [Undo°] [Edit…] [✗ Reject] [clear]`.
+`N selected · [Apply] [Accept] [Undo] [Edit…] [✗ Reject] [clear]`.
 **Apply** previews pending changes, **Accept** commits them (and accepts
 the faces), **Undo** throws the preview away (greyed without one),
 **Edit…** opens the shared Edit dialog on the selection, **clear**
