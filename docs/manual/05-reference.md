@@ -21,7 +21,7 @@ matching Ch. 0.3's tour.*
   the totals and the list badges always show true counts regardless.
 - **🔒 padlock** — an indicator, not a button: locked exactly while Review
   is active (Review pins `Show` to New).
-- **`↻`** — re-read everything now. Normally Whot keeps itself up to date
+- **`↻`** — re-read everything now. Normally WhoT keeps itself up to date
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
 - **`?`** — the keyboard and mouse shortcut list.
@@ -39,7 +39,7 @@ matching Ch. 0.3's tour.*
   near-identical names with the evidence, then merge / rename / regroup in
   bulk — always with a confirmation, because merging cannot be undone.
 - **`New` / `Accepted` / `Rejected` branches** — the three status branches
-  Whot manages (Ch. 0.2). They carry no menu and are not drop targets; the
+  WhoT manages (Ch. 0.2). They carry no menu and are not drop targets; the
   persons inside them are ordinary rows.
 - **Count badges** — each person's row shows total / pending / accepted /
   rejected face counts, always the true numbers.
@@ -59,14 +59,14 @@ matching Ch. 0.3's tour.*
 **Review** — pending faces grouped by their `Unknown…` groups. Each group
 header: select-all box, face count, name/group/description labels and one
 **Edit…** button. Accepting/naming a group hands over to the next group
-automatically; when nothing is left, Whot says so.
+automatically; when nothing is left, WhoT says so.
 
 **Rolls** — your picture folders mirrored as an expandable tree of
 branches. A branch header expands/collapses **and selects** the branch; the
 selected branch's pictures appear as thumbnails in the right pane. Each
 header carries **⇩** (open the import pane on this branch, Ch. 2.2) and the
 ☐/☑ **include sub-branch pictures** toggle. The path box on top doubles as
-the import entry: typing or browsing to a folder Whot does not know yet
+the import entry: typing or browsing to a folder WhoT does not know yet
 opens the import pane. Branch totals live in the header's tooltip and
 ignore the `Show` filter, which decides only what is listed.
 
@@ -130,7 +130,7 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   confirmation. Merging always asks; it cannot be undone.
 - **Confirmations** — the "are you sure" dialogs guarding deletes and
   branch-wide removals.
-- **Environment** — where Whot keeps its records and which paths it was
+- **Environment** — where WhoT keeps its records and which paths it was
   given (⚙ → environment…, also offered on first run). Read-only header,
   editable values; empty means the built-in default applies.
 - **No database yet** — first-run dialog offering to build the record

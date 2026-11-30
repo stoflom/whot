@@ -2,31 +2,31 @@
 
 Status: written — awaiting review
 
-*What you will learn: the handful of words Whot uses, and where things live
+*What you will learn: the handful of words WhoT uses, and where things live
 in the window.*
 
-## 0.1 What Whot does
+## 0.1 What WhoT does
 
-Whot looks through folders of photographs, finds every face on every
+WhoT looks through folders of photographs, finds every face on every
 picture, and groups the faces that look alike. You then give each group a
 name — and from that moment, every picture a person appears in is one click
-away. Whot does not organise or edit your photographs; it remembers who is
+away. WhoT does not organise or edit your photographs; it remembers who is
 in them, and shares that knowledge with the tools that do (Ch. 4).
 
 ## 0.2 The four words you need
 
-- **Film roll** — a folder of photographs you bring into Whot at one time.
-- **Face** — one face Whot has found on one picture.
-- **Person** — a name in Whot's list ("Aunt May"). One person can have many
+- **Film roll** — a folder of photographs you bring into WhoT at one time.
+- **Face** — one face WhoT has found on one picture.
+- **Person** — a name in WhoT's list ("Aunt May"). One person can have many
   faces; a face belongs to exactly one person.
 - **Group** — a folder-like home for persons, e.g. `family|Smith`. The `|`
   character separates the levels, so `family|Smith|Marianne` means
   *family → Smith → Marianne*. Groups can nest as deeply as you like.
 
-  While a person is new, Whot parks them under one of three **status
+  While a person is new, WhoT parks them under one of three **status
   branches** in the list: **New** (not yet reviewed), **Accepted**
   (reviewed, not yet filed into a real group) and **Rejected** (the bin —
-  see the glossary). You never type these three names yourself; Whot
+  see the glossary). You never type these three names yourself; WhoT
   manages them.
 
 ## 0.3 The window at a glance
@@ -51,10 +51,10 @@ double-clicking a divider puts it back.
 
 ## 0.4 What happens to your photographs
 
-Whot never edits, moves or renames your picture files. It keeps its own
+WhoT never edits, moves or renames your picture files. It keeps its own
 record of faces, names and groups, and always remembers where each picture
 lives. You can open the original picture, or the folder it sits in, from
-inside Whot at any time (Ch. 1.5).
+inside WhoT at any time (Ch. 1.5).
 
 ## 0.5 Glossary
 
@@ -64,7 +64,7 @@ inside Whot at any time (Ch. 1.5).
   same as accepting and naming at once.
 - **description** — the short tag string on a face, e.g. `beard|sunglasses`
   (Ch. 1.3).
-- **face** — one face Whot has found on one picture.
+- **face** — one face WhoT has found on one picture.
 - **group** — a folder-like home for persons (`family|Smith`).
 - **pending face** — a face not yet accepted or rejected. Pending faces
   show an orange New badge.
@@ -74,7 +74,7 @@ inside Whot at any time (Ch. 1.5).
 - **reject** — file a face away in the Rejected bin because it is not a
   face worth keeping (not a face at all, a pet, a poster…). Nothing is
   deleted.
-- **film roll** — a folder of photographs brought into Whot at one time.
+- **film roll** — a folder of photographs brought into WhoT at one time.
 - **the Rejected bin** — where every rejected face goes. It looks like a
   person called `Rejected…` in the list, is only visible under
   `Show → Rejected`, and the only way to take a face out is to assign it to

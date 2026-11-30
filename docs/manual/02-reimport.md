@@ -37,7 +37,7 @@ here too — a rehearsal that writes nothing.
 - **Protected**: every face you have **accepted** stays exactly as you left
   it, and faces set aside permanently stay that way too.
 - **Second chance**: faces that were still **pending**, and faces you had
-  **rejected**, are matched against what Whot knows today. A face that now
+  **rejected**, are matched against what WhoT knows today. A face that now
   matches a named person is re-linked to them (still pending — you confirm
   in Review as usual). Even a rejected face gets this second look: the
   re-scan is your deliberate rework of the roll.

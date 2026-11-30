@@ -4,26 +4,26 @@ Status: written — awaiting review
 
 *What you will learn: how to collect the face names you already made in
 other programs — digiKam, Lightroom or darktable — and bring them into
-Whot, without risking the work you have already done in Whot.*
+WhoT, without risking the work you have already done in WhoT.*
 
 ## 3.1 What "legacy data" means
 
 You may already have spent hours tagging faces in another program.
 Recovery collects those names and the face positions they mark, and
-attaches them to the faces Whot has found on the same pictures.
+attaches them to the faces WhoT has found on the same pictures.
 
 Two promises, kept by design:
 
 - Recovery **only reads** the other programs' records — it never changes
   them, and never touches your picture files.
-- It **never adds** pictures or faces to Whot. A picture Whot has not
+- It **never adds** pictures or faces to WhoT. A picture WhoT has not
   imported cannot receive a recovered name.
 
 ## 3.2 The safe two-step pattern
 
 ### Step 1 — Collect
 
-Whot reads the records of each program you point it at — digiKam's face
+WhoT reads the records of each program you point it at — digiKam's face
 database, a Lightroom catalogue, darktable's sidecar files — and writes
 everything it finds into a private, separate collection file of its own.
 
@@ -66,8 +66,8 @@ everything it finds into a private, separate collection file of its own.
 
 ### Step 2 — Try on a copy
 
-The second step matches the collected names against Whot's own faces — but
-it works on a **copy** of Whot's records. Your real records are never
+The second step matches the collected names against WhoT's own faces — but
+it works on a **copy** of WhoT's records. Your real records are never
 written to.
 
 1. **Rehearse first**, with a switch that shows what would happen:
@@ -83,15 +83,15 @@ written to.
    stragglers, extend the path map, collect again.
 
 2. **Run it for real** (same command without the rehearsal switch). It
-   produces a new dated copy of Whot's records with the old names
+   produces a new dated copy of WhoT's records with the old names
    attached, plus the matching log. Matching is strict: a face is claimed
-   only when the recovered position clearly overlaps Whot's own face on
+   only when the recovered position clearly overlaps WhoT's own face on
    the same picture.
 
 ## 3.3 Looking at the result, and deciding
 
 1. Point the app at the new copy (the manual for your setup explains the
-   switch — or symlink the copy over the app's record file) and open Whot.
+   switch — or symlink the copy over the app's record file) and open WhoT.
 2. The recovered names arrive **pending**, like any new work: spot-check
    the persons and confirm them in Review as usual.
 
@@ -107,11 +107,11 @@ written to.
 - **Repeating is normal and safe**: applying the same collection twice
   does not create duplicate people — the second run recognises its own
   earlier work and changes nothing.
-- Where a recovered person is new, Whot creates them; where the name
-  matches someone already in Whot, the faces join that person.
+- Where a recovered person is new, WhoT creates them; where the name
+  matches someone already in WhoT, the faces join that person.
 - Every recovered link arrives pending — nothing is ever confirmed behind
   your back.
 - Before pointing the pattern at your whole archive, try it on a small
-  practice set: Whot ships a hand-picked sample folder with real legacy
+  practice set: WhoT ships a hand-picked sample folder with real legacy
   data for exactly this (ask the person who set up your copy, or see the
   project README's *archive fixture*).

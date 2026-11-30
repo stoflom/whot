@@ -20,7 +20,7 @@ do, follow the numbered steps, done.
 
 | Chapter | What it teaches |
 |---|---|
-| [Ch. 0 — Concepts and first look](00-introduction.md) | The words Whot uses, and the five areas of the window |
+| [Ch. 0 — Concepts and first look](00-introduction.md) | The words WhoT uses, and the five areas of the window |
 | [Ch. 1 — A film roll: import, review, edit, export](01-film-roll.md) | The full life of one folder of photographs |
 | [Ch. 2 — Re-importing a film roll](02-reimport.md) | Bringing a roll in again without losing your work |
 | [Ch. 3 — Recovering legacy data](03-legacy-recovery.md) | Collecting face names you already made in digiKam, Lightroom or darktable |
