@@ -54,10 +54,13 @@ everything it finds into a private, separate collection file of its own.
    Old drive letters pointing at today's external drives are the normal
    case. Lines starting with `!` deliberately switch a whole subtree off.
 
-4. Re-run the collect step as often as needed; each run starts fresh and
-   fills in what the last one missed. If a large share of the pictures
-   still cannot be found, the run ends with a loud warning naming the
-   locations it could not map — extend the path map and go again.
+4. Re-run the collect step as often as needed: a fresh run starts over —
+   give it a new collection file, or remove the old one — while the
+   resume switch (`--resume`, added to the same command) keeps the last
+   collection and fills in only what it missed. If a large share of the
+   pictures still cannot be found, the run ends with a loud warning
+   naming the locations it could not map — extend the path map and go
+   again.
 
 ### Step 2 — Try on a copy
 
