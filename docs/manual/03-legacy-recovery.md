@@ -33,7 +33,7 @@ everything it finds into a private, separate collection file of its own.
    ```sh
    python3 scripts/harvest_legacy.py --out faces-collected.db \
        --images "/path/to/pictures" \
-       --digikam-db "/path/to/digikam.db" \
+       --digikam-db "/path/to/digikam4.db" \
        --recognition-db "/path/to/recognition.db"
    ```
 
