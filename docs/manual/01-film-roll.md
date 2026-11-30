@@ -147,8 +147,8 @@ and the empty shells disappear — which is why Whot always asks first.
   path (e.g. `friends|college`). The group exists as soon as a person is
   in it.
 - **Rename or move a group**: right-click the group branch →
-  **rename/move…**. Every person inside moves with it.
-- **Delete a group**: right-click the branch → **delete group** (Whot
+  **Rename/move group…**. Every person inside moves with it.
+- **Delete a group**: right-click the branch → **Delete group** (Whot
   asks to confirm). The persons fall back to their status branch
   (New/Accepted) — nobody is lost, but they are no longer filed, so re-group
   them as needed.
