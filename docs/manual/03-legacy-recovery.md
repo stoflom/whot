@@ -33,13 +33,15 @@ everything it finds into a private, separate collection file of its own.
    ```sh
    python3 scripts/harvest_legacy.py --out faces-collected.db \
        --images "/path/to/pictures" \
-       --digikam-db "/path/to/digikam.db"
+       --digikam-db "/path/to/digikam.db" \
+       --recognition-db "/path/to/recognition.db"
    ```
 
-   (run it from the Whot project folder; each source you have —
-   `--digikam-db`, `--lightroom-catalog`, darktable sidecars along the
-   `--images` trees — is a separate switch, and a switch you leave out
-   simply means "this source does not apply to me".)
+   (run it from the WhoT project folder; each source you have — digiKam's
+   face database `--digikam-db` and its name file `--recognition-db`,
+   `--lightroom-catalog`, darktable sidecars along the `--images` trees —
+   is a separate switch, and a switch you leave out simply means "this
+   source does not apply to me" or that the standard location applies.)
 
 3. **When pictures cannot be found**, write a small *path map* file — a
    plain text list that says where things were then versus where they are
