@@ -23,11 +23,11 @@ matching Ch. 0.3's tour.*
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
 - **`?`** — the keyboard and mouse shortcut list.
-- **⚙** — the settings popover: viewer programs, the similarity
-  threshold used for grouping, the merge-name tolerance, and
-  **environment…**, the dialog that shows where Whot keeps its records and
-  what paths it was given (Ch. 3's path setup lives there; changes take
-  effect after a restart).
+- **⚙** — the settings popover: the image and directory viewer programs,
+  the similarity threshold used for grouping, the number of reference
+  faces kept per person, and **environment…**, the dialog that shows where
+  WhoT keeps its records and what paths it was given (Ch. 3's path setup
+  lives there; changes take effect after a restart).
 
 ## 5.2 Left pane — the person list
 
