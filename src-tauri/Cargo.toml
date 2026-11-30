@@ -1,6 +1,6 @@
 [package]
 name = "whotapp"
-version = "20.1.1"
+version = "21.0.0"
 description = "WhoT Face Manager"
 authors = ["stoflom"]
 edition = "2024"
