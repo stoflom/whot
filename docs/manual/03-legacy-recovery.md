@@ -94,6 +94,9 @@ written to.
    switch — or symlink the copy over the app's record file) and open Whot.
 2. The recovered names arrive **pending**, like any new work: spot-check
    the persons and confirm them in Review as usual.
+
+   ![TODO: screenshot — the recovered persons arriving pending, to spot-check in Review]
+
 3. **Happy** → keep the copy: leave the app pointed at it (or move it into
    place after backing up the original).
 4. **Not happy** → point the app back at the original and delete the copy.

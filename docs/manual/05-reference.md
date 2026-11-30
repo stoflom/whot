@@ -6,6 +6,8 @@ Status: written — awaiting review
 each says what it is for and where to read more. Arranged by screen area,
 matching Ch. 0.3's tour.*
 
+![TODO: screenshot — the whole window, the areas and controls the entries below describe]
+
 ## 5.1 Top bar
 
 - **`Review` / `Rolls` / `Person`** — the three views. **Review** works
