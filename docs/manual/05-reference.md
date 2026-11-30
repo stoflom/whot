@@ -124,6 +124,9 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   with a scope selector (`Card | Group | Selection`) and suggestions
   throughout (Ch. 1.2–1.3). `Apply` stages, `Accept` commits, `Esc`
   cancels.
+- **Export annotated image** — the ⤓ dialog (Ch. 1.5): file type
+  (PNG/JPEG/WebP), max dimension, save path, open in the image viewer
+  after export, and the numbered-rectangles option with its name legend.
 - **Group dialogs** — type a group path for the selection (replace with
   *Move to group…*, add with *Add group…*).
 - **Merge dialogs** — *Merge similar*, *Merge into…* and the drop-on-person
