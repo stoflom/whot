@@ -175,12 +175,13 @@ pictures of the folder you are browsing.
 **Saving an annotated picture**: click **⤓** (or right-click the image →
 **Export annotated image…**). Choose file type (PNG/JPEG/WebP), size, and
 where to save; the exported file is the picture exactly as you see it,
-rectangles and names baked in. **Open after export** shows the result in
-your image viewer immediately.
+rectangles and names baked in. **open in the image viewer after export**
+shows the result in your image viewer immediately.
 
 **A numbered copy**: tick **number the rectangles and add a name legend at
-the bottom** to number the faces 1…N instead of printing their names on the
-picture. A legend beneath the photo maps each number to the person's name,
+the bottom** to number the faces 1…N instead of printing their names on
+the picture — the numbers run in reading order, top to bottom, left to
+right. A legend beneath the photo maps each number to the person's name,
 with the rectangle's status colour as a swatch. The legend sits *below* the
 picture — it never covers a face — and leaving the tick box off keeps the
 export exactly as you see it in the viewer.
@@ -192,4 +193,4 @@ shows its folder in the file manager.
 What you have built also travels outward — to darktable, digiKam or Lap —
 without touching your photographs. That is Chapter 4.
 
-![TODO: screenshot — the annotated full-size view with the export button]
+![TODO: screenshot — the annotated full-size view and the export dialog with the numbered-legend option]
