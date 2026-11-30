@@ -5,15 +5,15 @@ Status: written — awaiting review
 build produces — `.deb`, `.rpm`, AppImage; the sources route assumes a
 Linux desktop.)
 
-*What you will learn: two ways to put Whot on a Linux machine — from a
+*What you will learn: two ways to put WhoT on a Linux machine — from a
 ready-made package, or from the sources — and how to prepare the face
 finder both routes share.*
 
 Choose by how you want to work:
 
 - **§6.1 From a package** — install one file and start. Best if you just
-  want to use Whot.
-- **§6.2 From sources** — run Whot straight from the project folder.
+  want to use WhoT.
+- **§6.2 From sources** — run WhoT straight from the project folder.
   Best if you want the newest state, or plan to help develop it.
 
 Both routes end at **§6.3**, the face finder, which importing a film roll
@@ -24,7 +24,7 @@ chose.
 
 ## 6.1 Installing from a package
 
-Whot ships in three Linux variants — pick the one your distribution uses:
+WhoT ships in three Linux variants — pick the one your distribution uses:
 
 | Variant | For | Install with |
 | --- | --- | --- |
@@ -37,11 +37,11 @@ them; the AppImage likewise carries its own runtime — it only asks for a
 normal graphical desktop.
 
 **What first use sets up.** Nothing is installed into your home folder at
-install time. On first start Whot creates your personal settings file at
+install time. On first start WhoT creates your personal settings file at
 `~/.config/whot/whotrc.json` (from the default the package carries) and
 keeps its records under `~/.local/share/whot`. You never need to touch
 either by hand: the **environment…** dialog (⚙ → *environment…*) shows
-both and lets you point Whot at your picture folders and legacy sources
+both and lets you point WhoT at your picture folders and legacy sources
 (Ch. 5.1; the legacy sources are the ones Ch. 3 needs).
 
 **Good to know**
@@ -49,7 +49,7 @@ both and lets you point Whot at your picture folders and legacy sources
 - Reviewing, editing and exporting work out of the box.
 - **Importing a film roll does not yet come with the package** — the
   import tooling lives in the sources (§6.2). Until your package includes
-  it, install the sources as well and follow §6.3; Whot will find the
+  it, install the sources as well and follow §6.3; WhoT will find the
   import tooling there.
 - The first start of a fresh install shows the *No database yet* dialog —
   that is Ch. 1.1's normal first-run flow, not a problem.
@@ -72,7 +72,7 @@ produce the packages themselves.
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
    ```
 
-3. **The desktop libraries and build tools** Whot builds against. The
+3. **The desktop libraries and build tools** WhoT builds against. The
    essential pair is the WebKitGTK 4.1 webview and GTK 3; the rest are
    the compiler and helpers the build and packaging need. Package names
    per distribution, for example:
@@ -109,15 +109,15 @@ npm run tauri dev
 The first `npm run tauri dev` compiles the engine (several minutes; after
 that, starts are quick). The window that opens is the app from Chapter 0.
 
-**Pointing Whot at your machine** — copy `env.sample` to `.env` (done
+**Pointing WhoT at your machine** — copy `env.sample` to `.env` (done
 above) and set the paths it lists: where your picture folders and archive
 live (`DEFAULT_IMAGES_DIR`, `ARCHIVE_DIR`), and — after §6.3 — where the
 face finder lives (`INSIGHTFACE_PATH`). Every key has a comment in the
 file; anything you leave out falls back to its default, and the
-**environment…** dialog (⚙) shows what Whot actually resolved.
+**environment…** dialog (⚙) shows what WhoT actually resolved.
 
 With no database yet, the app opens with *No database yet* — click
-**Open import pane** and import your first roll (Ch. 1.1); Whot creates
+**Open import pane** and import your first roll (Ch. 1.1); WhoT creates
 its record store as part of that flow.
 
 ### Full development platform — build, test, package
@@ -140,7 +140,7 @@ npm run tauri build         # produces the .deb / .rpm / AppImage of §6.1
 - The `tauri` command itself comes from the project: `npm install` adds
   `@tauri-apps/cli`, which is what `npm run tauri dev/build` calls. A
   separate `cargo install tauri-cli` is only for running the CLI without
-  Node — Whot does not need it.
+  Node — WhoT does not need it.
 - The first `npm run tauri build` needs network access: the AppImage
   packaging tool is downloaded on demand. Later builds reuse it.
 - The Python tests cover more files when `opencv-python-headless`, `Pillow`
@@ -166,7 +166,7 @@ mkdir -p ../insightface && python3 -m venv ../insightface/insight_env
 ```
 
 (Skip the `mkdir` if you keep the venv elsewhere — any location works.)
-Then tell Whot where it lives: set `INSIGHTFACE_PATH` to the folder that
+Then tell WhoT where it lives: set `INSIGHTFACE_PATH` to the folder that
 *contains* `insight_env` — in the `.env` file (sources route) or in the
 environment dialog (installed route).
 

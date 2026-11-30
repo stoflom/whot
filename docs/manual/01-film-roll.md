@@ -8,22 +8,25 @@ naming its faces, touching up your work, and taking results out.*
 ## 1.1 Importing a roll
 
 A film roll is any folder of photographs — a camera card's worth, a year of
-phone pictures, a scanned archive. Whot looks at every picture in the
+phone pictures, a scanned archive. WhoT looks at every picture in the
 folder, finds the faces, and groups the ones that look alike.
 
 1. Open the **Rolls** view in the top bar.
 2. In the path box at the top of the centre pane, type the folder's path —
    or click **browse…** and pick the folder.
-3. Because the folder is not in Whot yet, the **import pane** opens on the
+3. Because the folder is not in WhoT yet, the **import pane** opens on the
    right.
 4. Look over the options (their defaults are sensible):
    - `--recursive` (ticked) — pictures in sub-folders are included too.
    - `--all` — also import pictures in which no face is found.
-   - `--dry-run` — a rehearsal: Whot reports what it *would* do and writes
+   - `--dry-run` — a rehearsal: WhoT reports what it *would* do and writes
      nothing.
-   - `--threshold` — how alike two faces must look before Whot calls them
+   - `--threshold` — how alike two faces must look before WhoT calls them
      the same person. Leave it at the default unless a roll groups faces
      badly.
+   - `--gpu` — run the face finder on the computer's graphics card instead
+     of the processor. The processor is the safe default; leave it as is
+     unless you have a reason to change it.
 5. Click **start**. The pane shows the progress, picture by picture, and a
    final summary.
 
@@ -33,10 +36,10 @@ folder, finds the faces, and groups the ones that look alike.
   pane (✕) or even switch views — the import carries on, and one run at a
   time is the limit. **stop** cancels the run in progress.
 - When the run finishes, the new faces appear in the rolls tree and under
-  Review. If it fails, the captured output stays on screen; the error text
-  can be copied with its **Copy** button for filing a problem report.
-- First time ever: Whot shows a *No database yet* dialog. **Open import
-  pane** lets you pick your first folder in the same flow — Whot creates
+  Review. If it fails, the captured output stays on screen — select and
+  copy the text for filing a problem report.
+- First time ever: WhoT shows a *No database yet* dialog. **Open import
+  pane** lets you pick your first folder in the same flow — WhoT creates
   its record store and imports the roll in one go.
 - Faces arrive grouped as `Unknown1`, `Unknown2`, … and are parked under
   the **New** branch, waiting for review.
@@ -50,7 +53,7 @@ Reviewing means deciding, face by face, one of three things: **accept**
 ("this is who I say it is"), **reject** ("not a face worth keeping"), or
 **assign** ("this belongs to that person").
 
-Click **Review** in the top bar. Whot shows the pending faces grouped by
+Click **Review** in the top bar. WhoT shows the pending faces grouped by
 their `Unknown…` groups, each with a select-all box and its face count. The
 padlock 🔒 beside the `Show` filter reminds you that Review is focused on
 the **New** faces; the way out of Review is choosing **Rolls** or **Person**
@@ -60,7 +63,7 @@ in the top bar.
 
 1. Tick the group's faces (or use the header's select-all box).
 2. Click **Edit…** in the group header or the rule bar.
-3. Type the person's name. Whot suggests names you have used before —
+3. Type the person's name. WhoT suggests names you have used before —
    picking a suggestion sends the faces to that existing person.
 4. Optionally type a **Person group** path, e.g. `family|Smith`.
 5. Click **Accept** (the dialog's Accept commits what you typed and accepts
@@ -86,7 +89,7 @@ give them a person. That claim moves them out of the bin.
 - `Show` decides which faces exist anywhere: `All | New | Accepted |
   Rejected`. Switching it also trims the person list on the left. Set it
   back to `All` to see everyone again.
-- Whot marks the moment your changes become visible on screen before the
+- WhoT marks the moment your changes become visible on screen before the
   record is written; if a change fails, it is rolled back and an error
   toast appears.
 - Keyboard: `A` accepts and `R` rejects the selection, `Space` ticks the
@@ -116,17 +119,17 @@ descriptors such as "beard" and "sunglasses":
 > and can therefore not be used as part of a descriptor.
 
 1. Select the face(s) and open **Edit…**.
-2. In **Face description**, type the tags separated by `|`. Whot suggests
+2. In **Face description**, type the tags separated by `|`. WhoT suggests
    tags you have used before and completes them.
 3. **Apply** previews the change on the cards; **Accept** makes it
    permanent; **Undo** throws the preview away.
 
 Tip: starting the field with `|` *adds* tags instead of replacing —
 typing `|beard` on a face that already says `baby` makes it
-`baby|beard`. Whot never creates duplicates.
+`baby|beard`. WhoT never creates duplicates.
 
 **Choosing a person's representative picture**: on a face card, click
-**★ set as primary**. Whot also keeps a small set of **reference faces**
+**★ set as primary**. WhoT also keeps a small set of **reference faces**
 per person and per appearance automatically; pin any face to the set with
 **◈ add as reference**.
 
@@ -136,8 +139,8 @@ rotation sticks.
 
 **Merging two persons who turned out to be the same**: select them in the
 left pane (Ctrl-click), drag onto the person to keep, and confirm in the
-dialog Whot shows. Merging **cannot be undone** — the faces join the target
-and the empty shells disappear — which is why Whot always asks first.
+dialog WhoT shows. Merging **cannot be undone** — the faces join the target
+and the empty shells disappear — which is why WhoT always asks first.
 
 ![TODO: screenshot — the Edit dialog]
 
@@ -147,13 +150,13 @@ and the empty shells disappear — which is why Whot always asks first.
   path (e.g. `friends|college`). The group exists as soon as a person is
   in it.
 - **Rename or move a group**: right-click the group branch →
-  **rename/move…**. Every person inside moves with it.
-- **Delete a group**: right-click the branch → **delete group** (Whot
+  **Rename/move group…**. Every person inside moves with it.
+- **Delete a group**: right-click the branch → **Delete group** (WhoT
   asks to confirm). The persons fall back to their status branch
   (New/Accepted) — nobody is lost, but they are no longer filed, so re-group
   them as needed.
 - **Tidy up near-identical names**: click the **⧉** button at the top of
-  the left pane. Whot lists clusters of names that look alike (case
+  the left pane. WhoT lists sets of names that look alike (case
   variants, "Smith" vs "Smith 2", small typos), with the evidence for each.
   Tick the ones that are the same person and merge them into one — again
   with a confirmation, because merging cannot be undone.

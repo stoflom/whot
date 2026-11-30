@@ -6,6 +6,8 @@ Status: written — awaiting review
 each says what it is for and where to read more. Arranged by screen area,
 matching Ch. 0.3's tour.*
 
+![TODO: screenshot — the whole window, the areas and controls the entries below describe]
+
 ## 5.1 Top bar
 
 - **`Review` / `Rolls` / `Person`** — the three views. **Review** works
@@ -19,25 +21,25 @@ matching Ch. 0.3's tour.*
   the totals and the list badges always show true counts regardless.
 - **🔒 padlock** — an indicator, not a button: locked exactly while Review
   is active (Review pins `Show` to New).
-- **`↻`** — re-read everything now. Normally Whot keeps itself up to date
+- **`↻`** — re-read everything now. Normally WhoT keeps itself up to date
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
 - **`?`** — the keyboard and mouse shortcut list.
-- **⚙** — the settings popover: viewer programs, the similarity
-  threshold used for grouping, the merge-name tolerance, and
-  **environment…**, the dialog that shows where Whot keeps its records and
-  what paths it was given (Ch. 3's path setup lives there; changes take
-  effect after a restart).
+- **⚙** — the settings popover: the image and directory viewer programs,
+  the similarity threshold used for grouping, the number of reference
+  faces kept per person, and **environment…**, the dialog that shows where
+  WhoT keeps its records and what paths it was given (Ch. 3's path setup
+  lives there; changes take effect after a restart).
 
 ## 5.2 Left pane — the person list
 
 - **Filter box** — finds a person by name or group; ✕ clears it.
 - **`⌃` / `⌄`** — roll every group up / down.
-- **`⧉`** — merge similar persons (Ch. 1.4): lists clusters of
+- **`⧉`** — merge similar persons (Ch. 1.4): lists sets of
   near-identical names with the evidence, then merge / rename / regroup in
   bulk — always with a confirmation, because merging cannot be undone.
 - **`New` / `Accepted` / `Rejected` branches** — the three status branches
-  Whot manages (Ch. 0.2). They carry no menu and are not drop targets; the
+  WhoT manages (Ch. 0.2). They carry no menu and are not drop targets; the
   persons inside them are ordinary rows.
 - **Count badges** — each person's row shows total / pending / accepted /
   rejected face counts, always the true numbers.
@@ -57,14 +59,14 @@ matching Ch. 0.3's tour.*
 **Review** — pending faces grouped by their `Unknown…` groups. Each group
 header: select-all box, face count, name/group/description labels and one
 **Edit…** button. Accepting/naming a group hands over to the next group
-automatically; when nothing is left, Whot says so.
+automatically; when nothing is left, WhoT says so.
 
 **Rolls** — your picture folders mirrored as an expandable tree of
 branches. A branch header expands/collapses **and selects** the branch; the
 selected branch's pictures appear as thumbnails in the right pane. Each
 header carries **⇩** (open the import pane on this branch, Ch. 2.2) and the
 ☐/☑ **include sub-branch pictures** toggle. The path box on top doubles as
-the import entry: typing or browsing to a folder Whot does not know yet
+the import entry: typing or browsing to a folder WhoT does not know yet
 opens the import pane. Branch totals live in the header's tooltip and
 ignore the `Show` filter, which decides only what is listed.
 
@@ -88,10 +90,10 @@ One bar above the picture holds everything:
 - **⤓** — export the annotated picture (Ch. 1.5);
 - **✕ / ← back** — return to where you were.
 
-A rectangle is drawn around every visible face, colour-coded by status
-(accepted green, pending orange, rejected gray). Clicking a rectangle
-selects that face and shows its person on the right. Below the picture
-sits a strip of that image's face cards.
+A rectangle is drawn around every visible face, colour-coded by status:
+accepted green, pending orange, rejected red and dimmed. Clicking a
+rectangle selects that face and shows its person on the right. Below the
+picture sits a strip of that image's face cards.
 
 ## 5.5 Right pane
 
@@ -109,7 +111,7 @@ sits a strip of that image's face cards.
 ## 5.6 Rule bar (bottom)
 
 Appears whenever faces are selected:
-`N selected · [Apply] [Accept] [Undo°] [Edit…] [✗ Reject] [clear]`.
+`N selected · [Apply] [Accept] [Undo] [Edit…] [✗ Reject] [clear]`.
 **Apply** previews pending changes, **Accept** commits them (and accepts
 the faces), **Undo** throws the preview away (greyed without one),
 **Edit…** opens the shared Edit dialog on the selection, **clear**
@@ -128,7 +130,7 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   confirmation. Merging always asks; it cannot be undone.
 - **Confirmations** — the "are you sure" dialogs guarding deletes and
   branch-wide removals.
-- **Environment** — where Whot keeps its records and which paths it was
+- **Environment** — where WhoT keeps its records and which paths it was
   given (⚙ → environment…, also offered on first run). Read-only header,
   editable values; empty means the built-in default applies.
 - **No database yet** — first-run dialog offering to build the record
@@ -142,7 +144,7 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   action.
 - **Errors** — red, stay until dismissed, always with a **Copy** button
   that captures the full message for a problem report.
-- **Reserved character reminder** — descriptions may not contain the `|`
+- **Reserved character reminder** — descriptors may not contain the `|`
   character: a face can have a description consisting of descriptors like
   "beard" and "sunglasses", separated by a `|`, e.g. "beard|sunglasses|cap".
   The `|` is reserved exclusively for this purpose and can therefore not be

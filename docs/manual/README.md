@@ -6,8 +6,9 @@ WhoT looks at your photographs, finds the faces in them, and helps you put
 names to those faces. Once a face has a name, WhoT can share that knowledge
 with the other programs you use to manage your pictures.
 
-This manual is for everyday use. It does not cover installation or
-programming — see `README.md` in the project folder for those.
+This manual is for everyday use, and includes installation (Chapter 6).
+It does not cover programming — see `README.md` in the project folder
+for that.
 
 ## How to read this manual
 
@@ -19,12 +20,13 @@ do, follow the numbered steps, done.
 
 | Chapter | What it teaches |
 |---|---|
-| [Ch. 0 — Concepts and first look](00-introduction.md) | The words Whot uses, and the five areas of the window |
+| [Ch. 0 — Concepts and first look](00-introduction.md) | The words WhoT uses, and the five areas of the window |
 | [Ch. 1 — A film roll: import, review, edit, export](01-film-roll.md) | The full life of one folder of photographs |
 | [Ch. 2 — Re-importing a film roll](02-reimport.md) | Bringing a roll in again without losing your work |
 | [Ch. 3 — Recovering legacy data](03-legacy-recovery.md) | Collecting face names you already made in digiKam, Lightroom or darktable |
 | [Ch. 4 — Sharing your data](04-sharing.md) | Sending your face knowledge to darktable, digiKam and Lap |
 | [Ch. 5 — Reference](05-reference.md) | What every pane, mode, button and dialog does |
+| [Ch. 6 — Installation](06-installation.md) | Two ways to put WhoT on a Linux machine — from a package or the sources |
 
 ## Good to know from the start
 
