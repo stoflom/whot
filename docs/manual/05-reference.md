@@ -88,10 +88,10 @@ One bar above the picture holds everything:
 - **⤓** — export the annotated picture (Ch. 1.5);
 - **✕ / ← back** — return to where you were.
 
-A rectangle is drawn around every visible face, colour-coded by status
-(accepted green, pending orange, rejected gray). Clicking a rectangle
-selects that face and shows its person on the right. Below the picture
-sits a strip of that image's face cards.
+A rectangle is drawn around every visible face, colour-coded by status:
+accepted green, pending orange, rejected red and dimmed. Clicking a
+rectangle selects that face and shows its person on the right. Below the
+picture sits a strip of that image's face cards.
 
 ## 5.5 Right pane
 
