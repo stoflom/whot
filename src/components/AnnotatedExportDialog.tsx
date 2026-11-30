@@ -67,6 +67,8 @@ export default function AnnotatedExportDialog({
   // #300: open the exported file in the image viewer after a
   // successful save (default off)
   const [openAfter, setOpenAfter] = useState(false);
+  // #353: numbered chips + a name legend beneath the photo (default off)
+  const [numbered, setNumbered] = useState(false);
 
   const browse = async () => {
     try {
@@ -94,6 +96,7 @@ export default function AnnotatedExportDialog({
         Number.isFinite(dim) && dim > 0 ? dim : null,
         // #299: the person name — never the face name
         (f) => (f.person_id != null ? personName(f.person_id) ?? f.name : f.name),
+        numbered,
       );
       if (!blob) throw new Error("no preview available for this image");
       if (!path.trim()) throw new Error("no save path");
@@ -125,7 +128,8 @@ export default function AnnotatedExportDialog({
         <p className="dim">
           Saves the full image with every visible face's rectangle and
           person-name label baked in — the same overlay the viewer
-          shows.
+          shows. Optionally number the rectangles and add a name legend
+          beneath the photo.
         </p>
         <div className="dialog-actions">
           <button className="secondary" onClick={onClose}>
@@ -184,6 +188,15 @@ export default function AnnotatedExportDialog({
             disabled={busy}
           />
           open in the image viewer after export
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={numbered}
+            onChange={(e) => setNumbered(e.target.checked)}
+            disabled={busy}
+          />
+          number the rectangles and add a name legend at the bottom
         </label>
       </div>
     </Dialog>

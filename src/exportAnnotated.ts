@@ -1,6 +1,7 @@
 // #298 (gui-design v16.0, rule 51) — the annotated-image export:
 // the full image with every visible face's rectangle + person-name
-// label baked into the pixels. The render is a canvas composite over
+// label baked into the pixels (#353: optionally a number chip plus a
+// name legend in a band beneath the photo). The render is a canvas composite over
 // the SAME `images.preview` BLOB the viewer displays, with the stored
 // CW rotation applied to the pixels (the #122/§4.32 math) and the
 // rectangles in DISPLAY space (the shared rotatedRect/displayDims
@@ -95,25 +96,59 @@ interface RectSpec {
   h: number;
   color: string;
   alpha: number;
+  /** the person name — the legend text in numbered mode */
   label: string;
+  /** #353: set in numbered mode; the chip shows this instead of the name */
+  number?: number;
+}
+
+/** #353: display-space reading order — rows by centre-Y (a half
+    average-height tolerance keeps a row of slightly misaligned faces
+    together), left-to-right by centre-X within a row. The specs are
+    already rotated into display space, so this is rotation-aware. */
+export function readingOrder<T extends { x: number; y: number; w: number; h: number }>(
+  specs: T[],
+): T[] {
+  if (specs.length === 0) return [];
+  const avgH = specs.reduce((sum, s) => sum + s.h, 0) / specs.length;
+  const tolerance = Math.max(1, avgH / 2);
+  const rows: { y: number; items: T[] }[] = [];
+  for (const spec of [...specs].sort(
+    (a, b) => a.y + a.h / 2 - (b.y + b.h / 2),
+  )) {
+    const cy = spec.y + spec.h / 2;
+    const row = rows.find((r) => Math.abs(r.y - cy) <= tolerance);
+    if (row) {
+      row.items.push(spec);
+      row.y = row.items.reduce((sum, s) => sum + s.y + s.h / 2, 0) / row.items.length;
+    } else {
+      rows.push({ y: cy, items: [spec] });
+    }
+  }
+  return rows.flatMap((r) =>
+    [...r.items].sort((a, b) => a.x + a.w / 2 - (b.x + b.w / 2)),
+  );
 }
 
 /** the display-space overlay specs — the shared rotatedRect math
     (display dims from the canonical W/H), scaled to the export size.
     #299: the label beneath each rectangle is the PERSON name — the
-    caller resolves it (persons map), never the face name */
+    caller resolves it (persons map), never the face name. #353: in
+    numbered mode the specs carry a 1-based reading-order number and
+    keep the name for the legend. */
 export function overlaySpecs(
   image: ImageRow,
   faces: Face[],
   outW: number,
   labelFor: (face: Face) => string,
+  numbered = false,
 ): RectSpec[] {
   const rotation = image.rotation;
   const { w: dw, h: dh } = displayDims(image.width, image.height, rotation);
   if (dw <= 0 || dh <= 0) return [];
   // the aspect is preserved, so the width ratio IS the height ratio
   const s = outW / dw;
-  return faces.map((f) => {
+  const specs = faces.map((f) => {
     const r = rotatedRect(f, image.width, image.height, rotation);
     return {
       x: r.x * s,
@@ -125,6 +160,9 @@ export function overlaySpecs(
       label: labelFor(f),
     };
   });
+  return numbered
+    ? readingOrder(specs).map((spec, i) => ({ ...spec, number: i + 1 }))
+    : specs;
 }
 
 /** truncate to ~18ch (the CSS label's max-width) with an ellipsis */
@@ -164,11 +202,12 @@ function roundedPath(
   }
 }
 
-/** draw the status rectangle + the name label beneath it (the CSS
-    .face-rect / .face-rect-label shapes). Exported for the rule-51
-    label regression test (a stub 2D context). */
+/** draw the status rectangle + its chip beneath it (the CSS
+    .face-rect / .face-rect-label shapes): the person name by default,
+    the #353 sequential number in numbered mode. Exported for the
+    rule-51 label regression test (a stub 2D context). */
 export function drawRect(ctx: CanvasRenderingContext2D, spec: RectSpec, fontPx: number): void {
-  const { x, y, w, h, color, alpha, label } = spec;
+  const { x, y, w, h, color, alpha, label, number } = spec;
   ctx.save();
   ctx.globalAlpha = alpha;
   // border 2px at the viewer's label scale (fontPx 12), scaled with
@@ -183,7 +222,7 @@ export function drawRect(ctx: CanvasRenderingContext2D, spec: RectSpec, fontPx: 
   ctx.font = `${fontPx}px "Inter", "Segoe UI", system-ui, sans-serif`;
   // label: beneath the rectangle, left-aligned, bg 80 % theme
   const maxPx = 18 * 0.62 * fontPx;
-  const text = fitLabel(ctx, label, maxPx);
+  const text = number != null ? String(number) : fitLabel(ctx, label, maxPx);
   const padX = 3 * (fontPx / 12);
   const padY = 0.15 * fontPx;
   const tw = Math.ceil(ctx.measureText(text).width);
@@ -200,14 +239,92 @@ export function drawRect(ctx: CanvasRenderingContext2D, spec: RectSpec, fontPx: 
   ctx.restore();
 }
 
+/** #353: the legend band's geometry, derivable without a canvas.
+    At most four columns; the band grows downward from the photo. */
+export interface LegendLayout {
+  width: number;
+  columns: number;
+  rows: number;
+  height: number;
+  cellW: number;
+  lineH: number;
+  pad: number;
+}
+const LEGEND_MAX_COLS = 4;
+const LEGEND_COL_MIN_PX = 260;
+const LEGEND_BG = "#10141a"; // opaque: JPEG/WebP have no alpha
+
+export function legendLayout(
+  count: number,
+  widthPx: number,
+  fontPx: number,
+): LegendLayout | null {
+  if (count <= 0) return null;
+  const columns = Math.max(
+    1,
+    Math.min(LEGEND_MAX_COLS, Math.floor(widthPx / LEGEND_COL_MIN_PX)),
+  );
+  const rows = Math.ceil(count / columns);
+  const lineH = Math.ceil(fontPx * 1.6);
+  const pad = Math.ceil(fontPx * 0.5);
+  return {
+    width: widthPx,
+    columns,
+    rows,
+    lineH,
+    pad,
+    height: 2 * pad + rows * lineH,
+    cellW: widthPx / columns,
+  };
+}
+
+/** #353: draw the numbered legend in the band starting at `top` —
+    `N. Name` with the rectangle's status colour as a swatch (the same
+    specs the rectangles used, so names and numbers cannot diverge). */
+export function drawLegend(
+  ctx: CanvasRenderingContext2D,
+  specs: RectSpec[],
+  top: number,
+  layout: LegendLayout,
+  fontPx: number,
+): void {
+  const { width, columns, cellW, lineH, pad, height } = layout;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = LEGEND_BG;
+  ctx.fillRect(0, top, width, height);
+  // #304: set the font BEFORE any measurement
+  ctx.font = `${fontPx}px "Inter", "Segoe UI", system-ui, sans-serif`;
+  ctx.textBaseline = "top";
+  const swatch = Math.max(4, Math.round(fontPx * 0.7));
+  const gap = Math.max(3, Math.round(fontPx * 0.35));
+  specs.forEach((spec, i) => {
+    const col = i % columns;
+    const row = Math.floor(i / columns);
+    const x = col * cellW + pad;
+    const y = top + pad + row * lineH;
+    ctx.globalAlpha = spec.alpha;
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(x, y + Math.round((lineH - swatch) / 2), swatch, swatch);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = LABEL_TEXT;
+    const text = `${spec.number ?? i + 1}. ${spec.label}`;
+    const maxText = cellW - 2 * pad - swatch - gap;
+    ctx.fillText(fitLabel(ctx, text, Math.max(1, maxText)), x + swatch + gap, y);
+  });
+  ctx.restore();
+}
+
 /** the annotated composite as a Blob (null when the preview BLOB is
-    missing or the canvas path is unavailable — the caller toasts) */
+    missing or the canvas path is unavailable — the caller toasts).
+    #353: `numbered` adds the number chips + the legend band. */
 export function renderAnnotatedBlob(
   image: ImageRow,
   faces: Face[],
   format: ExportFormat,
   maxDim: number | null,
   labelFor: (face: Face) => string,
+  numbered = false,
 ): Promise<Blob | null> {
   return new Promise((resolve) => {
     void (async () => {
@@ -243,18 +360,22 @@ export function renderAnnotatedBlob(
         bctx.translate(dw / 2, dh / 2);
         bctx.rotate((rotation * Math.PI) / 180);
         bctx.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2);
-        // stage 2: the export size + the overlay
+        // stage 2: the export size + the overlay (#353: plus the
+        // legend band BELOW the photo — it never covers a face)
+        const fontPx = labelFontPx(W);
+        const specs = overlaySpecs(image, faces, W, labelFor, numbered);
+        const legend = numbered ? legendLayout(specs.length, W, fontPx) : null;
         const c = document.createElement("canvas");
         c.width = W;
-        c.height = H;
+        c.height = H + (legend?.height ?? 0);
         const ctx = c.getContext("2d");
         if (!ctx) return resolve(null);
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(base, 0, 0, W, H);
-        const fontPx = labelFontPx(W);
-        for (const spec of overlaySpecs(image, faces, W, labelFor)) {
+        for (const spec of specs) {
           drawRect(ctx, spec, fontPx);
         }
+        if (legend) drawLegend(ctx, specs, H, legend, fontPx);
         c.toBlob(
           (b) => resolve(b),
           formatMime(format),

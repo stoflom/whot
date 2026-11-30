@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 20.1** (#331; v20.0 #326, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 21.0** (#353; v20.1 #331, v20.0 #326, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -2684,7 +2684,7 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   same state; a dedicated check pins the contract itself (set a
   place → reload → it comes back).
 
-**51. (v16.0, #298; v16.1, #299; v17.0, #300; v18.1, #304) Export annotated
+**51. (v16.0, #298; v16.1, #299; v17.0, #300; v18.1, #304; v21.0, #353) Export annotated
 image — what you see is what you save.** A full image (both surfaces — the focus split and the
 Rolls image detail) can be exported as ONE annotated image: the
 full image with every visible face's rectangle and person-name
@@ -2719,6 +2719,22 @@ open the same dialog.
 - **Label sizing**: the label scales with the exported width
   (~0.7 % of it — the viewer's look at a typical pane width),
   floored at 12 px.
+- **Numbered rectangles + name legend** (v21.0, #353): a second tick
+  box in the dialog (default off — the plain export is unchanged)
+  replaces each on-image person-name chip with a sequential number
+  and appends a **legend band beneath the photo**, mapping every
+  number to the person's name (the same resolved name the default
+  chips use; the viewer's disambiguating face name stays viewer-only).
+  Numbers follow **display-space reading order**: rows by rectangle
+  centre-Y with a half-average-height tolerance, left-to-right by
+  centre-X within a row, numbered 1…N — rotation-aware because the
+  overlay specs are already in display space. The legend keeps that
+  order, draws a status-colour swatch per entry (rejected at its 0.6
+  opacity), wraps into at most four columns sized from the export
+  width, truncates long names with the label font's ellipsis rule,
+  and **adds to the canvas height** — it never covers a face. The
+  max-dimension cap still applies to the photo only; no backend,
+  schema or IPC change is involved.
 - **Saving** goes through a new Tauri command `save_image_file`
   (path + bytes — a dumb writer, no DB, no decode): the canvas
   encode (JPEG quality 0.92, the #122 re-encode's) is written to
@@ -2758,7 +2774,8 @@ open the same dialog.
   ⤓ and the menu entry each open the dialog); the *open after
   export* tick box is pinned too (present, default off; a checked
   export invokes `open_image_file` with the exported path, an
-  unchecked one does not).
+  unchecked one does not); **C75** pins the numbered-legend tick
+  box (present, default off).
 
 **52. (v18.2, #303) The environment dialog — the machine's
 configuration in one place.** The environment keys that #302 merged
