@@ -33,8 +33,8 @@ folder, finds the faces, and groups the ones that look alike.
   pane (✕) or even switch views — the import carries on, and one run at a
   time is the limit. **stop** cancels the run in progress.
 - When the run finishes, the new faces appear in the rolls tree and under
-  Review. If it fails, the captured output stays on screen; the error text
-  can be copied with its **Copy** button for filing a problem report.
+  Review. If it fails, the captured output stays on screen — select and
+  copy the text for filing a problem report.
 - First time ever: Whot shows a *No database yet* dialog. **Open import
   pane** lets you pick your first folder in the same flow — Whot creates
   its record store and imports the roll in one go.
