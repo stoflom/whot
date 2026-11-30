@@ -24,6 +24,9 @@ folder, finds the faces, and groups the ones that look alike.
    - `--threshold` — how alike two faces must look before Whot calls them
      the same person. Leave it at the default unless a roll groups faces
      badly.
+   - `--gpu` — run the face finder on the computer's graphics card instead
+     of the processor. The processor is the safe default; leave it as is
+     unless you have a reason to change it.
 5. Click **start**. The pane shows the progress, picture by picture, and a
    final summary.
 
