@@ -1,21 +1,24 @@
 // #298 (gui-design v16.0, rule 51) — the annotated-image export's
 // PURE parts: the dimension math (rotation + max-dimension cap), the
-// default name, the status palette and the display-space overlay
-// specs (the shared rotatedRect/displayDims math — export and display
-// can never diverge). The canvas pipeline itself runs in the webview
-// (jsdom has no canvas).
+// default name, the status palette, the display-space overlay specs
+// (the shared rotatedRect/displayDims math — export and display can
+// never diverge) and #353's reading order / numbered legend layout.
+// The canvas pipeline itself runs in the webview (jsdom has no canvas).
 // Run: npm test (vitest run; node — no DOM needed).
 import { describe, expect, it } from "vitest";
 import type { Face, ImageRow } from "./api";
 import {
   defaultExportName,
+  drawLegend,
   drawRect,
   exportDims,
   FORMAT_EXT,
   formatMime,
   labelFontPx,
+  legendLayout,
   originalDir,
   overlaySpecs,
+  readingOrder,
   REJECTED_ALPHA,
   STATUS_COLOR,
 } from "./exportAnnotated";
@@ -193,6 +196,38 @@ describe("overlaySpecs", () => {
   });
 });
 
+describe("#353 — reading order and numbered specs", () => {
+  const specs = [
+    { x: 400, y: 10, w: 100, h: 100, label: "c" },
+    { x: 50, y: 300, w: 100, h: 100, label: "d" },
+    { x: 100, y: 10, w: 100, h: 100, label: "a" },
+    { x: 200, y: 20, w: 100, h: 100, label: "b" }, // near-aligned row
+  ];
+
+  it("groups near-aligned rows, then orders left-to-right / top-to-bottom", () => {
+    expect(readingOrder(specs).map((s) => s.label)).toEqual(["a", "b", "c", "d"]);
+    expect(readingOrder([])).toEqual([]);
+  });
+
+  it("numbered overlaySpecs numbers in reading order and keeps names for the legend", () => {
+    const faces = [
+      face({ id: 1, x: 400, y: 10 }),
+      face({ id: 2, x: 50, y: 300 }),
+      face({ id: 3, x: 100, y: 10 }),
+      face({ id: 4, x: 200, y: 20 }),
+    ];
+    const numbered = overlaySpecs(IMG, faces, 4000, () => "shared", true);
+    expect(numbered.map((s) => [s.number, s.label])).toEqual([
+      [1, "shared"],
+      [2, "shared"],
+      [3, "shared"],
+      [4, "shared"],
+    ]);
+    // the x positions pin the display-space reading order
+    expect(numbered.map((s) => s.x)).toEqual([100, 200, 400, 50]);
+  });
+});
+
 // #304 — the label chip regression: drawRect's measurements must run
 // in the LABEL font. A stub 2D context records the call order and the
 // chip geometry (jsdom has no canvas — drawRect is pure w.r.t. ctx).
@@ -220,10 +255,11 @@ describe("drawRect label chip (#304)", () => {
       lineTo: (a: number, b: number) => calls.push({ op: "lineTo", args: [a, b] }),
       arcTo: () => calls.push({ op: "arcTo", args: [] }),
       closePath: () => calls.push({ op: "closePath", args: [] }),
+      fillRect: (...a: unknown[]) => calls.push({ op: "fillRect", args: a }),
       set globalAlpha(_: number) { calls.push({ op: "globalAlpha", args: [] }); },
       set lineWidth(_: number) { calls.push({ op: "lineWidth", args: [] }); },
       set strokeStyle(_: string) { calls.push({ op: "strokeStyle", args: [] }); },
-      set fillStyle(_: string) { calls.push({ op: "fillStyle", args: [] }); },
+      set fillStyle(v: string) { calls.push({ op: "fillStyle", args: [v] }); },
       set textBaseline(_: string) { calls.push({ op: "textBaseline", args: [] }); },
     } as unknown as CanvasRenderingContext2D;
     return { ctx, calls };
@@ -252,5 +288,68 @@ describe("drawRect label chip (#304)", () => {
     expect(lineTo[0] - moveTo[0]).toBe(Math.ceil(40) + 2 * padX);
     expect(moveTo[0]).toBe(SPEC.x);          // left-aligned to the rectangle
     expect(moveTo[1]).toBe(SPEC.y + SPEC.h); // beneath it
+  });
+
+  it("#353: a numbered spec paints its number, not the person name", () => {
+    const { ctx, calls } = fakeCtx();
+    drawRect(ctx, { ...SPEC, label: "Alice", number: 7 }, 24);
+    expect(calls.filter((c) => c.op === "measureText").map((c) => c.args[0])).toEqual(["7"]);
+    expect(calls.filter((c) => c.op === "fillText")[0].args[0]).toBe("7");
+  });
+});
+
+describe("#353 — the name legend band", () => {
+  it("legendLayout: null for no faces, four columns max, rows and band height from the font", () => {
+    expect(legendLayout(0, 4000, 29)).toBeNull();
+    const layout = legendLayout(9, 4000, 29)!;
+    expect(layout).toMatchObject({ width: 4000, columns: 4, rows: 3, lineH: 47, pad: 15 });
+    expect(layout.cellW).toBe(1000);
+    expect(layout.height).toBe(2 * 15 + 3 * 47);
+    // narrow exports wrap into fewer columns
+    expect(legendLayout(3, 500, 12)!.columns).toBe(1);
+  });
+
+  it("drawLegend: background band first, then `N. Name` entries with status swatches", () => {
+    const calls: { op: string; args: unknown[] }[] = [];
+    let font = "";
+    const ctx = {
+      set font(v: string) { font = v; calls.push({ op: "font", args: [v] }); },
+      get font() { return font; },
+      measureText(t: string) {
+        calls.push({ op: "measureText", args: [t] });
+        return { width: 40 } as TextMetrics;
+      },
+      save: () => calls.push({ op: "save", args: [] }),
+      restore: () => calls.push({ op: "restore", args: [] }),
+      fillRect: (...a: unknown[]) => calls.push({ op: "fillRect", args: a }),
+      fillText: (...a: unknown[]) => calls.push({ op: "fillText", args: a }),
+      set globalAlpha(v: number) { calls.push({ op: "globalAlpha", args: [v] }); },
+      set fillStyle(v: string) { calls.push({ op: "fillStyle", args: [v] }); },
+      set textBaseline(v: string) { calls.push({ op: "textBaseline", args: [v] }); },
+    } as unknown as CanvasRenderingContext2D;
+
+    const layout = legendLayout(2, 1000, 20)!;
+    const specs = [
+      { x: 10, y: 20, w: 30, h: 40, color: "#3fb950", alpha: 1, label: "Alice", number: 1 },
+      { x: 50, y: 20, w: 30, h: 40, color: "#f0605a", alpha: 0.6, label: "Bob", number: 2 },
+    ];
+    drawLegend(ctx, specs, 6000, layout, 20);
+
+    expect(calls.find((c) => c.op === "fillRect")).toEqual({
+      op: "fillRect",
+      args: [0, 6000, 1000, layout.height],
+    });
+    const fontAt = calls.findIndex((c) => c.op === "font");
+    const measureAt = calls.findIndex((c) => c.op === "measureText");
+    expect(fontAt).toBeGreaterThanOrEqual(0);
+    expect(fontAt).toBeLessThan(measureAt); // #304: font before measurement
+    expect(calls.filter((c) => c.op === "fillText").map((c) => c.args[0])).toEqual([
+      "1. Alice",
+      "2. Bob",
+    ]);
+    const fills = calls.filter((c) => c.op === "fillStyle").map((c) => c.args[0]);
+    expect(fills).toContain("#3fb950");
+    expect(fills).toContain("#f0605a");
+    expect(calls.some((c) => c.op === "globalAlpha" && c.args[0] === 0.6)).toBe(true);
   });
 });

@@ -1,7 +1,8 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.0** (v1.0: the initial design; v2.0: added the installation
-chapter. Major.minor per `AGENTS.md`; major = new chapter or restructuring,
+**Version: 2.1** (#353 — Ch. 1 numbered annotated export; v1.0: the initial
+design; v2.0: added the installation chapter. Major.minor per `AGENTS.md`;
+major = new chapter or restructuring,
 minor = change or correction of the manual design; a chapter revision that
 only fills in planned content does not bump this document — the chapter's own
 status line records its progress).

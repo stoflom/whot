@@ -175,6 +175,13 @@ where to save; the exported file is the picture exactly as you see it,
 rectangles and names baked in. **Open after export** shows the result in
 your image viewer immediately.
 
+**A numbered copy**: tick **number the rectangles and add a name legend at
+the bottom** to number the faces 1…N instead of printing their names on the
+picture. A legend beneath the photo maps each number to the person's name,
+with the rectangle's status colour as a swatch. The legend sits *below* the
+picture — it never covers a face — and leaving the tick box off keeps the
+export exactly as you see it in the viewer.
+
 **Opening the original**: right-click a face card or image →
 **Open in system viewer** opens the original picture; **Open roll path**
 shows its folder in the file manager.

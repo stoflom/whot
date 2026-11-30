@@ -140,7 +140,8 @@ describe("AnnotatedExportDialog (#298, rule 51)", () => {
       [face(1)],
       "png",
       null, // blank max dimension = original
-      expect.any(Function)
+      expect.any(Function),
+      false, // #353: numbered legend off by default
     );
     // #299: the baked-in label is the PERSON name, not the face name
     const labelFor = vi.mocked(renderAnnotatedBlob).mock
@@ -174,7 +175,8 @@ describe("AnnotatedExportDialog (#298, rule 51)", () => {
         [face(1)],
         "jpeg",
         1500,
-        expect.any(Function)
+        expect.any(Function),
+        false,
       )
     );
   });
@@ -277,6 +279,40 @@ describe("AnnotatedExportDialog (#298, rule 51)", () => {
         expect(onError).toHaveBeenCalledWith("cannot open: viewer")
       );
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("#353 — numbered rectangles + legend", () => {
+    const boxes = (c: HTMLElement) =>
+      c.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+
+    it("the tick box is present after open-after and default off", () => {
+      const { container } = mount();
+      const all = boxes(container);
+      expect(all).toHaveLength(2);
+      expect(all[0].checked).toBe(false); // #300 stays the first box
+      expect(all[1].checked).toBe(false);
+      expect(all[1].parentElement?.textContent).toContain("number the rectangles");
+    });
+
+    it("checked: passes numbered=true to the render and still saves", async () => {
+      vi.mocked(renderAnnotatedBlob).mockResolvedValueOnce(
+        new Blob([new Uint8Array([1])], { type: "image/png" })
+      );
+      const { container } = mount();
+      fireEvent.click(boxes(container)[1]);
+      fireEvent.click(screen.getByText("export"));
+      await waitFor(() =>
+        expect(renderAnnotatedBlob).toHaveBeenCalledWith(
+          IMG,
+          [face(1)],
+          "png",
+          null,
+          expect.any(Function),
+          true
+        )
+      );
+      await waitFor(() => expect(saveImageFile).toHaveBeenCalled());
     });
   });
 });

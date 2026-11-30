@@ -7619,6 +7619,76 @@ def c74_dialog_group_add_flush(t):
            f"listed={listed['paths']} untouched={untouched} after={after} closed={dialog_gone}")
 
 
+def c75_export_numbered_tick(t):
+    """#353 (rule 51, v21.0): the annotated export's numbered-legend
+    tick box — present (after *open after export*), OFF by default,
+    and a CHECKED export still saves the file and closes the dialog.
+    The canvas composite itself has no DOM presence; its pure parts
+    are pinned in exportAnnotated.test.ts."""
+    fresh(t)
+    set_show_filter(t, "all")
+    pick = js(t, """
+      const snap = window.__MOCK_SNAP;
+      const f = snap.faces.find(f => f.link_status === 'provisional');
+      return f ? f.id : null;
+    """)
+    if not pick:
+        record("C75 export numbered-legend tick box (#353)", True,
+               "no provisional face — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick}']")
+    dblclick(t, card)
+    time.sleep(1.0)
+
+    export_title = "Export annotated image… (rectangles + names)"
+    t.find_element(By.CSS_SELECTOR,
+                   f".full-image-bar button[title='{export_title}']").click()
+    time.sleep(0.8)
+
+    defaults = js(t, """
+      return [...document.querySelectorAll('.dialog input[type=checkbox]')]
+        .map(b => b.checked);
+    """)
+    labelled = js(t, """
+      return [...document.querySelectorAll('.dialog label')].some(l =>
+        l.querySelector('input[type=checkbox]') &&
+        l.textContent.includes('number the rectangles') &&
+        l.textContent.includes('legend'));
+    """)
+    js(t, """
+      const b = [...document.querySelectorAll('.dialog input[type=checkbox]')][1];
+      if (b) b.click();
+    """)
+    time.sleep(0.3)
+    checked = js(t, """
+      return [...document.querySelectorAll('.dialog input[type=checkbox]')][1]?.checked ?? null;
+    """)
+
+    before = js(t, "return window.__MOCK_CALLS__['save_image_file'] ?? 0") or 0
+    js(t, """
+      [...document.querySelectorAll('.dialog button')]
+        .find(x => x.textContent.trim() === 'export')?.click();
+    """)
+    deadline = time.time() + 10
+    saved = closed = False
+    while time.time() < deadline:
+        saved = ((js(t, "return window.__MOCK_CALLS__['save_image_file'] ?? 0") or 0)
+                 == before + 1)
+        closed = js(t, "return !document.querySelector('.dialog h3')")
+        if saved and closed:
+            break
+        time.sleep(0.3)
+
+    ok = defaults == [False, False] and labelled and checked is True and saved and closed
+    record("C75 export numbered-legend tick box: default off; a checked export saves and closes (#353)",
+           ok,
+           f"defaults={defaults} labelled={labelled} checked={checked} "
+           f"saved={saved} (calls before={before}) closed={closed}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -7631,7 +7701,7 @@ def main():
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,
       c71_env_dialog, c72_edit_accept_typed_text, c73_edit_note_field,
-      c74_dialog_group_add_flush):
+      c74_dialog_group_add_flush, c75_export_numbered_tick):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
