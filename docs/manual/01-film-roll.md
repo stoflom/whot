@@ -153,7 +153,7 @@ and the empty shells disappear — which is why Whot always asks first.
   (New/Accepted) — nobody is lost, but they are no longer filed, so re-group
   them as needed.
 - **Tidy up near-identical names**: click the **⧉** button at the top of
-  the left pane. Whot lists clusters of names that look alike (case
+  the left pane. Whot lists sets of names that look alike (case
   variants, "Smith" vs "Smith 2", small typos), with the evidence for each.
   Tick the ones that are the same person and merge them into one — again
   with a confirmation, because merging cannot be undone.

@@ -33,7 +33,7 @@ matching Ch. 0.3's tour.*
 
 - **Filter box** — finds a person by name or group; ✕ clears it.
 - **`⌃` / `⌄`** — roll every group up / down.
-- **`⧉`** — merge similar persons (Ch. 1.4): lists clusters of
+- **`⧉`** — merge similar persons (Ch. 1.4): lists sets of
   near-identical names with the evidence, then merge / rename / regroup in
   bulk — always with a confirmation, because merging cannot be undone.
 - **`New` / `Accepted` / `Rejected` branches** — the three status branches
