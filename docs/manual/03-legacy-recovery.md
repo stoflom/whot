@@ -77,8 +77,9 @@ written to.
    ```
 
    The summary tells you how much of the collection could actually be
-   matched (`usable faces N/M (P%)`) and writes a log listing every
-   picture that could not be matched, by its full path — hunt down the
+   matched (`usable faces N/M (P%)`), with a sample of the pictures that
+   could not be matched named on screen by their full path — the complete
+   list is in the report file written beside the copy. Hunt down the
    stragglers, extend the path map, collect again.
 
 2. **Run it for real** (same command without the rehearsal switch). It
