@@ -406,6 +406,23 @@ def fresh(t):
     # leak into the next one and the baseline (Review, Show → All) drifts.
     # The second clear guards a late 300 ms save from the FIRST boot
     # landing between the clear and the second boot's synchronous read.
+    # #355: clear on the CURRENT page BEFORE the first navigate too.
+    # The first boot (page A) reads the blob AT ITS INIT — if it booted
+    # from a leaked blob (the previous check's mode!), its debounced
+    # full-state save (300 ms, includes `mode`) can fire AFTER the
+    # in-page clear and re-seed the blob, so the SECOND boot reads the
+    # previous check's mode back (observed: C67 ends in Person → C68
+    # booted Person and saved its scroll place under the `person` key).
+    # Clearing before page A reads makes A boot clean (mode defaults to
+    # review), so nothing after the clear can carry a wrong mode. Best
+    # effort: the first check's current page is about:blank (a different
+    # origin — no app blob there) and a wedged prior check may have left
+    # a dead context; both skip the clear and fall back to the old
+    # protocol.
+    try:
+        js(t, "localStorage.removeItem('whot.session.v1')")
+    except Exception:
+        pass
     t.navigate(URL)
     js(t, "localStorage.removeItem('whot.session.v1')")
     t.navigate(URL)
