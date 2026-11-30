@@ -142,7 +142,7 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   action.
 - **Errors** — red, stay until dismissed, always with a **Copy** button
   that captures the full message for a problem report.
-- **Reserved character reminder** — descriptions may not contain the `|`
+- **Reserved character reminder** — descriptors may not contain the `|`
   character: a face can have a description consisting of descriptors like
   "beard" and "sunglasses", separated by a `|`, e.g. "beard|sunglasses|cap".
   The `|` is reserved exclusively for this purpose and can therefore not be
