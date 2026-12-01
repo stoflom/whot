@@ -406,6 +406,23 @@ def fresh(t):
     # leak into the next one and the baseline (Review, Show → All) drifts.
     # The second clear guards a late 300 ms save from the FIRST boot
     # landing between the clear and the second boot's synchronous read.
+    # #355: clear on the CURRENT page BEFORE the first navigate too.
+    # The first boot (page A) reads the blob AT ITS INIT — if it booted
+    # from a leaked blob (the previous check's mode!), its debounced
+    # full-state save (300 ms, includes `mode`) can fire AFTER the
+    # in-page clear and re-seed the blob, so the SECOND boot reads the
+    # previous check's mode back (observed: C67 ends in Person → C68
+    # booted Person and saved its scroll place under the `person` key).
+    # Clearing before page A reads makes A boot clean (mode defaults to
+    # review), so nothing after the clear can carry a wrong mode. Best
+    # effort: the first check's current page is about:blank (a different
+    # origin — no app blob there) and a wedged prior check may have left
+    # a dead context; both skip the clear and fall back to the old
+    # protocol.
+    try:
+        js(t, "localStorage.removeItem('whot.session.v1')")
+    except Exception:
+        pass
     t.navigate(URL)
     js(t, "localStorage.removeItem('whot.session.v1')")
     t.navigate(URL)
@@ -428,10 +445,27 @@ def fresh(t):
         if n:
             # #188/§4.40: the load lands in Review, where the entry pin
             # fires (Show → New) — the suite's baseline has always been
-            # the seed's Show → All, so force it back. The pin may fire
-            # AFTER a dispatch (engine-dependent microtask ordering —
-            # seen on WebKit), but it consumes itself, so retry until
-            # the value sticks (set_show_filter does the retry loop).
+            # the seed's Show → All, so force it back.
+            # #352: the pin is a post-paint effect on [mode, snap] that
+            # fires AROUND first render (observed 60–150 ms either side
+            # of the first cards, engine-warm-up dependent) — and the
+            # seed's default filter IS "all" (the select reads "all"
+            # from frame one), so a value poll CANNOT tell "pin not
+            # fired yet" from "baseline reached": dispatching early
+            # just lets the pin overwrite the dispatch, and the boot
+            # hands off pinned (Show=New, tree pruned to the 12
+            # provisional persons — the check then runs in a world it
+            # did not plan for). The pin is once-per-boot (pinnedRef),
+            # so wait for it to FIRE (the value leaves "all") before
+            # dispatching; the timeout covers the pin-never-fires case
+            # (a leaked session blob with mode ≠ review), where the
+            # baseline holds anyway. A pin slipping past the dispatch
+            # (pathological) still hits set_show_filter's retry loop.
+            deadline_pin = time.time() + 2
+            while time.time() < deadline_pin:
+                if js(t, "return " + _show_select_js() + "?.value", "all") != "all":
+                    break
+                time.sleep(0.05)
             set_show_filter(t, "all")
             return n
         time.sleep(0.3)
@@ -5979,10 +6013,13 @@ def c59_tree_select_reanchors_review(t):
     """#200 reopened (gui-design v3.93, §4.40): Review is sticky — a
     person-tree select during Review RE-ANCHORS the review (the clicked
     person becomes the review focus: the tree selection and the step
-    index point at them, the grid scrolls to their section) instead of
-    switching into Person mode, and the review continues from there
-    (stepping walks off the new anchor). The Rolls/Person tab clicks
-    remain the only exit."""
+    index point at them, the grid scrolls to their section — top-aligned,
+    or clamped at the document bottom when the section is the last one,
+    #352) instead of switching into Person mode, and the review continues
+    from there (stepping walks off the new anchor). The Rolls/Person tab
+    clicks remain the only exit. #352: the check is boot-shape-agnostic —
+    it asserts against the layout the app actually produced, whatever the
+    #188 Show-pin boot race left behind."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -6053,14 +6090,41 @@ def c59_tree_select_reanchors_review(t):
           ? Math.round(sec.getBoundingClientRect().top
                         - c.getBoundingClientRect().top)
           : null,
+        scrollTop: c ? c.scrollTop : null,
+        maxScroll: c ? c.scrollHeight - c.clientHeight : null,
       };
     """)
+    # the re-anchor scroll is scrollIntoView({block:'start'}): the section
+    # TOPS out at the viewport top when it can reach it — the bottom-most
+    # sections CANNOT (nothing below to scroll past), so the browser clamps
+    # at the document bottom and the section rests off-target by its own
+    # overshoot. #352: the review sections order by person id (UnknownN
+    # first), NOT tree/step order — when the #188 pin wins the boot race
+    # the pruned tree (n=12) makes C59's target the LAST section and the
+    # clamp IS the contract there (measured constant every run: 512 px
+    # on the issue reporter's machine, 196 px here — the magnitude
+    # varies with section height/viewport; the clamp does not). Assert
+    # per shape, not per boot filter;
+    # under Show=all the #214 prefix grow leaves ≥4 sections below the
+    # target, so top-align always holds there.
+    if (st["sectionOffset"] is None or st["scrollTop"] is None
+            or st["maxScroll"] is None):
+        scroll_ok = False
+    else:
+        sec_top = st["scrollTop"] + st["sectionOffset"]  # content coords
+        if sec_top <= st["maxScroll"] + 1:
+            scroll_ok = abs(st["sectionOffset"]) <= 6  # top-aligned
+        else:
+            # clamped at the document bottom: the section rests there,
+            # visible from the bottom edge
+            scroll_ok = (st["scrollTop"] >= st["maxScroll"] - 1
+                         and st["sectionOffset"] >= 0)
     reanchored = (st["tab"] == "Review" and st["showDisabled"] is True
                   and st["locked"] is True
                   and st["anchor"] == pick["id"]      # the click IS the focus
                   and (p0 is None or st["n"] == p0["n"])  # p0 None: stepIdx -1 at load
                   and st["pos"] is not None
-                  and st["sectionOffset"] is not None and abs(st["sectionOffset"]) <= 6)
+                  and scroll_ok)
     # the review CONTINUES from there: stepping walks off the new anchor
     # (the step index must point at it — a stale index would not land
     # one past the displayed one). #255: a focused tree node owns its
@@ -6081,7 +6145,8 @@ def c59_tree_select_reanchors_review(t):
            f"click {pick['id']} (was {a0}, pos {p0}): "
            f"tab={st['tab']!r} locked={st['locked']} disabled={st['showDisabled']} "
            f"anchor={st['anchor']} pos={st['pos']}/{st['n']} "
-           f"sectionOffset={st['sectionOffset']}; "
+           f"sectionOffset={st['sectionOffset']} "
+           f"scrollTop={st['scrollTop']}/{st['maxScroll']}; "
            f"after ›: pos {p1} anchor {a1} (want one past {st['pos']})")
 
 
