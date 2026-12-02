@@ -6999,15 +6999,34 @@ def c66_refcrop_image_menu(t):
     row.click()
     time.sleep(1.0)
 
+    # ── #356: the refcrop context menu renders asynchronously under
+    #    Firefox — the dispatch returns before React flushes the state
+    #    update, so the menu's items must be polled for, not read in the
+    #    same tick (WebKit flushes synchronously and passes regardless)
+    def open_menu_and_wait(timeout=5.0):
+        dispatched = js(t, r"""
+          const rc = document.querySelector('.refcrop');
+          if (!rc) return false;
+          rc.dispatchEvent(new MouseEvent('contextmenu',
+            {bubbles: true, cancelable: true, clientX: 600, clientY: 300}));
+          return true;
+        """)
+        if not dispatched:
+            return False
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if js(t, "return document.querySelectorAll('.ctx-menu .ctx-item').length > 0"):
+                return True
+            time.sleep(0.1)
+        return False
+
     # ── phase A: the right-click menu carries the five routes in order
-    a = js(t, r"""
-      const rc = document.querySelector('.refcrop');
-      if (!rc) return null;
-      rc.dispatchEvent(new MouseEvent('contextmenu',
-        {bubbles: true, cancelable: true, clientX: 600, clientY: 300}));
-      return [...document.querySelectorAll('.ctx-menu .ctx-item')]
-        .map(b => `${b.textContent}::${b.disabled}`);
-    """)
+    a = None
+    if open_menu_and_wait():
+        a = js(t, r"""
+          return [...document.querySelectorAll('.ctx-menu .ctx-item')]
+            .map(b => `${b.textContent}::${b.disabled}`);
+        """)
     a_ok = (a is not None
             and a == ["Select in grid::false", "Open full image::false",
                       "Open roll::false", "Open roll path::false",
@@ -7028,35 +7047,31 @@ def c66_refcrop_image_menu(t):
     b_ok = b_sel == [str(pick["faceId"])]
 
     # ── phase C: the menu's Select in grid lands the same selection
-    c_ok = js(t, r"""
-      const rc = document.querySelector('.refcrop');
-      if (!rc) return false;
-      rc.dispatchEvent(new MouseEvent('contextmenu',
-        {bubbles: true, cancelable: true, clientX: 600, clientY: 300}));
-      const it = [...document.querySelectorAll('.ctx-menu .ctx-item')]
-        .find(x => x.textContent === 'Select in grid');
-      if (!it) return false;
-      it.click();
-      return true;
-    """)
+    c_ok = False
+    if open_menu_and_wait():
+        c_ok = js(t, r"""
+          const it = [...document.querySelectorAll('.ctx-menu .ctx-item')]
+            .find(x => x.textContent === 'Select in grid');
+          if (!it) return false;
+          it.click();
+          return true;
+        """)
     time.sleep(0.8)
     c_sel = js(t, "return [...document.querySelectorAll('.face-card.selected')].map(c => c.getAttribute('data-face-id'))")
     c_ok = c_ok and c_sel == [str(pick["faceId"])]
 
     # ── phase D: Remove reference face drops the row (the mock's ×
     #    suppression) and closes the menu
-    d = js(t, r"""
-      const before = document.querySelectorAll('.refcrop').length;
-      const rc = document.querySelector('.refcrop');
-      if (!rc || before === 0) return null;
-      rc.dispatchEvent(new MouseEvent('contextmenu',
-        {bubbles: true, cancelable: true, clientX: 600, clientY: 300}));
-      const it = [...document.querySelectorAll('.ctx-menu .ctx-item')]
-        .find(x => x.textContent === 'Remove reference face');
-      if (!it) return null;
-      it.click();
-      return {before, after: 0};
-    """)
+    d_before = js(t, "return document.querySelectorAll('.refcrop').length")
+    d = None
+    if d_before >= 1 and open_menu_and_wait():
+        d = js(t, r"""
+          const it = [...document.querySelectorAll('.ctx-menu .ctx-item')]
+            .find(x => x.textContent === 'Remove reference face');
+          if (!it) return null;
+          it.click();
+          return {before: arguments[0], after: 0};
+        """, d_before)
     time.sleep(0.8)
     d_after = js(t, "return document.querySelectorAll('.refcrop').length")
     d_ok = (d is not None and d["before"] >= 1 and d_after == d["before"] - 1)
