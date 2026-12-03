@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 21.1** (#357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 21.2** (#358/#359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -2028,6 +2028,16 @@ setup dialog that edits it is #303):
      unless the user scrolled up (scroll-lock on manual scroll-up,
      re-engaged at the bottom). The pane shows the process state
      (`running` / `exit n` / `killed`) and the elapsed time while running.
+     The child's log is capped (the newest `MAX_LINES` lines, oldest
+     dropped); when a poll reports `dropped` past the pane's cursor — the
+     pane fell behind the window, so some lines were lost to the cap —
+     the pane inserts one visible gap line (`… N earlier line(s)
+     dropped …`) before the newly appended lines, never silently
+     skipping, and keeps the viewport rendering only the tail so the
+     pane stays cheap on huge imports. The cursor is absolute
+     (backend-design §7), so the poll chain never goes stale, the
+     running → exit flip is always observed, and a clean exit still
+     triggers the snapshot refresh.
    - **After the run**: a successful exit (code 0) triggers a snapshot
      refresh — the new faces appear in the rolls tree by the normal
      external-change rule; a non-zero exit or a kill leaves the captured
