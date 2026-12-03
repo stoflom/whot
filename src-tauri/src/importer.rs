@@ -390,7 +390,7 @@ mod tests {
     // #323 — a poisoned runner lock (a PANIC while another thread held
     // it) must not drop the import's state or its log: the guarded
     // data is still valid — the helpers recover via into_inner.
-    use super::{ImportRunner, drain};
+    use super::{ImportRunner, drain, MAX_LINES};
     use std::sync::Arc;
 
     /// poison `m` from a thread that panics while holding it
@@ -431,6 +431,45 @@ mod tests {
         // stop() recovers the same lock and kills the child
         assert!(runner.stop().unwrap(), "stop reaps the live child");
         assert!(!runner.status(0).running, "the child is gone after stop");
+    }
+
+    #[test]
+    fn rolling_window_counts_drops_and_keeps_the_tail_absolute() {
+        // #359: past MAX_LINES the oldest lines are dropped and COUNTED —
+        // the pane's cursor is absolute, so it never goes stale and the
+        // gap is always surfaced (never invented, never silent)
+        let runner = Arc::new(ImportRunner::new());
+        {
+            let mut win = runner.shared.lock().unwrap();
+            for i in 0..(MAX_LINES + 137) {
+                win.push(format!("line-{i}"));
+            }
+        }
+        // a fresh pane (cursor 0) sees the window tail + the gap count
+        let st = runner.status(0);
+        assert_eq!(st.dropped, 137, "drops are counted, never silent");
+        assert_eq!(st.next_since, MAX_LINES + 137);
+        assert_eq!(st.lines.len(), MAX_LINES, "the newest lines survive");
+        assert_eq!(
+            st.lines.last().unwrap(),
+            &format!("line-{}", MAX_LINES + 136)
+        );
+        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        // a pane whose cursor fell behind the window start (since < dropped)
+        // gets the whole window — lines [since..dropped) are GONE, and the
+        // pane marks the gap via `dropped`
+        let st = runner.status(10);
+        assert_eq!(st.dropped, 137);
+        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        // a caught-up pane sees only what it missed
+        let st = runner.status(MAX_LINES + 137 - 3);
+        assert_eq!(st.lines.len(), 3);
+        assert_eq!(st.lines.first().unwrap(), &format!("line-{}", MAX_LINES + 134));
+        // a bogus cursor (past the total) clips to an empty slice,
+        // never to a panic
+        let st = runner.status(usize::MAX);
+        assert!(st.lines.is_empty());
+        assert_eq!(st.next_since, MAX_LINES + 137);
     }
 
     #[test]

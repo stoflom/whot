@@ -132,3 +132,57 @@ describe("ImportPane — the onImported poll chain (#247)", () => {
     expect(n).toBe(0);                   // the snapshot refresh was lost
   });
 });
+
+describe("ImportPane — the capped-log gap marker (#359)", () => {
+  const EARLY: ImportStatus = {
+    running: true, killed: false, exitCode: null,
+    elapsed: 2, nextSince: 2, dropped: 0, lines: ["early-one", "early-two"],
+  };
+  // the backend window was trimmed: dropped = 8 (window start), total = 10 —
+  // the pane fell behind by 6 lines, which are gone
+  const LATE: ImportStatus = {
+    running: true, killed: false, exitCode: null,
+    elapsed: 9, nextSince: 10, dropped: 8, lines: ["late-one", "late-two"],
+  };
+
+  it("marks the gap and keeps appending instead of going stale", async () => {
+    invoke.mockImplementation((cmd: string, args: { since?: number }) => {
+      if (cmd === "get_import_status") {
+        const since = args?.since ?? 0;
+        return Promise.resolve(since < 2 ? EARLY : LATE);
+      }
+      return Promise.resolve({ dbPath: "/arc/faces.db", dbExists: true });
+    });
+    const { container } = render(pane(vi.fn()));
+    await act(async () => {});            // tick 1 — early lines, no gap yet
+    expect(container.textContent).toContain("early-one");
+    expect(container.textContent).not.toContain("dropped");
+    await act(async () => vi.advanceTimersByTimeAsync(300)); // running cadence
+    expect(container.textContent).toContain("late-one");
+    expect(container.textContent).toContain("late-two");
+    // the 6 missing lines (absolute idx 2..8) are marked, not invented
+    expect(container.textContent).toContain("6 earlier lines dropped");
+    await act(async () => vi.advanceTimersByTimeAsync(300)); // tick 3
+    const calls = invoke.mock.calls
+      .filter((c) => c[0] === "get_import_status")
+      .map((c) => c[1]);
+    expect(calls[calls.length - 1]).toEqual({ since: 10 });
+  });
+
+  it("keeps the rendered tail bounded on huge imports", async () => {
+    const BIG: ImportStatus = {
+      running: true, killed: false, exitCode: null,
+      elapsed: 3, nextSince: 5100, dropped: 0,
+      lines: Array.from({ length: 5100 }, (_, i) => `line-${i}`),
+    };
+    program([BIG]);
+    const { container } = render(pane(vi.fn()));
+    await act(async () => {}); // one poll with a 5100-line window
+    const log = container.querySelector("pre.import-log")!;
+    expect(log.textContent).toContain("earlier lines hidden");
+    expect(log.textContent).not.toContain("line-0");   // the tail survives
+    expect(log.textContent).toContain("line-5099");
+    // 1 marker + 4999 lines = the 5000-line budget, no unbounded growth
+    expect(log.textContent!.split("\n").length).toBeLessThanOrEqual(5000);
+  });
+});
