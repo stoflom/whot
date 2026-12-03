@@ -7769,6 +7769,156 @@ def c75_export_numbered_tick(t):
            f"saved={saved} (calls before={before}) closed={closed}")
 
 
+
+def c76_roll_branch_hides_import_pane(t):
+    """v21.1 (#357): a branch click HIDES the import pane (the selected
+    branch's thumbnails open while the pane stays mounted + polling) —
+    the chip ('View the import dialog again') reveals it again on the
+    same directory, and ✕ closes it entirely (no host, no chip)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
+    time.sleep(1.2)
+
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const dirOf = p => { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+      const dirs = new Map();
+      for (const im of snap.images) {
+        const d = dirOf(im.primary_path);
+        dirs.set(d, (dirs.get(d) || 0) + 1);
+      }
+      // the pane target: the dir with the most direct images (any depth)
+      let target = null, best = 0;
+      for (const [d, n] of dirs) {
+        if (n >= 1 && n > best) { best = n; target = d; }
+      }
+      // a SIBLING branch to click: another dir with direct images under
+      // the target's parent (both headers visible once the drill opens
+      // the parent chain) — a different branch, same expanded parent
+      const parent = target.slice(0, target.lastIndexOf('/'));
+      let other = null, nbest = -1;
+      for (const [d, n] of dirs) {
+        if (d === target) continue;
+        if (d.slice(0, d.lastIndexOf('/')) !== parent) continue;
+        if (n > nbest) { nbest = n; other = d; }
+      }
+      // fallback: the target's parent (an ancestor — always visible after the drill)
+      if (other === null) other = parent;
+      return {target, other};
+    """)
+    if pick is None or pick["target"] is None or pick["other"] is None:
+        record("C76 Rolls branch click hides the import pane (#357)", True,
+               "need a pane-target + a sibling branch — vacuous")
+        return
+
+    # drill the target (its ⇩ is only visible once expanded)
+    def drill(path):
+        segs = [s for s in path.strip('/').split('/') if s]
+        for i, seg in enumerate(segs):
+            last = i == len(segs) - 1
+            state = js(t, r"""
+              const prefix = arguments[0], seg = arguments[1], last = arguments[2];
+              let container = document.querySelector('.rolls');
+              for (const p of prefix) {
+                const s = [...container.children].find(x => x.classList.contains('roll') &&
+                  x.querySelector(':scope > .roll-header .roll-path')?.textContent.trim() === p);
+                if (!s) return 'no-parent';
+                container = s.querySelector(':scope > .roll-children');
+                if (!container) return 'closed-parent';
+              }
+              const target = [...container.children].find(x => x.classList.contains('roll') &&
+                x.querySelector(':scope > .roll-header .roll-path')?.textContent.trim() === seg);
+              if (!target) return 'not-found';
+              const isOpen = !!target.querySelector(':scope > .roll-children');
+              if (last || !isOpen) target.querySelector(':scope > .roll-header').click();
+              return 'ok';
+            """, segs[:i], seg, last)
+            time.sleep(0.6)
+            if state != "ok":
+                return False
+        return True
+
+    drill_ok = drill(pick["target"])
+
+    def state():
+        return js(t, r"""
+          const host = document.querySelector('.import-pane-host');
+          const chip = document.querySelector('.import-reopen');
+          return {
+            hasHost: !!host,
+            hidden: !!host?.classList.contains('hidden'),
+            // the host is the visibility root — the pane inside a hidden
+            // host reports its own display, so read the host's
+            paneVisible: !!host && getComputedStyle(host).display !== 'none',
+            thumbs: document.querySelectorAll('.rolls-thumbs .img-thumb').length,
+            chip: !!chip,
+            chipTitle: chip?.title ?? null,
+            head: document.querySelector('.rolls-thumbs-head')?.textContent?.trim() ?? null,
+          };
+        """)
+
+    # phase A — open the pane via the branch's ⇩ route
+    js(t, r"""
+      const hdr = document.querySelector(`.roll-header[data-path="${arguments[0]}"]`);
+      const btn = [...(hdr?.querySelectorAll('.roll-actions button') ?? [])]
+        .find(b => (b.title ?? '').startsWith('Re-import'));
+      btn?.click();
+    """, pick["target"])
+    time.sleep(1.4)
+    open_s = state()
+    # wait for the pane to paint (the ⇩ route remounts it)
+    wait_deadline = time.time() + 4
+    while time.time() < wait_deadline and not (open_s["hasHost"] and open_s["paneVisible"]):
+        time.sleep(0.4)
+        open_s = state()
+
+    # phase B — click the SIBLING branch header: the pane hides, the
+    # selected branch's thumbs open, the chip appears
+    js(t, r"""
+      const hdr = document.querySelector(`.roll-header[data-path="${arguments[0]}"]`);
+      hdr?.click();
+    """, pick["other"])
+    time.sleep(1.0)
+    hidden_s = state()
+
+    # phase C — the chip reveals the pane again (same directory, intact)
+    js(t, "document.querySelector('.import-reopen')?.click();")
+    time.sleep(1.0)
+    reopened_s = state()
+
+    # phase D — another click hides it again; the chip is back
+    js(t, r"""
+      const hdr = document.querySelector(`.roll-header[data-path="${arguments[0]}"]`);
+      hdr?.click();
+    """, pick["other"])
+    time.sleep(1.0)
+    hidden2_s = state()
+
+    # phase E — ✕ closes it entirely (no host, no chip — the tree is back)
+    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('✕'))?.click();")
+    time.sleep(1.0)
+    closed_s = state()
+
+    ok = (
+        drill_ok
+        and open_s["hasHost"] and not open_s["hidden"] and open_s["paneVisible"]
+        and open_s["thumbs"] == 0 and not open_s["chip"]
+        and hidden_s["hasHost"] and hidden_s["hidden"] and hidden_s["chip"]
+        and hidden_s["chipTitle"] == pick["target"]
+        and hidden_s["thumbs"] > 0
+        and not hidden_s["paneVisible"]
+        and reopened_s["hasHost"] and not reopened_s["hidden"] and reopened_s["paneVisible"]
+        and not reopened_s["chip"] and reopened_s["thumbs"] == 0
+        and hidden2_s["hidden"] and hidden2_s["chip"]
+        and not closed_s["hasHost"] and not closed_s["chip"] and closed_s["thumbs"] > 0
+    )
+    record("C76 Rolls branch click hides the import pane (#357)", ok,
+           f"drill={drill_ok} target={pick['target']!r} other={pick['other']!r}; "
+           f"open={open_s}; hidden={hidden_s}; reopened={reopened_s}; "
+           f"hidden2={hidden2_s}; closed={closed_s}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -7781,7 +7931,7 @@ def main():
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,
       c71_env_dialog, c72_edit_accept_typed_text, c73_edit_note_field,
-      c74_dialog_group_add_flush, c75_export_numbered_tick):
+      c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
