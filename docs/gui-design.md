@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 21.0** (#353; v20.1 #331, v20.0 #326, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 21.1** (#357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -502,8 +502,10 @@ setup dialog that edits it is #303):
   **double-click opens the image** (the image detail), the
   context menu carries the image actions (§4.39). This thumbnails pane
   **replaces the person detail/Overview while browsing** (the person
-  detail is Review/Person mode's pane); the import pane (§4.36) keeps
-  precedence while open, and **once an image is open the pane returns
+  detail is Review/Person mode's pane); while the import pane (§4.36) is
+  **open** it keeps the right pane, and a branch click hides that pane
+  (the reopen facility keeps a view back) so the thumbnails render —
+  **once an image is open the pane returns
   to the person detail** for face/person editing (§4.37/§4.39).
 - **Rule bar (bottom)**: always visible when ≥1 face is selected **or a
   stage is live**, in any center-pane view: `N selected · [Apply] [Accept]
@@ -1938,6 +1940,24 @@ setup dialog that edits it is #303):
      tab switches. It is a **pane, not a modal** — the tree, the rolls
      browser and the rule bar stay interactive; only one import pane can
      be open at a time.
+   - **Branch click hides the pane (v21.1, #357)**: clicking a branch
+     header in the directory tree — the header click (toggle + select),
+     its keyboard equivalent (Enter/Space), or the branch menu's
+     *Open roll* entry — selects the branch **and hides the import pane**:
+     the thumbnails view for the selected branch opens in the right
+     pane. Hiding is **not** the ✕ close: the pane stays mounted and keeps
+     its poll chain alive (a clean exit still refreshes the snapshot),
+     and a reopen facility — a small **View the import dialog again** chip
+     at the top of the thumbnails view — reveals it again on the same
+     directory, with its own state (captured log, scroll position,
+     options) intact. The chip shows only while the pane is hidden in
+     Rolls browsing, and never alongside an open image detail. Closing
+     the pane never kills a running import (independent child process).
+     *✕* keeps its explicit semantics: the pane unmounts, the poll chain
+     stops and the facility disappears.
+     Only **one import at a time** (below): while one is running, the
+     pane's *Start* stays refused with an error line — branching into
+     Rolls never merges two runs.
    - **Options**: toggles for the `import_roll.py` CLI flags that make
      sense per roll — `--dry-run`, `--all`,
      `--reimport` (#278, below), `--gpu` (CPU is the default,
@@ -2207,7 +2227,9 @@ setup dialog that edits it is #303):
      its fixed 200–560px drag (the detail views need the width, and
      the right pane is the person detail again).
    - **Precedence**: the import pane (§4.36) keeps the right pane while
-     open (the branch selection may update underneath); the person
+     open; it is hidden — not destroyed — by a branch click (the branch
+     selection updates underneath, the reopen facility keeps a view
+     back). The person
      detail keeps its Review/Person-mode home (§4.38).
 
 40. **The Review lock** ⇒ the lock IS the

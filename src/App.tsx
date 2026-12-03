@@ -255,6 +255,11 @@ export default function App() {
   const [importInitial, setImportInitial] = useState<
     Partial<Omit<ImportOptions, "rollDir">> | null
   >(null);
+  // v21.1 (#357): the import pane's visibility while it is MOUNTED — a
+  // branch click hides it (the pane keeps its poll chain alive), the
+  // reopen chip reveals it again. Never persisted — a boot restores the
+  // pane OPEN (sessionInitial.importDir), the flag always starts false
+  const [importPaneHidden, setImportPaneHidden] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number[] | null>(null);
   // #98 (§4.31) — hover is a ref: the pointer crossing cards must never
   // re-render the app. The highlight is synced imperatively
@@ -1585,7 +1590,11 @@ export default function App() {
   // Identity-stable (setters stable, the root read through the ref —
   // the #98 identity rule).
   const openRollAt = useCallback((absPath: string) => {
+    // v21.1 (#357): a branch click — the header's toggle+select — also
+    // hides the import pane (the thumbnails view opens); an *Open roll*
+    // entry is the same end state
     setRollBranch(absPath);
+    setImportPaneHidden(true);
     const root = rollRootRef.current;
     const rel =
       absPath === "/"
@@ -1599,6 +1608,15 @@ export default function App() {
       setRollOpenSet((prev) => (prev.has(rel) ? prev : new Set(prev).add(rel)));
     }
   }, []);
+  // v21.1 (#357): a branch click — header click (toggle + select) and
+  // its keyboard equivalent (Enter/Space) — selects the branch AND
+  // hides the import pane (thumbnails view opens). Kept mounted and
+  // polling; the reopen chip reveals it. Identity-stable (the
+  // setters are stable)
+  const handleRollBranch = useCallback((path: string) => {
+    setRollBranch(path);
+    setImportPaneHidden(true);
+  }, []);
   // v12.4 (#280): the latest recursive state for the event-time menu
   // read (the #98 identity rule — branchMenu must not churn per toggle)
   const rollRecursiveRef = useRef(rollRecursive);
@@ -1611,6 +1629,7 @@ export default function App() {
   const reimportBranch = useCallback((path: string) => {
     setImportDir(path);
     setImportInitial({ reimport: true });
+    setImportPaneHidden(false); // v21.1 (#357): routes open the pane
     setImageId(null);
     setSplitImageId((cur) => (cur != null ? null : cur));
   }, []);
@@ -1619,6 +1638,7 @@ export default function App() {
   const onImportDir = useCallback((path: string) => {
     setImportDir(path);
     setImportInitial(null);
+    setImportPaneHidden(false); // v21.1 (#357): the trigger opens the pane
   }, []);
   const branchMenu = useCallback(
     (e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, path: string) => {
@@ -2706,7 +2726,7 @@ export default function App() {
               // toggles AND selects; its direct images land in the
               // right-pane thumbnails
               selected={rollBranch}
-              onSelect={setRollBranch}
+              onSelect={handleRollBranch}
               // #265: the open state — session state, survives the
               // grid round-trip that unmounts the pane
               openSet={rollOpenSet}
@@ -2826,65 +2846,89 @@ export default function App() {
           // #174/§4.39: browsing Rolls — the right pane takes the rest
           style={rollsBrowse ? { flex: "1" } : { width: paneSizes.right }}
         >
+          {/* v21.1 (#357): the import pane occupies the right pane while
+              OPEN — hidden (display:none, still mounted + polling) by a
+              branch click; the chip reveals it again. ✕ = the explicit
+              unmount semantics (poll chain stops, facility gone) */}
           {importDir != null ? (
-            // #167 (§4.36): the import pane takes the right pane while
-            // open; a successful run refreshes the snapshot (the new
-            // faces show up in the rolls tree)
-            <ImportPane
-              dir={importDir}
-              // v12.4 (#280): the branch routes pre-check Re-import
-              // (initial resets with the pane — see onClose)
-              initial={importInitial ?? undefined}
-              onClose={() => {
-                setImportDir(null);
-                setImportInitial(null);
-              }}
-              onImported={onImported}
-            />
-          ) : mode === "rolls" && imageId == null ? (
-            // #174 (§4.39): browsing the hierarchy → the selected
-            // branch's direct images (the import pane keeps precedence
-            // above; an OPEN image falls through to DetailPane — §4.37
-            // person editing while the face work is on screen)
-            <RollsThumbs
-              branch={rollBranch}
-              images={branchThumbs.images}
-              hasSubBranches={branchThumbs.deeper}
-              // v12.4 (#280)/§4.39: the branch's recursive-grid state
-              recursive={rollRecursive.has(rollBranch)}
-              sel={imgSel.sel}
-              onClickImage={thumbClick}
-              onOpenImage={openThumb}
-              onContextMenuImage={imageMenu}
-            />
-          ) : (
-          <DetailPane
-            person={displayPerson}
-            refcrops={refcrops}
-            snapshot={snap}
-            faceFilter={faceFilter}
-            onName={renameOrMerge}
-            onNote={paneNote}
-            // #172/#173 (§4.38): the pane's ordered commit — pending
-            // name (rename-merge + re-anchor), note, staged group ops
-            onUpdate={updatePerson}
-            onRemovePerson={paneRemovePerson}
-            // v13.0 (#287): the anchored Merge Similar route — the
-            // §4.28 triage scoped to the pane's person
-            onMergeSimilar={openMergeSimilar}
-            // #145: the detail-pane avatar opens the primary face's full
-            // image in focus mode — the same confirmContext path as the
-            // card double-click / "Open full image" menu entries
-            onOpenPrimary={paneOpenPrimary}
-            // v14.0 (#288): the reference images are interactive — the
-            // context menu routes plus the double-click's Select
-            onSelectRefcrop={paneSelectRefcrop}
-            onOpenRefcropImage={paneOpenRefcropImage}
-            onOpenRefcropRoll={paneOpenRefcropRoll}
-            onOpenRefcropRollPath={paneOpenRefcropRollPath}
-            onRemoveRefcrop={paneRemoveRefcrop}
-          />
-          )}
+            <div className={importPaneHidden ? "import-pane-host hidden" : "import-pane-host"}>
+              {/* #167 (§4.36): the import pane takes the right pane while
+                  open; a successful run refreshes the snapshot (the new
+                  faces show up in the rolls tree) */}
+              <ImportPane
+                dir={importDir}
+                // v12.4 (#280): the branch routes pre-check Re-import
+                // (initial resets with the pane — see onClose)
+                initial={importInitial ?? undefined}
+                onClose={() => {
+                  setImportDir(null);
+                  setImportInitial(null);
+                  setImportPaneHidden(false);
+                }}
+                onImported={onImported}
+              />
+            </div>
+          ) : null}
+          {(importDir == null || importPaneHidden) ? (
+            <>
+              {/* v21.1 (#357): the reopen facility — a small chip above
+                  the thumbnails re-reveals the mounted pane on the same
+                  directory (log, scroll, options intact) */}
+              {importDir != null && rollsBrowse ? (
+                <button
+                  className="import-reopen"
+                  title={importDir}
+                  onClick={() => setImportPaneHidden(false)}
+                >
+                  View the import dialog again
+                </button>
+              ) : null}
+              {mode === "rolls" && imageId == null ? (
+                // #174 (§4.39): browsing the hierarchy → the selected
+                // branch's direct images (an OPEN image falls through to
+                // DetailPane — §4.37 person editing while the face work
+                // is on screen)
+                <RollsThumbs
+                  branch={rollBranch}
+                  images={branchThumbs.images}
+                  hasSubBranches={branchThumbs.deeper}
+                  // v12.4 (#280)/§4.39: the branch's recursive-grid state
+                  recursive={rollRecursive.has(rollBranch)}
+                  sel={imgSel.sel}
+                  onClickImage={thumbClick}
+                  onOpenImage={openThumb}
+                  onContextMenuImage={imageMenu}
+                />
+              ) : (
+                <DetailPane
+                  person={displayPerson}
+                  refcrops={refcrops}
+                  snapshot={snap}
+                  faceFilter={faceFilter}
+                  onName={renameOrMerge}
+                  onNote={paneNote}
+                  // #172/#173 (§4.38): the pane's ordered commit — pending
+                  // name (rename-merge + re-anchor), note, staged group ops
+                  onUpdate={updatePerson}
+                  onRemovePerson={paneRemovePerson}
+                  // v13.0 (#287): the anchored Merge Similar route — the
+                  // §4.28 triage scoped to the pane's person
+                  onMergeSimilar={openMergeSimilar}
+                  // #145: the detail-pane avatar opens the primary face's full
+                  // image in focus mode — the same confirmContext path as the
+                  // card double-click / "Open full image" menu entries
+                  onOpenPrimary={paneOpenPrimary}
+                  // v14.0 (#288): the reference images are interactive — the
+                  // context menu routes plus the double-click's Select
+                  onSelectRefcrop={paneSelectRefcrop}
+                  onOpenRefcropImage={paneOpenRefcropImage}
+                  onOpenRefcropRoll={paneOpenRefcropRoll}
+                  onOpenRefcropRollPath={paneOpenRefcropRollPath}
+                  onRemoveRefcrop={paneRemoveRefcrop}
+                />
+              )}
+            </>
+          ) : null}
         </aside>
       </div>
 
