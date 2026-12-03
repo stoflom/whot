@@ -13,7 +13,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(
 
 const IDLE: ImportStatus = {
   running: false, killed: false, exitCode: null,
-  elapsed: null, nextSince: 0, lines: [],
+  elapsed: null, nextSince: 0, dropped: 0, lines: [],
 };
 
 beforeEach(() => {

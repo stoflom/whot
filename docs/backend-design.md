@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 2.8** (#343) (major.minor per `AGENTS.md`; major = new feature,
+**Version: 2.9** (#359; v2.8 #343) (major.minor per `AGENTS.md`; major = new feature,
 minor = change/correction)
 
 This document describes the **current state only** — no change
@@ -367,11 +367,17 @@ Behaviour rules: gui-design §4.36. Structure:
   process spawns. A re-import with `--dry-run` stays legal (compute
   everything, write nothing).
 - **`ImportState`** — the single `Mutex`-guarded slot in `AppState`:
-  `idle`, or the child `pid`, start `Instant`, append-only line buffer
-  (combined stdout+stderr, capped at `MAX_LINES = 5000`, oldest dropped)
-  and the eventual `Option<i32>` exit code / `killed` marker. Two reader
-  threads (stdout, stderr) push lines; `start_import` refuses while a
-  live child exists (`an import is already running`).
+  `idle`, or the child `pid`, start `Instant`, the eventual `Option<i32>`
+  exit code / `killed` marker. Lines live in ONE rolling window shared
+  with the readers (`Arc<Mutex<LineWindow>>` — combined stdout+stderr,
+  capped at `MAX_LINES = 5000`): every line carries an absolute index
+  (the count of lines produced so far); when the window is trimmed the
+  oldest lines are dropped and the drop is **counted**, so the window's
+  first line is at absolute index `dropped` and `dropped + lines.len()`
+  is the absolute count of lines produced. Two reader threads (stdout,
+  stderr) push lines into the window; `start_import` refuses while a
+  live child exists (`an import is already running`) and resets the
+  window on a fresh run.
   #323: the runner is poison-safe like the DB locks (#318) — a PANIC
   while the state or the shared line buffer is held recovers via
   `into_inner` (log line lost on a poisoned buffer was the user's only
@@ -394,9 +400,24 @@ Behaviour rules: gui-design §4.36. Structure:
   trigger — rolls live in sub-folders, so the walk is recursive;
   a one-level probe would misread them as empty).
 - **`get_import_status(since)`** returns
-  `{ running, killed, exit_code, next_since, lines }` — lines are the
-  buffer slice `[since..]` (the GUI polls and appends; no event
-  plumbing, the poll interval is 300 ms).
+  `{ running, killed, exit_code, next_since, dropped, lines }` — the
+  GUI polls and appends; no event plumbing, the poll interval is 300 ms.
+  The absolute-cursor contract (#359: the old index-into-a-front-trimmed-
+  buffer contract froze the log once the cap kicked in — the pane's
+  `since` cursor no longer matched the trimmed window, so every poll
+  returned an empty slice while the child was still printing):
+  - `next_since` is the **absolute index one past the last line produced**
+    (`dropped + lines.len()`), monotonic for the whole run — the pane's
+    cursor always advances, however many lines are dropped.
+  - `dropped` is the **absolute index of the first line currently in the
+    window** — the number of lines dropped from the capped buffer since
+    the run started (or the run's reset).
+  - `lines` is the slice of the window with absolute index
+    ≥ `max(since, dropped)`. When `since < dropped` the pane has
+    fallen behind the window; the missing lines are gone and the pane
+    marks the gap (it must not invent them).
+  The window is the user's only visibility into the import, so a gap is
+  **always** surfaced to the pane, never silent.
 
 ## 8. Testing
 

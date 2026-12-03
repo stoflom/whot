@@ -17,9 +17,59 @@ pub const IMAGE_SUFFIXES: [&str; 14] = [
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".pef", ".dng", ".cr2", ".cr3", ".nef",
     ".arw", ".rw2", ".orf", // ".heic"/".avif" are NOT the script's — never probe them
 ];
-/// the line buffer never grows without bound: a chatty --recursive scan
-/// of a huge tree must not eat the GUI's memory (oldest lines dropped)
+/// the rolling line buffer never grows without bound: a chatty
+/// --recursive scan of a huge tree must not eat the GUI's memory (the
+/// newest lines win, the oldest are dropped and counted)
 const MAX_LINES: usize = 5000;
+
+/// the rolling line window the readers push into and the pane polls from
+/// (combined stdout+stderr, capped at `MAX_LINES`, oldest dropped — counted
+/// so a gap is always surfaced, never silent). Every line carries an
+/// absolute index: the count of lines produced since the window reset —
+/// so `dropped` is the absolute index of `lines[0]` and `dropped + lines.len()`
+/// is the absolute count of lines produced (#359: the old
+/// index-into-a-front-trimmed-Vec contract froze the pane's cursor once
+/// the cap kicked in).
+struct LineWindow {
+    lines: Vec<String>,
+    /// absolute index of `lines[0]` — the number of lines dropped from
+    /// the window since the last `reset()`
+    dropped: usize,
+}
+
+impl LineWindow {
+    fn new() -> Self {
+        LineWindow { lines: Vec::new(), dropped: 0 }
+    }
+    /// start a fresh run: forget the old lines and the old drop count
+    fn reset(&mut self) {
+        self.lines.clear();
+        self.dropped = 0;
+    }
+    /// push one line, trimming the oldest past the cap (and counting them)
+    fn push(&mut self, line: String) {
+        self.lines.push(line);
+        if self.lines.len() > MAX_LINES {
+            let drop = self.lines.len() - MAX_LINES;
+            self.lines.drain(0..drop);
+            self.dropped += drop;
+        }
+    }
+    /// absolute count of lines produced since the reset
+    fn total(&self) -> usize {
+        self.dropped + self.lines.len()
+    }
+    /// the slice the pane should render: lines with absolute index
+    /// >= `max(since, dropped)`. `since < dropped` means the pane fell
+    /// behind the window — the requested lines are gone; the pane sees
+    /// the gap via `dropped` and marks it, it never invents lines.
+    fn slice(&self, since: usize) -> Vec<String> {
+        let total = self.total();
+        let since = since.min(total).max(0);
+        let from = since.saturating_sub(self.dropped);
+        self.lines[from..].to_vec()
+    }
+}
 
 /// per-roll CLI options, mapped 1:1 onto import_roll.py's argparse
 /// surface (scripts-design §8; the pane's toggles — gui-design §4.36).
@@ -141,8 +191,12 @@ pub struct ImportStatus {
     pub exit_code: Option<i32>,
     /// seconds since the current/last run started (the pane's timer)
     pub elapsed: Option<u64>,
-    /// cursor for the next get_import_status(since) poll
+    /// absolute index one past the last line produced — the pane's cursor
     pub next_since: usize,
+    /// absolute index of the first line currently in the window (the
+    /// number of lines dropped from the capped buffer since the run started)
+    pub dropped: usize,
+    /// the slice of the window with absolute index >= max(since, dropped)
     pub lines: Vec<String>,
 }
 
@@ -152,8 +206,6 @@ pub struct ImportStatus {
 struct ImportState {
     child: Option<Child>,
     started: Option<Instant>,
-    /// lines drained so far out of the shared reader buffer
-    lines: Vec<String>,
     killed: bool,
     exit_code: Option<i32>,
 }
@@ -163,28 +215,12 @@ impl ImportState {
         ImportState {
             child: None,
             started: None,
-            lines: Vec::new(),
             killed: false,
             exit_code: None,
         }
     }
 
-    fn push_line(&mut self, line: String) {
-        self.lines.push(line);
-        if self.lines.len() > MAX_LINES {
-            let drop = self.lines.len() - MAX_LINES;
-            self.lines.drain(0..drop);
-        }
-    }
-
-    fn status(&mut self, shared: &Arc<Mutex<Vec<String>>>, since: usize) -> ImportStatus {
-        // absorb whatever the reader threads have produced
-        // (#323: a poisoned buffer lock must not drop the import log —
-        // recover it; the log is the user's only visibility)
-        let mut buf = recover(shared.lock());
-        for line in buf.drain(..) {
-            self.push_line(line);
-        }
+    fn status(&mut self, shared: &Arc<Mutex<LineWindow>>, since: usize) -> ImportStatus {
         // reap a finished child
         if let Some(mut child) = self.child.take() {
             match child.try_wait() {
@@ -201,29 +237,35 @@ impl ImportState {
                     let _ = child.kill();
                     self.exit_code = child.wait().ok().and_then(|s| s.code());
                     self.killed = true;
-                    self.push_line(format!(
+                    // the synthetic line goes into the shared window —
+                    // the pane's only visibility
+                    recover(shared.lock()).push(format!(
                         "[whot] the import was stopped: the process state could not be read ({e})"
                     ));
                 }
             }
         }
-        let since = since.min(self.lines.len());
+        // (#323: a poisoned buffer lock must not drop the import log —
+        // recover it; the log is the user's only visibility)
+        let win = recover(shared.lock());
+        let total = win.total();
         ImportStatus {
             running: self.child.is_some(),
             killed: self.killed,
             exit_code: self.exit_code,
             elapsed: self.started.map(|s| s.elapsed().as_secs()),
-            next_since: self.lines.len(),
-            lines: self.lines[since..].to_vec(),
+            next_since: total,
+            dropped: win.dropped,
+            lines: win.slice(since),
         }
     }
 }
 
 /// the import slot held in AppState (backend-design §1): the Mutex-guarded
-/// state + the one shared line buffer the reader threads push into
+/// state + the one shared rolling line window the reader threads push into
 pub struct ImportRunner {
     state: Mutex<ImportState>,
-    shared: Arc<Mutex<Vec<String>>>,
+    shared: Arc<Mutex<LineWindow>>,
 }
 
 /// #323 — a poisoned runner lock (a PANIC while some other thread held
@@ -244,7 +286,7 @@ impl ImportRunner {
     pub fn new() -> Self {
         ImportRunner {
             state: Mutex::new(ImportState::new()),
-            shared: Arc::new(Mutex::new(Vec::new())),
+            shared: Arc::new(Mutex::new(LineWindow::new())),
         }
     }
     /// spawn the child (refusing while one is live) and start the two
@@ -285,10 +327,9 @@ impl ImportRunner {
         let stdout = child.stdout.take().expect("stdout piped");
         let stderr = child.stderr.take().expect("stderr piped");
 
-        // fresh run: the buffer is the readers' — cleared before they start
-        // (#323: recover, never drop, a poisoned buffer lock)
-        recover(self.shared.lock()).clear();
-        st.lines.clear();
+        // fresh run: the window is the readers' — reset it before they
+        // start (#323: recover, never drop, a poisoned buffer lock)
+        recover(self.shared.lock()).reset();
         st.killed = false;
         st.exit_code = None;
         st.started = Some(Instant::now());
@@ -333,19 +374,12 @@ impl Default for ImportRunner {
     }
 }
 
-/// drain one pipe into the shared line buffer (combined stdout+stderr)
-fn drain<R: std::io::Read>(pipe: R, lines: &Arc<Mutex<Vec<String>>>) {
+/// drain one pipe into the shared rolling window (combined stdout+stderr)
+fn drain<R: std::io::Read>(pipe: R, lines: &Arc<Mutex<LineWindow>>) {
     for line in BufReader::new(pipe).lines() {
         match line {
             // #323: a poisoned buffer lock must not eat the import log
-            Ok(l) => {
-                let mut buf = recover(lines.lock());
-                buf.push(l);
-                if buf.len() > MAX_LINES {
-                    let drop = buf.len() - MAX_LINES;
-                    buf.drain(0..drop);
-                }
-            }
+            Ok(l) => recover(lines.lock()).push(l),
             Err(_) => break,
         }
     }
@@ -356,7 +390,7 @@ mod tests {
     // #323 — a poisoned runner lock (a PANIC while another thread held
     // it) must not drop the import's state or its log: the guarded
     // data is still valid — the helpers recover via into_inner.
-    use super::{ImportRunner, drain};
+    use super::{ImportRunner, drain, MAX_LINES};
     use std::sync::Arc;
 
     /// poison `m` from a thread that panics while holding it
@@ -397,6 +431,45 @@ mod tests {
         // stop() recovers the same lock and kills the child
         assert!(runner.stop().unwrap(), "stop reaps the live child");
         assert!(!runner.status(0).running, "the child is gone after stop");
+    }
+
+    #[test]
+    fn rolling_window_counts_drops_and_keeps_the_tail_absolute() {
+        // #359: past MAX_LINES the oldest lines are dropped and COUNTED —
+        // the pane's cursor is absolute, so it never goes stale and the
+        // gap is always surfaced (never invented, never silent)
+        let runner = Arc::new(ImportRunner::new());
+        {
+            let mut win = runner.shared.lock().unwrap();
+            for i in 0..(MAX_LINES + 137) {
+                win.push(format!("line-{i}"));
+            }
+        }
+        // a fresh pane (cursor 0) sees the window tail + the gap count
+        let st = runner.status(0);
+        assert_eq!(st.dropped, 137, "drops are counted, never silent");
+        assert_eq!(st.next_since, MAX_LINES + 137);
+        assert_eq!(st.lines.len(), MAX_LINES, "the newest lines survive");
+        assert_eq!(
+            st.lines.last().unwrap(),
+            &format!("line-{}", MAX_LINES + 136)
+        );
+        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        // a pane whose cursor fell behind the window start (since < dropped)
+        // gets the whole window — lines [since..dropped) are GONE, and the
+        // pane marks the gap via `dropped`
+        let st = runner.status(10);
+        assert_eq!(st.dropped, 137);
+        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        // a caught-up pane sees only what it missed
+        let st = runner.status(MAX_LINES + 137 - 3);
+        assert_eq!(st.lines.len(), 3);
+        assert_eq!(st.lines.first().unwrap(), &format!("line-{}", MAX_LINES + 134));
+        // a bogus cursor (past the total) clips to an empty slice,
+        // never to a panic
+        let st = runner.status(usize::MAX);
+        assert!(st.lines.is_empty());
+        assert_eq!(st.next_since, MAX_LINES + 137);
     }
 
     #[test]

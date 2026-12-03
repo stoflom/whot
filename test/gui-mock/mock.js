@@ -59,6 +59,8 @@
       exitCode: imp.exit,
       elapsed: imp.started ? Math.floor((Date.now() - imp.started) / 1000) : null,
       nextSince: imp.lines.length,
+      // #359: the mock never trims (its runs are tiny), so nothing is dropped
+      dropped: 0,
       lines: imp.lines.slice(s),
     };
   };
