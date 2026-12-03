@@ -445,6 +445,31 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
   word-break: break-word;
 }
 
+/* v21.1 (#357): the import pane's host — hidden by a branch click
+   (display:none, still mounted + polling); the chip reveals it again */
+.import-pane-host { height: 100%; }
+.import-pane-host.hidden { display: none; }
+
+/* v21.1 (#357): the reopen facility — a small chip above the
+   thumbnails view, visible while the pane is hidden */
+.import-reopen {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.6rem 0;
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--dim);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.6rem;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.import-reopen:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 /* ---------------------------------------------------------------- rolls */
 
 .rolls { display: flex; flex-direction: column; gap: 0.6rem; }
