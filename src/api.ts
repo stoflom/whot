@@ -262,8 +262,12 @@ export interface ImportStatus {
   exitCode: number | null;
   /** seconds since the current/last run started */
   elapsed: number | null;
-  /** cursor for the next poll */
+  /** absolute index one past the last line produced — the pane's cursor */
   nextSince: number;
+  /** absolute index of the first line currently in the window — the
+      number of lines dropped from the capped buffer since the run started */
+  dropped: number;
+  /** the window slice with absolute index >= max(since, dropped) */
   lines: string[];
 }
 /** fs probe: does the path hold ≥ 1 image at ANY depth (#169,

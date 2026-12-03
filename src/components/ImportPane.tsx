@@ -14,6 +14,11 @@ import { pollDelayMs } from "../importPoll";
 // an independent child process (the backend owns the process; this pane
 // only starts/stops it and polls get_import_status).
 
+/** the viewport renders only the tail — the log grows to the
+    process's output, never beyond this (one gap marker included);
+    backend-design §7 caps the buffer at MAX_LINES = 5000 too */
+const MAX_DISPLAY_LINES = 5000;
+
 interface Props {
   /** the not-yet-imported directory the path filter handed us */
   dir: string;
@@ -49,6 +54,14 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
   const [dbExists, setDbExists] = useState(true);
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // #359 — the pane's log tail, kept bounded so the viewport stays cheap
+  // on huge imports; the marker line is part of the budget
+  const trimLog = (lines: string[]): string[] => {
+    if (lines.length <= MAX_DISPLAY_LINES) return lines;
+    const keep = MAX_DISPLAY_LINES - 1;
+    const hidden = lines.length - keep;
+    return [`… ${hidden} earlier line${hidden === 1 ? "" : "s"} hidden …`, ...lines.slice(hidden)];
+  };
 
   // stdout viewport: auto-follow the tail unless the user scrolled up
   // (scroll-lock), re-engaged at the bottom; the buffer lives in the
@@ -91,14 +104,29 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
           failures = 0;
           setError(null);
         }
-        sinceRef.current = s.nextSince;
-        runningRef.current = s.running;
-        if (s.lines.length > 0) {
-          linesRef.current = [...linesRef.current, ...s.lines];
+        // #359: the log window is capped — when a poll reports `dropped`
+        // past the pane's cursor, the lines the pane never received were
+        // lost to the cap. Mark the gap (the log is the user's only
+        // visibility) and keep appending from the window's tail instead
+        // of going stale — the cursor is absolute, so it always advances.
+        const gap = s.dropped - sinceRef.current;
+        let gapAdded = false;
+        if (gap > 0) {
+          linesRef.current = [
+            ...linesRef.current,
+            `… ${gap} earlier line${gap === 1 ? "" : "s"} dropped (the log buffer is capped)`,
+          ];
+          gapAdded = true;
+        }
+        if (s.lines.length > 0) linesRef.current = [...linesRef.current, ...s.lines];
+        if (gapAdded || s.lines.length > 0) {
+          linesRef.current = trimLog(linesRef.current);
           setStatus({ ...s, lines: linesRef.current });
         } else if (s.running !== prevRunning || s.exitCode !== null) {
           setStatus({ ...s, lines: linesRef.current });
         }
+        sinceRef.current = s.nextSince;
+        runningRef.current = s.running;
         if (prevRunning && !s.running && s.exitCode === 0 && !s.killed) {
           onImported(); // successful run — the faces are in the DB now
         }

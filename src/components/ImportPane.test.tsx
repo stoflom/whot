@@ -18,11 +18,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(
 
 const RUNNING: ImportStatus = {
   running: true, killed: false, exitCode: null,
-  elapsed: 2, nextSince: 5, lines: ["importing…"],
+  elapsed: 2, nextSince: 5, dropped: 0, lines: ["importing…"],
 };
 const DONE: ImportStatus = {
   running: false, killed: false, exitCode: 0,
-  elapsed: 9, nextSince: 5, lines: [],
+  elapsed: 9, nextSince: 5, dropped: 0, lines: [],
 };
 
 beforeEach(() => {
