@@ -1,41 +1,159 @@
-// #214 — the incremental-mount reveal rule.
+// #358 — the bounded-window centre-grid rule (gui-design rule 31,
+// v22.0): the grid mounts only the sections in and just beyond the
+// viewport; estimated heights keep the scroll geometry cheap.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import {
+  estimateSectionHeight,
+  estimatePrefix,
+  estimateTotalHeight,
+  findSectionAt,
+  windowForScroll,
+  windowForTarget,
+  EST_GAP_PX,
+  WINDOW_BEFORE,
+  WINDOW_PREFETCH_PX,
+  REVEAL_MARGIN,
   GRID_MOUNT_INITIAL,
   growLimit,
-  mountLimitFor,
-  REVEAL_MARGIN,
 } from "./gridMount";
 
-describe("mountLimitFor (#214)", () => {
-  it("grows the prefix to include the target plus the margin", () => {
-    expect(mountLimitFor(100, 20, GRID_MOUNT_INITIAL)).toBe(20 + 1 + REVEAL_MARGIN);
-    expect(mountLimitFor(100, 0, GRID_MOUNT_INITIAL)).toBe(GRID_MOUNT_INITIAL);
-    expect(mountLimitFor(100, 30, 12)).toBe(30 + 1 + REVEAL_MARGIN);
+const SECTION_FACES = 4; // ~one row per section
+const makeSections = (n: number, faces = SECTION_FACES) =>
+  Array.from({ length: n }, (_, i) => ({ faceIds: Array.from({ length: faces }, (_, j) => i * 10 + j) }));
+
+describe("estimateSectionHeight (#358)", () => {
+  it("stays order-correct across sizes", () => {
+    expect(estimateSectionHeight(1)).toBeGreaterThan(0);
+    expect(estimateSectionHeight(4)).toBe(estimateSectionHeight(1)); // one row — flat per 4
+    expect(estimateSectionHeight(5)).toBeGreaterThan(estimateSectionHeight(4));
+    expect(estimateSectionHeight(8)).toBeGreaterThan(estimateSectionHeight(4));
   });
 
-  it("clamps to the section count", () => {
-    expect(mountLimitFor(8, 7, GRID_MOUNT_INITIAL)).toBe(8);
-    expect(mountLimitFor(12, 3, GRID_MOUNT_INITIAL)).toBe(GRID_MOUNT_INITIAL);
-  });
-
-  it("never shrinks an already-deeper prefix", () => {
-    expect(mountLimitFor(100, 5, 60)).toBe(60);
-    expect(mountLimitFor(100, 50, 60)).toBe(60);
-  });
-
-  it("leaves the limit untouched for a missing target", () => {
-    expect(mountLimitFor(100, -1, GRID_MOUNT_INITIAL)).toBe(GRID_MOUNT_INITIAL);
+  it("is within 10% of the measured single-row section (the live DOM)", () => {
+    // measured on the live DOM (review grid, 1600×1000, one face):
+    // 42 header + ~247 card + ~19 padding/border → ~308px
+    expect(estimateSectionHeight(1)).toBeGreaterThan(277);
+    expect(estimateSectionHeight(1)).toBeLessThan(339);
   });
 });
 
-describe("growLimit (#214)", () => {
-  it("grows geometrically so deep targets converge in a few steps", () => {
-    expect(growLimit(GRID_MOUNT_INITIAL)).toBe(GRID_MOUNT_INITIAL + 8);
+describe("estimatePrefix / estimateTotalHeight (#358)", () => {
+  it("is a consistent prefix sum over the sections", () => {
+    const sections = makeSections(10);
+    const prefix = estimatePrefix(sections);
+    expect(prefix.length).toBe(11);
+    expect(prefix[0]).toBe(0);
+    for (let i = 1; i < prefix.length; i++) {
+      expect(prefix[i]).toBeGreaterThan(prefix[i - 1]);
+    }
+    expect(estimateTotalHeight(sections)).toBe(prefix[prefix.length - 1]);
+  });
+
+  it("applies measured heights over the estimates", () => {
+    const sections = makeSections(4).map((_s, i) => ({ key: `rev-${i}`, faceIds: [0] }));
+    const measured = { "rev-1": 777 };
+    const prefix = estimatePrefix(sections, measured);
+    expect(prefix[2] - prefix[1]).toBe(777 + EST_GAP_PX); // measured height + the gap
+    // unmeasured sections fall back to the estimate
+    expect(prefix[1] - prefix[0]).toBe(estimateSectionHeight(1) + EST_GAP_PX);
+  });
+});
+
+describe("findSectionAt (#358)", () => {
+  it("finds the section whose estimated range contains y", () => {
+    const sections = makeSections(4);
+    const prefix = estimatePrefix(sections);
+    expect(findSectionAt(prefix, 0)).toBe(0);
+    expect(findSectionAt(prefix, prefix[1] - 1)).toBe(0);
+    expect(findSectionAt(prefix, prefix[1])).toBe(1);
+    expect(findSectionAt(prefix, prefix[4] - 1)).toBe(3);
+    expect(findSectionAt(prefix, prefix[4])).toBe(3); // past the end → last
+  });
+});
+
+describe("windowForScroll (#358)", () => {
+  const sections = makeSections(10);
+  const viewportH = 600;
+
+  it("covers the viewport plus the prefetch within the list", () => {
+    const prefix = estimatePrefix(sections);
+    for (const scrollTop of [0, 500, 900]) {
+      const win = windowForScroll(scrollTop, viewportH, sections);
+      expect(win.end).toBeGreaterThan(win.start);
+      expect(win.end).toBeLessThanOrEqual(sections.length);
+      expect(win.start).toBeGreaterThanOrEqual(0);
+      // the window must cover the region [scrollTop, scrollTop + viewportH]
+      // — the user never sees an unmounted region in the middle
+      expect(prefix[win.start]).toBeLessThanOrEqual(scrollTop + 1);
+      expect(prefix[win.end]).toBeGreaterThanOrEqual(scrollTop + viewportH - 1);
+    }
+  });
+
+  it("clamps a place beyond the list's end to the last sections", () => {
+    const win = windowForScroll(9000, viewportH, sections);
+    expect(win.start).toBeLessThanOrEqual(sections.length - 1);
+    expect(win.end).toBe(sections.length);
+  });
+
+  it("slides as the scroll place moves", () => {
+    const top = windowForScroll(0, viewportH, sections);
+    const bottom = windowForScroll(3000, viewportH, sections);
+    expect(top.start).toBe(0);
+    expect(bottom.start).toBeGreaterThan(top.start);
+    expect(bottom.end).toBeLessThanOrEqual(sections.length);
+  });
+
+  it("keeps WINDOW_BEFORE sections of context above the anchor", () => {
+    const prefix = estimatePrefix(sections);
+    const y = prefix[5];
+    const win = windowForScroll(y, viewportH, sections);
+    expect(win.start).toBeLessThanOrEqual(findSectionAt(prefix, y));
+    expect(win.end).toBeGreaterThan(findSectionAt(prefix, y));
+    expect(win.end - win.start).toBeLessThanOrEqual(sections.length);
+  });
+
+  it("never mounts zero sections at the top", () => {
+    const win = windowForScroll(0, viewportH, sections);
+    expect(win.end).toBeGreaterThanOrEqual(1);
+  });
+
+  it("handles an empty grid", () => {
+    expect(windowForScroll(0, viewportH, [])).toEqual({ start: 0, end: 0 });
+  });
+});
+
+describe("windowForTarget (#358 — the reveal rule)", () => {
+  it("mounts the target plus the reveal margin", () => {
+    const win = windowForTarget(20, 100);
+    expect(win.start).toBe(20 - WINDOW_BEFORE);
+    expect(win.end).toBe(20 + 1 + REVEAL_MARGIN);
+  });
+
+  it("clamps the window to the section count", () => {
+    const win = windowForTarget(99, 100);
+    expect(win.end).toBe(100);
+    expect(win.start).toBeLessThanOrEqual(99);
+    const low = windowForTarget(0, 100);
+    expect(low.start).toBe(0);
+    expect(low.end).toBe(1 + REVEAL_MARGIN);
+  });
+
+  it("keeps the window non-empty even for a missing target", () => {
+    expect(windowForTarget(-1, 100)).toEqual({ start: 0, end: GRID_MOUNT_INITIAL });
+  });
+});
+
+describe("growLimit (#225 — the branch-thumbs surface, retained)", () => {
+  it("grows geometrically so a deep scroll converges in a few steps", () => {
     let n = GRID_MOUNT_INITIAL;
-    for (let i = 0; i < 12; i++) n = growLimit(n);
-    expect(n).toBeGreaterThanOrEqual(995);
+    let hits = 0;
+    while (n < 5000) {
+      n = growLimit(n);
+      hits++;
+    }
+    expect(n).toBeGreaterThanOrEqual(5000);
+    expect(hits).toBeLessThanOrEqual(16);
   });
 
   it("never grows by less than the step", () => {
@@ -44,27 +162,9 @@ describe("growLimit (#214)", () => {
   });
 });
 
-// #225 (F-M4) — the same rule now windows every heavy surface: the
-// person grid, the image-detail grid and the focus film roll share the
-// App-owned prefix (the reveal rule stays review-only by construction —
-// those effects gate on mode), and RollsThumbs windows its branch thumbs
-// in-pane with its own limit (reset per branch). These tests pin the
-// growth contract the new surfaces rely on.
-describe("growLimit (#225 — the extended surfaces)", () => {
-  it("converges on a flat 5k branch in a handful of sentinel hits", () => {
-    // RollsThumbs' worst case: one flat directory, thousands of thumbs
-    let n = GRID_MOUNT_INITIAL;
-    let hits = 0;
-    while (n < 5000) {
-      n = growLimit(n);
-      hits++;
-    }
-    expect(n).toBeGreaterThanOrEqual(5000);
-    expect(hits).toBeLessThanOrEqual(16); // geometric: ~15 hits for 5k
-  });
-
-  it("the first sentinel hit already covers a small branch/person view", () => {
-    // a person with a handful of sections never windowing-paints twice
-    expect(growLimit(GRID_MOUNT_INITIAL)).toBeGreaterThanOrEqual(20);
+describe("WINDOW_PREFETCH_PX / REVEAL_MARGIN constants", () => {
+  it("keep the interim prefetch bounded", () => {
+    expect(WINDOW_PREFETCH_PX).toBeGreaterThan(0);
+    expect(REVEAL_MARGIN).toBeGreaterThan(0);
   });
 });

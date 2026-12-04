@@ -265,6 +265,12 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
 .face-sections { display: flex; flex-direction: column; gap: 1rem; }
 
+/* #358: the virtualised grid — the spacer gives the scroll container its
+   estimated total height and the window sections sit absolutely on it */
+.grid-spacer { position: relative; width: 100%; }
+.grid-window { display: flex; flex-direction: column; gap: 1rem; }
+.film-roll .grid-window { gap: 0.4rem; }
+
 .face-section {
   background: var(--panel);
   border: 1px solid var(--border);

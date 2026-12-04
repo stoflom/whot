@@ -773,7 +773,10 @@ def c7_single_section_selectall(t):
         record("C7 one-face section select-all", True,
                "no one-face sections in view — vacuous")
         return
-    sel = f".face-sections > .face-section:nth-of-type({pos['i'] + 1})"
+    # #358: the grid mounts a bounded window inside a spacer — the
+    # sections are nested inside .grid-window (position:absolute), so the
+    # parent selector is no longer a direct child.
+    sel = f".face-sections .face-section:nth-of-type({pos['i'] + 1})"
     cb = t.find_element(By.CSS_SELECTOR, f"{sel} .select-all input")
     cb.click()
     time.sleep(0.5)

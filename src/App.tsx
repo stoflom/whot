@@ -42,7 +42,14 @@ import {
   restoreLinkStatus,
   type Verdict,
 } from "./verdictFlip";
-import { mountLimitFor, growLimit } from "./gridMount";
+import {
+  windowForScroll,
+  windowForTarget,
+  estimatePrefix,
+  GRID_MOUNT_INITIAL,
+  type GridWindow,
+  type SectionHeights,
+} from "./gridMount";
 import {
   firstRealGroup,
   renameGroupFor as renameGroup,
@@ -288,28 +295,41 @@ export default function App() {
   // layout effect (deterministic, post-commit; rAF is frame-starved
   // in occluded/automated WebKit and must not gate user-visible work)
   const [reanchor, setReanchor] = useState<{ pid: number } | null>(null);
-  // #214 (§4.40/§4.30 reveal): the centre grid's incremental mount —
-  // the grid renders a PREFIX of sections and grows toward the
-  // viewport edge / reveal targets (gridMount.ts). App-owned (like
-  // reviewScrollRef) so the depth survives grid unmounts: the §4.40
-  // scroll restore then lands on heights the user already scrolled
-  // through. #225 (F-M4): the prefix covers every centre surface now —
-  // review, person, image detail and the focus film roll (the gui-mock
-  // harness scroll-reaches its subjects the real way, so the in-view
-  // card contracts C12/C13 hold through the sentinel growth).
-  // #214/#225: the mounted prefix — the review grid, the person grid,
-  // the image-detail grid and the focus film roll all grow toward the
-  // viewport edge (the sentinel); the App owns the limit so the depth
-  // survives grid unmounts, and the reveal rule (§4.40 re-anchor, §4.30
-  // accept-&-next) grows into the target before the scroll runs.
-  // RollsThumbs windows its branch thumbs with the same rule in-pane.
-  const [mountLimit, setMountLimit] = useState<number>(
-    () => sessionInitial.mountLimit
-  );
-  const growMount = useCallback(
-    () => setMountLimit((n) => growLimit(n)),
+  // #358 (gui-design rule 31, v22.0): the centre grid's bounded window —
+  // the grid never mounts the full list; it mounts only the sections in
+  // and just beyond the viewport (gridMount.ts). App-owned so the
+  // geometry survives grid unmounts: the §4.40 restore then lands on a
+  // window that covers the restored place. #225 (F-M4): the window
+  // covers every centre surface — review, person, image detail and the
+  // focus film roll (the gui-mock harness scroll-reaches its subjects
+  // the real way, so the in-view card contracts C12/C13 hold through
+  // the windowing). The v1 session contract persists the window END
+  // (mountLimit) — a restored scroll place mounts the window around its
+  // anchor and clamps.
+  const [win, setWin] = useState<GridWindow>(() => ({
+    start: 0,
+    end: sessionInitial.mountLimit ?? GRID_MOUNT_INITIAL,
+  }));
+  /** the window re-derivation — stable via a setState bail-out on
+      no-change; called from the scroll handler, the reveal effects
+      and the mode/place restore */
+  const applyWindow = useCallback(
+    (next: GridWindow) =>
+      setWin((prev) =>
+        next.start === prev.start && next.end === prev.end ? prev : next
+      ),
     []
   );
+  // #358 (gui-design rule 31): measured per-section heights — the
+  // ResizeObserver in FaceGrid reports each mounted section's real
+  // height; unmounted sections fall back to the estimate. Drives every
+  // later mapping (spacer height, window anchor).
+  const [sectionHeights, setSectionHeights] = useState<SectionHeights>({});
+  const handleMeasure = useCallback((key: string, px: number) => {
+    setSectionHeights((prev) => (prev[key] === px ? prev : { ...prev, [key]: px }));
+  }, []);
+  // (the prefix memo sits next to the sections declaration — it is
+  // defined below the window state but derived from the sections)
   // #214: the accept-&-next reveal target (§4.30) — grown into the
   // mounted prefix first, then scrolled into view by the layout effect
   // below (post-commit; replaces the frame-dependent double-rAF, which
@@ -546,7 +566,7 @@ export default function App() {
     importDir,
     treeFilter: filter,
     treeCollapsed,
-    mountLimit,
+    mountLimit: win.end,
     paneLeft: paneSizes.left,
     paneRight: paneSizes.right,
     setPersonId,
@@ -1234,6 +1254,62 @@ export default function App() {
     splitImageId == null,
     mode,
   );
+  // #358: the window slides with the scroll place — derived from the
+  // scroll position so the grid always covers the viewport + prefetch.
+  // A light poll (not the native scroll event alone) keeps it correct
+  // everywhere — including programmatic scrolls, which never fire a
+  // scroll event in WebKit — and rAF is frame-starved in occluded and
+  // automated contexts, so the loop runs on a short timeout, not a
+  // frame. The bail-out (applyWindow) keeps an identical window stable,
+  // so an unmoved scroll place costs one ref compare.
+  const heightsRef = useRef<SectionHeights>(sectionHeights);
+  heightsRef.current = sectionHeights;
+  const onCenterScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    centerScroll.onScroll(e);
+    const el = e.currentTarget;
+    const sec = sectionsRef.current;
+    if (sec.length === 0) return;
+    applyWindow(
+      windowForScroll(
+        el.scrollTop,
+        el.clientHeight,
+        sec,
+        undefined,
+        undefined,
+        heightsRef.current
+      )
+    );
+  };
+  useEffect(() => {
+    let timer = 0;
+    let last = -1;
+    const tick = () => {
+      const el = centerScroll.ref.current;
+      if (el) {
+        const st = el.scrollTop;
+        if (st !== last) {
+          last = st;
+          const sec = sectionsRef.current;
+          if (sec.length > 0) {
+            applyWindow(
+              windowForScroll(
+                st,
+                el.clientHeight,
+                sec,
+                undefined,
+                undefined,
+                heightsRef.current
+              )
+            );
+          }
+        }
+      }
+      timer = window.setTimeout(tick, 120);
+    };
+    timer = window.setTimeout(tick, 120);
+    return () => window.clearTimeout(timer);
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [applyWindow, centerScroll.ref]);
   // #200 reopened (gui-design v3.93, §4.40): the tree re-anchor scroll —
   // layout effect (post-commit, pre-paint, no frame dependency); the
   // optional chain: a tree person without a review section (no face
@@ -1244,15 +1320,16 @@ export default function App() {
     if (reanchor == null || mode !== "review") return;
     const key = `rev-${reanchor.pid}`;
     const idx = sectionsRef.current.findIndex((s) => s.key === key);
-    if (idx >= 0 && idx >= mountLimit) {
-      setMountLimit(mountLimitFor(sectionsRef.current.length, idx, mountLimit));
+    // #358: the window mounts the target before the scroll runs
+    if (idx >= 0 && (idx < win.start || idx >= win.end)) {
+      applyWindow(windowForTarget(idx, sectionsRef.current.length));
       return;
     }
     setReanchor(null);
     document
       .querySelector(`.face-section[data-section-key="${key}"]`)
       ?.scrollIntoView({ block: "start" });
-  }, [reanchor, mode, mountLimit]);
+  }, [reanchor, mode, win, applyWindow]);
   // #214: the accept-&-next reveal (§4.30) — the same grow-then-scroll
   // pattern as the re-anchor above; one-shot
   useLayoutEffect(() => {
@@ -1262,15 +1339,32 @@ export default function App() {
       setRevealFace(null); // gone — nothing to reveal
       return;
     }
-    if (idx >= mountLimit) {
-      setMountLimit(mountLimitFor(sectionsRef.current.length, idx, mountLimit));
+    // #358: the window mounts the target before the scroll runs
+    if (idx < win.start || idx >= win.end) {
+      applyWindow(windowForTarget(idx, sectionsRef.current.length));
       return;
     }
     document
       .querySelector(`[data-face-id="${revealFace}"]`)
       ?.scrollIntoView({ block: "nearest" });
     setRevealFace(null);
-  }, [revealFace, mountLimit]);
+  }, [revealFace, win, applyWindow]);
+  // #358/#155: a staged description regroups the grid live (§4.24) —
+  // the scroll place is stale post-regroup (the staged faces land in
+  // the section they were staged under), so the first staged face is
+  // revealed: the window mounts its section and the view scrolls to
+  // it, the same grow-then-scroll contract as the accept/refcrop
+  // reveals. Gated to the surface where the staged set drives the
+  // grouping (person Description mode) — a staged set in Review is a
+  // no-op for the grid and reveals nothing.
+  const lastStagedPending = useRef<typeof pending | null>(null);
+  useLayoutEffect(() => {
+    if (mode !== "person" || clusterGroup !== "description") return;
+    if (pending.length === 0 || pending === lastStagedPending.current) return;
+    lastStagedPending.current = pending;
+    const first = pending.flatMap((s) => s.faceIds)[0];
+    if (first != null) setRevealFace(first);
+  }, [pending, mode, clusterGroup]);
   // v14.0 (#288): the refcrop *Select in grid* scroll — the same
   // grow-then-scroll as above, but it WAITS while the face is absent
   // (the Show-filter switch refetches the grid a beat later) and drops
@@ -1289,8 +1383,9 @@ export default function App() {
       }
       return;
     }
-    if (idx >= mountLimit) {
-      setMountLimit(mountLimitFor(sectionsRef.current.length, idx, mountLimit));
+    // #358: the window mounts the target before the scroll runs
+    if (idx < win.start || idx >= win.end) {
+      applyWindow(windowForTarget(idx, sectionsRef.current.length));
       return;
     }
     document
@@ -1298,7 +1393,7 @@ export default function App() {
       ?.scrollIntoView({ block: "nearest" });
     setFocusFace(null);
   // #334: snapRef is useSnapshotSync's stable mirror ref
-  }, [focusFace, mountLimit, personId, snap, snapRef]);
+  }, [focusFace, win, personId, snap, snapRef, applyWindow]);
   // #188/§4.40 — the position guard, on ENTRY only (a mode transition;
   // the mount has no anchor): an anchored person without a new face
   // advances to the next person in the step list that has one (forward,
@@ -1876,6 +1971,36 @@ export default function App() {
      faceFilter, clusterGroup, sectionsStagedIdx, sectionsForImage] // #155/#224: the staged (§4.24) descriptions drive the regroup, gated to where it is read
   );
   sectionsRef.current = sections;
+  // #358: the measured-height prefix — shared with FaceGrid (the spacer
+  // + window offsets) and the window derivation below
+  const sectionPrefix = useMemo(
+    () => estimatePrefix(sections, sectionHeights),
+    [sections, sectionHeights]
+  );
+  // #358: the window is anchored to the SECTIONS, not to the scroll place —
+  // a sections change (a mode switch, a verdict regroup, an image detail)
+  // re-derives the window around the current scroll place; the stale
+  // window from the previous surface would otherwise leave the centre
+  // pane empty (observed on the post-merge person view).
+  const lastSectionsRef = useRef<Section[] | null>(null);
+  useLayoutEffect(() => {
+    // #358: re-derive ONLY on a sections change. A height-only update (a
+    // measurement settling over an estimate) must NOT slide the window:
+    // the shrink of the prefix under a stationary scrollTop would move the
+    // DOM out from under the reader (the C59 −88 px re-anchor drift). The
+    // current window already covers the viewport + prefetch with margin
+    // (≥ GRID_MOUNT_INITIAL sections), so it stays valid until the next
+    // scroll or surface change re-derives it.
+    if (lastSectionsRef.current === sections) return;
+    lastSectionsRef.current = sections;
+    const el = centerScroll.ref.current;
+    const scrollTop = el?.scrollTop ?? 0;
+    const viewportH = el?.clientHeight ?? 600;
+    applyWindow(
+      windowForScroll(scrollTop, viewportH, sections, undefined, undefined, sectionHeights)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections, sectionHeights, applyWindow]);
   sectionsForImageRef.current = sectionsForImage;
   // #215: the focus film-roll sections — memoised per split image (the
   // inline sectionsForImage(splitRow.id) built a fresh array identity on
@@ -1883,6 +2008,12 @@ export default function App() {
   const splitSections = useMemo(
     () => (splitImageId != null ? sectionsForImage(splitImageId) : []),
     [sectionsForImage, splitImageId]
+  );
+  // #358: the film roll's own prefix — measured against the same section
+  // heights, so its spacer and window offsets match the rendered sections
+  const splitPrefix = useMemo(
+    () => estimatePrefix(splitSections, sectionHeights),
+    [splitSections, sectionHeights]
   );
 
   // #96 (§4.30) — Review mode: accept advances the context; person and
@@ -2644,7 +2775,7 @@ export default function App() {
           <div
             className="center-scroll"
             ref={centerScroll.ref}
-            onScroll={centerScroll.onScroll}
+            onScroll={onCenterScroll}
           >
           <div className={splitRow ? "center-focus" : undefined}>
             {splitRow ? (
@@ -2703,8 +2834,9 @@ export default function App() {
                     faceDropTarget={faceDropTarget}
                     // #225: the film roll windows too — it scrolls in its
                     // own pane (an image with many persons' faces)
-                    mountLimit={mountLimit}
-                    onNeedMore={growMount}
+                    win={win}
+                    prefix={splitPrefix}
+                    onMeasure={handleMeasure}
                     {...gridHandlers}
                     primaryFaceId={displayPerson?.primary_face_id ?? null}
                   />
@@ -2795,7 +2927,9 @@ export default function App() {
               <FaceGrid sections={sections} sel={sel} inFlight={inFlight}
                 stageIdx={stagedIdx} faceDropTarget={faceDropTarget}
                 // #225: the image-detail grid windows like the rest
-                mountLimit={mountLimit} onNeedMore={growMount}
+                win={win}
+                prefix={sectionPrefix}
+                onMeasure={handleMeasure}
                 {...gridHandlers} primaryFaceId={null} />
             </div>
           ) : (
@@ -2806,10 +2940,11 @@ export default function App() {
               stageIdx={stagedIdx}
               faceDropTarget={faceDropTarget}
               emptyHint={emptyHint} // #194: guidance instead of bare "nothing to show"
-              // #214 + #225: incremental mount on every centre surface —
-              // the thousands-of-cards surfaces grow toward the viewport
-              mountLimit={mountLimit}
-              onNeedMore={growMount}
+              // #358: windowed on every centre surface — the
+              // thousands-of-cards surfaces mount only the window
+              win={win}
+              prefix={sectionPrefix}
+              onMeasure={handleMeasure}
               {...gridHandlers}
               primaryFaceId={mode === "person" ? selectedPerson?.primary_face_id ?? null : null}
             />

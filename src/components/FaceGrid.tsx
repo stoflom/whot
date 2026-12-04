@@ -1,11 +1,12 @@
 import {
   memo,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import type { Face, Person } from "../api";
+import type { GridWindow } from "../gridMount";
 import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
 import { stagedFieldsForSectionIndex, type StagedEntry } from "../stage";
@@ -74,12 +75,18 @@ interface GridProps extends GridShared {
       "nothing to show" when provided (App computes it for the person
       context only; grid-level, so it never reaches a section) */
   emptyHint?: string;
-  /** #214: incremental mount — when set, only the first `mountLimit`
-      sections render and `onNeedMore` grows the prefix from the
-      sentinel past its end; unset renders everything (the film roll,
-      the image detail, the person view) */
-  mountLimit?: number;
-  onNeedMore?: () => void;
+  /** #214/#358: the bounded window — when set, only the sections in
+      [win.start, win.end) render (gridMount.ts, gui-design
+      rule 31); unset renders everything (nothing may mount a full
+      list in review mode — the window is the App-owned geometry) */
+  win?: GridWindow;
+  /** #358: the App-owned prefix sums — (measured ?? estimated) section
+      heights; the spacer height and the window offsets both derive
+      from it (one mapping, never two) */
+  prefix: number[];
+  /** #358: report a rendered section's real height (ResizeObserver) —
+      App records it and re-derives the spacer/window from it */
+  onMeasure?: (key: string, px: number) => void;
 }
 
 /** #109 + #224: a stable identity for "which staged fields preview on
@@ -365,64 +372,76 @@ function FaceGrid({
   inFlight,
   faceDropTarget,
   emptyHint,
-  mountLimit,
-  onNeedMore,
+  win,
+  prefix,
+  onMeasure,
   ...shared
 }: GridProps) {
-  // #214: the mounted prefix (unset = everything)
-  const shown = mountLimit == null ? sections : sections.slice(0, mountLimit);
-  const more = mountLimit != null && sections.length > mountLimit;
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-  // #214: grow toward the viewport edge — the sentinel sits just past
-  // the last mounted section (the App owns the limit so its depth
-  // survives grid unmounts; see gridMount.ts for the reveal rule)
-  useEffect(() => {
-    if (!more) return;
-    const el = sentinelRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) onNeedMore?.();
-      },
-      // grow ahead of the viewport so scrolling never waits on a frame
-      { rootMargin: "800px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [more, onNeedMore]);
-  if (sections.length === 0) {
+  // #358: the bounded window (gui-design rule 31) — the grid mounts only
+  // the sections in [win.start, win.end) (unset = everything); the
+  // spacer gives the container its estimated total height and the window
+  // sections sit absolutely on it. The App derives the window from the
+  // scroll place and the reveal targets.
+  const count = sections.length;
+  const start = win ? Math.max(0, Math.min(win.start, count)) : 0;
+  const end = win ? Math.max(start, Math.min(win.end, count)) : count;
+  const shown = sections.slice(start, end);
+  // #358: measure the mounted sections — the App records the heights
+  // and re-derives the spacer/window from them
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !onMeasure) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const el = e.target as HTMLElement;
+        const key = el.getAttribute("data-section-key");
+        if (key == null) continue;
+        onMeasure(key, Math.round(el.offsetHeight));
+      }
+    });
+    root.querySelectorAll(".face-section").forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [win?.start, win?.end, sections, onMeasure]);
+  if (count === 0) {
     return <div className="empty">{emptyHint ?? "nothing to show"}</div>;
   }
   return (
-    <div className="face-sections">
-      {shown.map((s) => {
-        // #109: the per-section selection identity — computed per render
-        // (cheap: one `sel.has` per face), consumed only by the comparator
-        const selSig = s.faceIds.filter((id) => sel.has(id)).join(",");
-        // #234 (rule 45): the per-section in-flight identity (same
-        // pattern) — "" while no verdict in this section is pending
-        const inFlightSig = s.faceIds
-          .filter((id) => inFlight.has(id))
-          .join(",");
-        // #136: only the section holding the hovered card gets a target
-        const descTargetId =
-          faceDropTarget != null && s.faceIds.includes(faceDropTarget)
-            ? faceDropTarget
-            : undefined;
-        return (
-          <SectionView
-            key={s.key}
-            section={s}
-            selSig={selSig}
-            inFlightSig={inFlightSig}
-            selSize={selSig ? sel.size : undefined}
-            stagedKey={stagedKeyFor(shared.stageIdx, s.faceIds)}
-            descTargetId={descTargetId}
-            {...shared}
-          />
-        );
-      })}
-      {more && <div ref={sentinelRef} className="grid-grow-sentinel" />}
+    <div className="face-sections" ref={rootRef}>
+      <div className="grid-spacer" style={{ height: prefix[count] }}>
+        <div
+          className="grid-window"
+          style={{ position: "absolute", top: prefix[start], left: 0, right: 0 }}
+        >
+          {shown.map((s) => {
+            // #109: the per-section selection identity — computed per render
+            // (cheap: one `sel.has` per face), consumed only by the comparator
+            const selSig = s.faceIds.filter((id) => sel.has(id)).join(",");
+            // #234 (rule 45): the per-section in-flight identity (same
+            // pattern) — "" while no verdict in this section is pending
+            const inFlightSig = s.faceIds
+              .filter((id) => inFlight.has(id))
+              .join(",");
+            // #136: only the section holding the hovered card gets a target
+            const descTargetId =
+              faceDropTarget != null && s.faceIds.includes(faceDropTarget)
+                ? faceDropTarget
+                : undefined;
+            return (
+              <SectionView
+                key={s.key}
+                section={s}
+                selSig={selSig}
+                inFlightSig={inFlightSig}
+                selSize={selSig ? sel.size : undefined}
+                stagedKey={stagedKeyFor(shared.stageIdx, s.faceIds)}
+                descTargetId={descTargetId}
+                {...shared}
+              />
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
