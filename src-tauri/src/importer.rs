@@ -59,13 +59,14 @@ impl LineWindow {
     fn total(&self) -> usize {
         self.dropped + self.lines.len()
     }
-    /// the slice the pane should render: lines with absolute index
-    /// >= `max(since, dropped)`. `since < dropped` means the pane fell
-    /// behind the window — the requested lines are gone; the pane sees
-    /// the gap via `dropped` and marks it, it never invents lines.
+    /// the slice the pane should render: the lines with absolute index
+    /// at or beyond `max(since, dropped)`. When the pane's cursor is
+    /// behind the window (`since < dropped`) the requested lines are
+    /// gone; the pane sees the gap via `dropped` and marks it, it never
+    /// invents lines.
     fn slice(&self, since: usize) -> Vec<String> {
         let total = self.total();
-        let since = since.min(total).max(0);
+        let since = since.min(total);
         let from = since.saturating_sub(self.dropped);
         self.lines[from..].to_vec()
     }
@@ -454,13 +455,13 @@ mod tests {
             st.lines.last().unwrap(),
             &format!("line-{}", MAX_LINES + 136)
         );
-        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        assert_eq!(st.lines.first().unwrap().as_str(), "line-137");
         // a pane whose cursor fell behind the window start (since < dropped)
         // gets the whole window — lines [since..dropped) are GONE, and the
         // pane marks the gap via `dropped`
         let st = runner.status(10);
         assert_eq!(st.dropped, 137);
-        assert_eq!(st.lines.first().unwrap(), &format!("line-137"));
+        assert_eq!(st.lines.first().unwrap().as_str(), "line-137");
         // a caught-up pane sees only what it missed
         let st = runner.status(MAX_LINES + 137 - 3);
         assert_eq!(st.lines.len(), 3);
