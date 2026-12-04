@@ -155,9 +155,6 @@ function isDelta(x: unknown): x is Delta {
 const INFLIGHT_EMPTY: Set<number> = new Set();
 
 export default function App() {
-  // TEMP-PERF: render-start marker
-  if (typeof window !== "undefined")
-    (window as any).__LAST_RENDER_START = performance.now();
   // §4.44 round 2 stage 3 (#294): the backend sync layer — the snapshot
   // state, the #219 delta transport, the #208 version probe + focus
   // reload and the #185 first-run routing (useSnapshotSync.ts,
@@ -1256,16 +1253,6 @@ export default function App() {
       .querySelector(`.face-section[data-section-key="${key}"]`)
       ?.scrollIntoView({ block: "start" });
   }, [reanchor, mode, mountLimit]);
-  // TEMP-PERF: commit/render phase timing — measure render->layout-commit span
-  useLayoutEffect(() => {
-    const w = window as any;
-    if (w.__LAST_RENDER_START != null) {
-      const ms = performance.now() - w.__LAST_RENDER_START;
-      w.__LAST_RENDER_START = null;
-      w.__TIMINGS?.push({ phase: "commit", ms: Math.round(ms) });
-    }
-  });
-
   // #214: the accept-&-next reveal (§4.30) — the same grow-then-scroll
   // pattern as the re-anchor above; one-shot
   useLayoutEffect(() => {
@@ -1871,11 +1858,8 @@ export default function App() {
   const sectionsStagedIdx =
     mode === "person" && clusterGroup === "description" ? stagedIdx : null;
   const sections: Section[] = useMemo(
-    () => {
-      // TEMP-PERF: phase timing
-      const __t0 = performance.now();
-      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-      const __r = buildSections({
+    () =>
+      buildSections({
         snap,
         mode,
         imageId,
@@ -1887,12 +1871,7 @@ export default function App() {
         clusterGroup,
         stagedIdx: sectionsStagedIdx,
         sectionsForImage,
-      });
-      // TEMP-PERF: record
-      if (typeof window !== "undefined" && (window as any).__TIMINGS)
-        (window as any).__TIMINGS.push({ phase: "sections-build", ms: Math.round(performance.now() - __t0), n: __r.length });
-      return __r;
-    },
+      }),
     [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, facesById,
      faceFilter, clusterGroup, sectionsStagedIdx, sectionsForImage] // #155/#224: the staged (§4.24) descriptions drive the regroup, gated to where it is read
   );

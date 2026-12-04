@@ -747,13 +747,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       )}
       {/* #255: the APG tree — branch nodes + person rows are the treeitems */}
       <div role="tree" aria-label="persons and groups">
-        {(() => {
-          const __t0 = performance.now();
-          const __tree = renderNode(tree, 0, "", "");
-          if (typeof window !== "undefined" && (window as any).__TIMINGS)
-            (window as any).__TIMINGS.push({ phase: "persontree-body", ms: Math.round(performance.now() - __t0) });
-          return __tree;
-        })()}
+        {renderNode(tree, 0, "", "")}
       </div>
       {menu && (
         <ContextMenu
