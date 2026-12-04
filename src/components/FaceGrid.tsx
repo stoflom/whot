@@ -393,9 +393,8 @@ function FaceGrid({
   if (sections.length === 0) {
     return <div className="empty">{emptyHint ?? "nothing to show"}</div>;
   }
-  return (
-    <div className="face-sections">
-      {shown.map((s) => {
+  const __t0g = performance.now();
+  const __elements = shown.map((s) => {
         // #109: the per-section selection identity — computed per render
         // (cheap: one `sel.has` per face), consumed only by the comparator
         const selSig = s.faceIds.filter((id) => sel.has(id)).join(",");
@@ -421,7 +420,12 @@ function FaceGrid({
             {...shared}
           />
         );
-      })}
+      })
+  if (typeof window !== "undefined" && (window as any).__TIMINGS)
+    (window as any).__TIMINGS.push({ phase: "facegrid-build", ms: Math.round(performance.now() - __t0g), n: shown.length });
+  return (
+    <div className="face-sections">
+      {__elements}
       {more && <div ref={sentinelRef} className="grid-grow-sentinel" />}
     </div>
   );
