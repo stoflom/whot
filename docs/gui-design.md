@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 21.2** (#358/#359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 22.0** (#358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -483,8 +483,9 @@ setup dialog that edits it is #303):
     current Show filter hides the face, Show first switches to a filter
     that shows it (the narrowest — *Accepted* for a confirmed refcrop);
     the face is then **selected** (single-select semantics, a card click)
-    and **scrolled into view** in the centre grid (the lazy-mount grid
-    grows first, as with the re-anchor/reveal scrolls);
+    and **scrolled into view** in the centre grid (the virtualised grid
+    mounts the window around the face first, as with the re-anchor/
+    reveal scrolls);
   - *Remove reference face*: the row's × button action;
   - *Open full image*: the face's image in focus mode (the same
     `confirmContext` → `setSplitImageId` path as the avatar click);
@@ -1630,8 +1631,10 @@ setup dialog that edits it is #303):
          `data-owns-keys` element — so a focused tree node, roll header
          or divider never double-fires person-stepping behind it.
 31. **Render-performance contract** ⇒ Review mode must stay
-    interactive over thousands of cards (4116 faces, ~1061 sections,
-    ~56k DOM nodes in the default review view):
+    interactive at board scale — the 2-10× target (today: 2690 persons
+    / 8809 faces / ~2291 review sections / ~3494 cards in the grid;
+    the target: tens of thousands of faces in one view, with the grid
+    and every commit staying tens-of-ms cheap):
     - **Hover is not app state**: the pointer crossing cards must not
       re-render the tree — a `hoverRef` feeds the cursor-as-target
       shortcuts and the highlight is pure CSS
@@ -1648,22 +1651,34 @@ setup dialog that edits it is #303):
       touched sections, not all ~1200. Measured on the 4116-face DB
       (gui-mock R2): a toggle's interactive cost is tens of ms
       (~16–50 ms), not a full-tree re-render.
-    - **Deferred: section/window virtualisation and snapshot payload
-      thinning** (measured on gui-mock R2 + DOM census, headless
-      Firefox): the interactive bar is met —
-      selection toggles 14–17 ms at the very tail of the ~356k px
-      scroll (worst case for the section memos), 8×8-page scroll jumps
-      11–29 ms per frame after warm-up. Virtualisation would improve
-      only the initial mount (2044 cards / 1061 sections / 56.3k DOM
-      nodes; ~350 ms to paint the cards, lazy image fetches settle
-      ~2 s in) — acceptable, so it stays deferred; revisit if
-      board-scale DBs (10k+ faces in one view) make the mount or scroll
-      cost user-visible. Snapshot payload: 2.06 MB JSON over IPC
+    - **Virtualised centre grid (v22.0)** — the grid never mounts the
+      full list: it mounts only the sections in and just beyond the
+      viewport (a bounded window — estimated heights at first, measured
+      heights as the window mounts), keeping the DOM and every commit
+      bounded at any DB size. Today's unbounded prefix (the v21.x
+      `mountLimit`) grew to the whole list on the first deep reveal —
+      2291 sections / ~3494 cards mounted, never shrinking — and every
+      commit reconciled it (measured on the real-data snapshot, ~0.9 s
+      per commit, ~3 commits per tree click, ~6.5 s per verdict) — it
+      is superseded at board scale. The grid module owns the window;
+      the reveal paths (re-anchor, accept-&-next, refcrop *Select in
+      grid*) mount the window around the target first, then scroll
+      into view (grow-then-scroll → window-then-scroll); the sentinel
+      goes away — the virtualiser owns the edge. **Delivery, two
+      stages**: (1) the interim bounded-window mount on the unchanged
+      v1 session contract (`mountLimit` becomes the window end; a
+      restored `scrollTop` mounts the window around its anchor and
+      clamps), then (2) full virtualisation (measured heights correct
+      the window mapping; the same contract). The person tree is not
+      exempt — every commit walks its rows — and follows the same
+      pattern in a later pass. Estimated heights must be cheap and
+      never wrong by enough to jump the scroll; nothing a section
+      holds may be invented or guessed in place of what was mounted.
+    - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
       thinnable fields (`created_at`, `state`, derived `name` ≈ 200 KB
-      total) are not worth a contract churn — payload thinning is
-      likewise deferred.
+      total) are not worth a contract churn.
 32. **Image & face-crop rotation** (the import half lives in
     `docs/scripts-design.md`) ⇒ display rotation is **server
     state**, one column per entity, applied on every load:
@@ -2693,10 +2708,10 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   unchanged); the import pane's directory; the tree's text filter;
   the person tree's collapsed set (lifted to App — the component
   keeps its transient keyboard focus local); the centre grid's
-  scroll place **per mode** together with the mount limit (a
-  restored `scrollTop` beyond the mounted prefix clamps — the limit
-  restores so the place is reachable); the pane widths and the Rolls
-  browse centre.
+  scroll place **per mode** together with the mount window (a
+  restored `scrollTop` beyond the mounted window clamps — the window
+  restores so the place is reachable; the window is a window, not a
+  prefix — rule 31); the pane widths and the Rolls browse centre.
 - **Not persisted**: the selections (`sel`, `imgSel`, `selPersons`),
   the staged set (unapplied edits are the §4.24 dialog's subject,
   not scenery — they never outlive a crash), dialogs/menus/hover,
