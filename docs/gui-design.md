@@ -1697,7 +1697,12 @@ setup dialog that edits it is #303):
       DOM, so an arrow past the window edge scrolls the target row into
       the mount first, then focuses it (window-then-focus); `↑`/`↓`
       reach any row at any tree size, and the DOM keeps
-      `data-tree-key`/`data-person-id` for App's hit-tests. **No
+      `data-tree-key`/`data-person-id` for App's hit-tests. The gui
+      suite (#369) hit-tests the windowed DOM the same way: placement
+      and branch rows carry `data-group-path` (the full `|` path), and
+      `.tree-scroll` carries `data-selected-person` — the selection is
+      model state, so checks never depend on DOM order or a full mount
+      (rows mount via the name filter; rule 31 / #225). **No
       reveal-on-select** — an external select (‹ › stepping, review
       advance) highlights the row when mounted but does NOT auto-scroll
       the tree (matching the pre-v23.0 behaviour; the grid is the

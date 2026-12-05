@@ -234,6 +234,9 @@ function PersonRow({
     return (
       <div
         data-person-id={person.id}
+        // #369: placement identity — the windowed tree can't be walked
+        // by DOM order, tests hit-test placements by their full path
+        data-group-path={groupPath}
         className={`${cls} renaming`}
         style={{ paddingLeft: indent }}
         title={title}
@@ -245,6 +248,7 @@ function PersonRow({
   return (
     <button
       data-person-id={person.id} // #76: cursor hit-test for ←/→ stepping
+      data-group-path={groupPath} // #369: placement hit-test (windowed DOM)
       data-tree-key={`p:${person.id}`}
       style={{ paddingLeft: indent }}
       data-owns-keys
@@ -727,6 +731,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
         aria-expanded={row.collapsible ? !row.collapsed : undefined}
         tabIndex={focusedKey === row.key ? 0 : -1}
         data-tree-key={row.key}
+        data-group-path={row.groupPath} // #369: branch hit-test (windowed DOM)
         data-owns-keys
         onClick={() => (row.collapsible ? toggle(row.path) : undefined)}
         onFocus={() => setFocusedKey(row.key)}
@@ -853,6 +858,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
         className="tree-scroll"
         ref={scrollRef}
         onScroll={onTreeScroll}
+        // #369: the selection is model state — the window may not carry
+        // the selected row, so the tree exposes WHO is selected here
+        // (hit-test contract, like #76's data-person-id)
+        data-selected-person={selectedId ?? ""}
         role="tree"
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
