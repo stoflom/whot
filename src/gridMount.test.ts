@@ -11,11 +11,16 @@ import {
   findSectionAt,
   windowForScroll,
   windowForTarget,
+  revealHoldAligned,
+  revealHoldOutcome,
   EST_GAP_PX,
   WINDOW_BEFORE,
   WINDOW_PREFETCH_PX,
   REVEAL_MARGIN,
   GRID_MOUNT_INITIAL,
+  REVEAL_HOLD_TOL_PX,
+  REVEAL_HOLD_STABLE,
+  REVEAL_HOLD_MAX_TICKS,
   growLimit,
 } from "./gridMount";
 
@@ -238,5 +243,75 @@ describe("windowForTarget at board scale (#364 — the reveal rule)", () => {
       expect(win.end).toBe(Math.min(scale, target + 1 + REVEAL_MARGIN));
       expect(win.end - win.start).toBeLessThanOrEqual(REVEAL_MARGIN + WINDOW_BEFORE + 1);
     }
+  });
+});
+
+// #370 (gui-design v23.1, rule 31) — the reveal hold: after a reveal the
+// poll keeps the target mounted and top-aligned (or bottom-clamped) while
+// the window/measurement churn settles, then releases.
+describe("revealHoldAligned (#370)", () => {
+  it("treats a sub-tolerance offset as aligned", () => {
+    expect(revealHoldAligned(0, 1000, 5000)).toBe(true);
+    expect(revealHoldAligned(REVEAL_HOLD_TOL_PX, 1000, 5000)).toBe(true);
+    expect(revealHoldAligned(-REVEAL_HOLD_TOL_PX, 1000, 5000)).toBe(true);
+  });
+
+  it("rejects an offset beyond the tolerance", () => {
+    expect(revealHoldAligned(REVEAL_HOLD_TOL_PX + 1, 1000, 5000)).toBe(false);
+    expect(revealHoldAligned(-1530, 765175, 850000)).toBe(false); // the #370 shift
+  });
+
+  it("counts the #352 bottom clamp as aligned", () => {
+    // at the document bottom the last sections cannot top-align — the
+    // clamp IS the contract: scrollTop at max and the target at/above
+    // the viewport top
+    expect(revealHoldAligned(196, 9999, 10000)).toBe(true);
+    expect(revealHoldAligned(0, 9999, 10000)).toBe(true);
+    // …but one pixel short of the clamp is NOT aligned (the target is
+    // still reachable — the hold must re-scroll to it)
+    expect(revealHoldAligned(196, 9998, 10000)).toBe(false);
+    // above the clamp with the target BELOW the viewport top is not
+    // aligned either (offset negative = scrolled past it)
+    expect(revealHoldAligned(-50, 9999, 10000)).toBe(false);
+  });
+});
+
+describe("revealHoldOutcome (#370)", () => {
+  it("re-mounts an unmounted target that still exists in the model", () => {
+    expect(revealHoldOutcome(false, true, false, 0, 1)).toBe("remount");
+  });
+
+  it("releases when the target is gone from the model entirely", () => {
+    expect(revealHoldOutcome(false, false, false, 0, 1)).toBe("release");
+  });
+
+  it("re-scrolls a mounted but shifted target", () => {
+    expect(revealHoldOutcome(true, true, false, 0, 1)).toBe("realign");
+  });
+
+  it("waits while the target is aligned but not yet stable", () => {
+    expect(revealHoldOutcome(true, true, true, 0, 1)).toBe("wait");
+    expect(revealHoldOutcome(true, true, true, REVEAL_HOLD_STABLE - 1, 4)).toBe(
+      "wait"
+    );
+  });
+
+  it("releases after REVEAL_HOLD_STABLE consecutive aligned ticks", () => {
+    expect(
+      revealHoldOutcome(true, true, true, REVEAL_HOLD_STABLE, REVEAL_HOLD_STABLE)
+    ).toBe("release");
+  });
+
+  it("releases at the hard tick cap even when never stable", () => {
+    expect(
+      revealHoldOutcome(true, true, false, 0, REVEAL_HOLD_MAX_TICKS)
+    ).toBe("release");
+  });
+
+  it("keeps the cap authoritative over the stable count", () => {
+    // aligned at the cap tick — release either way
+    expect(
+      revealHoldOutcome(true, true, true, 1, REVEAL_HOLD_MAX_TICKS)
+    ).toBe("release");
   });
 });

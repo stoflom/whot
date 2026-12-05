@@ -153,6 +153,61 @@ export function windowForScroll(
   return { start, end };
 }
 
+// #370 (gui-design v23.1, rule 31) — the reveal hold. After a reveal
+// has scrolled its target into view, the window/measurement churn that
+// follows (the poll re-deriving the window over a not-yet-mounted
+// section swaps its estimate for its natural height and shifts the
+// mounted content under a stationary scrollTop) must not steal the
+// place: the poll keeps the target mounted and top-aligned (or
+// bottom-clamped, #352) until it is stable, then releases. PURE — App
+// owns the DOM and the tick counters.
+
+/** top-alignment tolerance (px) — sub-pixel layout noise is aligned */
+export const REVEAL_HOLD_TOL_PX = 2;
+
+/** consecutive aligned polls before the hold releases */
+export const REVEAL_HOLD_STABLE = 3;
+
+/** the hard cap — a hold can never outlive the reveal (~6 s) */
+export const REVEAL_HOLD_MAX_TICKS = 50;
+
+/** the target rests aligned: top-aligned within the tolerance, or the
+    #352 bottom clamp — the document bottom reached and the target at
+    or above the viewport top (the last sections cannot top-align) */
+export function revealHoldAligned(
+  offsetPx: number,
+  scrollTop: number,
+  maxScroll: number
+): boolean {
+  return (
+    Math.abs(offsetPx) <= REVEAL_HOLD_TOL_PX ||
+    (scrollTop >= maxScroll - 1 && offsetPx >= 0)
+  );
+}
+
+/** what the hold does on its next poll tick */
+export type RevealHoldOutcome = "remount" | "realign" | "release" | "wait";
+
+/** the hold's decision — `stable`/`total` are the counters AFTER this
+    tick's increment (App owns them); an unmounted target re-mounts its
+    window, a shifted one re-scrolls to its live DOM position, and the
+    hold releases once the place has been aligned for
+    REVEAL_HOLD_STABLE ticks (or the cap hits) */
+export function revealHoldOutcome(
+  mounted: boolean,
+  exists: boolean,
+  aligned: boolean,
+  stable: number,
+  total: number
+): RevealHoldOutcome {
+  if (!mounted) return exists ? "remount" : "release";
+  // the cap is the safety valve — it fires even for a target that never
+  // settles, so a hold can never outlive the reveal
+  if (total >= REVEAL_HOLD_MAX_TICKS) return "release";
+  if (!aligned) return "realign";
+  return stable >= REVEAL_HOLD_STABLE ? "release" : "wait";
+}
+
 /** the window around a reveal target — the target plus the prefetch and
     the reveal margin, kept above the target so the scroll has context */
 export function windowForTarget(

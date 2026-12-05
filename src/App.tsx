@@ -46,6 +46,8 @@ import {
   windowForScroll,
   windowForTarget,
   estimatePrefix,
+  revealHoldAligned,
+  revealHoldOutcome,
   GRID_MOUNT_INITIAL,
   type GridWindow,
   type SectionHeights,
@@ -1264,8 +1266,20 @@ export default function App() {
   // so an unmoved scroll place costs one ref compare.
   const heightsRef = useRef<SectionHeights>(sectionHeights);
   heightsRef.current = sectionHeights;
+  // #370 (gui-design v23.1, rule 31) — the reveal hold: after a re-anchor
+  // reveal has scrolled, the poll keeps the target section mounted and
+  // top-aligned (or bottom-clamped, #352) while the window/measurement
+  // churn settles, then releases. A ref — the hold drives the poll, it
+  // is not render state.
+  const revealHoldRef = useRef<{ key: string; stable: number; ticks: number } | null>(
+    null
+  );
   const onCenterScroll = (e: React.UIEvent<HTMLDivElement>) => {
     centerScroll.onScroll(e);
+    // #370: while a hold is active the hold owns the place — the scroll
+    // events it writes itself (and any user scroll inside the hold) must
+    // not re-derive the window underneath it
+    if (revealHoldRef.current) return;
     const el = e.currentTarget;
     const sec = sectionsRef.current;
     if (sec.length === 0) return;
@@ -1286,21 +1300,64 @@ export default function App() {
     const tick = () => {
       const el = centerScroll.ref.current;
       if (el) {
-        const st = el.scrollTop;
-        if (st !== last) {
-          last = st;
-          const sec = sectionsRef.current;
-          if (sec.length > 0) {
-            applyWindow(
-              windowForScroll(
-                st,
-                el.clientHeight,
-                sec,
-                undefined,
-                undefined,
-                heightsRef.current
+        const hold = revealHoldRef.current;
+        if (hold) {
+          // #370: the hold branch — keep the reveal target mounted and
+          // aligned instead of re-deriving the window from the place
+          hold.ticks += 1;
+          const sec = el.querySelector(
+            `.face-section[data-section-key="${hold.key}"]`
+          );
+          const idx = sec
+            ? -1
+            : sectionsRef.current.findIndex((s) => s.key === hold.key);
+          const aligned = sec
+            ? revealHoldAligned(
+                Math.round(
+                  sec.getBoundingClientRect().top -
+                    el.getBoundingClientRect().top
+                ),
+                el.scrollTop,
+                el.scrollHeight - el.clientHeight
               )
+            : false;
+          if (sec && aligned) hold.stable += 1;
+          else hold.stable = 0;
+          const outcome = revealHoldOutcome(
+            !!sec,
+            sec ? true : idx >= 0,
+            aligned,
+            hold.stable,
+            hold.ticks
+          );
+          if (outcome === "release") revealHoldRef.current = null;
+          else if (outcome === "remount") {
+            applyWindow(windowForTarget(idx, sectionsRef.current.length));
+          } else if (outcome === "realign" && sec) {
+            // re-scroll to the section's LIVE DOM position — the exact
+            // truth after any window-slide/measurement shift; the
+            // browser clamps at the document bottom (#352)
+            el.scrollTop += Math.round(
+              sec.getBoundingClientRect().top - el.getBoundingClientRect().top
             );
+          }
+        } else {
+          const st = el.scrollTop;
+          if (st !== last) {
+            last = st;
+            const sec = sectionsRef.current;
+            if (sec.length > 0) {
+              applyWindow(
+                windowForScroll(
+                  st,
+                  el.clientHeight,
+                  sec,
+                  undefined,
+                  undefined,
+                  heightsRef.current
+                )
+              );
+            }
           }
         }
       }
@@ -1329,6 +1386,10 @@ export default function App() {
     document
       .querySelector(`.face-section[data-section-key="${key}"]`)
       ?.scrollIntoView({ block: "start" });
+    // #370: hold the reveal — the poll keeps this section mounted and
+    // top-aligned (or bottom-clamped, #352) while the window/measurement
+    // churn settles, then releases
+    revealHoldRef.current = { key, stable: 0, ticks: 0 };
   }, [reanchor, mode, win, applyWindow]);
   // #214: the accept-&-next reveal (§4.30) — the same grow-then-scroll
   // pattern as the re-anchor above; one-shot

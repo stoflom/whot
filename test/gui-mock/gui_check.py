@@ -215,6 +215,10 @@ Checks (contract refs: docs/gui-design.md):
       NO Enter and NO 'Add group' click is committed by a direct dialog
       Accept — the blur-proof buttons never blur the row, so the pending
       draft stages before the commit (its live DOM value)
+  C80 a tree select on a DEEP, LARGE-face person sticks: after the scroll
+      poll settles the section is still mounted and top-aligned (or
+      bottom-clamped, #352) — the reveal hold keeps the place across the
+      window-slide/measurement churn (#370, rule 31)
   R1  layout geometry: heading above cards in every section (#120),
       empty labels are dimmed hints with normal row height (#119)
   R2  selection-toggle render time (informational, §4.31/#109)
@@ -8491,6 +8495,115 @@ def c79_tree_rollup_filter_window(t):
            f"all-match={match}")
 
 
+def c80_deep_large_reveal_sticks(t):
+    """#370 (gui-design v23.1, rule 31): a tree select on a DEEP,
+    LARGE-face person must STICK — the reveal scroll lands the section
+    top-aligned (or bottom-clamped, #352), and it is STILL there and
+    aligned after the scroll poll has settled. Pre-hold, the poll's
+    window re-derivation slid over a not-yet-mounted section (its
+    estimate swapped for its natural height), shifting the mounted
+    content under the stationary scrollTop — the target ended up off-
+    target (measured: −1530 px) or, in the deep cascade, unmounted in a
+    window far from it. C59's mid-list pick cannot see this; this check
+    picks the model-driven deep-large candidate on purpose."""
+    fresh(t)
+    nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
+    nav[0].click()  # Review (idempotent — fresh already lands there)
+    time.sleep(1.2)
+    pick = js(t, r"""
+      // corpus-agnostic: the review section order (sections.ts —
+      // UnknownN first, then person id ascending). The DEEP-LARGE
+      // candidate follows the #370 mechanism: deep (back third — the
+      // reveal window is pure estimate territory), large itself, AND
+      // three large neighbours before it — the two sections above the
+      // target are overestimated enough to slip the poll's anchor below
+      // the target (the window slides up over them), and the third is
+      // the estimate-vs-natural delta source that shifts the mounted
+      // content under the stationary scrollTop. Fallback (no such
+      // candidate): the most-faced person in the back third — the
+      // scenario shape, may be vacuous on a corpus without the
+      // neighbour pattern.
+      const snap = window.__MOCK_SNAP;
+      const cnt = {};
+      for (const f of snap.faces)
+        if (f.link_status === 'provisional' && f.person_id != null)
+          cnt[f.person_id] = (cnt[f.person_id] || 0) + 1;
+      const order = [...snap.persons]
+        .filter(p => cnt[p.id])
+        .sort((a, b) => {
+          const au = a.name.startsWith('Unknown'), bu = b.name.startsWith('Unknown');
+          if (au !== bu) return au ? -1 : 1;
+          return a.id - b.id;
+        });
+      const cut = Math.floor(order.length * 0.66);
+      const deep = order.map((p, i) => ({p, i})).filter(x => x.i >= cut);
+      const byFaces = (a, b) => cnt[b.p.id] - cnt[a.p.id];
+      const neighbour = deep.filter(x =>
+        cnt[x.p.id] >= 30 && x.i >= 3 &&
+        cnt[order[x.i - 1].id] >= 30 && cnt[order[x.i - 2].id] >= 30 &&
+        cnt[order[x.i - 3].id] >= 30);
+      const pool = neighbour.length ? neighbour.sort(byFaces) : deep.sort(byFaces);
+      const x = pool[0];
+      return x ? {id: x.p.id, name: x.p.name, faces: cnt[x.p.id],
+                  i: x.i, n: order.length,
+                  neighbours: [x.i - 1, x.i - 2, x.i - 3].map(j => order[j] ? cnt[order[j].id] : null),
+                  viaNeighbourRule: neighbour.length > 0} : null;
+    """)
+    if pick is None:
+        record("C80 deep-large reveal sticks (#370, rule 31)", True,
+               "no candidate — vacuous")
+        return
+    # mount the target row via the name filter, click, clear the filter
+    # (the step list must be back to the full tree before asserting)
+    tree_filter(t, pick["name"])
+    row = t.find_element(By.CSS_SELECTOR,
+                         f".tree-person[data-person-id='{pick['id']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", row)
+    time.sleep(0.3)
+    row.click()
+    time.sleep(0.4)  # the reveal scroll + the first hold ticks
+    mid = js(t, r"""
+      const c = document.querySelector('.center-scroll');
+      const sec = c && c.querySelector(
+        `.face-section[data-section-key='rev-${arguments[0]}']`);
+      return {mounted: !!sec, scrollTop: c ? c.scrollTop : null};
+    """, pick["id"])
+    time.sleep(2.5)  # the hold releases; the poll settles
+    st = js(t, r"""
+      const c = document.querySelector('.center-scroll');
+      const sec = c && c.querySelector(
+        `.face-section[data-section-key='rev-${arguments[0]}']`);
+      const sel = document.querySelector('.tree-scroll');
+      return {
+        mounted: !!sec,
+        anchor: sel ? Number(sel.getAttribute('data-selected-person') || 0) : null,
+        offset: sec && c
+          ? Math.round(sec.getBoundingClientRect().top
+                        - c.getBoundingClientRect().top) : null,
+        scrollTop: c ? c.scrollTop : null,
+        maxScroll: c ? c.scrollHeight - c.clientHeight : null,
+        sections: c ? c.querySelectorAll('.face-section').length : 0,
+      };
+    """, pick["id"])
+    # the same alignment contract as C59: top-aligned when reachable,
+    # the #352 bottom clamp when the section is the last ones
+    if st["offset"] is None or st["scrollTop"] is None or st["maxScroll"] is None:
+        ok = False
+    else:
+        sec_top = st["scrollTop"] + st["offset"]
+        if sec_top <= st["maxScroll"] + 1:
+            ok = abs(st["offset"]) <= 6
+        else:
+            ok = (st["scrollTop"] >= st["maxScroll"] - 1 and st["offset"] >= 0)
+    # …and the window stays BOUNDED after settling — the pre-fix deep
+    # cascade ratcheted the window across the list (875 sections mounted
+    # in the reporter's trace) instead of sliding with the place
+    ok = (ok and st["mounted"] and st["anchor"] == pick["id"]
+          and mid["mounted"] and st["sections"] <= 40)
+    record("C80 deep-large reveal sticks (#370, rule 31)", ok,
+           f"pick={pick} mid={mid} settled={st}")
+
+
 def r3_tree_commit_ms(t):
     """#365/#369: interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -8557,7 +8670,7 @@ def main():
       c71_env_dialog, c72_edit_accept_typed_text, c73_edit_note_field,
       c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane,
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
-      r3_tree_commit_ms):
+      c80_deep_large_reveal_sticks, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
