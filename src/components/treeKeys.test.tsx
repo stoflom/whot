@@ -10,9 +10,9 @@
 // Run: npm test (vitest run; jsdom pragma — a mounted component with key
 // handlers needs a DOM).
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import PersonTree from "./PersonTree";
 import RollsPane from "./RollsPane";
 import type { Face, ImageRow, Person } from "../api";
@@ -23,6 +23,11 @@ import type { TreeNode } from "../treeIndex";
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
+
+// #365: unmount between tests — the windowed tree's keyboard walk reads
+// document.activeElement, and a leaked render from an earlier test used
+// to masquerade as the next visible row
+afterEach(cleanup);
 
 // ---------------------------------------------------------------- fixtures
 
@@ -156,15 +161,23 @@ describe("PersonTree APG tree (#255)", () => {
   it("Enter on a focused branch toggles it; ArrowDown moves focus to the next item", () => {
     const { container } = renderTree();
     const fam = container.querySelector<HTMLElement>('[data-tree-key="b:Family"]')!;
-    fam.focus();
-    // Enter collapses the branch (aria-expanded flips)
-    fireEvent.keyDown(fam, { key: "Enter" });
-    expect(fam.getAttribute("aria-expanded")).toBe("false");
     // ArrowDown from the branch lands on its first person row
     fam.focus();
     fireEvent.keyDown(fam, { key: "ArrowDown" });
     expect((document.activeElement as HTMLElement).getAttribute("data-tree-key")).toBe(
       "p:1"
+    );
+    // Enter collapses the branch (aria-expanded flips)
+    fam.focus();
+    fireEvent.keyDown(fam, { key: "Enter" });
+    expect(fam.getAttribute("aria-expanded")).toBe("false");
+    // #365: the flatten hides a collapsed branch's rows — ArrowDown has
+    // no next VISIBLE row (Family is the only top-level branch) and stays
+    // put (APG: the arrows move among the visible items)
+    fam.focus();
+    fireEvent.keyDown(fam, { key: "ArrowDown" });
+    expect((document.activeElement as HTMLElement).getAttribute("data-tree-key")).toBe(
+      "b:Family"
     );
   });
 });

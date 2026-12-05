@@ -1,7 +1,9 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useDeferredValue,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,10 +28,24 @@ import { isRejectedBin } from "../personNames";
 // #223 (F-M1/F-M2): the tree structure and its queries are pure
 // (treeIndex.ts, co-tested) — the pane receives the App-built tree and
 // indexes it once per (tree, persons, filter) change
-import { indexTree, personMatchesFilter, type TreeNode } from "../treeIndex";
-// #333: the ONE APG roving-tabindex handler (treeKeys.ts) — was a
-// PersonTree-local copy of the same pattern
-import { rovingTreeKey } from "../treeKeys";
+import { indexTree, type TreeNode } from "../treeIndex";
+// #333/#365: the ONE APG roving-tabindex handler (treeKeys.ts) — the
+// model-driven variant walks the flattened visible list, not the DOM
+import { rovingTreeModelKey } from "../treeKeys";
+// #365 (gui-design v23.0, rule 31): the PURE tree-window module — the
+// flatten pass + measured-height window math (treeWindow.ts), mirroring
+// gridMount.ts. PersonTree applies the returned geometry; nothing else
+// in this pane re-walks the tree.
+import {
+  flattenVisibleRows,
+  treePrefix,
+  treeWindowForScroll,
+  treeWindowForTarget,
+  TREE_MOUNT_INITIAL,
+  type TreeHeights,
+  type TreeRow,
+  type TreeWindow,
+} from "../treeWindow";
 
 // #255: the APG tree key pattern shared by branch nodes and person rows —
 // Enter/Space activate (branch toggle / person select), Up/Down move focus
@@ -98,6 +114,7 @@ interface Props {
 
 function PersonRow({
   person,
+  indent,
   personOptions,
   selected,
   multi,
@@ -120,6 +137,9 @@ function PersonRow({
   onDrop,
 }: {
   person: Person;
+  /** #365: the px left-inset the flat layout renders the row at
+      (10 + depth·14 — the renderNode value, kept exactly) */
+  indent: number;
   /** #97: name suggestions for the inline rename */
   personOptions: Person[];
   selected: boolean;
@@ -212,7 +232,12 @@ function PersonRow({
   // input owns the interaction, click-away commits via onLeave.
   if (renaming) {
     return (
-      <div data-person-id={person.id} className={`${cls} renaming`} title={title}>
+      <div
+        data-person-id={person.id}
+        className={`${cls} renaming`}
+        style={{ paddingLeft: indent }}
+        title={title}
+      >
         {inner}
       </div>
     );
@@ -221,6 +246,7 @@ function PersonRow({
     <button
       data-person-id={person.id} // #76: cursor hit-test for ←/→ stepping
       data-tree-key={`p:${person.id}`}
+      style={{ paddingLeft: indent }}
       data-owns-keys
       role="treeitem"
       aria-selected={selected}
@@ -315,19 +341,152 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
   // countPersons sums per node (O(n·depth) → O(n) total, once)
   const treeIdx = useMemo(() => indexTree(tree, byId, deferredFilter), [tree, byId, deferredFilter]);
 
-  // #255: keep exactly one visible item tabbable — seed the first item on
-  // mount, and if a focus move / re-render leaves `focusedKey` pointing at
-  // an item that no longer renders, fall back to the first visible one
+  // #365 (gui-design v23.0, rule 31): the PURE flatten — the linear
+  // visible-row list the collapsed set + filter actually show (the
+  // renderNode recursion, replaced). Everything below applies the window
+  // geometry; nothing in this pane re-walks the tree.
+  const rows = useMemo(
+    () => flattenVisibleRows(tree, treeIdx, byId, collapsed, deferredFilter),
+    [tree, treeIdx, byId, collapsed, deferredFilter]
+  );
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  // #365 (rule 31): the measured heights — keyed by row key, recorded by
+  // the ResizeObserver below; only mounted rows are measurable, the rest
+  // fall back to the per-kind estimate. The version bump re-derives the
+  // prefix (the spacer + window offsets) from the fresh measurements.
+  const heightsRef = useRef<TreeHeights>(new Map());
+  const [heightsV, setHeightsV] = useState(0);
+  // #365: the window — the flattened rows in [start, end) mount; the boot
+  // floor keeps a first paint populated (treeWindowForScroll)
+  const [win, setWin] = useState<TreeWindow>({
+    start: 0,
+    end: Math.min(rows.length, TREE_MOUNT_INITIAL),
+  });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const winRef = useRef<HTMLDivElement | null>(null);
+  const applyWindow = useCallback((w: TreeWindow) => {
+    // the bail-out keeps an identical window stable — an unmoved scroll
+    // place costs one compare (the grid's rule)
+    setWin((prev) => (prev.start === w.start && prev.end === w.end ? prev : w));
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsRef is a ref by construction (#223 pattern)
+  const prefix = useMemo(() => treePrefix(rows, heightsRef.current), [rows, heightsV]);
+  // #365: window-then-focus — an arrow past the window edge mounts the
+  // window around the target first, then the layout effect below scrolls
+  // + focuses it (it re-runs once the window lands)
+  const pendingFocusRef = useRef<string | null>(null);
+  const focusRowKey = useCallback((key: string | null) => {
+    if (key == null) return;
+    setFocusedKey(key);
+    pendingFocusRef.current = key;
+  }, []);
+  useLayoutEffect(() => {
+    const key = pendingFocusRef.current;
+    if (key == null) return;
+    const list = rowsRef.current;
+    const idx = list.findIndex((r) => r.key === key);
+    if (idx < 0) {
+      pendingFocusRef.current = null; // the row vanished (filter/collapse)
+      return;
+    }
+    const start = Math.min(win.start, list.length);
+    const end = Math.max(start, Math.min(win.end, list.length));
+    if (idx < start || idx >= end) {
+      applyWindow(treeWindowForTarget(idx, list.length));
+      return;
+    }
+    const el = winRef.current?.querySelector<HTMLElement>(`[data-tree-key="${key}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "nearest" });
+      el.focus();
+      pendingFocusRef.current = null;
+    }
+  });
+  // #365: the window slides with the scroll place — the same clock as the
+  // centre grid (onScroll + a short poll; programmatic scrolls never fire
+  // a scroll event in WebKit, and rAF is frame-starved in automated
+  // contexts). The bail-out (applyWindow) keeps it cheap.
+  const onTreeScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const list = rowsRef.current;
+    if (list.length === 0) return;
+    applyWindow(
+      treeWindowForScroll(el.scrollTop, el.clientHeight, list, heightsRef.current)
+    );
+  }, [applyWindow]);
   useEffect(() => {
-    const items = Array.from(document.querySelectorAll<HTMLElement>("[data-tree-key]"));
-    if (items.length === 0) return;
-    const alive =
-      focusedKey != null && items.some((h) => h.getAttribute("data-tree-key") === focusedKey);
-    if (!alive) setFocusedKey(items[0].getAttribute("data-tree-key"));
-  }, [focusedKey, tree, persons, deferredFilter]);
+    let timer = 0;
+    let last = -1;
+    const tick = () => {
+      const el = scrollRef.current;
+      if (el) {
+        const st = el.scrollTop;
+        if (st !== last) {
+          last = st;
+          onTreeScroll();
+        }
+      }
+      timer = window.setTimeout(tick, 120);
+    };
+    timer = window.setTimeout(tick, 120);
+    return () => window.clearTimeout(timer);
+  }, [onTreeScroll]);
+  // #365: re-derive ONLY on a rows change (a filter keystroke, a collapse
+  // toggle, a tree edit) — a height-only update (a measurement settling
+  // over an estimate) must NOT slide the window: the shrink of the prefix
+  // under a stationary scrollTop would move the DOM out from under the
+  // reader (the grid's C59 lesson)
+  const lastRowsRef = useRef<TreeRow[] | null>(null);
+  useLayoutEffect(() => {
+    if (lastRowsRef.current === rows) return;
+    lastRowsRef.current = rows;
+    const el = scrollRef.current;
+    applyWindow(
+      treeWindowForScroll(el?.scrollTop ?? 0, el?.clientHeight ?? 600, rows, heightsRef.current)
+    );
+  }, [rows, applyWindow]);
+  // #365 (rule 31): measure the mounted window rows — the real height is
+  // recorded under the row key and every later mapping uses it
+  useLayoutEffect(() => {
+    const root = winRef.current;
+    if (!root) return;
+    // jsdom (the component tests) has no ResizeObserver — the measured
+    // heights simply stay at the per-kind estimate there
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const en of entries) {
+        const el = en.target as HTMLElement;
+        const key = el.getAttribute("data-tree-key");
+        if (key == null) continue;
+        const h = Math.round(el.offsetHeight);
+        if (heightsRef.current.get(key) !== h) {
+          heightsRef.current.set(key, h);
+          changed = true;
+        }
+      }
+      if (changed) setHeightsV((v) => v + 1);
+    });
+    root.querySelectorAll("[data-tree-key]").forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [win.start, win.end, rows]);
 
-  // #333: the shared person-tree filter rule (treeIndex.ts)
-  const matches = (p: Person) => personMatchesFilter(p, f);
+  // #255/#365: keep exactly one visible item tabbable — seed the first row
+  // on mount, and if a re-render leaves `focusedKey` pointing at a row the
+  // flatten no longer shows (collapsed away, filtered out), fall back to
+  // the first visible one. The check reads the MODEL, not the DOM (the DOM
+  // only carries the window).
+  useEffect(() => {
+    if (rows.length === 0) {
+      if (focusedKey != null) setFocusedKey(null);
+      return;
+    }
+    if (focusedKey == null || !rows.some((r) => r.key === focusedKey)) {
+      setFocusedKey(rows[0].key);
+    }
+  }, [focusedKey, rows]);
 
   const toggle = (path: string) =>
     onSetCollapsed((prev) => {
@@ -379,13 +538,6 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
   const manyInMenu = menuTargets.length > 1;
 
   // ------------------------------------------------------------ #50 drag & drop (§4.16)
-
-  const isVirtual = (name: string, depth: number) =>
-    depth === 0 && (name === "Unknown" || name === "Ungrouped");
-  // #165 (§4.35): the status branches are system furniture — no menu,
-  // not draggable, and NOT drop targets (their paths are reserved)
-  const isStatusBranch = (name: string, depth: number) =>
-    depth === 0 && (name === "New" || name === "Accepted" || name === "Rejected");
 
   const startDragBranch = (e: React.DragEvent, groupPath: string) => {
     dragRef.current = { kind: "branch", path: groupPath };
@@ -463,18 +615,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       // row's nearest .tree-node ancestor, read from the DOM)
       onFocus: (id: number) => setFocusedKey(`p:${id}`),
       onKeyDown: (id: number, e: React.KeyboardEvent) => {
-        const el = e.currentTarget as HTMLElement;
-        const parentKey =
-          el.closest(".tree-node")?.getAttribute("data-tree-key") ?? null;
-        rovingTreeKey(e, {
+        // #365: model-driven — the walk is over the flattened rows, not
+        // the (windowed) DOM; focusRowKey applies window-then-focus
+        rovingTreeModelKey(e, {
+          rows: rowsRef.current,
           id: `p:${id}`,
-          selector: "[data-tree-key]",
-          attr: "data-tree-key",
           onActivate: () => onSelectRef.current(id),
           onToggle: () => {},
-          isBranch: false,
-          expanded: false,
-          parentKey,
+          onFocusKey: focusRowKey,
         });
       },
       onStartRename: (id: number) => setRenamingId(id),
@@ -558,115 +706,65 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ref-only by construction (#223)
   }, []);
 
-  const renderNode = (node: TreeNode, depth: number, path: string, groupPath: string) => {
-    // #223: the index entry replaces the subtreeMatch walk…
-    const entry = treeIdx.get(node);
-    if (!entry || !entry.match) return null;
-    const personsHere = node.personIds
-      .map((id) => byId.get(id))
-      .filter((p): p is Person => !!p && matches(p));
-    // …and the child filter is an O(children) lookup, not a walk
-    const children = node.children.filter((c) => treeIdx.get(c)?.match);
-    if (node.name === "" ) {
-      // root: just render children; #164 removed the empty-space
-      // 'Add group…' menu (#54 superseded) — swallow the context menu
-      return (
-        <div
-          key={path || "root"}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {children.map((c) => renderNode(c, 0, c.name, c.name))}
-        </div>
-      );
-    }
-    const virtual = isVirtual(node.name, depth);
-    const system = isStatusBranch(node.name, depth);
-    // drop target for this node: '' = Ungrouped (virtual) — no group path;
-    // status branches accept no drops at all (#165/§4.35)
-    const dropTarget = virtual && node.name === "Ungrouped" ? "" : groupPath;
-    const isCollapsed = collapsed.has(path) && f === "";
-    const collapsible = node.children.length > 0 || node.personIds.length > 0;
+  // #365: the windowed render — only the rows in [start, end) mount; the
+  // spacer gives .tree-scroll its estimated total height and the window
+  // rows sit absolutely on it (the grid's spacer/window pattern, rule 31)
+  const start = Math.min(win.start, rows.length);
+  const end = Math.max(start, Math.min(win.end, rows.length));
+
+  const renderBranchRow = (row: TreeRow) => {
+    const node = row.node as TreeNode;
     return (
-      <div key={path}>
-        <div
-          // #176 (§4.41): the status branches speak the status colours
-          className={`tree-node${dropPath === dropTarget ? " drop-target" : ""}${
-            system ? ` status-${node.name.toLowerCase()}` : ""
-          }`}
-          style={{ paddingLeft: 8 + depth * 14 }}
-          // #255: APG tree branch — roving tabindex, Enter/Space + Left/Right
-          // toggle, Up/Down move focus, Left on a collapsed branch climbs
-          role="treeitem"
-          aria-expanded={collapsible ? !isCollapsed : undefined}
-          tabIndex={focusedKey === `b:${path}` ? 0 : -1}
-          data-tree-key={`b:${path}`}
-          data-owns-keys
-          onClick={() => (collapsible ? toggle(path) : undefined)}
-          onFocus={() => setFocusedKey(`b:${path}`)}
-          onKeyDown={(e) => {
-            const el = e.currentTarget as HTMLElement;
-            const parentKey =
-              el.parentElement?.closest(".tree-node")?.getAttribute("data-tree-key") ??
-              null;
-            rovingTreeKey(e, {
-              id: `b:${path}`,
-              selector: "[data-tree-key]",
-              attr: "data-tree-key",
-              onActivate: () => toggle(path),
-              onToggle: () => toggle(path),
-              isBranch: true,
-              expanded: !isCollapsed,
-              parentKey,
-            });
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            // #154/#165: virtual and status branches offer no branch menu
-            // — status branches are system furniture (§4.35)
-            if (virtual || system) return;
-            setBranchMenu({ x: e.clientX, y: e.clientY, node, groupPath });
-          }}
-          draggable={!virtual && !system}
-          onDragStart={(e) => !virtual && !system && startDragBranch(e, groupPath)}
-          onDragEnd={clearDrag}
-          onDragOver={(e) => (system ? undefined : dragOver(e, dropTarget))}
-          onDragLeave={(e) => {
-            e.stopPropagation();
-            if (dropPath === dropTarget) setDropPath(null);
-          }}
-          onDrop={(e) => (system ? undefined : acceptDrop(e, dropTarget))}
-        >
-          {collapsible ? (
-            <span className="tree-arrow">{isCollapsed ? "▸" : "▾"}</span>
-          ) : (
-            <span className="tree-arrow" />
-          )}
-          <span className="tree-node-name">{node.name}</span>
-          <span className="tree-count dim">{entry.count}</span>
-        </div>
-        {!isCollapsed && (
-          <>
-            <div className="tree-children" style={{ paddingLeft: 10 + depth * 14 }}>
-              {personsHere.map((p) => (
-                <MemoPersonRow
-                  key={p.id}
-                  person={p}
-                  personOptions={persons}
-                  selected={selectedId === p.id}
-                  multi={selectedIds.has(p.id)}
-                  renaming={renamingId === p.id}
-                  rot={primaryRot.get(p.id) ?? 0}
-                  groupPath={groupPath}
-                  tabbable={focusedKey === `p:${p.id}`}
-                  {...rowHandlers}
-                  dropTarget={dropPerson === p.id}
-                />
-              ))}
-            </div>
-            {children.map((c) => renderNode(c, depth + 1, `${path}/${c.name}`, groupPath ? `${groupPath}|${c.name}` : c.name))}
-          </>
+      <div
+        // #176 (§4.41): the status branches speak the status colours
+        className={`tree-node${dropPath === row.dropTarget ? " drop-target" : ""}${
+          row.system ? ` status-${node.name.toLowerCase()}` : ""
+        }`}
+        style={{ paddingLeft: row.indent }}
+        // #255: APG tree branch — roving tabindex, Enter/Space + Left/Right
+        // toggle, Up/Down move focus, Left on a collapsed branch climbs
+        role="treeitem"
+        aria-expanded={row.collapsible ? !row.collapsed : undefined}
+        tabIndex={focusedKey === row.key ? 0 : -1}
+        data-tree-key={row.key}
+        data-owns-keys
+        onClick={() => (row.collapsible ? toggle(row.path) : undefined)}
+        onFocus={() => setFocusedKey(row.key)}
+        onKeyDown={(e) =>
+          // #365: model-driven walk (treeKeys.ts) — window-then-focus
+          rovingTreeModelKey(e, {
+            rows,
+            id: row.key,
+            onActivate: () => toggle(row.path),
+            onToggle: () => toggle(row.path),
+            onFocusKey: focusRowKey,
+          })
+        }
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          // #154/#165: virtual and status branches offer no branch menu
+          // — status branches are system furniture (§4.35)
+          if (row.virtual || row.system) return;
+          setBranchMenu({ x: e.clientX, y: e.clientY, node, groupPath: row.groupPath });
+        }}
+        draggable={!row.virtual && !row.system}
+        onDragStart={(e) => !row.virtual && !row.system && startDragBranch(e, row.groupPath)}
+        onDragEnd={clearDrag}
+        onDragOver={(e) => (row.system ? undefined : dragOver(e, row.dropTarget as string))}
+        onDragLeave={(e) => {
+          e.stopPropagation();
+          if (dropPath === row.dropTarget) setDropPath(null);
+        }}
+        onDrop={(e) => (row.system ? undefined : acceptDrop(e, row.dropTarget as string))}
+      >
+        {row.collapsible ? (
+          <span className="tree-arrow">{row.collapsed ? "▸" : "▾"}</span>
+        ) : (
+          <span className="tree-arrow" />
         )}
+        <span className="tree-node-name">{node.name}</span>
+        <span className="tree-count dim">{row.count}</span>
       </div>
     );
   };
@@ -745,9 +843,49 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       {clearMenu && (
         <ContextMenu menu={clearMenu} onClose={() => setClearMenu(null)} />
       )}
-      {/* #255: the APG tree — branch nodes + person rows are the treeitems */}
-      <div role="tree" aria-label="persons and groups">
-        {renderNode(tree, 0, "", "")}
+      {/* #255/#365: the APG tree — .tree-scroll is the scroll body AND the
+          tree role home; only the windowed rows mount (rule 31): the
+          spacer carries the estimated total height, the window rows sit
+          absolutely on it. The container swallows the root context menu
+          like the old root wrapper did — branch/person rows stopPropagation
+          with their own menus. */}
+      <div
+        className="tree-scroll"
+        ref={scrollRef}
+        onScroll={onTreeScroll}
+        role="tree"
+        aria-label="persons and groups"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="tree-spacer" style={{ height: prefix[rows.length] ?? 0 }}>
+          <div
+            className="tree-window"
+            ref={winRef}
+            style={{ position: "absolute", top: prefix[start] ?? 0, left: 0, right: 0 }}
+          >
+            {rows.slice(start, end).map((row) => {
+              if (row.kind === "branch") return renderBranchRow(row);
+              const p = row.person;
+              if (!p) return null;
+              return (
+                <MemoPersonRow
+                  key={row.key}
+                  person={p}
+                  indent={row.indent}
+                  personOptions={persons}
+                  selected={selectedId === p.id}
+                  multi={selectedIds.has(p.id)}
+                  renaming={renamingId === p.id}
+                  rot={primaryRot.get(p.id) ?? 0}
+                  groupPath={row.groupPath}
+                  tabbable={focusedKey === row.key}
+                  {...rowHandlers}
+                  dropTarget={dropPerson === p.id}
+                />
+              );
+            })}
+          </div>
+        </div>
       </div>
       {menu && (
         <ContextMenu

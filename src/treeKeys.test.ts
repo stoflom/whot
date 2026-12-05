@@ -5,10 +5,13 @@
 // non-expanded item. The two hosts' end-to-end wiring is covered in
 // components/treeKeys.test.tsx. The handler is a pure function over
 // the event + a DOM query, so the tests drive it directly.
+// #365 (gui-design v23.0): the MODEL-DRIVEN variant walks the flattened
+// visible-row list (the windowed tree's DOM only carries the window) and
+// reports the target key — window-then-focus is the host's job.
 // Run: npm test (vitest run; jsdom pragma — focus).
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rovingTreeKey } from "./treeKeys";
+import { modelParentKey, rovingTreeKey, rovingTreeModelKey, type ModelTreeRow } from "./treeKeys";
 
 // jsdom does not implement scrollIntoView — the handler calls it
 beforeEach(() => {
@@ -112,5 +115,94 @@ describe("rovingTreeKey (#333 — the shared APG tree handler)", () => {
     at("b").focus();
     rovingTreeKey(ev("ArrowLeft"), { ...opts, id: "b", isBranch: true, expanded: false, parentKey: null });
     expect(active()).toBe("b");
+  });
+});
+
+// #365 — the model-driven walk over the flattened visible rows
+const mrow = (
+  key: string,
+  kind: "branch" | "person",
+  depth: number,
+  extra: Partial<ModelTreeRow> = {}
+): ModelTreeRow => ({ key, kind, depth, ...extra });
+
+// a small hierarchy: Friends (branch) > Alice/Bob (persons), Family (branch)
+// > Kids (branch) > Cy (person)
+const modelRows: ModelTreeRow[] = [
+  mrow("b:Friends", "branch", 0, { collapsible: true, collapsed: false }),
+  mrow("p:1", "person", 0),
+  mrow("p:2", "person", 0),
+  mrow("b:Family", "branch", 0, { collapsible: true, collapsed: false }),
+  mrow("b:Family/Kids", "branch", 1, { collapsible: true, collapsed: true }),
+  mrow("p:3", "person", 1),
+];
+
+describe("rovingTreeModelKey (#365 — the model-driven walk)", () => {
+  const mopts = {
+    rows: modelRows,
+    onActivate: vi.fn(),
+    onToggle: vi.fn(),
+    onFocusKey: vi.fn(),
+  };
+
+  beforeEach(() => {
+    mopts.onActivate.mockClear();
+    mopts.onToggle.mockClear();
+    mopts.onFocusKey.mockClear();
+  });
+
+  it("ArrowDown/ArrowUp report the neighbouring model row", () => {
+    rovingTreeModelKey(ev("ArrowDown"), { ...mopts, id: "b:Friends" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith("p:1");
+    rovingTreeModelKey(ev("ArrowUp"), { ...mopts, id: "p:1" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith("b:Friends");
+  });
+
+  it("arrows past the ends report null (the host does nothing)", () => {
+    rovingTreeModelKey(ev("ArrowUp"), { ...mopts, id: "b:Friends" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith(null);
+    rovingTreeModelKey(ev("ArrowDown"), { ...mopts, id: "p:3" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith(null);
+  });
+
+  it("Enter/Space activate; an unknown id is a no-op", () => {
+    const e = ev("Enter");
+    rovingTreeModelKey(e, { ...mopts, id: "p:1" });
+    expect(e.defaultPrevented).toBe(true);
+    expect(mopts.onActivate).toHaveBeenCalledTimes(1);
+    rovingTreeModelKey(ev("ArrowDown"), { ...mopts, id: "nope" });
+    expect(mopts.onFocusKey).not.toHaveBeenCalled();
+  });
+
+  it("Right expands a collapsed branch; Left collapses an expanded one", () => {
+    rovingTreeModelKey(ev("ArrowRight"), { ...mopts, id: "b:Family/Kids" });
+    expect(mopts.onToggle).toHaveBeenCalledTimes(1);
+    rovingTreeModelKey(ev("ArrowRight"), { ...mopts, id: "b:Friends" });
+    expect(mopts.onToggle).toHaveBeenCalledTimes(1); // expanded — no-op
+    rovingTreeModelKey(ev("ArrowLeft"), { ...mopts, id: "b:Friends" });
+    expect(mopts.onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it("Left climbs to the parent — a person to its branch, a branch one level up", () => {
+    // person rows sit AT their branch's depth
+    rovingTreeModelKey(ev("ArrowLeft"), { ...mopts, id: "p:3" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith("b:Family/Kids");
+    rovingTreeModelKey(ev("ArrowLeft"), { ...mopts, id: "b:Family/Kids" });
+    expect(mopts.onFocusKey).toHaveBeenCalledWith("b:Family");
+    // an expanded branch collapses instead of climbing
+    mopts.onFocusKey.mockClear();
+    rovingTreeModelKey(ev("ArrowLeft"), { ...mopts, id: "b:Friends" });
+    expect(mopts.onToggle).toHaveBeenCalled();
+    expect(mopts.onFocusKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("modelParentKey (#365)", () => {
+  it("finds the enclosing branch by the pre-order last-match rule", () => {
+    expect(modelParentKey(modelRows, 1)).toBe("b:Friends"); // Alice → Friends (top-level person)
+    expect(modelParentKey(modelRows, 5)).toBe("b:Family/Kids"); // Cy → Kids
+    expect(modelParentKey(modelRows, 4)).toBe("b:Family"); // Kids → Family
+    expect(modelParentKey(modelRows, 0)).toBe(null); // top level
+    expect(modelParentKey(modelRows, 99)).toBe(null); // out of range
   });
 });
