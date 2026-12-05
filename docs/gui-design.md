@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 22.0** (#358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 23.0** (#365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1671,9 +1671,41 @@ setup dialog that edits it is #303):
       clamps), then (2) full virtualisation (measured heights correct
       the window mapping; the same contract). The person tree is not
       exempt — every commit walks its rows — and follows the same
-      pattern in a later pass. Estimated heights must be cheap and
+      pattern (v23.0, next). Estimated heights must be cheap and
       never wrong by enough to jump the scroll; nothing a section
       holds may be invented or guessed in place of what was mounted.
+    - **Virtualised person tree (v23.0, #365)** — the left pane's tree
+      had the same unbounded render as the grid did: `renderNode`
+      mounted every filter-matching branch node *and* person row (2339
+      rows at boot) and every commit re-walked all of them (~0.9 s
+      commit contribution). It follows the grid's window contract on the
+      same clock, in a **single stage** (full virtualisation — the
+      grid's pattern and measurement harness already exist, so the
+      interim bounded-window stage is skipped). A PURE flatten pass
+      (`treeWindow.ts`) turns the hierarchical tree into the linear
+      **visible-row list** the `collapsed` set + filter actually show
+      (replacing `renderNode`'s recursion); the pane mirrors `.center`
+      — a fixed `.tree-header` (filter + roll controls) over a
+      `.tree-scroll` body whose top/bottom spacer gives it the
+      estimated total height while only the rows in and just beyond the
+      viewport mount, absolutely positioned on the spacer. The
+      row-height model is the grid's: a per-kind estimate (branch
+      ≈23 px, person ≈28 px — the 22 px avatar makes person rows
+      taller) corrected by a measured-height map keyed by row key once
+      mounted. **Keyboard nav is model-driven** — the APG roving
+      handler (`treeKeys.ts`) walks the flattened visible list, not the
+      DOM, so an arrow past the window edge scrolls the target row into
+      the mount first, then focuses it (window-then-focus); `↑`/`↓`
+      reach any row at any tree size, and the DOM keeps
+      `data-tree-key`/`data-person-id` for App's hit-tests. **No
+      reveal-on-select** — an external select (‹ › stepping, review
+      advance) highlights the row when mounted but does NOT auto-scroll
+      the tree (matching the pre-v23.0 behaviour; the grid is the
+      surface that re-anchors), and `stepPerson` stays model-driven (it
+      already walks `orderedVisiblePersonIdsFromTree`, not the DOM);
+      in-tree keyboard focus still scrolls into view. **Rule 31 holds**
+      — only window rows mount, spacers are estimates, measured heights
+      correct the mapping, nothing a row holds is invented or guessed.
     - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
