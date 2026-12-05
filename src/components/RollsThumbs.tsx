@@ -64,7 +64,15 @@ function RollsThumbs({ branch, images, hasSubBranches, recursive = false, sel, o
   const more = images.length > limit;
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   // the same grow-toward-the-viewport rule as FaceGrid's sentinel — the
-  // scroll container is the right pane (.right)
+  // scroll container is the right pane (.right). The observer is
+  // re-created on every growth (limit in the deps): an observer only
+  // fires on intersection CHANGES, so while the sentinel stays within
+  // the root margin after a growth (a listing that fits the pane, or
+  // one grown faster than it scrolls) no further event would come and
+  // the prefix would stall short of the viewport. A fresh observer
+  // reports its initial state, so growth chains until the sentinel
+  // falls a root-margin below the fold or the listing is fully
+  // mounted.
   useEffect(() => {
     if (!more) return;
     const el = sentinelRef.current;
@@ -77,7 +85,7 @@ function RollsThumbs({ branch, images, hasSubBranches, recursive = false, sel, o
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [more]);
+  }, [more, limit]);
   if (images.length > 0) {
     return (
       <div className="rolls-thumbs">

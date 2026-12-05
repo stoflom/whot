@@ -320,6 +320,18 @@ def ctxclick(t, el):
         "bubbles: true, cancelable: true, view: window, button: 2}))", el)
 
 
+def click_safe(t, el):
+    """A click with the DOM-dispatch intercept fallback — the same
+    accommodation as click_rect(): WebKitGTK hit-tests the element
+    centre and refuses the click when anything paints above the target
+    (a lingering toast, a stale overlay); the dispatched event reaches
+    the identical React onClick path."""
+    try:
+        el.click()
+    except ElementClickInterceptedException:
+        js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))", el)
+
+
 def click_rect(t, el):
     """Overlay-rect click with an intercept fallback. The mock's
     preview is a 13×16 placeholder JPEG (#212), so every .face-rect
@@ -335,33 +347,198 @@ def click_rect(t, el):
         js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))", el)
 
 
-# #214 — the review grid mounts its sections incrementally (the App's
-# mount prefix). A check may address any card the snapshot holds, but
-# only the mounted prefix is in the DOM: before an element wait for a
-# grid subject, scroll-reach it the real way (toward the sentinel — the
-# prefix grows geometrically), so checks never need to know about the
-# mount. Absence assertions use find_elements and are untouched.
+# #214/#364 — the centre surfaces are WINDOWED now (gui-design rule
+# 31): only the sections in and just beyond the viewport are in the
+# DOM, and the window slides with the scroll place — a deep target is
+# NOT reachable by growing a prefix any more. A check may address any
+# card the snapshot holds, so before an element wait for a grid subject,
+# scroll-reach it the real way — a contiguous top-down scan (the window
+# covers the viewport + the 800 px prefetch, so a step of one viewport
+# height never skips a region) — and checks never need to know about
+# the mount. Absence assertions use find_elements and are untouched.
 _GRID_MARKERS = (".face-card[", ".face-section[")
 
+# the scan's containers: the review/person/image-detail grid scrolls
+# .center-scroll; in focus mode .center-scroll is overflow:hidden and
+# .film-roll is the scroller; the branch thumbs pane scrolls .right
+_SCAN_CONTAINERS = (".center-scroll", ".film-roll", ".right")
 
-def _grid_grow(t, value, cycles=14):
+
+# #364: the review grid's section order is derivable from the snapshot
+# (sections.ts: Unknown* persons first, then ascending person id; the
+# grid lists the persons holding a face of the reviewed status) — the
+# helper below re-derives it so a scroll-reach can find a target's
+# place by BINARY SEARCH over the scroll positions (~12 probes) instead
+# of scanning the whole list. The mounted sections' keys map to order
+# indices through the same ordering.
+_GRID_ORDER_JS = r"""
+  const has = new Set(window.__MOCK_SNAP.faces
+    .filter(f => f.link_status === 'provisional' && f.person_id != null)
+    .map(f => f.person_id));
+  return [...window.__MOCK_SNAP.persons]
+    .filter(p => has.has(p.id))
+    .sort((a, b) => {
+      const au = a.name.startsWith('Unknown'), bu = b.name.startsWith('Unknown');
+      if (au !== bu) return au ? -1 : 1;
+      return a.id - b.id;
+    })
+    .map(p => p.id);
+"""
+
+_GRID_TARGET_JS = r"""
+  // the target person's order index (and the list length), or null when
+  // the selector names no derivable person (a face without one, a
+  // non-review surface)
+  const m = arguments[0].match(/data-(?:section-key='rev-|person-id=')(\d+)/);
+  let pid = m ? Number(m[1]) : null;
+  if (pid == null) {
+    const fm = arguments[0].match(/data-face-id='(\d+)'/);
+    if (fm) {
+      const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(fm[1]));
+      pid = f ? f.person_id : null;
+    }
+  }
+  if (pid == null) return null;
+  const order = arguments[1];
+  const idx = order.indexOf(pid);
+  return idx < 0 ? null : {idx, total: order.length};
+"""
+
+_GRID_MOUNTED_IDX_JS = r"""
+  // the order indices of the mounted sections (rev-<pid> keys)
+  const order = arguments[0];
+  const at = new Map(order.map((pid, i) => [pid, i]));
+  return [...document.querySelectorAll('.face-section')]
+    .map(s => at.get(Number((s.dataset.sectionKey || '').replace('rev-', ''))))
+    .filter(x => x != null);
+"""
+
+
+_GRID_GROW_DEBUG = False
+
+
+def _grid_grow(t, value, cycles=120):
+    """Scroll-reach a windowed grid subject: binary-search the scroll
+    position that mounts the target (the window spans the viewport +
+    the 800 px prefetch, so the search converges in ~log2(n) probes),
+    then step down to the element. Falls back to a contiguous full
+    top-down scan when the target has no derivable place."""
+    def _dbg(*a):
+        if _GRID_GROW_DEBUG:
+            print("    [grow]", *a, flush=True)
+
     try:
-        for _ in range(cycles):
-            if t.driver.find_elements(By.CSS_SELECTOR, value):
-                return
-            # #225: every centre surface windows now — the film roll and
-            # the right pane scroll in their own containers (the review/
-            # person/image-detail grids scroll .center-scroll; in focus
-            # mode .center-scroll is overflow:hidden and .film-roll is
-            # the scroller). Scroll each candidate; a non-scrollable one
-            # ignores the write.
-            t.driver.execute_script(
-                "for (const sel of ['.center-scroll', '.film-roll', '.right']) {"
+        def found():
+            return bool(t.driver.find_elements(By.CSS_SELECTOR, value))
+
+        # already mounted? leave the scroll place ALONE — a search here
+        # would slide the window and detach elements the check already
+        # holds (StaleElementReference on the next click)
+        if found():
+            return
+
+        def step(down=True):
+            return t.driver.execute_script(
+                "let moved = false; const d = arguments[1] ? 1 : -1;"
+                "for (const sel of arguments[0]) {"
                 " const el = document.querySelector(sel);"
-                " if (el) el.scrollTop = el.scrollHeight; }")
-            time.sleep(0.35)
-    except Exception:
-        pass
+                " if (el && ((d > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2)"
+                " || (d < 0 && el.scrollTop > 0))) {"
+                "   el.scrollTop += d * Math.max(200, el.clientHeight - 100);"
+                "   moved = true; } }"
+                "return moved;", list(_SCAN_CONTAINERS), down)
+
+        order = js(t, _GRID_ORDER_JS)
+        target = js(t, _GRID_TARGET_JS, value, order) if order else None
+        if target:
+            t_idx = target["idx"]
+
+            def mounted():
+                return js(t, _GRID_MOUNTED_IDX_JS, order) or []
+
+            def settle(tries=10):
+                # the window slides with the scroll place on the App's
+                # poll and the mapping corrects as heights measure —
+                # wait until the place AND the mounted window stop
+                # moving before reading, or the search navigates on a
+                # stale picture
+                last = None
+                for _ in range(tries):
+                    time.sleep(0.25)
+                    cur = t.driver.execute_script(
+                        "const el = document.querySelector('.center-scroll');"
+                        " const s = document.querySelector('.face-section');"
+                        " return [el ? el.scrollTop : -1,"
+                        "         s ? s.dataset.sectionKey : null];")
+                    if cur == last:
+                        return
+                    last = cur
+
+            # the scroll→content mapping is NOT stationary: a section's
+            # real height replaces its estimate when it mounts, and the
+            # window mapping corrects under the scroll place (the design
+            # accepts the drift for a human scroller — the content grows
+            # gradually under the fold). So the search RE-CONVERGES each
+            # attempt: the measurements it takes settle the mapping
+            # around the target, and the next attempt lands on it.
+            for _attempt in range(5):
+                hi = t.driver.execute_script(
+                    "const el = document.querySelector('.center-scroll');"
+                    " return el ? el.scrollHeight - el.clientHeight : 0;")
+                lo = 0
+                _dbg(f"attempt {_attempt}: maxScroll={hi}")
+                for _ in range(16):
+                    mid = (lo + hi) // 2
+                    t.driver.execute_script(
+                        "const el = document.querySelector('.center-scroll');"
+                        " if (el) el.scrollTop = arguments[0];", mid)
+                    settle()
+                    idxs = mounted()
+                    if idxs and max(idxs) >= t_idx:
+                        hi = mid   # the target is at or above this place
+                    else:
+                        lo = mid + 1
+                t.driver.execute_script(
+                    "const el = document.querySelector('.center-scroll');"
+                    " if (el) el.scrollTop = arguments[0];", hi)
+                settle()
+                idxs = mounted()
+                _dbg(f"attempt {_attempt}: converged hi={hi} mounted={min(idxs) if idxs else None}..{max(idxs) if idxs else None} want {t_idx}")
+                if found():
+                    return
+                if idxs and min(idxs) > t_idx:
+                    # the window sits BELOW the target — walk up
+                    for _ in range(30):
+                        if not step(down=False):
+                            break
+                        time.sleep(0.3)
+                        if found():
+                            return
+                else:
+                    # the window is mounted around the place — walk
+                    # down (the target section is huge, the element may
+                    # sit many screens into it)
+                    for _ in range(60):
+                        if not step():
+                            break
+                        time.sleep(0.3)
+                        if found():
+                            return
+        # no derivable place (or the search missed): the contiguous
+        # top-down scan
+        _dbg("fallback: full top-down scan")
+        t.driver.execute_script(
+            "for (const sel of arguments[0]) {"
+            " const el = document.querySelector(sel);"
+            " if (el) el.scrollTop = 0; }", list(_SCAN_CONTAINERS))
+        time.sleep(0.35)
+        for _ in range(cycles * 10):
+            if found():
+                return
+            if not step():
+                return
+    except Exception as e:
+        _dbg(f"exception: {type(e).__name__}: {e}")
 
 
 def install_grid_grow(t):
@@ -3120,6 +3297,22 @@ def c34_rolls_branch_thumbnails(t):
     direct = [i for i in js(t, "return window.__MOCK_SNAP.images.map(x => x.primary_path)")
               if os.path.dirname(i) == pick["withKids"]]
     rollup_n = int(b["selCounts"].split()[0]) if b["selCounts"] else -1
+    # #225: the pane mounts a BOUNDED window of the listing — the check
+    # is the window contract: the mounted titles are the FIRST N of the
+    # branch's filename order (the app's byFilename), N bounded by the
+    # listing. In a visible session the window grows on scroll/IO; in
+    # the hidden automation session it stays at its initial prefix —
+    # the prefix property holds either way.
+    expected_direct = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const dirOf = p => { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+      const base = p => { const i = p.lastIndexOf('/'); return i === -1 ? p : p.slice(i + 1); };
+      return snap.images.filter(im => dirOf(im.primary_path) === arguments[0])
+        .map(x => x.primary_path)
+        .sort((a, b) => base(a).localeCompare(base(b)));
+    """, pick["withKids"])
+    thumbs_prefix_ok = (0 < len(b["thumbs"]) <= len(expected_direct)
+                        and b["thumbs"] == expected_direct[:len(b["thumbs"])])
 
     # ── mode round-trip: the branch selection is session state ────────
     js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
@@ -3208,7 +3401,7 @@ def c34_rolls_branch_thumbnails(t):
     ok = (
         a["centerGrids"] == 0 and a["centerThumbs"] == 0            # centre pure
         and drilled and b["selHdr"] == base                          # branch selected
-        and len(b["thumbs"]) == len(direct) > 0                      # direct children…
+        and thumbs_prefix_ok and len(direct) > 0                     # direct children… (#225 window)
         and rollup_n > len(direct)                                   # …≠ the rollup (non-recursive)
         and all(os.path.dirname(p) == pick["withKids"] for p in b["thumbs"])
         and after_trip["thumbs"] == b["thumbs"]                      # survives a mode round-trip
@@ -3226,7 +3419,7 @@ def c34_rolls_branch_thumbnails(t):
            ok,
            f"centre grids/thumbs={a['centerGrids']}/{a['centerThumbs']}; "
            f"drill={drilled} sel={b['selHdr']!r} (want {base!r}) thumbs={len(b['thumbs'])} "
-           f"direct={len(direct)} rollup={rollup_n} head={b['head']!r}; "
+           f"direct={len(direct)} prefix_ok={thumbs_prefix_ok} rollup={rollup_n} head={b['head']!r}; "
            f"roundtrip={after_trip['thumbs'] == b['thumbs']}; select 1→{sel_one} ctrl→{c['selected']} "
            f"head={c['head']!r} rotate={rotated_ok} ids={two_ids}; "
            f"parent-clear={d and d['selected']} alt={pick['withoutDirect']!r} hint={f_hint!r} "
@@ -3428,7 +3621,7 @@ def c36_review_lock(t):
     # Show is 'confirmed' there, under which the fully-reviewed anchor
     # IS listed)
     click_tab("Person")
-    t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['doneId']}']").click()
+    click_safe(t, t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['doneId']}']"))
     time.sleep(0.8)
     click_tab("Review")
     p3 = lock_state()
@@ -3456,7 +3649,7 @@ def c36_review_lock(t):
     #    any-view mark died with the session lock ─────────────────────
     click_tab("Person")
     p5 = lock_state()
-    t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['twoId']}']").click()
+    click_safe(t, t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['twoId']}']"))
     time.sleep(0.8)
     # open focus on EXACTLY the new face targeted below (the roll lists
     # every face of THAT image)
@@ -4746,16 +4939,30 @@ def c46_edit_dialog_group_list(t):
         """, list(exclude))
 
     def open_dialog(fid):
-        """the card's Edit… button"""
-        return js(t, r"""
-          const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
-          if (!c) return false;
-          const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
-          if (!b) return false;
-          b.scrollIntoView({block: 'center'});
-          b.click();
-          return true;
-        """, fid)
+        """the card's Edit… button — #364: the window can slide between
+        the call-site scroll and this click (the mapping corrects as
+        heights measure), so re-scroll and retry until the dialog is up"""
+        for _ in range(4):
+            up = js(t, r"""
+              const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
+              if (!c) return false;
+              const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
+              if (!b) return false;
+              b.scrollIntoView({block: 'center'});
+              b.click();
+              return true;
+            """, fid)
+            if up:
+                time.sleep(0.5)
+                if js(t, "return !!document.querySelector('.edit-dialog')"):
+                    return True
+            else:
+                # re-mount the card: scroll-reach + centre it
+                js(t, "arguments[0].scrollIntoView({block:'center'})",
+                   t.find_element(By.CSS_SELECTOR,
+                                  f".face-card[data-face-id='{fid}']"))
+                time.sleep(0.4)
+        return False
 
     def rows():
         return js(t, r"""
@@ -5475,11 +5682,12 @@ def c50_merge_chips_pick_target(t):
 def c51_scope_switch_keeps_typed_fields(t):
     """#197 (§4.24): a scope switch keeps every field the user already
     touched in this dialog session; untouched fields re-base on the new
-    scope's prefill. Open the dialog from a card (scope Card), type a
-    description, switch to a 2-face Selection spanning two descriptions:
-    the typed description survives, the untouched name re-bases (same
-    person → same value, never cleared), and the desc placeholder
-    becomes the mixed-scope hint."""
+    scope's prefill. #230 routes the open: Edit… on a card inside a
+    multi-face selection opens at scope SELECTION — a 2-face selection
+    spanning two descriptions opens the mixed field (empty value + the
+    'various' placeholder). Type a description, switch to the Card
+    scope: the typed description survives, the untouched name re-bases
+    (same person → same value, never cleared)."""
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -5548,10 +5756,15 @@ def c51_scope_switch_keeps_typed_fields(t):
     """, pick["fid1"])
     time.sleep(0.6)
     st1 = js(t, r"""
+      const desc = document.querySelector('.edit-dialog .input-desc');
+      const sel = [...document.querySelectorAll('.scope-seg button')]
+        .find(x => x.textContent.trim().startsWith('Selection'));
       return {
         opened: !!document.querySelector('.edit-dialog'),
-        desc: document.querySelector('.edit-dialog .input-desc')?.value ?? null,
+        desc: desc?.value ?? null,
+        descPh: desc?.placeholder ?? null,
         name: document.querySelector('.edit-dialog .typeahead input')?.value ?? null,
+        selActive: sel ? sel.className.includes('active') : null,
       };
     """)
     if not opened:
@@ -5561,32 +5774,39 @@ def c51_scope_switch_keeps_typed_fields(t):
     set_input(".edit-dialog .input-desc", "zz-retained")
     js(t, r"""
       const b = [...document.querySelectorAll('.scope-seg button')]
-        .find(x => x.textContent.trim().startsWith('Selection'));
+        .find(x => x.textContent.trim().startsWith('Card'));
       if (b) b.click();
     """)
     time.sleep(0.6)
     st2 = js(t, r"""
       const desc = document.querySelector('.edit-dialog .input-desc');
-      const sel = [...document.querySelectorAll('.scope-seg button')]
-        .find(x => x.textContent.trim().startsWith('Selection'));
+      const seg = (label) => [...document.querySelectorAll('.scope-seg button')]
+        .find(x => x.textContent.trim().startsWith(label));
+      const card = seg('Card'), sel = seg('Selection');
       return {
         desc: desc?.value ?? null,
         descPh: desc?.placeholder ?? null,
         name: document.querySelector('.edit-dialog .typeahead input')?.value ?? null,
+        cardActive: card ? card.className.includes('active') : null,
         selActive: sel ? sel.className.includes('active') : null,
       };
     """)
-    ok = (st1["desc"] == pick["d1"] and st1["name"] == pick["name"]
+    # #230: the card-in-selection opens at Selection scope — the mixed
+    # two-desc selection reads the empty value + the mixed hint; the
+    # switch to Card keeps the TYPED desc (#197) and re-bases the
+    # untouched name (same person → same value, never cleared)
+    ok = (st1["desc"] == "" and st1["descPh"] == "various — type to set all"
+          and st1["name"] == pick["name"] and st1["selActive"] is True
           and st2["desc"] == "zz-retained"
           and st2["name"] == pick["name"]
-          and st2["descPh"] == "various — type to set all"
-          and st2["selActive"] is True)
+          and st2["cardActive"] is True and st2["selActive"] is False)
     AC(t.driver).send_keys(Keys.ESCAPE).perform()
     time.sleep(0.4)
-    record("C51 scope switch keeps typed fields (#197)", ok,
-           f"open desc={st1['desc']!r} name={st1['name']!r}; after switch: "
-           f"desc={st2['desc']!r} ph={st2['descPh']!r} name={st2['name']!r} "
-           f"active={st2['selActive']}")
+    record("C51 scope switch keeps typed fields (#197/#230 route)", ok,
+           f"open (Selection) desc={st1['desc']!r} ph={st1['descPh']!r} name={st1['name']!r} "
+           f"active={st1['selActive']}; after switch to Card: "
+           f"desc={st2['desc']!r} name={st2['name']!r} "
+           f"card={st2['cardActive']} sel={st2['selActive']}")
 
 
 def c52_staged_desc_prefills_reopened_dialog(t):
@@ -6443,20 +6663,21 @@ def _restart_session(holder):
     holder["t"].set_window_size(1600, 1000)
 
 
-def run_guarded(holder, name, fn, timeout=180):
+def run_guarded(holder, name, fn, timeout=600):
     """Run fn(t) under a watchdog. A wedged session (see
     _restart_session) is detected as a timeout, the session is
     restarted once, and the check retried in the fresh session. A
     check that wedges twice is recorded as an environment failure
-    rather than hanging the suite. Genuine check failures raise or
-    record inside the timeout and are unaffected."""
+    rather than hanging the suite. A raising check is RECORDED as a
+    failure — the suite runs to the end (#364: one deep-target check
+    must not abort the regression run)."""
     for attempt in (1, 2):
         box = {}
 
         def body(box=box):
             try:
                 fn(holder["t"])
-            except Exception as e:  # noqa: BLE001 \u2014 re-raised below
+            except Exception as e:  # noqa: BLE001 — recorded below
                 box["e"] = e
 
         th = threading.Thread(target=body, daemon=True)
@@ -6464,7 +6685,9 @@ def run_guarded(holder, name, fn, timeout=180):
         th.join(timeout)
         if not th.is_alive():
             if "e" in box:
-                raise box["e"]
+                record(name, False,
+                       f"EXCEPTION {type(box['e']).__name__}: "
+                       f"{str(box['e'])[:300]}")
             return
         if attempt == 2:
             record(name, False,
@@ -6765,14 +6988,42 @@ def c64_roll_branch_reimport_recursive(t):
               rejected: fs.filter(f => f.link_status === 'rejected').length};
     """, pick["dir"])
 
+    # #225: the thumbs pane mounts a BOUNDED window of the listing —
+    # the count assertions are the window contract: the mounted titles
+    # are the FIRST N of the branch's filename order (the app's
+    # byFilename over the direct — or, ticked, the recursive — listing),
+    # N bounded by the listing. A visible session grows the window on
+    # scroll/IO; the hidden automation session stays at its initial
+    # prefix — the prefix property holds either way.
+    def expected_order(recursive):
+        return js(t, r"""
+          const snap = window.__MOCK_SNAP;
+          const abs = arguments[0], rec = arguments[1];
+          const dirOf = p => { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+          const base = p => { const i = p.lastIndexOf('/'); return i === -1 ? p : p.slice(i + 1); };
+          const under = abs + '/';
+          const imgs = snap.images.filter(im =>
+            rec ? im.primary_path.startsWith(under)
+                : dirOf(im.primary_path) === abs);
+          return imgs.map(x => x.primary_path)
+            .sort((a, b) => base(a).localeCompare(base(b)));
+        """, pick["dir"], recursive)
+
+    def thumbs_titles():
+        return js(t, "return [...document.querySelectorAll('.rolls-thumbs .img-thumb')].map(b => b.title)")
+
+    def prefix_ok(titles, expected):
+        return 0 < len(titles) <= len(expected) and titles == expected[:len(titles)]
+
     s0 = hdr_state()
+    exp_direct = expected_order(False)
     # ── phase A: the icon row replaces the counts text ───────────────
     a_ok = (s0["countsGone"] and s0["reBtn"] and s0["recBtn"]
             and s0["recPressed"] == "false" and s0["recGlyph"] == "☐"
             and s0["title"] == (f"{pick['dir']} — {expect['img']} img · "
                                 f"{expect['pending']} new · {expect['done']} ✓ · "
                                 f"{expect['rejected']} ✗")
-            and s0["thumbs"] == pick["direct"]
+            and prefix_ok(thumbs_titles(), exp_direct)
             and "incl. sub-branches" not in (s0["head"] or ""))
 
     # ── phase B: the recursive toggle widens the grid ────────────────
@@ -6785,8 +7036,10 @@ def c64_roll_branch_reimport_recursive(t):
     """, pick["dir"])
     time.sleep(0.8)
     s1 = hdr_state()
+    exp_recursive = expected_order(True)
     b_ok = (s1["recPressed"] == "true" and s1["recGlyph"] == "☑"
-            and s1["thumbs"] == pick["direct"] + pick["deeper"]
+            and prefix_ok(thumbs_titles(), exp_recursive)
+            and len(exp_recursive) == pick["direct"] + pick["deeper"]
             and "incl. sub-branches" in (s1["head"] or ""))
 
     # ── phase C: the context menu carries the v12.5 open routes first
@@ -6852,14 +7105,15 @@ def c64_roll_branch_reimport_recursive(t):
     time.sleep(0.8)
     s2 = hdr_state()
     d_ok = (s2["recPressed"] == "false" and s2["recGlyph"] == "☐"
-            and s2["thumbs"] == pick["direct"] and s2["pane"] is False
+            and prefix_ok(thumbs_titles(), exp_direct)
+            and s2["pane"] is False
             and "incl. sub-branches" not in (s2["head"] or ""))
 
     ok = a_ok and b_ok and c_ok and d_ok
     record("C64 roll-branch header icon row: re-import route + recursive grid + branch open routes (#280/#284)", ok,
            f"branch={pick['dir']} direct={pick['direct']} deeper={pick['deeper']}; "
            f"A: title={s0['title']!r} (want …{expect['img']} img…) countsGone={s0['countsGone']}; "
-           f"B: {s0['thumbs']}→{s1['thumbs']} (want {pick['direct']}+{pick['deeper']}) "
+           f"B: {s0['thumbs']}→{s1['thumbs']} (prefix of {pick['direct']}+{pick['deeper']}) "
            f"{s1['recGlyph']} head={s1['head']!r}; "
            f"C: menu={menu} openKept={roll_ok} (pre {pre_open}) openDir={path_ok} pane={pane}; "
            f"D: back-to-off={d_ok}")

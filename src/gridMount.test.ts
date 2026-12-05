@@ -3,6 +3,7 @@
 // viewport; estimated heights keep the scroll geometry cheap.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
+import type { SectionHeights } from "./gridMount";
 import {
   estimateSectionHeight,
   estimatePrefix,
@@ -166,5 +167,76 @@ describe("WINDOW_PREFETCH_PX / REVEAL_MARGIN constants", () => {
   it("keep the interim prefetch bounded", () => {
     expect(WINDOW_PREFETCH_PX).toBeGreaterThan(0);
     expect(REVEAL_MARGIN).toBeGreaterThan(0);
+  });
+});
+
+describe("windowForScroll at board scale (#364 — Stage 2 measurement harness)", () => {
+  // the 2–10× data target: ~5000 sections (~2× the current ~2291),
+  // several sections of ~4 faces each — the window must stay bounded
+  // and always cover the viewport + prefetch regardless of depth
+  const scale = 5000;
+  const sections = Array.from({ length: scale }, (_, i) => ({
+    key: `rev-${i}`,
+    faceIds: Array.from({ length: 4 }, (_, j) => i * 10 + j),
+  }));
+  const viewportH = 600;
+
+  const assertBounded = (scrollTop: number, heights: SectionHeights = {}) => {
+    const prefix = estimatePrefix(sections, heights);
+    const win = windowForScroll(scrollTop, viewportH, sections, undefined, undefined, heights);
+    // bounded: never a full-list mount, never empty
+    const mounted = win.end - win.start;
+    expect(win.start).toBeGreaterThanOrEqual(0);
+    expect(win.end).toBeLessThanOrEqual(scale);
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThanOrEqual(GRID_MOUNT_INITIAL + REVEAL_MARGIN + WINDOW_BEFORE + 2);
+    // the viewport never sees an unmounted region in the middle
+    expect(prefix[win.start]).toBeLessThanOrEqual(scrollTop + 1);
+    expect(prefix[win.end]).toBeGreaterThanOrEqual(scrollTop + viewportH - 1);
+    // pre-mount ahead of the viewport edge — scrolling never waits a frame
+    expect(prefix[win.end]).toBeGreaterThanOrEqual(
+      scrollTop + viewportH + WINDOW_PREFETCH_PX - 1
+    );
+    return win;
+  };
+
+  it("stays bounded and covers the viewport at every anchor depth", () => {
+    const prefix = estimatePrefix(sections);
+    const depths = [0, 1, Math.floor(prefix.length / 4) * 1, Math.floor(prefix.length / 2), Math.floor(prefix.length * 0.75)];
+    for (const i of depths) {
+      const scrollTop = prefix[Math.min(i, prefix.length - 1)];
+      assertBounded(scrollTop);
+    }
+  });
+
+  it("stays bounded with mixed measured/estimated heights (a settled window)", () => {
+    const heights: SectionHeights = {};
+    // ~half the list measured — the settled window around a deep anchor
+    for (let i = 0; i < scale; i++) heights[`rev-${i}`] = 250 + (i % 5) * 40;
+    const prefix = estimatePrefix(sections, heights);
+    const scrollTop = prefix[2500];
+    const win = assertBounded(scrollTop, heights);
+    // the window slid with the anchor, not the estimate
+    expect(win.start).toBeGreaterThan(0);
+  });
+
+  it("windows around the last section where the estimate and the real differ", () => {
+    const prefix = estimatePrefix(sections);
+    const win = windowForScroll(prefix[scale - 1] - 1, viewportH, sections);
+    expect(win.end).toBe(scale);
+    expect(win.start).toBeLessThanOrEqual(scale - 1);
+  });
+});
+
+describe("windowForTarget at board scale (#364 — the reveal rule)", () => {
+  const scale = 5000;
+
+  it("mounts only the target plus the reveal margin", () => {
+    for (const target of [0, 1, 1000, 4999]) {
+      const win = windowForTarget(target, scale);
+      expect(win.start).toBe(Math.max(0, target - WINDOW_BEFORE));
+      expect(win.end).toBe(Math.min(scale, target + 1 + REVEAL_MARGIN));
+      expect(win.end - win.start).toBeLessThanOrEqual(REVEAL_MARGIN + WINDOW_BEFORE + 1);
+    }
   });
 });
