@@ -720,6 +720,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
     const node = row.node as TreeNode;
     return (
       <div
+        // #371: the row key — the windowed array reconciles by key (branch
+        // paths are unique, so the row key IS the React key; the person
+        // rows below need the group-path suffix for their duplicates).
+        // Without a key a window slide remounts every branch row by array
+        // index, and a focused branch row loses focus to <body> (WebKit
+        // fires no focusout on a removed focused node — the
+        // window-then-focus pending ref is already spent).
+        key={row.key}
         // #176 (§4.41): the status branches speak the status colours
         className={`tree-node${dropPath === row.dropTarget ? " drop-target" : ""}${
           row.system ? ` status-${node.name.toLowerCase()}` : ""
@@ -878,7 +886,15 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
               if (!p) return null;
               return (
                 <MemoPersonRow
-                  key={row.key}
+                  // #371: the React key must be UNIQUE within the windowed
+                  // array — a multi-group person (#156) renders under EVERY
+                  // path, so the bare row key `p:<id>` repeats, and React's
+                  // key-map reconciliation over duplicate keys left a stale
+                  // row mounted (C48's rename-merge counted two rows). The
+                  // group path disambiguates the ROW; the model identity
+                  // (row.key → data-tree-key, the roving walk, the measured
+                  // heights) stays `p:<id>`.
+                  key={`${row.key}@${row.groupPath}`}
                   person={p}
                   indent={row.indent}
                   personOptions={persons}

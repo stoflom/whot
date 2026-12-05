@@ -182,6 +182,144 @@ describe("PersonTree APG tree (#255)", () => {
   });
 });
 
+// #371 (gui-design v23.0 rule 31): windowed rows keep their DOM identity
+// across window slides — branch rows carry a React key exactly like the
+// person rows. An unkeyed branch row is reconciled by array index, so
+// EVERY window slide remounts it: when the focused row is a branch, the
+// focused node is destroyed and WebKit drops focus to <body> WITHOUT a
+// focusout event — the window-then-focus pending ref is already spent and
+// the walk dies off-window (C78). The window below slides with a 160px
+// scroll (the row at the anchor moves, the focused branch stays inside).
+describe("PersonTree windowed rows (#371)", () => {
+  // 12 branches × (branch + 2 persons + sub-branch + 1 person) = 60 rows —
+  // above the TREE_MOUNT_INITIAL floor of 40, so only a subset mounts and
+  // a scroll slides the window. Row layout (estimated heights: branch 23,
+  // person 28): each 5-row block is 130px; G2 starts at row 10 = 260px.
+  const bigTree: TreeNode = {
+    name: "",
+    personIds: [],
+    children: Array.from({ length: 12 }, (_, g) => ({
+      name: `G${g}`,
+      personIds: [g * 10 + 1, g * 10 + 2],
+      children: [{ name: "S", personIds: [g * 10 + 3], children: [] }],
+    })),
+  };
+  const bigPersons = bigTree.children.flatMap((_, g) => [
+    person(g * 10 + 1, `A${g}`, [`G${g}`]),
+    person(g * 10 + 2, `B${g}`, [`G${g}`]),
+    person(g * 10 + 3, `C${g}`, [`G${g}|S`]),
+  ]);
+
+  function BigTreeHarness() {
+    const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+    return (
+      <PersonTree
+        tree={bigTree}
+        persons={bigPersons}
+        selectedId={null}
+        filter=""
+        onFilter={() => {}}
+        collapsed={collapsed}
+        onSetCollapsed={setCollapsed}
+        onSelect={() => {}}
+        selectedIds={new Set()}
+        onRename={() => {}}
+        onRemovePersons={() => {}}
+        onRenameGroup={() => {}}
+        onDeleteGroup={() => {}}
+        onMovePersons={() => {}}
+        onAddGroup={() => {}}
+        onOpenMerge={() => {}}
+        onMergeInto={() => {}}
+        primaryRot={new Map()}
+      />
+    );
+  }
+
+  it("a focused branch row survives a window slide as the SAME node", () => {
+    const { container } = render(<BigTreeHarness />);
+    const scroll = container.querySelector<HTMLElement>(".tree-scroll")!;
+    const win = container.querySelector<HTMLElement>(".tree-window")!;
+    // boot window: the 40-row floor — G2 (row 10) is mounted
+    const g2 = win.querySelector<HTMLElement>('[data-tree-key="b:G2"]')!;
+    expect(g2).not.toBeNull();
+    expect(win.firstElementChild?.getAttribute("data-tree-key")).toBe("b:G0");
+    g2.focus();
+    // slide: 160px anchors row 6 → the window start moves (0 → 1) while G2
+    // stays mounted
+    scroll.scrollTop = 160;
+    fireEvent.scroll(scroll);
+    // the window actually slid — otherwise this check would be vacuous
+    expect(win.firstElementChild?.getAttribute("data-tree-key")).not.toBe("b:G0");
+    // identity: the slide MOVED the row, it did not remount it
+    const g2After = win.querySelector<HTMLElement>('[data-tree-key="b:G2"]')!;
+    expect(g2After).toBe(g2);
+    // focus stayed on the row — the #371 failure mode: an unkeyed branch
+    // row remounts and WebKit drops focus to <body> without a focusout
+    expect(document.activeElement).toBe(g2);
+  });
+
+  it("keeps exactly one row per membership when a model change drops one (C48)", () => {
+    // a multi-group person (#156) renders under EVERY path — the bare row
+    // key `p:9` repeats in the windowed array, and React's key-map
+    // reconciliation over duplicate keys left the removed row mounted
+    // (C48's rename-merge counted two rows). The React keys carry the
+    // group path (`p:9@G10` / `p:9@ClashC48`) so they are unique.
+    function TwoGroups() {
+      const [both, setBoth] = useState(true);
+      const tree: TreeNode = {
+        name: "",
+        personIds: [],
+        children: both
+          ? [
+              { name: "G10", personIds: [9], children: [] },
+              { name: "ClashC48", personIds: [9], children: [] },
+            ]
+          : [{ name: "ClashC48", personIds: [9], children: [] }],
+      };
+      const persons = [
+        person(9, "Nine", both ? ["G10", "ClashC48"] : ["ClashC48"]),
+      ];
+      return (
+        <>
+          <button data-testid="shrink" onClick={() => setBoth(false)} />
+          <PersonTree
+            tree={tree}
+            persons={persons}
+            selectedId={null}
+            filter=""
+            onFilter={() => {}}
+            collapsed={new Set()}
+            onSetCollapsed={() => {}}
+            onSelect={() => {}}
+            selectedIds={new Set()}
+            onRename={() => {}}
+            onRemovePersons={() => {}}
+            onRenameGroup={() => {}}
+            onDeleteGroup={() => {}}
+            onMovePersons={() => {}}
+            onAddGroup={() => {}}
+            onOpenMerge={() => {}}
+            onMergeInto={() => {}}
+            primaryRot={new Map()}
+          />
+        </>
+      );
+    }
+    const { container } = render(<TwoGroups />);
+    const rows = () =>
+      container.querySelectorAll('.tree-person[data-person-id="9"]');
+    // both memberships render — one row per path
+    expect(rows()).toHaveLength(2);
+    // the model drops one membership (the rename merge) — the row goes
+    fireEvent.click(container.querySelector('[data-testid="shrink"]')!);
+    expect(rows()).toHaveLength(1);
+    expect(
+      rows()[0].getAttribute("data-group-path")
+    ).toBe("ClashC48");
+  });
+});
+
 // ------------------------------------------------------------------- RollsPane
 
 describe("RollsPane APG tree (#255)", () => {
