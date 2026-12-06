@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 23.4** (#373, #374; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 23.4** (#373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1781,6 +1781,23 @@ setup dialog that edits it is #303):
       change (maximise, divider drag, zoom) fires no scroll event — a
       ResizeObserver on each scroll surface re-derives the window at the
       current place, so the viewport never sits over unmounted space.
+    - **The window math stays cheap and exact (v23.4, #376)** — three
+      corrections to the rule-31 geometry, pinned by the module tests:
+      the anchor search (`findSectionAt`/`treeRowAt`) is a binary search
+      over the sorted prefix (O(log n) per tick — the linear scan touched
+      every section at board scale); the hosts pass their memoised prefix
+      into the window functions instead of rebuilding an O(n) array on
+      every poll tick; and `windowForTarget`/`treeWindowForTarget` take a
+      viewport term — the scroll logic is reused with the target's top as
+      the scroll place, so the window covers the viewport + prefetch past
+      the target and a window-then-focus reveal never shows blank space
+      below it (the parameterless call sites keep the old target±margin
+      window). The gap model: the gap lives BETWEEN sections (charging one
+      after the last made the spacer a gap too tall — a scrollable empty
+      strip at the document bottom) at the gap the surface actually
+      renders with — the film roll's 0.4rem (5.6px), not the centre's 1rem
+      (a single 14px constant let long rolls accumulate drift, the model's
+      tops overestimating the real ones).
     - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
