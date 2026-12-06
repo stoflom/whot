@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 23.3** (#372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 23.4** (#373, #374; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1757,6 +1757,30 @@ setup dialog that edits it is #303):
       in-tree keyboard focus still scrolls into view. **Rule 31 holds**
       — only window rows mount, spacers are estimates, measured heights
       correct the mapping, nothing a row holds is invented or guessed.
+    - **Every windowed surface owns its window (v23.4, #373/#374)** —
+      the focus film roll used to share the centre grid's single window
+      while scrolling a DIFFERENT scroller (`.film-roll`; the centre
+      `.center-scroll` is `overflow:hidden` in focus mode): sections
+      past the shared window's end never mounted (the user scrolled into
+      empty space — the spacer still reported their estimated height),
+      and a deep centre place sliced or blanked the roll outright
+      (`start >= count` → the clamp renders nothing). Each independently
+      scrolling surface now derives its window from ITS scroller: the
+      roll carries its own window state, its own measured heights (the
+      compact film-roll card and the wrapping detail card share the
+      `img-<pid>` keys but not their heights — a height measured in one
+      surface can no longer seed the other's prefix) and its own scroll
+      clock. **One shared poll clock** (v23.4): the grid and the tree
+      each ran an independent forever 120 ms timeout even while idle or
+      hidden; one scheduler now serves every surface — a FAST cadence
+      (120 ms) for a burst after activity (a scroll, a window change, a
+      reveal hold), an IDLE heartbeat (1.5 s) otherwise (the
+      programmatic-scroll fallback the native scroll event never
+      covered), paused while the document is hidden, and the chain stops
+      with the last subscriber. **Viewport observation** (v23.4): a size
+      change (maximise, divider drag, zoom) fires no scroll event — a
+      ResizeObserver on each scroll surface re-derives the window at the
+      current place, so the viewport never sits over unmounted space.
     - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
