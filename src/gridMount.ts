@@ -41,8 +41,14 @@ export function growLimit(current: number): number {
 }
 
 /** the gap between sections in the flex column (1rem = 14px at the 14px
-    root font-size; the film roll tightens it to 0.4rem) */
+    root font-size) */
 export const EST_GAP_PX = 14;
+
+/** the film roll tightens the section gap to 0.4rem (styles.css
+    `.film-roll .grid-window`) — the window model charges the gap the
+    surface actually renders (#376: a single gap constant let long rolls
+    accumulate drift, the model's tops overestimating the real ones) */
+export const FILM_ROLL_GAP_PX = 5.6;
 
 /** cheap per-section estimate, measured from the live DOM (1600×1000,
     review grid): one header row (42px) plus one card row (~255px — a
@@ -81,17 +87,23 @@ export function sectionHeight(
   return (section.key != null ? heights[section.key] : undefined) ?? estimateSectionHeight(section.faceIds.length);
 }
 
-/** prefix sums of (measured ?? estimated) heights — [0..n]; the gap is
-    modelled per section so the total converges to the real content */
+/** prefix sums of (measured ?? estimated) heights — [0..n]. The gap
+    lives BETWEEN sections (#376): charging one after every section —
+    including the last — made the spacer a gap too tall (a scrollable
+    empty strip at the document bottom). The per-surface gap is a
+    parameter so each surface's model matches the CSS it renders with. */
 export function estimatePrefix(
   sections: ReadonlyArray<SectionShape>,
-  heights: SectionHeights = {}
+  heights: SectionHeights = {},
+  gapPx: number = EST_GAP_PX
 ): number[] {
   const prefix = new Array<number>(sections.length + 1);
   prefix[0] = 0;
   let sum = 0;
+  const last = sections.length - 1;
   for (let i = 0; i < sections.length; i++) {
-    sum += sectionHeight(sections[i], heights) + EST_GAP_PX;
+    sum += sectionHeight(sections[i], heights);
+    if (i < last) sum += gapPx;
     prefix[i + 1] = sum;
   }
   return prefix;
@@ -99,23 +111,36 @@ export function estimatePrefix(
 
 export function estimateTotalHeight(
   sections: ReadonlyArray<SectionShape>,
-  heights: SectionHeights = {}
+  heights: SectionHeights = {},
+  gapPx: number = EST_GAP_PX
 ): number {
+  const last = sections.length - 1;
   let sum = 0;
-  for (const s of sections) sum += sectionHeight(s, heights) + EST_GAP_PX;
+  for (let i = 0; i <= last; i++) {
+    sum += sectionHeight(sections[i], heights);
+    if (i < last) sum += gapPx;
+  }
   return sum;
 }
 
 /** the index of the section whose range contains y (the last section if
-    y falls past the end) */
+    y falls past the end). #376: binary search — the prefix is sorted
+    (heights are positive) and the window is re-derived on every poll
+    tick, so O(log n) beats the linear scan at board scale. */
 export function findSectionAt(
   prefix: number[],
   y: number
 ): number {
-  for (let i = 0; i < prefix.length - 1; i++) {
-    if (y < prefix[i + 1]) return i;
+  const last = prefix.length - 2; // the last section index (-1 when empty)
+  if (last < 0) return last;
+  let lo = 0;
+  let hi = last;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (prefix[mid + 1] > y) hi = mid;
+    else lo = mid + 1;
   }
-  return prefix.length - 2;
+  return lo;
 }
 
 export interface GridWindow {
@@ -135,14 +160,17 @@ export function windowForScroll(
   sections: ReadonlyArray<SectionShape>,
   prefetchH: number = WINDOW_PREFETCH_PX,
   margin: number = REVEAL_MARGIN,
-  heights: SectionHeights = {}
+  heights: SectionHeights = {},
+  prefix?: number[]
 ): GridWindow {
   const count = sections.length;
   if (count === 0) return { start: 0, end: 0 };
-  const prefix = estimatePrefix(sections, heights);
-  const anchor = findSectionAt(prefix, Math.max(0, scrollTop));
+  // #376: the hosts already hold a memoised prefix — pass it instead of
+  // rebuilding an O(n) array on every poll tick
+  const sums = prefix ?? estimatePrefix(sections, heights);
+  const anchor = findSectionAt(sums, Math.max(0, scrollTop));
   const bottom = scrollTop + viewportH + prefetchH;
-  const last = Math.min(count, findSectionAt(prefix, bottom) + 1 + margin);
+  const last = Math.min(count, findSectionAt(sums, bottom) + 1 + margin);
   const start = Math.max(0, anchor - WINDOW_BEFORE);
   // the boot floor — a first paint mounts at least GRID_MOUNT_INITIAL
   // sections; the derived window may not shrink below it
@@ -228,12 +256,32 @@ export function revealHoldVisible(
 }
 
 /** the window around a reveal target — the target plus the prefetch and
-    the reveal margin, kept above the target so the scroll has context */
+    the reveal margin, kept above the target so the scroll has context.
+    #376: with the sections + a viewport height, the scroll logic is
+    reused with the target's top as the scroll place — the window then
+    covers the viewport + prefetch past the target, so a window-then-
+    focus reveal never shows blank space below the target until the
+    next poll re-expands. Without them the old target±margin window
+    stands (the parameterless call sites and their pins are unchanged). */
 export function windowForTarget(
   targetIdx: number,
-  count: number
+  count: number,
+  viewportH: number = 0,
+  sections?: ReadonlyArray<SectionShape>,
+  prefix?: number[]
 ): GridWindow {
   if (targetIdx < 0) return { start: 0, end: GRID_MOUNT_INITIAL };
+  if (viewportH > 0 && sections && prefix) {
+    return windowForScroll(
+      prefix[targetIdx],
+      viewportH,
+      sections,
+      undefined,
+      undefined,
+      undefined,
+      prefix
+    );
+  }
   const start = Math.max(0, targetIdx - WINDOW_BEFORE);
   const end = Math.min(count, targetIdx + 1 + REVEAL_MARGIN);
   return { start, end: Math.max(start + 1, end) };

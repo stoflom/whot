@@ -11,6 +11,7 @@ import {
   findSectionAt,
   windowForScroll,
   windowForTarget,
+  FILM_ROLL_GAP_PX,
   revealHoldAligned,
   revealHoldOutcome,
   revealHoldVisible,
@@ -247,9 +248,154 @@ describe("windowForTarget at board scale (#364 — the reveal rule)", () => {
   });
 });
 
-// #370 (gui-design v23.1, rule 31) — the reveal hold: after a reveal the
-// poll keeps the target mounted and top-aligned (or bottom-clamped) while
-// the window/measurement churn settles, then releases.
+// #376 (gui-design v23.4) — window-math polish: the anchor search is a
+// binary search over the (sorted) prefix, the hosts pass their memoised
+// prefix instead of rebuilding it per tick, the target window covers the
+// viewport (no blank space below a revealed target), and the gap lives
+// BETWEEN sections at the gap the surface actually renders with.
+describe("findSectionAt binary search (#376)", () => {
+  // the linear definition — the binary search must match it exactly,
+  // boundaries included (exact prefix values, past-the-end, degenerate)
+  const linear = (prefix: number[], y: number) => {
+    for (let i = 0; i < prefix.length - 1; i++) {
+      if (y < prefix[i + 1]) return i;
+    }
+    return prefix.length - 2;
+  };
+
+  it("matches the linear scan at and between every boundary", () => {
+    // includes a zero-height section (prefix[2] === prefix[3])
+    const prefix = [0, 100, 250, 250, 400, 900];
+    for (let y = -50; y <= 1000; y += 7) {
+      expect(findSectionAt(prefix, y)).toBe(linear(prefix, y));
+    }
+    // every exact boundary value
+    for (const y of prefix) {
+      expect(findSectionAt(prefix, y)).toBe(linear(prefix, y));
+    }
+  });
+
+  it("keeps the degenerate-prefix semantics of the linear scan", () => {
+    expect(findSectionAt([], 0)).toBe(linear([], 0));
+    expect(findSectionAt([0], 0)).toBe(linear([0], 0));
+  });
+
+  it("is logarithmic — the scan does not touch every section", () => {
+    // a sorted prefix of 10k sections: the binary search inspects at
+    // most ~14 entries (log2 10k ≈ 13.3); the linear scan would touch
+    // all of them. Pinned by counting the comparisons via a Proxy.
+    const n = 10000;
+    const prefix = Array.from({ length: n + 1 }, (_, i) => i * 100);
+    let reads = 0;
+    const counted = new Proxy(prefix, {
+      get: (t, k) => {
+        if (typeof k === "string" && k !== "length") reads++;
+        return Reflect.get(t, k);
+      },
+    });
+    findSectionAt(counted, 5000 * 100);
+    expect(reads).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(n)) + 4);
+  });
+});
+
+describe("the provided-prefix API (#376)", () => {
+  const keyed = makeSections(10).map((s, i) => ({ key: `rev-${i}`, faceIds: s.faceIds }));
+
+  it("derives the same window from the provided prefix as from the rebuild", () => {
+    const prefix = estimatePrefix(keyed);
+    for (const st of [0, 500, 2000]) {
+      expect(
+        windowForScroll(st, 600, keyed, undefined, undefined, {}, prefix)
+      ).toEqual(windowForScroll(st, 600, keyed));
+    }
+  });
+
+  it("honours the provided prefix over the sections' own estimates", () => {
+    // the prefix was built over a measured height that disagrees with
+    // the estimate — the provided prefix is the source of truth (the
+    // hosts' memoised prefix is exactly this: built over heightsRef)
+    const measured = { "rev-5": 5000 };
+    const prefix = estimatePrefix(keyed, measured);
+    // a place the tall section reshapes: inside its reach, the anchor
+    // and the prefetch end both land in a different section than the
+    // unmeasured rebuild would put them
+    const st = prefix[6] - 50;
+    const withPrefix = windowForScroll(st, 600, keyed, undefined, undefined, {}, prefix);
+    const rebuilt = windowForScroll(st, 600, keyed, undefined, undefined, measured);
+    const defaultHeights = windowForScroll(st, 600, keyed);
+    expect(withPrefix).toEqual(rebuilt);
+    // …and the provided prefix really changed the derivation (the
+    // parameter is consumed, not ignored)
+    expect(withPrefix).not.toEqual(defaultHeights);
+  });
+});
+
+describe("the gap model (#376)", () => {
+  it("charges the gap BETWEEN sections — no trailing gap in the total", () => {
+    const sections = makeSections(5);
+    const h = estimateSectionHeight(SECTION_FACES);
+    const prefix = estimatePrefix(sections);
+    // the flex column renders (n-1) gaps — the spacer was a gap too
+    // tall before (a scrollable empty strip at the document bottom)
+    expect(prefix[5]).toBe(5 * h + 4 * EST_GAP_PX);
+    expect(estimateTotalHeight(sections)).toBe(5 * h + 4 * EST_GAP_PX);
+    expect(estimateTotalHeight(sections)).toBe(prefix[prefix.length - 1]);
+  });
+
+  it("charges the per-surface gap the surface renders with", () => {
+    // the film roll tightens the section gap to 0.4rem — a single 14px
+    // constant let long rolls accumulate drift (model tops overestimating
+    // the real ones)
+    const sections = makeSections(3);
+    const h = estimateSectionHeight(SECTION_FACES);
+    const prefix = estimatePrefix(sections, {}, FILM_ROLL_GAP_PX);
+    expect(prefix[3]).toBe(3 * h + 2 * FILM_ROLL_GAP_PX);
+  });
+
+  it("keeps every section top order-correct under the new model", () => {
+    // section i still starts at prefix[i] — the window positioning is
+    // unchanged, only the total lost its trailing gap
+    const sections = makeSections(6);
+    const heights = { "rev-2": 1000 };
+    const keyed = sections.map((s, i) => ({ key: `rev-${i}`, faceIds: s.faceIds }));
+    const prefix = estimatePrefix(keyed, heights);
+    for (let i = 1; i <= 5; i++) {
+      expect(prefix[i] - prefix[i - 1]).toBeGreaterThan(0);
+    }
+    expect(prefix[3] - prefix[2]).toBe(1000 + EST_GAP_PX);
+  });
+});
+
+describe("windowForTarget viewport coverage (#376)", () => {
+  const sections = makeSections(100);
+  const prefix = estimatePrefix(sections);
+  const viewportH = 600;
+
+  it("covers the viewport + prefetch past the target", () => {
+    const win = windowForTarget(40, 100, viewportH, sections, prefix);
+    // the target's top is the scroll place — the window reaches past the
+    // viewport's bottom edge (+ prefetch), like windowForScroll past an
+    // anchor: a window-then-focus reveal never shows blank below
+    expect(win.start).toBeLessThanOrEqual(40);
+    expect(prefix[win.end]).toBeGreaterThanOrEqual(
+      prefix[40] + viewportH + WINDOW_PREFETCH_PX - 1
+    );
+    // …strictly more coverage than the old target±margin window
+    const old = windowForTarget(40, 100);
+    expect(win.end - win.start).toBeGreaterThan(old.end - old.start);
+  });
+
+  it("keeps the parameterless call sites on the old target±margin window", () => {
+    expect(windowForTarget(40, 100)).toEqual(windowForTarget(40, 100, 0, sections, prefix));
+    expect(windowForTarget(40, 100)).toEqual(windowForTarget(40, 100, viewportH));
+  });
+
+  it("clamps at the list end like windowForScroll does", () => {
+    const win = windowForTarget(97, 100, viewportH, sections, prefix);
+    expect(win.end).toBe(100);
+  });
+});
+
 describe("revealHoldAligned (#370)", () => {
   it("treats a sub-tolerance offset as aligned", () => {
     expect(revealHoldAligned(0, 1000, 5000)).toBe(true);

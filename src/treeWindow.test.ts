@@ -332,6 +332,79 @@ describe("treeWindowForTarget (#365 — the reveal rule)", () => {
     expect(win.end).toBe(20 + 1 + TREE_REVEAL_MARGIN);
   });
 
+  // --- #376 (v23.4): binary-search anchor, provided prefix, viewport
+  // coverage — the mirrors of the gridMount #376 pins --------------
+
+  /** minimal window-math rows — the math reads only kind + key */
+  const winRows = (n: number): TreeRow[] =>
+    Array.from({ length: n }, (_, i) => ({
+      key: `p:${i}@G`,
+      kind: "person" as const,
+      depth: 0,
+      setsize: n,
+      posinset: i + 1,
+      path: "",
+      groupPath: "G",
+      indent: 10,
+      count: 1,
+    }));
+
+  const linearRowAt = (prefix: number[], y: number) => {
+    for (let i = 0; i < prefix.length - 1; i++) {
+      if (y < prefix[i + 1]) return i;
+    }
+    return prefix.length - 2;
+  };
+
+  it("treeRowAt binary search matches the linear scan (#376)", () => {
+    const prefix = [0, 28, 56, 56, 84, 200]; // a zero-height row included
+    for (let y = -20; y <= 260; y += 5) {
+      expect(treeRowAt(prefix, y)).toBe(linearRowAt(prefix, y));
+    }
+    for (const y of prefix) {
+      expect(treeRowAt(prefix, y)).toBe(linearRowAt(prefix, y));
+    }
+    expect(treeRowAt([], 0)).toBe(linearRowAt([], 0));
+    expect(treeRowAt([0], 0)).toBe(linearRowAt([0], 0));
+  });
+
+  it("treeWindowForScroll honours the provided prefix (#376)", () => {
+    const rows = winRows(200);
+    const heights: TreeHeights = new Map([["p:7@G", 400]]);
+    const prefix = treePrefix(rows, heights);
+    const st = prefix[5] + 50;
+    // provided prefix == rebuild over the same heights …
+    expect(
+      treeWindowForScroll(st, 600, rows, heights, undefined, prefix)
+    ).toEqual(treeWindowForScroll(st, 600, rows, heights));
+    // … and the parameter is consumed (a different prefix moves the window)
+    const defaultHeights = treeWindowForScroll(st, 600, rows);
+    expect(
+      treeWindowForScroll(st, 600, rows, heights, undefined, prefix)
+    ).not.toEqual(defaultHeights);
+  });
+
+  it("treeWindowForTarget covers the viewport with rows + prefix (#376)", () => {
+    const rows = winRows(200);
+    const prefix = treePrefix(rows);
+    const viewportH = 600;
+    const win = treeWindowForTarget(80, 200, viewportH, rows, prefix);
+    // the target's top is the scroll place — the window reaches past the
+    // viewport's bottom edge (+ prefetch): keyboard nav never leaves
+    // blank space below the target row
+    expect(win.start).toBeLessThanOrEqual(80);
+    expect(prefix[win.end]).toBeGreaterThanOrEqual(
+      prefix[80] + viewportH + TREE_PREFETCH_PX - 1
+    );
+    // …strictly more coverage than the old target±margin window
+    const old = treeWindowForTarget(80, 200);
+    expect(win.end - win.start).toBeGreaterThan(old.end - old.start);
+    // the parameterless call sites keep the old window
+    expect(treeWindowForTarget(80, 200)).toEqual(
+      treeWindowForTarget(80, 200, 0, rows, prefix)
+    );
+  });
+
   it("clamps to the row count", () => {
     const win = treeWindowForTarget(999, 1000);
     expect(win.end).toBe(1000);

@@ -46,6 +46,7 @@ import {
   windowForScroll,
   windowForTarget,
   estimatePrefix,
+  FILM_ROLL_GAP_PX,
   revealHoldAligned,
   revealHoldOutcome,
   revealHoldVisible,
@@ -1304,7 +1305,8 @@ export default function App() {
         sec,
         undefined,
         undefined,
-        heightsRef.current
+        heightsRef.current,
+        sectionPrefixRef.current // #376: the memoised prefix — no per-tick rebuild
       )
     );
   };
@@ -1371,7 +1373,17 @@ export default function App() {
           );
           if (outcome === "release") revealHoldRef.current = null;
           else if (outcome === "remount") {
-            applyWindow(windowForTarget(idx, sectionsRef.current.length));
+            // #376: viewport-covered target window — the remount never
+            // leaves blank space below the hold target
+            applyWindow(
+              windowForTarget(
+                idx,
+                sectionsRef.current.length,
+                el.clientHeight,
+                sectionsRef.current,
+                sectionPrefixRef.current
+              )
+            );
           } else if (outcome === "realign" && sec) {
             if (faceId != null) {
               // #377: nearest realign — scroll the face back into view
@@ -1406,7 +1418,8 @@ export default function App() {
                   sec,
                   undefined,
                   undefined,
-                  heightsRef.current
+                  heightsRef.current,
+                  sectionPrefixRef.current // #376
                 )
               );
             }
@@ -1438,7 +1451,8 @@ export default function App() {
           sec,
           undefined,
           undefined,
-          heightsRef.current
+          heightsRef.current,
+          sectionPrefixRef.current // #376
         )
       );
     });
@@ -1480,8 +1494,17 @@ export default function App() {
     const key = `rev-${reanchor.pid}`;
     const idx = sectionsRef.current.findIndex((s) => s.key === key);
     // #358: the window mounts the target before the scroll runs
+    // (#376: viewport-covered — the reveal never shows blank below)
     if (idx >= 0 && (idx < win.start || idx >= win.end)) {
-      applyWindow(windowForTarget(idx, sectionsRef.current.length));
+      applyWindow(
+        windowForTarget(
+          idx,
+          sectionsRef.current.length,
+          centerScroll.ref.current?.clientHeight ?? 600,
+          sectionsRef.current,
+          sectionPrefixRef.current
+        )
+      );
       return;
     }
     setReanchor(null);
@@ -1503,8 +1526,17 @@ export default function App() {
       return;
     }
     // #358: the window mounts the target before the scroll runs
+    // (#376: viewport-covered — the reveal never shows blank below)
     if (idx < win.start || idx >= win.end) {
-      applyWindow(windowForTarget(idx, sectionsRef.current.length));
+      applyWindow(
+        windowForTarget(
+          idx,
+          sectionsRef.current.length,
+          centerScroll.ref.current?.clientHeight ?? 600,
+          sectionsRef.current,
+          sectionPrefixRef.current
+        )
+      );
       return;
     }
     document
@@ -1559,8 +1591,17 @@ export default function App() {
       return;
     }
     // #358: the window mounts the target before the scroll runs
+    // (#376: viewport-covered — the reveal never shows blank below)
     if (idx < win.start || idx >= win.end) {
-      applyWindow(windowForTarget(idx, sectionsRef.current.length));
+      applyWindow(
+        windowForTarget(
+          idx,
+          sectionsRef.current.length,
+          centerScroll.ref.current?.clientHeight ?? 600,
+          sectionsRef.current,
+          sectionPrefixRef.current
+        )
+      );
       return;
     }
     document
@@ -2162,6 +2203,11 @@ export default function App() {
     () => estimatePrefix(sections, sectionHeights),
     [sections, sectionHeights]
   );
+  // #376: the poll/RO/scroll callbacks read the CURRENT prefix through a
+  // ref — they are subscribed to the shared clock, not re-created per
+  // render, and a stale prefix would derive the window over old heights
+  const sectionPrefixRef = useRef(sectionPrefix);
+  sectionPrefixRef.current = sectionPrefix;
   // #358: the window is anchored to the SECTIONS, not to the scroll place —
   // a sections change (a mode switch, a verdict regroup, an image detail)
   // re-derives the window around the current scroll place; the stale
@@ -2182,7 +2228,16 @@ export default function App() {
     const scrollTop = el?.scrollTop ?? 0;
     const viewportH = el?.clientHeight ?? 600;
     applyWindow(
-      windowForScroll(scrollTop, viewportH, sections, undefined, undefined, sectionHeights)
+      windowForScroll(
+        scrollTop,
+        viewportH,
+        sections,
+        undefined,
+        undefined,
+        sectionHeights,
+        sectionPrefix // #376: fresh for these deps — the memo and the
+        // effect key on the same (sections, sectionHeights)
+      )
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sections, sectionHeights, applyWindow]);
@@ -2224,6 +2279,9 @@ export default function App() {
   const [splitHeights, setSplitHeights] = useState<SectionHeights>({});
   const splitHeightsRef = useRef(splitHeights);
   splitHeightsRef.current = splitHeights;
+  // #376: the roll's memoised prefix (assigned after the memo below) —
+  // the scroll callbacks read the current one through the ref
+  const splitPrefixRef = useRef<number[] | undefined>(undefined);
   const handleSplitMeasure = useCallback((key: string, px: number) => {
     setSplitHeights((prev) =>
       prev[key] === px ? prev : { ...prev, [key]: px }
@@ -2244,7 +2302,8 @@ export default function App() {
         sec,
         undefined,
         undefined,
-        splitHeightsRef.current
+        splitHeightsRef.current,
+        splitPrefixRef.current // #376
       )
     );
   }, [applySplitWindow]);
@@ -2263,7 +2322,8 @@ export default function App() {
         splitSections,
         undefined,
         undefined,
-        splitHeightsRef.current
+        splitHeightsRef.current,
+        splitPrefixRef.current // #376
       )
     );
   }, [splitSections, applySplitWindow]);
@@ -2286,7 +2346,8 @@ export default function App() {
           sec,
           undefined,
           undefined,
-          splitHeightsRef.current
+          splitHeightsRef.current,
+          splitPrefixRef.current // #376
         )
       );
     };
@@ -2315,10 +2376,14 @@ export default function App() {
   }, [splitOpen, applySplitWindow]);
   // #358/#373: the film roll's prefix — measured against the ROLL's own
   // heights, so its spacer and window offsets match the rendered sections
+  // #376: the roll renders the tightened 0.4rem section gap — its model
+  // charges the gap it actually renders with (a single 14px constant
+  // let long rolls accumulate drift)
   const splitPrefix = useMemo(
-    () => estimatePrefix(splitSections, splitHeights),
+    () => estimatePrefix(splitSections, splitHeights, FILM_ROLL_GAP_PX),
     [splitSections, splitHeights]
   );
+  splitPrefixRef.current = splitPrefix;
 
   // #96 (§4.30) — Review mode: accept advances the context; person and
   // focus mode route to the plain accept (context only ever moves by the

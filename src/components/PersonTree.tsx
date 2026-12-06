@@ -403,6 +403,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsRef is a ref by construction (#223 pattern)
   const prefix = useMemo(() => treePrefix(rows, heightsRef.current), [rows, heightsV]);
+  // #376: the scroll callbacks read the CURRENT prefix through a ref —
+  // they are subscribed to the shared clock, not re-created per render,
+  // and a stale prefix would derive the window over old heights
+  const prefixRef = useRef<number[] | undefined>(undefined);
+  prefixRef.current = prefix;
   // #365: window-then-focus — an arrow past the window edge mounts the
   // window around the target first, then the layout effect below scrolls
   // + focuses it (it re-runs once the window lands)
@@ -424,7 +429,17 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
     const start = Math.min(win.start, list.length);
     const end = Math.max(start, Math.min(win.end, list.length));
     if (idx < start || idx >= end) {
-      applyWindow(treeWindowForTarget(idx, list.length));
+      // #376: viewport-covered target window — window-then-focus never
+      // leaves blank space below the target row
+      applyWindow(
+        treeWindowForTarget(
+          idx,
+          list.length,
+          scrollRef.current?.clientHeight ?? 600,
+          list,
+          prefixRef.current
+        )
+      );
       return;
     }
     const el = winRef.current?.querySelector<HTMLElement>(`[data-tree-key="${key}"]`);
@@ -445,7 +460,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
     const list = rowsRef.current;
     if (list.length === 0) return;
     applyWindow(
-      treeWindowForScroll(el.scrollTop, el.clientHeight, list, heightsRef.current)
+      treeWindowForScroll(
+        el.scrollTop,
+        el.clientHeight,
+        list,
+        heightsRef.current,
+        undefined,
+        prefixRef.current // #376: the memoised prefix — no per-tick rebuild
+      )
     );
   }, [applyWindow]);
   // #374: a subscription to the shared clock — the tick is the
@@ -480,7 +502,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
           el.scrollTop,
           el.clientHeight,
           list,
-          heightsRef.current
+          heightsRef.current,
+          undefined,
+          prefixRef.current // #376
         )
       );
     });
@@ -498,7 +522,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
     lastRowsRef.current = rows;
     const el = scrollRef.current;
     applyWindow(
-      treeWindowForScroll(el?.scrollTop ?? 0, el?.clientHeight ?? 600, rows, heightsRef.current)
+      treeWindowForScroll(
+        el?.scrollTop ?? 0,
+        el?.clientHeight ?? 600,
+        rows,
+        heightsRef.current,
+        undefined,
+        prefixRef.current // #376
+      )
     );
   }, [rows, applyWindow]);
   // #365 (rule 31): measure the mounted window rows — the real height is

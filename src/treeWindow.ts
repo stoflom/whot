@@ -249,12 +249,19 @@ export function treeTotalHeight(rows: ReadonlyArray<TreeRow>, heights: TreeHeigh
 }
 
 /** the index of the row whose range contains y (the last row if y falls
-    past the end) */
+    past the end). #376: binary search — the prefix is sorted and the
+    window is re-derived on every poll tick. */
 export function treeRowAt(prefix: number[], y: number): number {
-  for (let i = 0; i < prefix.length - 1; i++) {
-    if (y < prefix[i + 1]) return i;
+  const last = prefix.length - 2; // the last row index (-1 when empty)
+  if (last < 0) return last;
+  let lo = 0;
+  let hi = last;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (prefix[mid + 1] > y) hi = mid;
+    else lo = mid + 1;
   }
-  return prefix.length - 2;
+  return lo;
 }
 
 export interface TreeWindow {
@@ -275,13 +282,16 @@ export function treeWindowForScroll(
   rows: ReadonlyArray<TreeRow>,
   heights: TreeHeights = new Map(),
   prefetchPx: number = TREE_PREFETCH_PX,
+  prefix?: number[],
 ): TreeWindow {
   const count = rows.length;
   if (count === 0) return { start: 0, end: 0 };
-  const prefix = treePrefix(rows, heights);
-  const anchor = treeRowAt(prefix, Math.max(0, scrollTop));
+  // #376: the host holds a memoised prefix — pass it instead of
+  // rebuilding an O(n) array on every poll tick
+  const sums = prefix ?? treePrefix(rows, heights);
+  const anchor = treeRowAt(sums, Math.max(0, scrollTop));
   const bottom = scrollTop + viewportH + prefetchPx;
-  const last = Math.min(count, treeRowAt(prefix, bottom) + 1);
+  const last = Math.min(count, treeRowAt(sums, bottom) + 1);
   const start = Math.max(0, anchor - TREE_WINDOW_BEFORE);
   const end = Math.min(
     count,
@@ -292,9 +302,29 @@ export function treeWindowForScroll(
 
 /** the window around a reveal target (keyboard nav past the window edge,
     a drop target) — the target plus the reveal margin, kept above the
-    target so the scroll has context */
-export function treeWindowForTarget(targetIdx: number, count: number): TreeWindow {
+    target so the scroll has context. #376: with the rows + a viewport
+    height the scroll logic is reused with the target's top as the scroll
+    place — the window covers the viewport + prefetch past the target, so
+    keyboard nav never leaves blank space below the target row. Without
+    them the old target±margin window stands. */
+export function treeWindowForTarget(
+  targetIdx: number,
+  count: number,
+  viewportH: number = 0,
+  rows?: ReadonlyArray<TreeRow>,
+  prefix?: number[],
+): TreeWindow {
   if (targetIdx < 0) return { start: 0, end: Math.min(TREE_MOUNT_INITIAL, count) };
+  if (viewportH > 0 && rows && prefix) {
+    return treeWindowForScroll(
+      prefix[targetIdx],
+      viewportH,
+      rows,
+      undefined,
+      undefined,
+      prefix,
+    );
+  }
   const start = Math.max(0, targetIdx - TREE_WINDOW_BEFORE);
   const end = Math.min(count, targetIdx + 1 + TREE_REVEAL_MARGIN);
   return { start, end: Math.max(start + 1, end) };
