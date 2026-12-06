@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 23.1** (#370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 23.2** (#377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1665,20 +1665,34 @@ setup dialog that edits it is #303):
       grid*) mount the window around the target first, then scroll
       into view (grow-then-scroll → window-then-scroll); the sentinel
       goes away — the virtualiser owns the edge. **Reveal hold
-      (v23.1, #370)** — after a reveal has scrolled its target into
-      view, the scroll poll does NOT blindly re-derive the window: a
-      window slide over a not-yet-mounted section swaps its estimated
-      height for its natural one and shifts the mounted content under a
-      stationary `scrollTop`, so while the hold is active the poll
-      instead keeps the target section MOUNTED (re-applying the target
-      window if it got unmounted) and TOP-ALIGNED (re-scrolling to the
-      section's live DOM position whenever the window slide or a
-      measurement correction moved it), and releases after three
-      consecutive aligned polls — or at a hard tick cap, so a hold can
-      never outlive the reveal. The bottom-clamp case (#352: the last
-      sections cannot top-align) counts as aligned. The hold owns the
-      scroll place only while active; after release the normal window
-      derivation resumes from the settled place. **Delivery, two
+      (v23.1, #370; v23.2, #377)** — after a reveal has scrolled its
+      target into view, the scroll poll does NOT blindly re-derive the
+      window: a window slide over a not-yet-mounted section swaps its
+      estimated height for its natural one and shifts the mounted
+      content under a stationary `scrollTop`, so while the hold is
+      active the poll instead keeps the target MOUNTED (re-applying
+      the target window if it got unmounted) and IN PLACE, and releases
+      after three consecutive aligned polls — or at a hard tick cap, so
+      a hold can never outlive the reveal. **Every reveal path arms
+      the hold** (v23.2), in one of two modes: the re-anchor reveal
+      holds in *start* mode — the target section stays TOP-ALIGNED (the
+      poll re-scrolls to the section's live DOM position whenever the
+      window slide or a measurement correction moved it; the
+      bottom-clamp case, #352: the last sections cannot top-align,
+      counts as aligned); the accept-&-next and refcrop *Select in
+      grid* reveals hold in *nearest* mode — the target FACE stays
+      visible in the viewport, re-aligned with a nearest scroll when
+      the churn moved it out, matching the block they scrolled with.
+      **The cap is absolute** (v23.2): it is checked before every other
+      outcome, so a target that exists but never mounts still releases
+      at the cap — the safety valve never lapses. **User input wins**
+      (v23.2): a wheel, pointerdown or keydown on the scroll surface
+      releases the hold at once and the normal window derivation
+      resumes from the user's place — the hold's own realign is
+      programmatic and fires none of these, so only a deliberate user
+      input cancels it. The hold owns the scroll place only while
+      active; after release the normal window derivation resumes from
+      the settled place. **Delivery, two
       stages**: (1) the interim bounded-window mount on the unchanged
       v1 session contract (`mountLimit` becomes the window end; a
       restored `scrollTop` mounts the window around its anchor and
