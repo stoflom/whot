@@ -115,6 +115,10 @@ interface Props {
 function PersonRow({
   person,
   indent,
+  rowKey,
+  level,
+  setsize,
+  posinset,
   personOptions,
   selected,
   multi,
@@ -140,6 +144,16 @@ function PersonRow({
   /** #365: the px left-inset the flat layout renders the row at
       (10 + depth·14 — the renderNode value, kept exactly) */
   indent: number;
+  /** #372 (v23.3): the membership-unique row key (`p:<id>@<groupPath>`) —
+      the roving-walk / focus / measured-height identity; a multi-group
+      person (#156) renders one row per path and the bare `p:<id>` was
+      ambiguous (the walk anchored and focused the FIRST membership) */
+  rowKey: string;
+  /** #375 (v23.3): the APG tree position — aria-level/setsize/posinset;
+      the flat windowed DOM has no nested wrappers to imply the hierarchy */
+  level: number;
+  setsize: number;
+  posinset: number;
   /** #97: name suggestions for the inline rename */
   personOptions: Person[];
   selected: boolean;
@@ -157,8 +171,10 @@ function PersonRow({
       rowHandlers memo) — the per-row closures that defeated memo() are
       gone; the row binds its own id at the DOM boundary */
   onSelect: (id: number, e: ReactMouseEvent) => void;
-  onFocus: (id: number) => void;
-  onKeyDown: (id: number, e: React.KeyboardEvent) => void;
+  /** #372: the focus target is the membership-unique ROW key — focusing
+      one placement of a multi-group person must not light the others */
+  onFocus: (key: string) => void;
+  onKeyDown: (id: number, key: string, e: React.KeyboardEvent) => void;
   onStartRename: (id: number) => void;
   onRename: (id: number, name: string) => void;
   onRenameCancel: (id: number) => void;
@@ -249,16 +265,20 @@ function PersonRow({
     <button
       data-person-id={person.id} // #76: cursor hit-test for ←/→ stepping
       data-group-path={groupPath} // #369: placement hit-test (windowed DOM)
-      data-tree-key={`p:${person.id}`}
+      data-tree-key={rowKey} // #372: membership-unique — querySelector is unambiguous
       style={{ paddingLeft: indent }}
       data-owns-keys
       role="treeitem"
       aria-selected={selected}
+      // #375 (v23.3): the hierarchy stays explicit for assistive technology
+      aria-level={level}
+      aria-setsize={setsize}
+      aria-posinset={posinset}
       tabIndex={tabbable ? 0 : -1}
       className={cls}
       onClick={(e) => onSelect(person.id, e)}
-      onFocus={() => onFocus(person.id)}
-      onKeyDown={(e) => onKeyDown(person.id, e)}
+      onFocus={() => onFocus(rowKey)}
+      onKeyDown={(e) => onKeyDown(person.id, rowKey, e)}
       onDoubleClick={() => !system && onStartRename(person.id)}
       onContextMenu={(e) => onContextMenu(person.id, e)}
       draggable={!renaming && !system}
@@ -617,13 +637,16 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       // #255: the row's keyboard home — focus moves the roving tabindex,
       // arrows/Enter run the APG tree pattern (the parent branch is the
       // row's nearest .tree-node ancestor, read from the DOM)
-      onFocus: (id: number) => setFocusedKey(`p:${id}`),
-      onKeyDown: (id: number, e: React.KeyboardEvent) => {
+      // #372: the key IS the membership-unique row key
+      onFocus: (key: string) => setFocusedKey(key),
+      onKeyDown: (id: number, key: string, e: React.KeyboardEvent) => {
         // #365: model-driven — the walk is over the flattened rows, not
-        // the (windowed) DOM; focusRowKey applies window-then-focus
+        // the (windowed) DOM; focusRowKey applies window-then-focus.
+        // #372: the walk anchors on the FOCUSED membership, not the
+        // person's first placement
         rovingTreeModelKey(e, {
           rows: rowsRef.current,
-          id: `p:${id}`,
+          id: key,
           onActivate: () => onSelectRef.current(id),
           onToggle: () => {},
           onFocusKey: focusRowKey,
@@ -737,6 +760,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
         // toggle, Up/Down move focus, Left on a collapsed branch climbs
         role="treeitem"
         aria-expanded={row.collapsible ? !row.collapsed : undefined}
+        // #375 (v23.3): the flat windowed DOM keeps the hierarchy explicit
+        // for assistive technology — the old renderNode implied it by
+        // nesting; the flatten states it
+        aria-level={row.depth + 1}
+        aria-setsize={row.setsize}
+        aria-posinset={row.posinset}
         tabIndex={focusedKey === row.key ? 0 : -1}
         data-tree-key={row.key}
         data-group-path={row.groupPath} // #369: branch hit-test (windowed DOM)
@@ -874,9 +903,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="tree-spacer" style={{ height: prefix[rows.length] ?? 0 }}>
+        {/* #375 (v23.3): the spacers/window wrappers are presentational —
+            role=none puts the treeitems directly under the tree */}
+        <div className="tree-spacer" role="none" style={{ height: prefix[rows.length] ?? 0 }}>
           <div
             className="tree-window"
+            role="none"
             ref={winRef}
             style={{ position: "absolute", top: prefix[start] ?? 0, left: 0, right: 0 }}
           >
@@ -886,15 +918,19 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
               if (!p) return null;
               return (
                 <MemoPersonRow
-                  // #371: the React key must be UNIQUE within the windowed
-                  // array — a multi-group person (#156) renders under EVERY
-                  // path, so the bare row key `p:<id>` repeats, and React's
-                  // key-map reconciliation over duplicate keys left a stale
-                  // row mounted (C48's rename-merge counted two rows). The
-                  // group path disambiguates the ROW; the model identity
-                  // (row.key → data-tree-key, the roving walk, the measured
-                  // heights) stays `p:<id>`.
-                  key={`${row.key}@${row.groupPath}`}
+                  // #371/#372: the React key must be UNIQUE within the
+                  // windowed array — a multi-group person (#156) renders
+                  // under EVERY path. Since v23.3 row.key IS the
+                  // membership-unique key (`p:<id>@<groupPath>`), so the
+                  // React key, the data-tree-key, the roving walk and the
+                  // measured-heights map all share ONE identity (the #371
+                  // duplicate-key lesson: C48's rename-merge counted two
+                  // rows).
+                  key={row.key}
+                  rowKey={row.key}
+                  level={row.depth + 1}
+                  setsize={row.setsize}
+                  posinset={row.posinset}
                   person={p}
                   indent={row.indent}
                   personOptions={persons}

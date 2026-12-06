@@ -32,9 +32,9 @@ const counts = (total: number, provisional = 0): PersonCounts => ({
   rejected: 0,
 });
 
-/** explicit ids — the flatten tests assert exact `p:${id}` keys, so the
-    ids must be deterministic across tests (a shared auto-increment would
-    drift as earlier tests consume ids) */
+/** explicit ids — the flatten tests assert exact `p:${id}@${groupPath}`
+    keys (#372), so the ids must be deterministic across tests (a shared
+    auto-increment would drift as earlier tests consume ids) */
 const person = (id: number, name: string, groups: string[], total = 1): Person => ({
   id,
   name,
@@ -86,20 +86,20 @@ describe("flattenVisibleRows (#365)", () => {
     const keys = rows.map((r) => r.key);
     expect(keys).toEqual([
       "b:Family",
-      `p:${1}`, // Alice
-      `p:${2}`, // Bob
-      `p:${5}`, // Eve (Family placement)
+      `p:${1}@Family`, // Alice
+      `p:${2}@Family`, // Bob
+      `p:${5}@Family`, // Eve (Family placement)
       "b:Family/Kids",
-      `p:${3}`, // Carol
+      `p:${3}@Family|Kids`, // Carol
       "b:Work",
-      `p:${4}`, // Dave
-      `p:${5}`, // Eve (Work placement)
+      `p:${4}@Work`, // Dave
+      `p:${5}@Work`, // Eve (Work placement)
       "b:Unknown",
-      `p:${6}`, // Unknown1
+      `p:${6}@Unknown`, // Unknown1
     ]);
   });
 
-  it("keys branch rows by path and person rows by id", () => {
+  it("keys branch rows by path and person rows by id@groupPath", () => {
     const { rows } = flatten(makePersons());
     for (const r of rows) {
       if (r.kind === "branch") expect(r.key.startsWith("b:")).toBe(true);
@@ -107,12 +107,25 @@ describe("flattenVisibleRows (#365)", () => {
     }
   });
 
+  // #372 (v23.3) — the membership-unique identity: a multi-group person
+  // (#156) renders one row under EVERY path, so EVERY row key must be
+  // unique — the roving walk anchors and the focus target resolves on the
+  // key, and a duplicate `p:<id>` anchored/focused the first membership
+  it("gives every row a unique key, even for multi-group persons", () => {
+    const { rows } = flatten(makePersons());
+    const keys = rows.map((r) => r.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    // Eve's two placements are distinct rows
+    expect(keys).toContain("p:5@Family");
+    expect(keys).toContain("p:5@Work");
+  });
+
   it("carries the renderNode indent (branch 8+d·14, person 10+d·14)", () => {
     const { rows } = flatten(makePersons());
     const family = rows.find((r) => r.key === "b:Family")!;
     const kids = rows.find((r) => r.key === "b:Family/Kids")!;
-    const alice = rows.find((r) => r.key === "p:1")!;
-    const carol = rows.find((r) => r.key === "p:3")!;
+    const alice = rows.find((r) => r.key === "p:1@Family")!;
+    const carol = rows.find((r) => r.key === "p:3@Family|Kids")!;
     expect(family.indent).toBe(8); // depth 0
     expect(kids.indent).toBe(8 + 14); // depth 1
     expect(alice.indent).toBe(10); // person under a depth-0 branch
@@ -125,13 +138,50 @@ describe("flattenVisibleRows (#365)", () => {
     expect(rows.find((r) => r.key === "b:Family/Kids")!.count).toBe(1); // Carol
     expect(rows.find((r) => r.key === "b:Work")!.count).toBe(2); // Dave+Eve
     expect(rows.find((r) => r.key === "b:Unknown")!.count).toBe(1);
-    expect(rows.find((r) => r.key === "p:1")!.count).toBe(5); // Alice's faces
+    expect(rows.find((r) => r.key === "p:1@Family")!.count).toBe(5); // Alice's faces
   });
 
   it("renders a multi-group person under every path (#156)", () => {
     const { rows } = flatten(makePersons());
-    const eve = rows.filter((r) => r.key === "p:5");
+    const eve = rows.filter((r) => r.kind === "person" && r.person?.id === 5);
     expect(eve.length).toBe(2); // once under Family, once under Work
+    expect(eve.map((r) => r.key)).toEqual(["p:5@Family", "p:5@Work"]);
+  });
+
+  // #375 (v23.3) — the flat windowed DOM has no nested wrappers, so the
+  // APG hierarchy rides on setsize/posinset: the row's position among its
+  // parent's VISIBLE children (persons first, then sub-branches)
+  it("states the APG position of every row (setsize/posinset)", () => {
+    const { rows } = flatten(makePersons());
+    const at = (key: string) => rows.find((r) => r.key === key)!;
+    // root has three visible children: Family, Work, Unknown
+    expect(at("b:Family")).toMatchObject({ setsize: 3, posinset: 1 });
+    expect(at("b:Work")).toMatchObject({ setsize: 3, posinset: 2 });
+    expect(at("b:Unknown")).toMatchObject({ setsize: 3, posinset: 3 });
+    // Family's visible children: Alice, Bob, Eve (persons) + Kids (branch)
+    expect(at("p:1@Family")).toMatchObject({ setsize: 4, posinset: 1 });
+    expect(at("p:2@Family")).toMatchObject({ setsize: 4, posinset: 2 });
+    expect(at("p:5@Family")).toMatchObject({ setsize: 4, posinset: 3 });
+    expect(at("b:Family/Kids")).toMatchObject({ setsize: 4, posinset: 4 });
+    // Kids' only visible child: Carol
+    expect(at("p:3@Family|Kids")).toMatchObject({ setsize: 1, posinset: 1 });
+    // Work's visible children: Dave, Eve
+    expect(at("p:4@Work")).toMatchObject({ setsize: 2, posinset: 1 });
+    expect(at("p:5@Work")).toMatchObject({ setsize: 2, posinset: 2 });
+    // Unknown's only visible child: Unknown1
+    expect(at("p:6@Unknown")).toMatchObject({ setsize: 1, posinset: 1 });
+  });
+
+  it("recounts the collection under a filter (only visible children count)", () => {
+    const { rows } = flatten(makePersons(), { filter: "carol" });
+    const keys = rows.map((r) => r.key);
+    expect(keys).toEqual(["b:Family", "b:Family/Kids", "p:3@Family|Kids"]);
+    const at = (key: string) => rows.find((r) => r.key === key)!;
+    // root shows only Family; Family's only visible child is Kids (the
+    // non-matching persons drop out of the collection); Kids has Carol
+    expect(at("b:Family")).toMatchObject({ setsize: 1, posinset: 1 });
+    expect(at("b:Family/Kids")).toMatchObject({ setsize: 1, posinset: 1 });
+    expect(at("p:3@Family|Kids")).toMatchObject({ setsize: 1, posinset: 1 });
   });
 
   it("flags the Unknown/Ungrouped branch virtual with no drop target", () => {
@@ -146,9 +196,9 @@ describe("flattenVisibleRows (#365)", () => {
     const keys = rows.map((r) => r.key);
     expect(keys).toContain("b:Family");
     // Family's persons (Alice, Bob, Eve), Kids and Carol are all hidden
-    expect(keys).not.toContain("p:1");
+    expect(keys).not.toContain("p:1@Family");
     expect(keys).not.toContain("b:Family/Kids");
-    expect(keys).not.toContain("p:3");
+    expect(keys).not.toContain("p:3@Family|Kids");
     // but Work / Unknown still render
     expect(keys).toContain("b:Work");
     expect(keys).toContain("b:Unknown");
@@ -163,14 +213,14 @@ describe("flattenVisibleRows (#365)", () => {
     // only the Alice branch path survives; collapse is moot under a filter
     const keys = rows.map((r) => r.key);
     expect(keys).toContain("b:Family");
-    expect(keys).toContain("p:1"); // Alice visible despite the collapsed flag
+    expect(keys).toContain("p:1@Family"); // Alice visible despite the collapsed flag
     expect(rows.find((r) => r.key === "b:Family")!.collapsed).toBe(false);
   });
 
   it("filters to matching persons and their matching branches only", () => {
     const { rows } = flatten(makePersons(), { filter: "carol" });
     const keys = rows.map((r) => r.key);
-    expect(keys).toEqual(["b:Family", "b:Family/Kids", "p:3"]);
+    expect(keys).toEqual(["b:Family", "b:Family/Kids", "p:3@Family|Kids"]);
   });
 
   it("marks a status branch (New/Accepted/Rejected at depth 0) as system", () => {
@@ -194,13 +244,13 @@ describe("treeRowHeight (#365)", () => {
   it("falls back to the per-kind estimate", () => {
     const heights: TreeHeights = new Map();
     expect(treeRowHeight("branch", heights, "b:x")).toBe(TREE_BRANCH_H);
-    expect(treeRowHeight("person", heights, "p:1")).toBe(TREE_PERSON_H);
+    expect(treeRowHeight("person", heights, "p:1@Family")).toBe(TREE_PERSON_H);
     expect(TREE_PERSON_H).toBeGreaterThan(TREE_BRANCH_H); // the avatar row is taller
   });
 
   it("prefers the measured height once the row mounted", () => {
-    const heights: TreeHeights = new Map([["p:1", 41]]);
-    expect(treeRowHeight("person", heights, "p:1")).toBe(41);
+    const heights: TreeHeights = new Map([["p:1@Family", 41]]);
+    expect(treeRowHeight("person", heights, "p:1@Family")).toBe(41);
     expect(treeRowHeight("branch", heights, "b:Family")).toBe(TREE_BRANCH_H);
   });
 });
@@ -221,7 +271,7 @@ describe("treePrefix / treeTotalHeight / treeRowAt (#365)", () => {
   });
 
   it("applies measured heights over the estimates", () => {
-    const heights: TreeHeights = new Map([["p:1", 77]]);
+    const heights: TreeHeights = new Map([["p:1@Family", 77]]);
     const prefix = treePrefix(rows, heights);
     // the Alice row (index 1) now measures 77
     expect(prefix[2] - prefix[1]).toBe(77);
@@ -307,8 +357,8 @@ describe("tree window at board scale (#365)", () => {
     const isBranch = i % 501 === 0; // a branch every 500 persons
     rows.push(
       isBranch
-        ? { key: `b:g${i}`, kind: "branch", depth: 0, path: `g${i}`, groupPath: `g${i}`, indent: 8, count: 500 }
-        : { key: `p:${i}`, kind: "person", depth: 1, path: "", groupPath: `g${i - 1}`, indent: 22, count: 1 },
+        ? { key: `b:g${i}`, kind: "branch", depth: 0, path: `g${i}`, groupPath: `g${i}`, indent: 8, count: 500, setsize: 501, posinset: 1 }
+        : { key: `p:${i}@g${i - 1}`, kind: "person", depth: 1, path: "", groupPath: `g${i - 1}`, indent: 22, count: 1, setsize: 500, posinset: i % 500 },
     );
   }
   const viewportH = 600;

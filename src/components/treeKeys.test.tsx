@@ -131,11 +131,12 @@ describe("PersonTree APG tree (#255)", () => {
 
     const items = treeItems(container);
     // DOM order == display order: branch, its person, the nested branch, its person
+    // (#372/v23.3: person rows carry the membership-unique `p:<id>@<groupPath>`)
     expect(items.map((el) => el.getAttribute("data-tree-key"))).toEqual([
       "b:Family",
-      "p:1",
+      "p:1@Family",
       "b:Family/Kids",
-      "p:2",
+      "p:2@Family|Kids",
     ]);
     // every item is a treeitem that owns its keys
     for (const el of items) {
@@ -151,11 +152,40 @@ describe("PersonTree APG tree (#255)", () => {
   it("exposes aria-expanded on branches and aria-selected on the selected row", () => {
     const { container } = renderTree();
     const fam = container.querySelector<HTMLElement>('[data-tree-key="b:Family"]')!;
-    const alice = container.querySelector<HTMLElement>('[data-tree-key="p:1"]')!;
-    const bob = container.querySelector<HTMLElement>('[data-tree-key="p:2"]')!;
+    const alice = container.querySelector<HTMLElement>('[data-tree-key="p:1@Family"]')!;
+    const bob = container.querySelector<HTMLElement>('[data-tree-key="p:2@Family|Kids"]')!;
     expect(fam.getAttribute("aria-expanded")).toBe("true"); // open by default
     expect(alice.getAttribute("aria-selected")).toBe("true"); // selectedId=1
     expect(bob.getAttribute("aria-selected")).toBe("false");
+  });
+
+  // #375 (v23.3) — the flat windowed DOM has no nested wrappers, so the
+  // APG hierarchy rides on aria-level/setsize/posinset and the wrappers
+  // are presentational (role=none puts the treeitems under the tree)
+  it("states the APG hierarchy — aria-level/setsize/posinset, role=none wrappers", () => {
+    const { container } = renderTree();
+    const at = (key: string) =>
+      container.querySelector<HTMLElement>(`[data-tree-key="${key}"]`)!;
+    const aria = (el: HTMLElement, name: string) =>
+      el.getAttribute(name);
+    // root has one visible child: Family
+    expect(aria(at("b:Family"), "aria-level")).toBe("1");
+    expect(aria(at("b:Family"), "aria-setsize")).toBe("1");
+    expect(aria(at("b:Family"), "aria-posinset")).toBe("1");
+    // Family's visible children: Alice (person) + Kids (branch)
+    expect(aria(at("p:1@Family"), "aria-level")).toBe("1");
+    expect(aria(at("p:1@Family"), "aria-setsize")).toBe("2");
+    expect(aria(at("p:1@Family"), "aria-posinset")).toBe("1");
+    expect(aria(at("b:Family/Kids"), "aria-level")).toBe("2");
+    expect(aria(at("b:Family/Kids"), "aria-setsize")).toBe("2");
+    expect(aria(at("b:Family/Kids"), "aria-posinset")).toBe("2");
+    // Kids' only visible child: Bob
+    expect(aria(at("p:2@Family|Kids"), "aria-level")).toBe("2");
+    expect(aria(at("p:2@Family|Kids"), "aria-setsize")).toBe("1");
+    expect(aria(at("p:2@Family|Kids"), "aria-posinset")).toBe("1");
+    // the wrappers are presentational
+    expect(container.querySelector(".tree-spacer")?.getAttribute("role")).toBe("none");
+    expect(container.querySelector(".tree-window")?.getAttribute("role")).toBe("none");
   });
 
   it("Enter on a focused branch toggles it; ArrowDown moves focus to the next item", () => {
@@ -165,7 +195,7 @@ describe("PersonTree APG tree (#255)", () => {
     fam.focus();
     fireEvent.keyDown(fam, { key: "ArrowDown" });
     expect((document.activeElement as HTMLElement).getAttribute("data-tree-key")).toBe(
-      "p:1"
+      "p:1@Family"
     );
     // Enter collapses the branch (aria-expanded flips)
     fam.focus();
@@ -260,11 +290,11 @@ describe("PersonTree windowed rows (#371)", () => {
   });
 
   it("keeps exactly one row per membership when a model change drops one (C48)", () => {
-    // a multi-group person (#156) renders under EVERY path — the bare row
-    // key `p:9` repeats in the windowed array, and React's key-map
-    // reconciliation over duplicate keys left the removed row mounted
-    // (C48's rename-merge counted two rows). The React keys carry the
-    // group path (`p:9@G10` / `p:9@ClashC48`) so they are unique.
+    // a multi-group person (#156) renders under EVERY path — before #372
+    // the bare row key `p:9` repeated in the windowed array, and React's
+    // key-map reconciliation over duplicate keys left the removed row
+    // mounted (C48's rename-merge counted two rows). Since v23.3 the row
+    // key IS membership-unique (`p:9@G10` / `p:9@ClashC48`).
     function TwoGroups() {
       const [both, setBoth] = useState(true);
       const tree: TreeNode = {
@@ -317,6 +347,69 @@ describe("PersonTree windowed rows (#371)", () => {
     expect(
       rows()[0].getAttribute("data-group-path")
     ).toBe("ClashC48");
+  });
+
+  // #372 (v23.3) — the membership-unique identity end to end: the roving
+  // walk anchors on the FOCUSED membership (the bare `p:9` anchored on the
+  // first occurrence — ArrowUp from the second membership skipped the row
+  // directly above) and the focus target resolves unambiguously in the DOM
+  it("walks a multi-group person's memberships independently (#372)", () => {
+    function TwoGroups() {
+      const tree: TreeNode = {
+        name: "",
+        personIds: [],
+        children: [
+          { name: "GA", personIds: [9], children: [] },
+          { name: "GB", personIds: [9], children: [] },
+        ],
+      };
+      const persons = [person(9, "Nine", ["GA", "GB"])];
+      return (
+        <PersonTree
+          tree={tree}
+          persons={persons}
+          selectedId={null}
+          filter=""
+          onFilter={() => {}}
+          collapsed={new Set()}
+          onSetCollapsed={() => {}}
+          onSelect={() => {}}
+          selectedIds={new Set()}
+          onRename={() => {}}
+          onRemovePersons={() => {}}
+          onRenameGroup={() => {}}
+          onDeleteGroup={() => {}}
+          onMovePersons={() => {}}
+          onAddGroup={() => {}}
+          onOpenMerge={() => {}}
+          onMergeInto={() => {}}
+          primaryRot={new Map()}
+        />
+      );
+    }
+    const { container } = render(<TwoGroups />);
+    const win = container.querySelector<HTMLElement>(".tree-window")!;
+    // display order: b:GA, p:9@GA, b:GB, p:9@GB — unique keys
+    expect(
+      treeItems(container).map((el) => el.getAttribute("data-tree-key"))
+    ).toEqual(["b:GA", "p:9@GA", "b:GB", "p:9@GB"]);
+    // focus the SECOND membership, ArrowUp → the row directly above
+    // (b:GB), NOT the first occurrence of p:9
+    const eve2 = win.querySelector<HTMLElement>('[data-tree-key="p:9@GB"]')!;
+    eve2.focus();
+    fireEvent.keyDown(eve2, { key: "ArrowUp" });
+    expect(document.activeElement?.getAttribute("data-tree-key")).toBe("b:GB");
+    // ArrowDown from b:GB → THAT membership (p:9@GB), not the first
+    const gb = win.querySelector<HTMLElement>('[data-tree-key="b:GB"]')!;
+    gb.focus();
+    fireEvent.keyDown(gb, { key: "ArrowDown" });
+    expect(document.activeElement?.getAttribute("data-tree-key")).toBe("p:9@GB");
+    // the roving tabindex: exactly one row tabbable, on the FOCUSED row
+    const tabbable = treeItems(container).filter(
+      (el) => el.getAttribute("tabindex") === "0"
+    );
+    expect(tabbable).toHaveLength(1);
+    expect(tabbable[0].getAttribute("data-tree-key")).toBe("p:9@GB");
   });
 });
 

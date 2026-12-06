@@ -33,11 +33,23 @@ export type TreeRowKind = "branch" | "person";
     (branch: 8 + depth·14; person: 10 + depth·14 — the renderNode values,
     so the flat layout keeps the exact hierarchy look). */
 export interface TreeRow {
-  /** `b:${path}` | `p:${personId}` — the roving-tabindex / measured-height key */
+  /** `b:${path}` | `p:${personId}@${groupPath}` — the roving-tabindex /
+      measured-height key. #372 (v23.3): the person key carries the group
+      path — a multi-group person (#156) renders one row under EVERY path,
+      so the bare `p:<id>` was ambiguous: the walk anchored and the focus
+      target hit the FIRST membership instead of the focused one */
   key: string;
   kind: TreeRowKind;
   /** hierarchy depth (top-level branch = 0) */
   depth: number;
+  /** #375 (v23.3): the row's position among its parent's VISIBLE children
+      (persons first, then sub-branches — the renderNode DOM order). The
+      flat windowed DOM has no nested wrappers, so the APG tree hierarchy
+      rides on aria-level/setsize/posinset; the flatten knows the full
+      visible order, so a windowed AT experience still knows the
+      collection's size and the row's place in it */
+  setsize: number;
+  posinset: number;
   /** branch: the '/'-joined path (the `collapsed` set key); person: '' */
   path: string;
   /** the '|' group path this row sits under (drag / context-menu target) */
@@ -88,10 +100,12 @@ export function treeRowHeight(
 }
 
 // --- the flatten -----------------------------------------------------------
-// Replicates PersonTree's `renderNode` walk exactly (order, keys, indent,
+// Replicates PersonTree's `renderNode` walk exactly (order, indent,
 // collapse + filter rules) but emits a flat row list instead of nested
 // JSX. Pre-order DFS: a branch row, then its person rows, then its
-// sub-branches — the DOM order the tree has always shown.
+// sub-branches — the DOM order the tree has always shown. Since v23.3
+// (#372/#375) the rows also carry their membership-unique key and their
+// APG position (setsize/posinset) in the parent's visible children.
 
 /** flatten the tree into the linear visible-row list (collapsed + filter
     aware). `treeIdx` is the post-order index (indexTree); `byId` the
@@ -112,6 +126,8 @@ export function flattenVisibleRows(
     depth: number,
     path: string,
     groupPath: string,
+    setsize: number,
+    posinset: number,
   ): void => {
     const entry = treeIdx.get(node);
     // #223: a node with no filter-visible person renders nothing
@@ -119,8 +135,14 @@ export function flattenVisibleRows(
     const children = node.children.filter((c) => treeIdx.get(c)?.match);
 
     if (node.name === "") {
-      // root: render its children at depth 0 (#164 — no root row)
-      for (const c of children) walk(c, 0, c.name, c.name);
+      // root: render its children at depth 0 (#164 — no root row). The
+      // root holds no persons directly (treeIndex files groupless persons
+      // under Unknown/Ungrouped), so its visible children are its
+      // branches — they carry the root's setsize (#375)
+      const rootSize = children.length;
+      children.forEach((c, i) =>
+        walk(c, 0, c.name, c.name, rootSize, i + 1)
+      );
       return;
     }
 
@@ -147,32 +169,51 @@ export function flattenVisibleRows(
       virtual,
       system,
       dropTarget,
+      setsize,
+      posinset,
     });
 
     if (isCollapsed) return;
 
-    // person rows first, then sub-branches (the renderNode DOM order)
+    // person rows first, then sub-branches (the renderNode DOM order) —
+    // the branch's visible children are [persons…, sub-branches…], so the
+    // persons hold posinset 1..P and the branches P+1..P+C (#375)
+    const visible: Person[] = [];
     for (const id of node.personIds) {
       const p = byId.get(id);
-      if (p && matches(p)) {
-        rows.push({
-          key: `p:${id}`,
-          kind: "person",
-          depth,
-          path: "",
-          groupPath,
-          indent: 10 + depth * 14,
-          count: p.counts.total,
-          person: p,
-        });
-      }
+      if (p && matches(p)) visible.push(p);
     }
-    for (const c of children) {
-      walk(c, depth + 1, `${path}/${c.name}`, groupPath ? `${groupPath}|${c.name}` : c.name);
-    }
+    const childCount = visible.length + children.length;
+    visible.forEach((p, i) => {
+      rows.push({
+        // #372 (v23.3): membership-unique identity — the group path makes
+        // a multi-group person's rows distinguishable in the walk, the
+        // DOM and the measured-heights map
+        key: `p:${p.id}@${groupPath}`,
+        kind: "person",
+        depth,
+        path: "",
+        groupPath,
+        indent: 10 + depth * 14,
+        count: p.counts.total,
+        person: p,
+        setsize: childCount,
+        posinset: i + 1,
+      });
+    });
+    children.forEach((c, j) => {
+      walk(
+        c,
+        depth + 1,
+        `${path}/${c.name}`,
+        groupPath ? `${groupPath}|${c.name}` : c.name,
+        childCount,
+        visible.length + j + 1
+      );
+    });
   };
 
-  walk(tree, 0, "", "");
+  walk(tree, 0, "", "", 0, 0);
   return rows;
 }
 

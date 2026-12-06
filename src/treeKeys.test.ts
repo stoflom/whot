@@ -197,6 +197,48 @@ describe("rovingTreeModelKey (#365 — the model-driven walk)", () => {
   });
 });
 
+// #372 (v23.3) — the membership-unique row key: a multi-group person
+// (#156) renders one row under EVERY path (`p:<id>@<groupPath>`), so the
+// walk anchors on the FOCUSED membership — the bare `p:<id>` anchored on
+// the first occurrence (ArrowUp from the second membership skipped the
+// row directly above) and the focus target hit the first placement
+const dupRows: ModelTreeRow[] = [
+  mrow("b:GA", "branch", 0, { collapsible: true, collapsed: false }),
+  mrow("p:9@GA", "person", 0),
+  mrow("b:GB", "branch", 0, { collapsible: true, collapsed: false }),
+  mrow("p:9@GB", "person", 0),
+];
+
+describe("rovingTreeModelKey — multi-group identity (#372)", () => {
+  const focus = vi.fn();
+  const opts = {
+    rows: dupRows,
+    onActivate: vi.fn(),
+    onToggle: vi.fn(),
+    onFocusKey: focus,
+  };
+
+  beforeEach(() => focus.mockClear());
+
+  it("ArrowUp from the second membership lands on the row above it", () => {
+    rovingTreeModelKey(ev("ArrowUp"), { ...opts, id: "p:9@GB" });
+    expect(focus).toHaveBeenCalledWith("b:GB");
+  });
+
+  it("ArrowDown from the branch targets THAT membership, not the first", () => {
+    rovingTreeModelKey(ev("ArrowDown"), { ...opts, id: "b:GB" });
+    expect(focus).toHaveBeenCalledWith("p:9@GB");
+  });
+
+  it("the walk still crosses between memberships in display order", () => {
+    // p:9@GA → b:GB → p:9@GB: the walk visits every row in order
+    rovingTreeModelKey(ev("ArrowDown"), { ...opts, id: "p:9@GA" });
+    expect(focus).toHaveBeenCalledWith("b:GB");
+    rovingTreeModelKey(ev("ArrowUp"), { ...opts, id: "b:GB" });
+    expect(focus).toHaveBeenCalledWith("p:9@GA");
+  });
+});
+
 describe("modelParentKey (#365)", () => {
   it("finds the enclosing branch by the pre-order last-match rule", () => {
     expect(modelParentKey(modelRows, 1)).toBe("b:Friends"); // Alice → Friends (top-level person)
