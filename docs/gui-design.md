@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 23.2** (#377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 23.3** (#372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1730,7 +1730,25 @@ setup dialog that edits it is #303):
       and branch rows carry `data-group-path` (the full `|` path), and
       `.tree-scroll` carries `data-selected-person` — the selection is
       model state, so checks never depend on DOM order or a full mount
-      (rows mount via the name filter; rule 31 / #225). **No
+      (rows mount via the name filter; rule 31 / #225). **Row identity
+      is membership-unique (v23.3, #372)** — a multi-group person (#156)
+      renders one row under EVERY path, so the person row key carries the
+      group path (`p:<id>@<groupPath>`): the roving walk anchors on the
+      FOCUSED membership (the bare `p:<id>` anchored and focused the first
+      placement — ArrowUp from the second membership skipped the row
+      directly above), `data-tree-key` is unambiguous in the windowed DOM,
+      the React keys and the measured-heights map share the one identity,
+      and the roving tabindex can never light two rows of one person at
+      once. **The flat DOM keeps the hierarchy explicit (v23.3, #375)** —
+      the flatten replaced the nested `renderNode` wrappers, so without
+      this assistive technology would see every row at the same level:
+      every row carries `aria-level` (depth + 1) and
+      `aria-setsize`/`aria-posinset` (its position among the parent's
+      VISIBLE children — persons first, then sub-branches; the flatten
+      knows the full visible order, so even a windowed AT experience
+      knows the collection's size and the row's place in it), and the
+      spacer/window wrappers are `role=none` so the treeitems sit
+      directly under the tree. **No
       reveal-on-select** — an external select (‹ › stepping, review
       advance) highlights the row when mounted but does NOT auto-scroll
       the tree (matching the pre-v23.0 behaviour; the grid is the
