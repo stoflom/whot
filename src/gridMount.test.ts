@@ -13,6 +13,7 @@ import {
   windowForTarget,
   revealHoldAligned,
   revealHoldOutcome,
+  revealHoldVisible,
   EST_GAP_PX,
   WINDOW_BEFORE,
   WINDOW_PREFETCH_PX,
@@ -313,5 +314,66 @@ describe("revealHoldOutcome (#370)", () => {
     expect(
       revealHoldOutcome(true, true, true, 1, REVEAL_HOLD_MAX_TICKS)
     ).toBe("release");
+  });
+
+  // #377 — the cap is checked FIRST: a target that exists but never
+  // mounts must not re-arm forever (the pre-#377 order returned
+  // "remount" before the cap ever ran)
+  it("releases an unmounted-but-existing target at the cap (#377)", () => {
+    expect(
+      revealHoldOutcome(false, true, false, 0, REVEAL_HOLD_MAX_TICKS)
+    ).toBe("release");
+    // past the cap as well — the valve never lapses
+    expect(
+      revealHoldOutcome(false, true, false, 0, REVEAL_HOLD_MAX_TICKS + 10)
+    ).toBe("release");
+  });
+});
+
+describe("revealHoldVisible (#377)", () => {
+  // the nearest-mode hold predicate: the face overlaps the viewport
+  // beyond the tolerance (a face taller than the viewport can never
+  // fully show — partial visibility is the settle state)
+  const VIEW_TOP = 100;
+  const VIEW_BOTTOM = 700;
+
+  it("sees a face fully inside the viewport", () => {
+    expect(revealHoldVisible(200, 400, VIEW_TOP, VIEW_BOTTOM)).toBe(true);
+  });
+
+  it("sees a face poking in from below the viewport bottom", () => {
+    // top at 690 — 10px of overlap, beyond the 2px tolerance
+    expect(revealHoldVisible(690, 890, VIEW_TOP, VIEW_BOTTOM)).toBe(true);
+  });
+
+  it("sees a face poking in from above the viewport top", () => {
+    expect(revealHoldVisible(-100, 110, VIEW_TOP, VIEW_BOTTOM)).toBe(true);
+  });
+
+  it("sees a face taller than the viewport (always partially visible)", () => {
+    expect(revealHoldVisible(0, 2000, VIEW_TOP, VIEW_BOTTOM)).toBe(true);
+  });
+
+  it("misses a face entirely below the viewport", () => {
+    expect(revealHoldVisible(750, 950, VIEW_TOP, VIEW_BOTTOM)).toBe(false);
+  });
+
+  it("misses a face entirely above the viewport", () => {
+    expect(revealHoldVisible(-300, -50, VIEW_TOP, VIEW_BOTTOM)).toBe(false);
+  });
+
+  it("misses an overlap within the tolerance (sub-pixel noise)", () => {
+    // exactly at the edges — no overlap beyond the tolerance
+    expect(
+      revealHoldVisible(
+        VIEW_BOTTOM - REVEAL_HOLD_TOL_PX,
+        VIEW_BOTTOM + 200,
+        VIEW_TOP,
+        VIEW_BOTTOM
+      )
+    ).toBe(false);
+    expect(
+      revealHoldVisible(VIEW_TOP - 200, VIEW_TOP + REVEAL_HOLD_TOL_PX, VIEW_TOP, VIEW_BOTTOM)
+    ).toBe(false);
   });
 });

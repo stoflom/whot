@@ -200,12 +200,31 @@ export function revealHoldOutcome(
   stable: number,
   total: number
 ): RevealHoldOutcome {
-  if (!mounted) return exists ? "remount" : "release";
-  // the cap is the safety valve — it fires even for a target that never
-  // settles, so a hold can never outlive the reveal
+  // #377: the cap is the safety valve — it is checked FIRST, even for a
+  // target that never mounts, so a hold can never outlive the reveal
+  // (the pre-#377 order let an unmounted-but-existing target re-arm
+  // forever: "remount" returned before the cap ever ran)
   if (total >= REVEAL_HOLD_MAX_TICKS) return "release";
+  if (!mounted) return exists ? "remount" : "release";
   if (!aligned) return "realign";
   return stable >= REVEAL_HOLD_STABLE ? "release" : "wait";
+}
+
+// #377 — the nearest-mode hold (the accept-&-next and refcrop reveals
+// scroll with block:nearest, so their hold tracks the target FACE's
+// visibility, not a top-alignment): aligned means the face overlaps the
+// viewport beyond the tolerance — a face taller than the viewport can
+// never fully show, so partial visibility is the settle state.
+export function revealHoldVisible(
+  top: number,
+  bottom: number,
+  viewTop: number,
+  viewBottom: number
+): boolean {
+  return (
+    bottom > viewTop + REVEAL_HOLD_TOL_PX &&
+    top < viewBottom - REVEAL_HOLD_TOL_PX
+  );
 }
 
 /** the window around a reveal target — the target plus the prefetch and

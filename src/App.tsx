@@ -48,6 +48,7 @@ import {
   estimatePrefix,
   revealHoldAligned,
   revealHoldOutcome,
+  revealHoldVisible,
   GRID_MOUNT_INITIAL,
   type GridWindow,
   type SectionHeights,
@@ -1266,14 +1267,20 @@ export default function App() {
   // so an unmoved scroll place costs one ref compare.
   const heightsRef = useRef<SectionHeights>(sectionHeights);
   heightsRef.current = sectionHeights;
-  // #370 (gui-design v23.1, rule 31) — the reveal hold: after a re-anchor
-  // reveal has scrolled, the poll keeps the target section mounted and
-  // top-aligned (or bottom-clamped, #352) while the window/measurement
-  // churn settles, then releases. A ref — the hold drives the poll, it
-  // is not render state.
-  const revealHoldRef = useRef<{ key: string; stable: number; ticks: number } | null>(
-    null
-  );
+  // #370 (gui-design v23.1, rule 31) — the reveal hold: after a reveal
+  // has scrolled, the poll keeps the target mounted and in place while
+  // the window/measurement churn settles, then releases. #377 (v23.2):
+  // EVERY reveal path arms it — the re-anchor reveal in start mode
+  // (section top-aligned, or bottom-clamped #352), the accept-&-next and
+  // refcrop reveals in nearest mode (`faceId` set: the face stays
+  // visible); user scroll input releases it. A ref — the hold drives
+  // the poll, it is not render state.
+  const revealHoldRef = useRef<{
+    key: string;
+    faceId?: number;
+    stable: number;
+    ticks: number;
+  } | null>(null);
   const onCenterScroll = (e: React.UIEvent<HTMLDivElement>) => {
     centerScroll.onScroll(e);
     // #370: while a hold is active the hold owns the place — the scroll
@@ -1305,23 +1312,41 @@ export default function App() {
           // #370: the hold branch — keep the reveal target mounted and
           // aligned instead of re-deriving the window from the place
           hold.ticks += 1;
+          const faceId = hold.faceId;
           const sec = el.querySelector(
             `.face-section[data-section-key="${hold.key}"]`
           );
           const idx = sec
             ? -1
             : sectionsRef.current.findIndex((s) => s.key === hold.key);
-          const aligned = sec
-            ? revealHoldAligned(
-                Math.round(
-                  sec.getBoundingClientRect().top -
-                    el.getBoundingClientRect().top
-                ),
-                el.scrollTop,
-                el.scrollHeight - el.clientHeight
-              )
-            : false;
-          if (sec && aligned) hold.stable += 1;
+          // #377: nearest holds (face reveals) track the FACE's
+          // visibility; start holds (re-anchor) keep the section
+          // top-aligned
+          const face =
+            faceId != null && sec
+              ? sec.querySelector(`[data-face-id="${faceId}"]`)
+              : null;
+          let aligned = false;
+          if (faceId != null) {
+            aligned =
+              !!face &&
+              revealHoldVisible(
+                face.getBoundingClientRect().top,
+                face.getBoundingClientRect().bottom,
+                el.getBoundingClientRect().top,
+                el.getBoundingClientRect().bottom
+              );
+          } else if (sec) {
+            aligned = revealHoldAligned(
+              Math.round(
+                sec.getBoundingClientRect().top -
+                  el.getBoundingClientRect().top
+              ),
+              el.scrollTop,
+              el.scrollHeight - el.clientHeight
+            );
+          }
+          if (aligned) hold.stable += 1;
           else hold.stable = 0;
           const outcome = revealHoldOutcome(
             !!sec,
@@ -1334,12 +1359,25 @@ export default function App() {
           else if (outcome === "remount") {
             applyWindow(windowForTarget(idx, sectionsRef.current.length));
           } else if (outcome === "realign" && sec) {
-            // re-scroll to the section's LIVE DOM position — the exact
-            // truth after any window-slide/measurement shift; the
-            // browser clamps at the document bottom (#352)
-            el.scrollTop += Math.round(
-              sec.getBoundingClientRect().top - el.getBoundingClientRect().top
-            );
+            if (faceId != null) {
+              // #377: nearest realign — scroll the face back into view
+              // with the same block the reveal used; a face that left
+              // the model has nothing to hold (release early)
+              if (
+                sectionsRef.current.some((s) => s.faceIds.includes(faceId))
+              ) {
+                face?.scrollIntoView({ block: "nearest" });
+              } else {
+                revealHoldRef.current = null;
+              }
+            } else {
+              // re-scroll to the section's LIVE DOM position — the exact
+              // truth after any window-slide/measurement shift; the
+              // browser clamps at the document bottom (#352)
+              el.scrollTop += Math.round(
+                sec.getBoundingClientRect().top - el.getBoundingClientRect().top
+              );
+            }
           }
         } else {
           const st = el.scrollTop;
@@ -1367,6 +1405,29 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // centerScroll.ref is a stable ref object — dep for lint only
   }, [applyWindow, centerScroll.ref]);
+  // #377: user scroll input wins over the hold — a deliberate wheel /
+  // pointer / key input on the scroll surface releases it at once, so a
+  // user who takes over during a reveal is never fought (up to ~6 s
+  // before). The hold's own realign is programmatic (scrollTop writes,
+  // scrollIntoView) and fires none of these events, so only a real user
+  // input cancels. .center-scroll is persistent across modes, so the
+  // listeners attach once.
+  useEffect(() => {
+    const el = centerScroll.ref.current;
+    if (!el) return;
+    const cancel = () => {
+      revealHoldRef.current = null;
+    };
+    el.addEventListener("wheel", cancel, { passive: true });
+    el.addEventListener("pointerdown", cancel);
+    el.addEventListener("keydown", cancel);
+    return () => {
+      el.removeEventListener("wheel", cancel);
+      el.removeEventListener("pointerdown", cancel);
+      el.removeEventListener("keydown", cancel);
+    };
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [centerScroll.ref]);
   // #200 reopened (gui-design v3.93, §4.40): the tree re-anchor scroll —
   // layout effect (post-commit, pre-paint, no frame dependency); the
   // optional chain: a tree person without a review section (no face
@@ -1408,6 +1469,18 @@ export default function App() {
     document
       .querySelector(`[data-face-id="${revealFace}"]`)
       ?.scrollIntoView({ block: "nearest" });
+    // #377: hold the reveal — nearest mode: the face stays visible
+    // while the window/measurement churn settles, then the hold
+    // releases (the cap is absolute)
+    const holdKey = sectionsRef.current[idx].key;
+    if (holdKey != null) {
+      revealHoldRef.current = {
+        key: holdKey,
+        faceId: revealFace,
+        stable: 0,
+        ticks: 0,
+      };
+    }
     setRevealFace(null);
   }, [revealFace, win, applyWindow]);
   // #358/#155: a staged description regroups the grid live (§4.24) —
@@ -1452,6 +1525,16 @@ export default function App() {
     document
       .querySelector(`[data-face-id="${focusFace}"]`)
       ?.scrollIntoView({ block: "nearest" });
+    // #377: hold the reveal — nearest mode (see the accept-&-next above)
+    const holdKey = sectionsRef.current[idx].key;
+    if (holdKey != null) {
+      revealHoldRef.current = {
+        key: holdKey,
+        faceId: focusFace,
+        stable: 0,
+        ticks: 0,
+      };
+    }
     setFocusFace(null);
   // #334: snapRef is useSnapshotSync's stable mirror ref
   }, [focusFace, win, personId, snap, snapRef, applyWindow]);
