@@ -76,6 +76,7 @@ import { stepBase } from "./stepFlow";
 import { groupPathOptions } from "./components/PathTypeahead";
 import { descTagOptions } from "./descTags";
 import { useScrollPlace } from "./scrollPlace";
+import { scheduleTick, nudgeWindowPoll } from "./windowScheduler";
 import {
   dropStagesForFaces,
   indexStagedSet,
@@ -288,6 +289,9 @@ export default function App() {
   // #98: sections handed to callbacks defined *before* them (the memoised
   // grid handlers) — same latest-value pattern as selRef/hoverRef
   const sectionsRef = useRef<Section[]>([]);
+  // #373: the film roll's sections — read by the roll's scroll/poll/resize
+  // handlers without re-subscribing them on every sections change
+  const splitSectionsRef = useRef<Section[]>([]);
   const sectionsForImageRef = useRef<(imgId: number) => Section[]>(() => []);
   const [splitImageId, setSplitImageId] = useState<number | null>(
     () => sessionInitial.splitImageId
@@ -315,12 +319,15 @@ export default function App() {
   }));
   /** the window re-derivation — stable via a setState bail-out on
       no-change; called from the scroll handler, the reveal effects
-      and the mode/place restore */
+      and the mode/place restore. #374: every window change is ACTIVITY —
+      it nudges the shared poll into the fast cadence for the burst */
   const applyWindow = useCallback(
-    (next: GridWindow) =>
+    (next: GridWindow) => {
+      nudgeWindowPoll();
       setWin((prev) =>
         next.start === prev.start && next.end === prev.end ? prev : next
-      ),
+      );
+    },
     []
   );
   // #358 (gui-design rule 31): measured per-section heights — the
@@ -1301,8 +1308,12 @@ export default function App() {
       )
     );
   };
+  // #374: the poll is a subscription to the SHARED clock (one chain for
+  // every windowed surface) — fast cadence during a burst (a scroll, a
+  // window change, a hold), idle heartbeat otherwise, paused while the
+  // document is hidden. The tick is the programmatic-scroll fallback;
+  // the native scroll event (onCenterScroll) covers user scrolls.
   useEffect(() => {
-    let timer = 0;
     let last = -1;
     const tick = () => {
       const el = centerScroll.ref.current;
@@ -1310,7 +1321,10 @@ export default function App() {
         const hold = revealHoldRef.current;
         if (hold) {
           // #370: the hold branch — keep the reveal target mounted and
-          // aligned instead of re-deriving the window from the place
+          // aligned instead of re-deriving the window from the place.
+          // #374: the hold owns the ticks — keep the cadence fast for its
+          // whole life (the tick calibration is in 120 ms ticks)
+          nudgeWindowPoll();
           hold.ticks += 1;
           const faceId = hold.faceId;
           const sec = el.querySelector(
@@ -1399,10 +1413,37 @@ export default function App() {
           }
         }
       }
-      timer = window.setTimeout(tick, 120);
     };
-    timer = window.setTimeout(tick, 120);
-    return () => window.clearTimeout(timer);
+    return scheduleTick(tick);
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [applyWindow, centerScroll.ref]);
+  // #374: viewport observation — a size change (maximise, divider drag,
+  // zoom) fires NO scroll event; the ResizeObserver re-derives the window
+  // at the current place so the viewport never sits over unmounted space.
+  // The hold owns the place while it is armed (the #377 rule); a hidden
+  // surface costs nothing (the observer fires on the next layout).
+  useLayoutEffect(() => {
+    const el = centerScroll.ref.current;
+    // jsdom (the component tests) has no ResizeObserver — the window
+    // simply re-derives on scroll/sections changes there
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (revealHoldRef.current) return;
+      const sec = sectionsRef.current;
+      if (sec.length === 0) return;
+      applyWindow(
+        windowForScroll(
+          el.scrollTop,
+          el.clientHeight,
+          sec,
+          undefined,
+          undefined,
+          heightsRef.current
+        )
+      );
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
     // centerScroll.ref is a stable ref object — dep for lint only
   }, [applyWindow, centerScroll.ref]);
   // #377: user scroll input wins over the hold — a deliberate wheel /
@@ -2153,11 +2194,130 @@ export default function App() {
     () => (splitImageId != null ? sectionsForImage(splitImageId) : []),
     [sectionsForImage, splitImageId]
   );
-  // #358: the film roll's own prefix — measured against the same section
+  splitSectionsRef.current = splitSections;
+  // #373 (gui-design v23.4): the film roll is its OWN windowed surface —
+  // its own window state, its own measured heights, its own scroll clock.
+  // It used to share the centre `win` (derived from .center-scroll —
+  // overflow:hidden in focus mode, the roll scrolls .film-roll instead):
+  // sections past win.end never mounted (the user scrolled into empty
+  // space), a deep centre place sliced or BLANKED the roll outright
+  // (start >= count → the FaceGrid clamp renders nothing), and the roll's
+  // compact cards (`.film-roll .face-card`, nowrap) seeded the detail
+  // grid's prefix through the shared `img-<pid>` keys.
+  const [splitWin, setSplitWin] = useState<GridWindow>({
+    start: 0,
+    end: GRID_MOUNT_INITIAL,
+  });
+  const applySplitWindow = useCallback(
+    (next: GridWindow) => {
+      nudgeWindowPoll(); // #374: a window change is activity
+      setSplitWin((prev) =>
+        next.start === prev.start && next.end === prev.end ? prev : next
+      );
+    },
+    []
+  );
+  // #373: the roll's measured heights — SCOPED to the roll: the centre's
+  // sectionHeights never see them and vice versa (the compact film-roll
+  // card and the wrapping detail card share the `img-<pid>` keys but not
+  // their heights)
+  const [splitHeights, setSplitHeights] = useState<SectionHeights>({});
+  const splitHeightsRef = useRef(splitHeights);
+  splitHeightsRef.current = splitHeights;
+  const handleSplitMeasure = useCallback((key: string, px: number) => {
+    setSplitHeights((prev) =>
+      prev[key] === px ? prev : { ...prev, [key]: px }
+    );
+  }, []);
+  const splitScrollRef = useRef<HTMLDivElement | null>(null);
+  // #373: the roll's own scroll clock — the roll IS the scroller in focus
+  // mode (.center-scroll is overflow:hidden there)
+  const onSplitScroll = useCallback(() => {
+    const el = splitScrollRef.current;
+    if (!el) return;
+    const sec = splitSectionsRef.current;
+    if (sec.length === 0) return;
+    applySplitWindow(
+      windowForScroll(
+        el.scrollTop,
+        el.clientHeight,
+        sec,
+        undefined,
+        undefined,
+        splitHeightsRef.current
+      )
+    );
+  }, [applySplitWindow]);
+  // #373: a sections change (a new split image, a filter change)
+  // re-derives the roll's window at the roll's current place — the boot
+  // floor keeps a first paint populated (the centre's rule)
+  const lastSplitRef = useRef<Section[] | null>(null);
+  useLayoutEffect(() => {
+    if (lastSplitRef.current === splitSections) return;
+    lastSplitRef.current = splitSections;
+    const el = splitScrollRef.current;
+    applySplitWindow(
+      windowForScroll(
+        el?.scrollTop ?? 0,
+        el?.clientHeight ?? 600,
+        splitSections,
+        undefined,
+        undefined,
+        splitHeightsRef.current
+      )
+    );
+  }, [splitSections, applySplitWindow]);
+  // #373/#374: the roll's poll + viewport observation — the same shared
+  // clock and ResizeObserver pattern as the centre grid, against the
+  // roll's scroller. The ref only exists while the split is open, so both
+  // effects key on `splitOpen`.
+  const splitOpen = splitImageId != null;
+  useEffect(() => {
+    if (!splitOpen) return;
+    const tick = () => {
+      const el = splitScrollRef.current;
+      if (!el) return;
+      const sec = splitSectionsRef.current;
+      if (sec.length === 0) return;
+      applySplitWindow(
+        windowForScroll(
+          el.scrollTop,
+          el.clientHeight,
+          sec,
+          undefined,
+          undefined,
+          splitHeightsRef.current
+        )
+      );
+    };
+    return scheduleTick(tick);
+  }, [splitOpen, applySplitWindow]);
+  useLayoutEffect(() => {
+    if (!splitOpen) return;
+    const el = splitScrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      const sec = splitSectionsRef.current;
+      if (sec.length === 0) return;
+      applySplitWindow(
+        windowForScroll(
+          el.scrollTop,
+          el.clientHeight,
+          sec,
+          undefined,
+          undefined,
+          splitHeightsRef.current
+        )
+      );
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [splitOpen, applySplitWindow]);
+  // #358/#373: the film roll's prefix — measured against the ROLL's own
   // heights, so its spacer and window offsets match the rendered sections
   const splitPrefix = useMemo(
-    () => estimatePrefix(splitSections, sectionHeights),
-    [splitSections, sectionHeights]
+    () => estimatePrefix(splitSections, splitHeights),
+    [splitSections, splitHeights]
   );
 
   // #96 (§4.30) — Review mode: accept advances the context; person and
@@ -2969,18 +3129,23 @@ export default function App() {
                     rotation={splitRow.rotation} // #122
                   />
                 </div>
-                <div className="film-roll">
+                <div
+                  className="film-roll"
+                  ref={splitScrollRef}
+                  onScroll={onSplitScroll}
+                >
                   <FaceGrid
                     sections={splitSections} // #215: memoised per split image
                     sel={sel}
                     inFlight={inFlight} // #234 (rule 45)
                     stageIdx={stagedIdx}
                     faceDropTarget={faceDropTarget}
-                    // #225: the film roll windows too — it scrolls in its
-                    // own pane (an image with many persons' faces)
-                    win={win}
+                    // #225/#373: the film roll windows too — in its OWN
+                    // pane (an image with many persons' faces), off its
+                    // own scroll clock and heights
+                    win={splitWin}
                     prefix={splitPrefix}
-                    onMeasure={handleMeasure}
+                    onMeasure={handleSplitMeasure}
                     {...gridHandlers}
                     primaryFaceId={displayPerson?.primary_face_id ?? null}
                   />

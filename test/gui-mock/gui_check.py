@@ -219,6 +219,10 @@ Checks (contract refs: docs/gui-design.md):
       poll settles the section is still mounted and top-aligned (or
       bottom-clamped, #352) — the reveal hold keeps the place across the
       window-slide/measurement churn (#370, rule 31)
+  C81 the focus film roll owns its window: a deep centre place neither
+      blanks nor slices the roll — it opens at the image's top (#373)
+  C82 the film roll scrolls in its OWN window: scrolling past the initial
+      window mounts the rest (the roll's scroll re-derives it) (#373)
   R1  layout geometry: heading above cards in every section (#120),
       empty labels are dimmed hints with normal row height (#119)
   R2  selection-toggle render time (informational, §4.31/#109)
@@ -8604,6 +8608,219 @@ def c80_deep_large_reveal_sticks(t):
            f"pick={pick} mid={mid} settled={st}")
 
 
+def c81_film_roll_owns_window(t):
+    """#373 (gui-design v23.4): the film roll is its OWN windowed surface.
+    Pre-fix the roll shared the centre grid's single `win` — derived from
+    .center-scroll (overflow:hidden in focus mode; the roll scrolls
+    .film-roll instead). A deep centre place sliced or BLANKED the roll:
+    sections past win.end never mounted (the user scrolled into empty
+    space), and with win.start >= the section count the FaceGrid clamp
+    rendered nothing at all. The roll must open at the image's top no
+    matter where the centre grid was."""
+    fresh(t)
+    nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
+    nav[0].click()  # Review (idempotent — fresh already lands there)
+    time.sleep(1.0)
+    # scroll the centre grid deep — the window follows the place (poll)
+    deep = js(t, r"""
+      const c = document.querySelector('.center-scroll');
+      if (!c) return null;
+      c.scrollTop = c.scrollHeight;
+      return {max: Math.round(c.scrollHeight - c.clientHeight)};
+    """)
+    if deep is None:
+        record("C81 film roll owns its window (#373)", False,
+               "no .center-scroll")
+        return
+    time.sleep(2.0)  # the poll re-derives the window deep
+    # any deep-mounted card → dblclick → the focus split on its image
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const cards = [...document.querySelectorAll('.face-card')];
+      for (const c of cards) {
+        const f = snap.faces.find(x => x.id === Number(c.dataset.faceId));
+        if (f) return {faceId: f.id, img: f.image_id};
+      }
+      return null;
+    """)
+    if pick is None:
+        record("C81 film roll owns its window (#373)", False,
+               "no mounted card after the deep scroll")
+        return
+    # the image's FIRST section under Show → All (sectionsForImage order:
+    # snapshot face order, one section per person)
+    first = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const seen = new Set();
+      for (const f of snap.faces) {
+        if (f.image_id !== arguments[0]) continue;
+        const k = f.person_id == null ? "null" : String(f.person_id);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        return "img-" + k;
+      }
+      return null;
+    """, pick["img"])
+    card = t.find_element(By.CSS_SELECTOR,
+                          f".face-card[data-face-id='{pick['faceId']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    dblclick(t, card)
+    time.sleep(1.2)  # the split opens; the roll's window derives at its top
+    st = js(t, r"""
+      const roll = document.querySelector('.film-roll');
+      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      return {
+        open: !!document.querySelector('.focus-pane'),
+        sections: secs.length,
+        firstKey: secs.length ? secs[0].dataset.sectionKey : null,
+        scrollTop: roll ? Math.round(roll.scrollTop) : null,
+      };
+    """)
+    ok = (st["open"] is True and st["sections"] > 0
+          and st["firstKey"] == first and st["scrollTop"] == 0)
+    record("C81 film roll owns its window (#373)", ok,
+           f"deep={deep} pick={pick} first={first} state={st}")
+
+
+def c82_film_roll_window_scrolls(t):
+    """#373 (gui-design v23.4): the film roll scrolls in its OWN window.
+    Pre-fix the roll had no scroll clock of its own: sections past the
+    shared window's end never mounted — the user scrolled into empty space
+    (the spacer still reported their estimated height). The roll's own
+    scroll must re-derive its window: on a rich image, scrolling the roll
+    to the bottom mounts the LAST section."""
+    fresh(t)
+    # the richest image by SECTIONS (one per person) + the person with the
+    # most PROVISIONAL faces on it — the review re-anchor route (C80's)
+    # reaches their cards; corpus-agnostic fallback below
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const byImg = new Map();
+      for (const f of snap.faces) {
+        if (!byImg.has(f.image_id)) byImg.set(f.image_id, new Map());
+        const m = byImg.get(f.image_id);
+        m.set(f.person_id, (m.get(f.person_id) || 0) + 1);
+      }
+      let best = null;
+      for (const [img, m] of byImg) {
+        if (!best || m.size > best.sections) {
+          // the person with the most PROVISIONAL faces on this image —
+          // the review re-anchor route (C80's) reaches their cards
+          const prov = new Map();
+          for (const f of snap.faces) {
+            if (f.image_id !== img || f.link_status !== 'provisional') continue;
+            prov.set(f.person_id, (prov.get(f.person_id) || 0) + 1);
+          }
+          let pPid = null, pN = 0;
+          for (const [pid, n] of prov) if (n > pN) { pN = n; pPid = pid; }
+          best = {img, sections: m.size, pid: pPid, provFaces: pN};
+        }
+      }
+      return best;
+    """)
+    # the roll's initial window covers the viewport + the 12-section boot
+    # floor — the check only means something when the image exceeds it
+    if pick is None or pick["sections"] < 25 or pick["pid"] is None:
+        record("C82 film roll scrolls in its own window (#373)", True,
+               "no image with >= 25 sections and a provisional-face person "
+               "— vacuous")
+        return
+    pname = js(t, r"""
+      const p = window.__MOCK_SNAP.persons.find(x => x.id === arguments[0]);
+      return p ? p.name : null;
+    """, pick["pid"])
+    # mount the person's review section (re-anchor), find their card on
+    # the rich image, dblclick → the split on it
+    tree_filter(t, pname)
+    row = t.find_element(By.CSS_SELECTOR,
+                         f".tree-person[data-person-id='{pick['pid']}']")
+    row.click()
+    time.sleep(1.2)  # the re-anchor scroll + the first hold ticks
+    cardId = js(t, r"""
+      for (const c of document.querySelectorAll('.face-card')) {
+        const f = window.__MOCK_SNAP.faces.find(
+          x => x.id === Number(c.dataset.faceId));
+        if (f && f.image_id === arguments[0]) return f.id;
+      }
+      return null;
+    """, pick["img"])
+    if cardId is None:
+        record("C82 film roll scrolls in its own window (#373)", False,
+               f"no card for image {pick['img']} in the re-anchored section")
+        return
+    card = t.find_element(By.CSS_SELECTOR,
+                          f".face-card[data-face-id='{cardId}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    dblclick(t, card)
+    time.sleep(1.2)
+    mid = js(t, r"""
+      const roll = document.querySelector('.film-roll');
+      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      return {
+        open: !!document.querySelector('.focus-pane'),
+        sections: secs.length,
+        total: arguments[0],
+        firstKey: secs.length ? secs[0].dataset.sectionKey : null,
+        scrollTop: roll ? Math.round(roll.scrollTop) : null,
+      };
+    """, pick["sections"])
+    # the image's LAST section under Show → All (sectionsForImage order)
+    lastKey = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const seen = new Set();
+      let last = null;
+      for (const f of snap.faces) {
+        if (f.image_id !== arguments[0]) continue;
+        const k = f.person_id == null ? "null" : String(f.person_id);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        last = k;
+      }
+      return last == null ? null : "img-" + last;
+    """, pick["img"])
+    # scroll the roll to the bottom — its OWN scroll clock must re-derive
+    # the window (pre-fix: nothing happened — no handler, no poll)
+    js(t, "const r = document.querySelector('.film-roll'); "
+          "if (r) r.scrollTop = r.scrollHeight;")
+    time.sleep(1.5)  # the roll's scroll handler + the shared poll burst
+    st = js(t, r"""
+      const roll = document.querySelector('.film-roll');
+      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      const last = secs.length ? secs[secs.length - 1] : null;
+      return {
+        sections: secs.length,
+        lastKey: last ? last.dataset.sectionKey : null,
+        scrollH: roll ? Math.round(roll.scrollHeight) : null,
+        clientH: roll ? Math.round(roll.clientHeight) : null,
+        atBottom: roll
+          ? roll.scrollTop >= roll.scrollHeight - roll.clientHeight - 2
+          : null,
+      };
+    """)
+    firstKey = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const seen = new Set();
+      for (const f of snap.faces) {
+        if (f.image_id !== arguments[0]) continue;
+        const k = f.person_id == null ? "null" : String(f.person_id);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        return "img-" + k;
+      }
+      return null;
+    """, pick["img"])
+    ok = (mid["open"] is True
+          and 0 < mid["sections"] < mid["total"]  # windowed at the top
+          and mid["firstKey"] == firstKey          # …at the image's top
+          and st["sections"] > 0
+          and st["lastKey"] == lastKey             # the end mounted
+          and st["atBottom"] is True)
+    record("C82 film roll scrolls in its own window (#373)", ok,
+           f"pick={pick} mid={mid} first={firstKey} last={lastKey} state={st}")
+
+
 def r3_tree_commit_ms(t):
     """#365/#369: interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -8670,7 +8887,8 @@ def main():
       c71_env_dialog, c72_edit_accept_typed_text, c73_edit_note_field,
       c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane,
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
-      c80_deep_large_reveal_sticks, r3_tree_commit_ms):
+      c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
+      c82_film_roll_window_scrolls, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

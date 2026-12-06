@@ -46,6 +46,10 @@ import {
   type TreeRow,
   type TreeWindow,
 } from "../treeWindow";
+// #374 (gui-design v23.4): the shared window poll — ONE clock for every
+// windowed surface (fast cadence during a burst, idle heartbeat otherwise,
+// paused while hidden) instead of this pane's own forever 120 ms timer
+import { scheduleTick, nudgeWindowPoll } from "../windowScheduler";
 
 // #255: the APG tree key pattern shared by branch nodes and person rows —
 // Enter/Space activate (branch toggle / person select), Up/Down move focus
@@ -390,8 +394,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const winRef = useRef<HTMLDivElement | null>(null);
   const applyWindow = useCallback((w: TreeWindow) => {
-    // the bail-out keeps an identical window stable — an unmoved scroll
-    // place costs one compare (the grid's rule)
+    // #374: a window change is activity — the shared poll runs at the fast
+    // cadence for the burst after it; the bail-out keeps an identical
+    // window stable (an unmoved scroll place costs one compare, the grid's
+    // rule)
+    nudgeWindowPoll();
     setWin((prev) => (prev.start === w.start && prev.end === w.end ? prev : w));
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsRef is a ref by construction (#223 pattern)
@@ -427,10 +434,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       pendingFocusRef.current = null;
     }
   });
-  // #365: the window slides with the scroll place — the same clock as the
-  // centre grid (onScroll + a short poll; programmatic scrolls never fire
-  // a scroll event in WebKit, and rAF is frame-starved in automated
-  // contexts). The bail-out (applyWindow) keeps it cheap.
+  // #365: the window slides with the scroll place — onScroll + the shared
+  // poll (#374: ONE clock for every windowed surface — fast cadence during
+  // a burst, idle heartbeat otherwise, paused while hidden; programmatic
+  // scrolls never fire a scroll event in WebKit, and rAF is frame-starved
+  // in automated contexts). The bail-out (applyWindow) keeps it cheap.
   const onTreeScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -440,8 +448,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
       treeWindowForScroll(el.scrollTop, el.clientHeight, list, heightsRef.current)
     );
   }, [applyWindow]);
+  // #374: a subscription to the shared clock — the tick is the
+  // programmatic-scroll fallback; onTreeScroll covers user scrolls
   useEffect(() => {
-    let timer = 0;
     let last = -1;
     const tick = () => {
       const el = scrollRef.current;
@@ -452,11 +461,32 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
           onTreeScroll();
         }
       }
-      timer = window.setTimeout(tick, 120);
     };
-    timer = window.setTimeout(tick, 120);
-    return () => window.clearTimeout(timer);
+    return scheduleTick(tick);
   }, [onTreeScroll]);
+  // #374: viewport observation — a size change (divider drag, maximise,
+  // zoom) fires NO scroll event; the ResizeObserver re-derives the window
+  // at the current place so the viewport never sits over unmounted rows
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    // jsdom (the component tests) has no ResizeObserver — the window
+    // simply re-derives on scroll/rows changes there
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      const list = rowsRef.current;
+      if (list.length === 0) return;
+      applyWindow(
+        treeWindowForScroll(
+          el.scrollTop,
+          el.clientHeight,
+          list,
+          heightsRef.current
+        )
+      );
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [applyWindow]);
   // #365: re-derive ONLY on a rows change (a filter keystroke, a collapse
   // toggle, a tree edit) — a height-only update (a measurement settling
   // over an estimate) must NOT slide the window: the shrink of the prefix
