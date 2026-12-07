@@ -2367,7 +2367,8 @@ export default function App() {
           sec,
           undefined,
           undefined,
-          splitHeightsRef.current
+          splitHeightsRef.current,
+          splitPrefixRef.current // #376/#379: use the film-roll prefix (0.4rem gap)
         )
       );
     });
