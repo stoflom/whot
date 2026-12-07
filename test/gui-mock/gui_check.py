@@ -8845,6 +8845,262 @@ def c82_film_roll_window_scrolls(t):
            f"pick={pick} mid={mid} first={firstKey} last={lastKey} state={st}")
 
 
+def c83_person_pane_open_faces_back(t):
+    """#382 (v24.0, rule 54): the person pane's right-click menu —
+    Open faces in centre panel — opens the anchored person's faces in
+    the centre's person view (the view a tree click produces; no new
+    view type), and the toolbar's ← back button restores the view left
+    behind EXACTLY: the Rolls image detail (rule 37 anchors the pane on
+    the image's first-crop person) with its own anchor. The saved view
+    is one-deep and in-memory: a tab switch clears it, and a person view
+    entered any other way has no back button. The text-field /
+    refcrop-row right-clicks keep their own menus (vitest pins those)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
+    time.sleep(1.0)
+
+    # ── discovery: a branch with an image that qualifies for the flow —
+    # it has faces AND its first crop (rule 37's reading order: topmost
+    # y, then leftmost x, ties by face id) names a person, so opening it
+    # anchors the right pane on someone. Candidates are ordered by
+    # filename so the earliest ones are the likeliest to be mounted in
+    # the bounded thumbs window.
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const dirOf = (p) => { const i = p.lastIndexOf("/"); return i <= 0 ? "/" : p.slice(0, i); };
+      const base = (p) => { const i = p.lastIndexOf("/"); return i === -1 ? p : p.slice(i + 1); };
+      const byBranch = new Map();
+      for (const im of snap.images) {
+        const b = dirOf(im.primary_path);
+        if (!byBranch.has(b)) byBranch.set(b, []);
+        byBranch.get(b).push(im);
+      }
+      let best = null;
+      for (const [b, ims] of byBranch) {
+        const cands = [];
+        for (const im of ims) {
+          const fs = snap.faces.filter(f => f.image_id === im.id);
+          if (fs.length === 0) continue;
+          const first = fs.slice().sort((a, c) => a.y - c.y || a.x - c.x || a.id - c.id)[0];
+          if (first.person_id == null) continue;
+          cands.push(im.primary_path);
+        }
+        if (cands.length === 0) continue;
+        cands.sort((a, c) => base(a).localeCompare(base(c)));
+        if (best === null || cands.length > best.cands.length) {
+          best = {branch: b, cands: cands};
+        }
+      }
+      return best;
+    """)
+    if pick is None:
+        record("C83 person pane Open faces + ← back (#382)", True,
+               "no image whose first crop names a person — vacuous")
+        return
+
+    def drill(path):
+        """open every ancestor (click only when closed) and ALWAYS click
+        the LAST segment — a click toggles AND selects (#174), so an
+        already-open target still gets selected (C34's drill)"""
+        segs = [s for s in path.strip("/").split("/") if s]
+        for i, seg in enumerate(segs):
+            last = i == len(segs) - 1
+            state = js(t, r"""
+              const prefix = arguments[0], seg = arguments[1], last = arguments[2];
+              let container = document.querySelector('.rolls');
+              for (const p of prefix) {
+                const s = [...container.children].find(x => x.classList.contains('roll') &&
+                  x.querySelector(':scope > .roll-header .roll-path')?.textContent.trim() === p);
+                if (!s) return 'no-parent';
+                container = s.querySelector(':scope > .roll-children');
+                if (!container) return 'closed-parent';
+              }
+              const target = [...container.children].find(x => x.classList.contains('roll') &&
+                x.querySelector(':scope > .roll-header .roll-path')?.textContent.trim() === seg);
+              if (!target) return 'not-found';
+              const isOpen = !!target.querySelector(':scope > .roll-children');
+              if (last || !isOpen) target.querySelector(':scope > .roll-header').click();
+              return 'ok';
+            """, segs[:i], seg, last)
+            time.sleep(0.6)
+            if state != "ok":
+                return False
+        return True
+
+    if not drill(pick["branch"]):
+        record("C83 person pane Open faces + ← back (#382)", False,
+               f"drill to {pick['branch']!r} failed")
+        return
+    _thumbs_grow(t)  # #225: the thumbs window — grow before the read
+
+    # ── the target: the earliest candidate MOUNTED in the thumbs window
+    target = js(t, r"""
+      const cands = arguments[0];
+      const thumbs = [...document.querySelectorAll('.rolls-thumbs .img-thumb')];
+      for (const c of cands) {
+        const th = thumbs.find(b => b.title === c);
+        if (th) return c;
+      }
+      return null;
+    """, pick["cands"])
+    if target is None:
+        record("C83 person pane Open faces + ← back (#382)", True,
+               "no candidate image mounted in the thumbs window — vacuous")
+        return
+
+    def right_name():
+        return js(t, r"""
+          const dp = document.querySelector('.dp-person');
+          return dp ? (dp.querySelector('input')?.value ?? null) : null;
+        """)
+
+    def open_pane_menu():
+        """right-click the person pane and poll for the menu (#356:
+        Firefox flushes the state update a tick late)"""
+        dispatched = js(t, r"""
+          const dp = document.querySelector('.dp-person');
+          if (!dp) return false;
+          dp.dispatchEvent(new MouseEvent('contextmenu',
+            {bubbles: true, cancelable: true, clientX: 600, clientY: 300}));
+          return true;
+        """)
+        if not dispatched:
+            return False
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if js(t, "return document.querySelectorAll('.ctx-menu .ctx-item').length > 0"):
+                return True
+            time.sleep(0.1)
+        return False
+
+    def open_image():
+        """double-click the target thumbnail (the DOM dispatch — the
+        pointer-layer double_click deadlocks the X11 forwarding) and
+        wait for the image detail + the anchored person (rule 37)"""
+        ok = js(t, r"""
+          const title = arguments[0];
+          const th = [...document.querySelectorAll('.rolls-thumbs .img-thumb')]
+            .find(b => b.title === title);
+          if (!th) return false;
+          th.dispatchEvent(new MouseEvent('dblclick',
+            {bubbles: true, cancelable: true, view: window}));
+          return true;
+        """, target)
+        if not ok:
+            return False
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            if js(t, "return !!document.querySelector('.image-detail')"
+                     " && !!document.querySelector('.dp-person')"):
+                return True
+            time.sleep(0.2)
+        return False
+
+    # ── phase A: the Rolls image detail, the pane anchored (rule 37),
+    #    and the pane's menu carries the ONE entry, enabled
+    if not open_image():
+        record("C83 person pane Open faces + ← back (#382)", False,
+               f"the image detail / anchored person never rendered ({target!r})")
+        return
+    name_before = right_name()
+    menu_open = open_pane_menu()
+    a = js(t, r"""
+      return [...document.querySelectorAll('.ctx-menu .ctx-item')]
+        .map(b => `${b.textContent}::${b.disabled}`);
+    """) if menu_open else None
+
+    # ── phase B: the entry opens the person view; the toolbar gains
+    #    the ← back button FIRST in the left cluster
+    entered = False
+    if menu_open:
+        js(t, "document.querySelector('.ctx-menu .ctx-item')?.click();")
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            # the toolbar can land before the person's clusters (an IPC
+            # round-trip under Accuracy mode) — wait for the CARDS too,
+            # not just the toolbar
+            if js(t, r"""
+              return !!document.querySelector('.center-toolbar')
+                && document.querySelectorAll('.face-card').length > 0
+                && !document.querySelector('.image-detail');
+            """):
+                entered = True
+                break
+            time.sleep(0.2)
+    b = js(t, r"""
+      const btns = [...document.querySelectorAll('.center-toolbar .toolbar-left button')];
+      return {first: btns[0]?.textContent ?? null, n: btns.length,
+              cards: document.querySelectorAll('.face-card').length,
+              toolbar: !!document.querySelector('.center-toolbar'),
+              detail: !!document.querySelector('.image-detail')};
+    """) if entered else None
+
+    # ── phase C: ← back restores the image detail EXACTLY — no toolbar
+    #    there (rule 46: the full image carries its own bar), the pane
+    #    still anchored on the same person, the Rolls tab still active
+    returned = False
+    if b and b["first"] == "← back":
+        js(t, "document.querySelector('.center-toolbar .toolbar-left button')?.click();")
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            if js(t, "return !!document.querySelector('.image-detail')"
+                     " && !!document.querySelector('.dp-person')"):
+                returned = True
+                break
+            time.sleep(0.2)
+    name_after = right_name() if returned else None
+    c = js(t, r"""
+      const active = document.querySelector('.topbar nav button.active');
+      return {toolbar: !!document.querySelector('.center-toolbar'),
+              tab: active?.textContent.split(' ')[0] ?? null};
+    """) if returned else None
+
+    # ── phase D: the saved view is one-deep — re-entering works, but a
+    #    tab switch clears it: Review and a fresh Person tab show no
+    #    back button (the cleared view never resurrects)
+    reentered = False
+    if c and not c["toolbar"]:
+        if open_pane_menu():
+            js(t, "document.querySelector('.ctx-menu .ctx-item')?.click();")
+            deadline = time.time() + 6
+            while time.time() < deadline:
+                if js(t, "return [...document.querySelectorAll('.center-toolbar .toolbar-left button')]"
+                         "[0]?.textContent === '← back'"):
+                    reentered = True
+                    break
+                time.sleep(0.2)
+    if reentered:
+        js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
+        time.sleep(0.8)
+    d = js(t, r"""
+      const btns = [...document.querySelectorAll('.center-toolbar .toolbar-left button')];
+      return {first: btns[0]?.textContent ?? null, n: btns.length};
+    """) if reentered else None
+    if d:
+        js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+        time.sleep(0.8)
+    d2 = js(t, r"""
+      const btns = [...document.querySelectorAll('.center-toolbar .toolbar-left button')];
+      return {first: btns[0]?.textContent ?? null, n: btns.length};
+    """) if d else None
+
+    ok = (a == ["Open faces in centre panel::false"]
+          and entered and b is not None
+          and b["first"] == "← back" and b["n"] == 3
+          and b["cards"] > 0 and not b["detail"]
+          and returned and c is not None
+          and name_before is not None and name_after == name_before
+          and not c["toolbar"] and c["tab"] == "Rolls"
+          and reentered and d is not None
+          and d["first"] != "← back" and d["n"] == 2
+          and d2 is not None and d2["first"] != "← back" and d2["n"] == 2)
+    record("C83 person pane Open faces + ← back (#382)", ok,
+           f"menu={a}; entered={entered} toolbar={b}; returned={returned} "
+           f"name={name_before!r}->{name_after!r} view={c}; "
+           f"reentered={reentered} review={d} person={d2}")
+
+
 def r3_tree_commit_ms(t):
     """#365/#369: interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -8912,7 +9168,7 @@ def main():
       c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane,
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
       c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
-      c82_film_roll_window_scrolls, r3_tree_commit_ms):
+      c82_film_roll_window_scrolls, c83_person_pane_open_faces_back, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

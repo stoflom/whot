@@ -11,7 +11,7 @@ import { matchesStatusFilter, type FaceFilter } from "../viewFilters";
 import { selectAll } from "../autoText";
 import { isRejectedBin } from "../personNames";
 import ContextMenu, { type MenuState } from "./ContextMenu";
-import { refcropMenuGroups } from "../menus";
+import { personPaneMenuGroups, refcropMenuGroups } from "../menus";
 
 interface Props {
   person: Person | null;
@@ -46,6 +46,12 @@ interface Props {
   onOpenRefcropRoll?: (faceId: number) => void;
   /** the image's own directory in the file manager */
   onOpenRefcropRollPath?: (faceId: number) => void;
+  /** #382 (rule 54): the pane's context menu — open this person's
+      faces in the centre panel (the person view a tree click produces) */
+  onOpenFaces?: (id: number) => void;
+  /** the centre already shows this person's faces — the menu entry is
+      disabled (the view is already there) */
+  facesOpen?: boolean;
 }
 
 function Editable({
@@ -145,7 +151,7 @@ function RefcropThumb({ faceId, rotation }: { faceId: number; rotation: number }
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // #165/§4.35, #266 family
   // v13.0 (#287): importer UnknownN clusters are also not merge anchors
@@ -154,6 +160,25 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
   // v14.0 (#288): the refcrop image context menu (row-local state — the
   // menu's own outside-click/Esc handling lives in ContextMenu)
   const [rcMenu, setRcMenu] = useState<{ faceId: number } & Pick<MenuState, "x" | "y"> | null>(null);
+  // v24.0 (#382, rule 54): the PANE's context menu — right-clicking
+  // anywhere on the person details opens the Open-faces entry. Text
+  // fields keep their own (webview) menu, and a right-click inside an
+  // open menu keeps that menu; the refcrop rows stop propagation (their
+  // menu wins, #288). Row-local state, like rcMenu.
+  const [paneMenu, setPaneMenu] = useState<Pick<MenuState, "x" | "y"> | null>(null);
+  const paneMenuState: MenuState | null = paneMenu
+    ? {
+        x: paneMenu.x,
+        y: paneMenu.y,
+        groups: personPaneMenuGroups({
+          facesOpen: !!facesOpen,
+          onOpenFaces: () => {
+            setPaneMenu(null);
+            onOpenFaces?.(person.id);
+          },
+        }),
+      }
+    : null;
   // v14.0 (#288): per-face lookups for the menu's gating — a stale row
   // (face gone from the snapshot) loses its image routes; an image with
   // no roll (last_import_id null) greys out the open routes (the image
@@ -234,7 +259,19 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
     );
   };
   return (
-    <div className="dp-person" key={person.id}>
+    <div
+      className="dp-person"
+      key={person.id}
+      // #382 (rule 54): the pane-level Open-faces route — text fields
+      // (input/textarea/select) keep their own webview menu, and an
+      // open context menu keeps its own right-clicks
+      onContextMenu={(e) => {
+        const el = e.target as HTMLElement;
+        if (el.closest("input, textarea, select, .ctx-menu")) return;
+        e.preventDefault();
+        setPaneMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
       {/* #145: this avatar IS the primary face — clicking it opens the
           face's full image in focus mode (the old handler called
           setPrimary(primary_face_id): a self-no-op). Opening is the
@@ -392,6 +429,8 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
                 // double-click runs Select (the grid-focus action)
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  // #382 (rule 54): the row's menu wins over the pane's
+                  e.stopPropagation();
                   setRcMenu({ x: e.clientX, y: e.clientY, faceId: rc.face_id });
                 }}
                 onDoubleClick={() => onSelectRefcrop?.(rc.face_id)}
@@ -410,6 +449,9 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         {refcrops.length === 0 && <span className="dim">no reference faces yet (confirm faces first)</span>}
       </div>
       {rcMenu && <ContextMenu menu={rcMenuState(rcMenu.faceId)} onClose={() => setRcMenu(null)} />}
+      {paneMenuState && (
+        <ContextMenu menu={paneMenuState} onClose={() => setPaneMenu(null)} />
+      )}
     </div>
   );
 }

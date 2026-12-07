@@ -125,6 +125,10 @@ import {
   sectionsForImage as sectionsForImageOf,
   sectionsPersonKey,
 } from "./sections";
+// #382 (gui-design v24.0, rule 54): the right pane's Open-faces route —
+// the pure liveness/staleness rules behind the centre toolbar's back
+// button (returnView.ts, co-tested); App owns the one-deep state
+import { returnViewLive, validateReturnView, type ReturnView } from "./returnView";
 // §4.44 round 2 (#291/#292): the detail derivations — pure/co-tested,
 // App keeps only the useMemo bindings
 import {
@@ -841,6 +845,31 @@ export default function App() {
   modeRef.current = mode;
   const personIdRef = useRef(personId);
   personIdRef.current = personId;
+  // #382 (rule 54): the one-deep "return to" view — saved when the
+  // person view opens from the right pane's context menu; the centre
+  // toolbar's ← back restores it. In-memory only (not session state),
+  // and the liveness effect below clears it on any navigation away.
+  const [returnView, setReturnView] = useState<ReturnView | null>(null);
+  const returnViewRef = useRef(returnView);
+  returnViewRef.current = returnView;
+  // #98 identity rule — the entry callback below reads the view state
+  // at event time through refs, so its identity stays stable
+  // (memo(DetailPane), #215)
+  const imageIdRef = useRef(imageId);
+  imageIdRef.current = imageId;
+  const splitImageIdRef = useRef(splitImageId);
+  splitImageIdRef.current = splitImageId;
+  // #382 (rule 54): the return view lives only while the centre still
+  // shows exactly the view it was saved for (returnViewLive) — any
+  // navigation away (tree select, stepping, an image or full-image
+  // open, a tab switch) replaces it; the back button never resurrects
+  // a stale place
+  useEffect(() => {
+    if (returnView == null) return;
+    if (!returnViewLive(returnView, { mode, imageId, splitImageId, personId })) {
+      setReturnView(null);
+    }
+  }, [mode, imageId, splitImageId, personId, returnView]);
   const faceFilterRef = useRef(faceFilter);
   faceFilterRef.current = faceFilter;
   const stepIdsRef = useRef(stepIds);
@@ -1137,6 +1166,44 @@ export default function App() {
     },
     [facesById, confirmContext]
   );
+  // #382 (rule 54): the right pane's Open-faces route — save the view
+  // being left for the back button, then open the person view (the exact
+  // view a tree click produces; no new view type). A view-context change
+  // like any other — the #123 drop-or-accept dialog when a staged set is
+  // live. Reads at event time through refs so the identity stays stable.
+  const paneOpenFaces = useCallback(
+    (id: number) => {
+      confirmContext(() => {
+        setReturnView({
+          mode: modeRef.current,
+          imageId: imageIdRef.current,
+          splitImageId: splitImageIdRef.current,
+          personId: id,
+        });
+        if (splitImageIdRef.current != null) setSplitImageId(null);
+        setImageId(null);
+        setMode("person");
+      });
+    },
+    [confirmContext]
+  );
+  // #382 (rule 54): the toolbar's ← back — restore the saved view
+  // exactly, validated against the live snapshot (validateReturnView:
+  // a stale image id drops to rolls browsing / the grid, never a
+  // dangling detail)
+  const centreBack = useCallback(() => {
+    const rv = returnViewRef.current;
+    setReturnView(null);
+    if (rv == null) return;
+    const ids = new Set((snapRef.current?.images ?? []).map((i) => i.id));
+    const target = validateReturnView(rv, ids);
+    setSplitImageId(target.splitImageId);
+    setImageId(target.imageId);
+    setMode(target.mode);
+    setPersonId(target.personId);
+    // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
+    // the identity stable (#98/#215) and the dep list honest
+  }, [snapRef]);
   // v14.0 (#288): the pane's reference-image (refcrop) routes — the
   // centre grid's own handlers, addressed by face (the refcrop row
   // carries only the face_id; the image derives from it)
@@ -3138,6 +3205,9 @@ export default function App() {
               stepImage={stepImage}
               stepPerson={stepPerson}
               setClusterGroup={setClusterGroup}
+              // #382 (rule 54): the one-deep back — rendered only while
+              // the saved view is live
+              onBack={returnView != null ? centreBack : undefined}
             />
           ) : null}
           {/* #100: the bar is the pane's real header — only the area below
@@ -3435,6 +3505,12 @@ export default function App() {
                   onOpenRefcropRoll={paneOpenRefcropRoll}
                   onOpenRefcropRollPath={paneOpenRefcropRollPath}
                   onRemoveRefcrop={paneRemoveRefcrop}
+                  // #382 (rule 54): the pane's Open-faces route — the
+                  // centre toolbar's ← back restores the saved view
+                  onOpenFaces={paneOpenFaces}
+                  facesOpen={
+                    mode === "person" && imageId == null && splitImageId == null
+                  }
                 />
               )}
             </>

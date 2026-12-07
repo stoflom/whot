@@ -21,6 +21,10 @@ interface Props {
   stepImage: (dir: 1 | -1) => void;
   stepPerson: (dir: 1 | -1) => void;
   setClusterGroup: (g: ClusterGroup) => void;
+  /** #382 (rule 54): present when the person view was opened from the
+      right pane's context menu — the ← back button restores the saved
+      view (App owns the one-deep state) */
+  onBack?: () => void;
 }
 
 export default function CenterToolbar({
@@ -33,10 +37,22 @@ export default function CenterToolbar({
   stepImage,
   stepPerson,
   setClusterGroup,
+  onBack,
 }: Props) {
   return (
     <div className="center-toolbar">
       <span className="toolbar-left">
+        {/* #382 (rule 54): the one-deep back — rendered only while the
+            saved view is live (App clears it on any navigation away) */}
+        {onBack && (
+          <button
+            className="ghost"
+            onClick={onBack}
+            title="Return to the view this person view was opened from"
+          >
+            ← back
+          </button>
+        )}
         {mode === "rolls" ? (
           <>
             <button

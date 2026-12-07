@@ -14,6 +14,7 @@ import {
   imageAreaMenuGroups,
   rollBranchMenuGroups,
   refcropMenuGroups,
+  personPaneMenuGroups,
   type FaceMenuInput,
   type ThumbMenuInput,
   type ImageAreaMenuInput,
@@ -570,5 +571,31 @@ describe("refcropMenuGroups (v14.0, #288)", () => {
     expect(item(groups, "Open roll")!.disabled).toBe(true);
     expect(item(groups, "Open roll path")!.disabled).toBe(true);
     expect(item(groups, "Remove reference face")!.disabled).not.toBe(true);
+  });
+});
+
+describe("personPaneMenuGroups (v24.0, #382 rule 54)", () => {
+  it("carries the one Open-faces entry and runs it", () => {
+    let calls = 0;
+    const groups = personPaneMenuGroups({
+      facesOpen: false,
+      onOpenFaces: () => calls++,
+    });
+    const labels = groups.flatMap((g) => g.items).map((i) => i.label);
+    expect(labels).toEqual(["Open faces in centre panel"]);
+    expect(item(groups, "Open faces in centre panel")!.disabled).not.toBe(true);
+    item(groups, "Open faces in centre panel")!.onClick();
+    expect(calls).toBe(1);
+  });
+
+  it("greys the entry while the centre already shows the person's faces", () => {
+    let calls = 0;
+    const groups = personPaneMenuGroups({
+      facesOpen: true,
+      onOpenFaces: () => calls++,
+    });
+    expect(item(groups, "Open faces in centre panel")!.disabled).toBe(true);
+    item(groups, "Open faces in centre panel")!.onClick(); // inert when greyed
+    expect(calls).toBe(0);
   });
 });

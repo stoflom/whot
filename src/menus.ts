@@ -465,3 +465,31 @@ export function refcropMenuGroups(inp: RefcropMenuInput): MenuGroup[] {
     },
   ];
 }
+
+// --------------------------------------------------------- person pane
+
+/** #382 (gui-design v24.0, rule 54): the right pane's person menu —
+    the Open-faces entry and its gating (the centre already shows this
+    person's faces: the view is already there, the entry goes inert) */
+export interface PersonPaneMenuInput {
+  facesOpen: boolean;
+  onOpenFaces: () => void;
+}
+
+export function personPaneMenuGroups(inp: PersonPaneMenuInput): MenuGroup[] {
+  return [
+    {
+      items: [
+        {
+          label: "Open faces in centre panel",
+          onClick: () => {
+            // the refcrop pattern: a greyed entry must never fire, even
+            // if a caller invokes it (the real menu renders it disabled)
+            if (!inp.facesOpen) inp.onOpenFaces();
+          },
+          disabled: inp.facesOpen,
+        },
+      ],
+    },
+  ];
+}
