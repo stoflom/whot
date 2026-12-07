@@ -546,3 +546,11 @@ processes before (and, for ones this run spawned, after) the GUI suite.
 - `docs/schema-design.md` — `faces.db` DDL design: identities, version gate, drop & recreate
 - `docs/backend-design.md` — Rust backend architecture (`lib.rs`/`db.rs`)
 - `test/gui-mock/README.md` — the mocked-backend GUI contract harness (`C1`–`C70`, C17 retired, + `R1`–`R2`)
+
+## License
+
+WhoT is licensed under the Apache License, Version 2.0 — the full text
+lives in [`LICENCE.txt`](LICENCE.txt). The project's short notice —
+copyright, distribution terms, and the requirement that modified versions
+clearly indicate changes — is in [`NOTICE.txt`](NOTICE.txt). The app
+itself shows the same statement in its **About** dialog (top bar).

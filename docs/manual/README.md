@@ -10,6 +10,11 @@ This manual is for everyday use, and includes installation (Chapter 6).
 It does not cover programming — see `README.md` in the project folder
 for that.
 
+WhoT is free software, licensed under the Apache License, Version 2.0.
+The full terms live in `LICENCE.txt` in the project folder, with a short
+notice in `NOTICE.txt` — the app's **About** dialog shows the same
+statement (Ch. 5.7).
+
 ## How to read this manual
 
 Read Chapter 0 once; it explains the few words the manual uses. After that,
