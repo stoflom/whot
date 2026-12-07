@@ -101,7 +101,11 @@ picture sits a strip of that image's face cards.
   list** (each row removable ✕, plus an add field; commits with
   **✓ Update person**), note, representative picture (click it to open the
   picture), reference faces, and the **⧉ Merge similar** and
-  **✗ Remove person** actions.
+  **✗ Remove person** actions. **Right-click** anywhere on it (except a
+  text field or a reference image, which have their own menus) for
+  **Open faces in centre panel**: the person's faces open in the centre's
+  Person view, and the toolbar's **← back** button returns you to where
+  you were — e.g. the Rolls picture you came from.
 - **Rolls thumbnails** — the selected branch's pictures; click to select,
   double-click to open, right-click for actions.
 - **Import pane** — the roll import (Ch. 1.1 / Ch. 2.2). It takes over the

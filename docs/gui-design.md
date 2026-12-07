@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 23.4** (#373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 24.0** (#382; v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -254,7 +254,9 @@ setup dialog that edits it is #303):
   single header bar above the image carries the mode's nav cluster
   (#275: Rolls steps the film roll's images, Person/Review step as the
   mode steps — see *Full-image views* below). Review and Person grids
-  keep the centre navigation cluster. The
+  keep the centre navigation cluster — and the person view opened from
+  the right pane's context menu gains a **← back** button first in the
+  cluster (rule 54). The
   toolbar is the center pane's **fixed header** (in the views that have
   one): the sections scroll
   beneath it in their own, shorter scroll area — nothing can scroll past
@@ -495,6 +497,14 @@ setup dialog that edits it is #303):
     entries** (#272/#274): disabled while the image has no roll
     (`last_import_id` null), a stale directory reaches the error toast
     (#144).
+
+  **The pane itself carries a context menu** (v24.0/#382, rule 54):
+  right-clicking anywhere on the person details — except the text
+  fields (they keep their own webview menu) and the refcrop rows (they
+  carry their own, #288) — offers **Open faces in centre panel**: the
+  person's faces open in the centre's person view (the tree-click view)
+  and the toolbar's **← back** button returns to the view the pane was
+  showing (typically the Rolls image detail or the full-image focus).
 - **Right pane — branch thumbnails** (Rolls mode, §4.39): while
   the user browses the path hierarchy, the right pane holds the
   **selected branch's images** — the direct children of that path only
@@ -2807,6 +2817,7 @@ visual near-twins (the old `✗` reject vs `✕`/`×` close) is a defect.
 | `📌` | pinned refcrop row | the refcrop list |
 | `☐` / `☑` | sub-branch images off/on | the branch menu & header |
 | `‹` / `›` | previous / next | the nav clusters |
+| `←` | back / return to where you were | the centre toolbar's *← back* (rule 54), *← rolls* on the Rolls image detail (rule 46) |
 | `⤓` | export / save | the full-image bar's *⤓* button (rule 51) |
 
 gui-mock patrols the vocabulary (C67): the retired `×` and a `?`
@@ -3037,6 +3048,48 @@ into the app behind it.
 - **Registration rides the wrapper**: the #138 overlay registration
   (Q8: an open modal owns the keyboard) lives in the wrapper, so a
   dialog can no longer forget to register.
+
+**54. (v24.0, #382) The right pane opens the person's faces — with a
+one-deep back.** The person detail pane's right-click menu and the
+centre toolbar's back button turn the pane into a jump-off point for
+editing the anchored person's faces and returning to where the user
+was — typically the Rolls image detail (rule 37 anchors the pane on
+the image's person) or the full-image focus mode.
+
+- **The entry**: right-clicking anywhere on the person details opens a
+  context menu with one entry — **Open faces in centre panel**. Text
+  fields (name/note/group inputs) keep their own (webview) menu, and
+  the refcrop rows keep theirs (#288 — a row's menu wins over the
+  pane's). The entry is **disabled while the centre already shows this
+  person's faces** (the view is already there).
+- **The navigation**: the entry opens the **person view** — the exact
+  view a tree click on the person produces (§4.9 sections, the same
+  grid; no new view type) — and it is a view-context change like any
+  other: it honours the #123 drop-or-accept dialog when a staged set
+  is live (`confirmContext`). The right pane does not move (it already
+  shows the person).
+- **The back button**: while the saved view is live, the centre
+  toolbar's left cluster gains a **← back** button (first, before the
+  ‹ n/m › stepper). Clicking it restores the saved view **exactly** —
+  the mode, the open image / focus split and the right-pane anchor —
+  validated against the live snapshot: an image re-imported away drops
+  to rolls browsing (or the grid), never a dangling detail.
+- **The saved view is one-deep and in-memory**: it lives only while the
+  centre shows exactly the view it was saved for — the person view on
+  the same anchor, nothing open over it. **Any** navigation away (a
+  tree select, person stepping, opening an image or a full image, a
+  tab switch) replaces it; the back button never resurrects a stale
+  place. It is not session state (rule 50): a restart lands on the
+  restored view without the back button.
+- **Implementation (§4.44)**: the menu composition is the pure
+  `personPaneMenuGroups` (menus.ts); the liveness and staleness rules
+  are the pure `returnViewLive` / `validateReturnView` (returnView.ts,
+  co-tested). App owns the one-deep state and the two callbacks
+  (entry: save + navigate; back: validate + restore).
+- **gui-mock**: C83 pins the full flow — the Rolls image detail → the
+  pane menu → the person view with the back button → back restores the
+  image detail and its anchor; the tree-selected person view has no
+  back button; navigating away clears it.
 
 ## 5. Related documents
 
