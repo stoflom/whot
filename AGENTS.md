@@ -34,6 +34,11 @@ recorded in the app's `package.json` (or version file if the app has none):
 - **Major** and **minor** always correspond to the design document's version (`major.minor`).
 - **Subminor** is bumped by the agent for bug fixes and small changes that do not modify the design document.
 
+## Licensing
+
+- Every new source or script file must start with the licence header from `SPDX.txt` — the copyright line and the `SPDX-License-Identifier: Apache-2.0` line — in the language's own comment syntax (`//` for TS/TSX/JS/Rust, `#` for Python and shell, `--` for SQL, `/* */` for CSS, `<!-- -->` for HTML). A shebang line, where present, stays first; the header precedes the file's own `// #NNN —` description block.
+- `test/test_spdx_headers.py` enforces the header for every file in the repo scope — run the suite before committing.
+
 ## Thinking
 
 - Do not loop.
