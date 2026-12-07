@@ -10,7 +10,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import DetailPane from "./DetailPane";
-import type { FaceFilter } from "../viewFilters";
 import type { Person, Refcrop } from "../api";
 
 // the face-image loader hits Tauri — the avatar test only needs the
@@ -41,7 +40,6 @@ function renderPane(primary_face_id: number | null, onOpenPrimary: () => void) {
       person={person}
       refcrops={[]}
       snapshot={null}
-      faceFilter={"all" as FaceFilter}
       onName={() => {}}
       onNote={() => {}}
       onOpenPrimary={onOpenPrimary}
@@ -99,7 +97,6 @@ describe("person pane context menu (#382, rule 54)", () => {
         person={PERSON}
         refcrops={over.refcrops ?? []}
         snapshot={null}
-        faceFilter={"all" as FaceFilter}
         onName={() => {}}
         onNote={() => {}}
         onOpenPrimary={() => {}}

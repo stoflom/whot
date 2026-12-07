@@ -29,7 +29,6 @@ import { FatalError } from "./components/ErrorNotice";
 import { FullImageBar } from "./components/FullImageBar";
 import { isRejectedBin } from "./personNames";
 import { personDataSig } from "./personSig";
-import { PrefetchCache } from "./prefetch";
 import { useFaceDrag } from "./useFaceDrag";
 import {
   ownersForGroupOps,
@@ -62,11 +61,7 @@ import {
   renameGroupFor as renameGroup,
   type GroupOp,
 } from "./groupList";
-import {
-  acceptAdvancePlan,
-  exhaustAdvanceTarget,
-  verdictAdvanceTarget,
-} from "./reviewFlow";
+import { acceptAdvancePlan } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   emptyStateHint,
@@ -124,7 +119,6 @@ import { faceMenuGroups, imageAreaMenuGroups, rollBranchMenuGroups, thumbMenuGro
 // identities (see the #98 rules there)
 import {
   buildSections,
-  firstCropPerson,
   sectionsForImage as sectionsForImageOf,
   sectionsPersonKey,
 } from "./sections";
@@ -675,17 +669,6 @@ export default function App() {
       personSig &&
       clusterGroup === "accuracy"
     ) {
-      // #234 (rule 45): a prefetched advance target — consume it only
-      // when the person's data is unchanged since the prefetch
-      const hit = prefetchRef.current.getClusters(
-        personId,
-        clusterThreshold,
-        personSig
-      );
-      if (hit) {
-        setClusters(hit);
-        return;
-      }
       api
         .personFaceClusters(personId, clusterThreshold)
         .then((groups) => {
@@ -709,13 +692,6 @@ export default function App() {
     let live = true;                  // #246: the fetch dies with the deps
     if (personId == null || !personSig) {
       setRefcrops([]);
-      return;
-    }
-    // #234 (rule 45): a prefetched advance target (see the cluster
-    // effect) — the §213 signature guards against a changed person
-    const hit = prefetchRef.current.getRefcrops(personId, personSig);
-    if (hit) {
-      setRefcrops(hit);
       return;
     }
     api
@@ -827,29 +803,18 @@ export default function App() {
       void mutate(() => api.movePersonsBetweenGroups(ids, "", path)),
     [mutate]
   );
-  // #125: a verdict that might empty the current person in Review marks
-  // the step index pre-mutation; the refreshed-snapshot effect below
-  // consumes it and steps past (exactly what “›” does)
-  // #148: the mark also remembers the person it was set for and is
-  // consumed unconditionally — a mark that lingers (e.g. the refresh
-  // lands after the user left Review) must never fire much later against
-  // whatever person the selection holds then
-  const exhaustAtRef = useRef(-1);
-  const exhaustPidRef = useRef<number | null>(null);
-  // #234 (rule 45) — optimistic verdicts: the flip, the in-flight
-  // bookkeeping and the advance-target prefetch all live in one stable
-  // callback, so the #98/#222 identity chain
-  // markExhaust → doAccept/doReject → faceMenu → gridHandlers stays
-  // put. Every render-value it needs is read via a latest-value ref
-  // (the pendingRef pattern).
+  // #234 (rule 45) — optimistic verdicts: the flip and the in-flight
+  // bookkeeping live in one stable callback, so the #98/#222 identity
+  // chain doAccept/doReject → faceMenu → gridHandlers stays put. Every
+  // render-value it needs is read via a latest-value ref (the
+  // pendingRef pattern). #388 (rule 57): the advance-target prefetch
+  // died with the exhaust machinery — verdicts never navigate.
   const [inFlight, setInFlight] = useState<Set<number>>(INFLIGHT_EMPTY);
   const inFlightRef = useRef(inFlight);
   inFlightRef.current = inFlight;
   // (snapRef is useSnapshotSync's mirror — #294)
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const personIdRef = useRef(personId);
-  personIdRef.current = personId;
   // #382 (rule 54): the one-deep "return to" view — saved when the
   // person view opens from the right pane's context menu; the centre
   // toolbar's ← back restores it. In-memory only (not session state),
@@ -875,49 +840,8 @@ export default function App() {
       setReturnView(null);
     }
   }, [mode, imageId, splitImageId, personId, returnView]);
-  const faceFilterRef = useRef(faceFilter);
-  faceFilterRef.current = faceFilter;
-  const stepIdsRef = useRef(stepIds);
-  stepIdsRef.current = stepIds;
-  const stepIdxRef = useRef(stepIdx);
-  stepIdxRef.current = stepIdx;
-  const clusterGroupRef = useRef(clusterGroup);
-  clusterGroupRef.current = clusterGroup;
-  const clusterThresholdRef = useRef(clusterThreshold);
-  clusterThresholdRef.current = clusterThreshold;
   const personsByIdRef = useRef(personsById);
   personsByIdRef.current = personsById;
-  // #234: prefetched advance-target data — consumed by the cluster/
-  // refcrop effects only when the target's §213 signature is unchanged;
-  // #257: bounded + typed (an LruCache of a discriminated union — the
-  // `as` casts are gone)
-  const prefetchRef = useRef(new PrefetchCache());
-  const prefetchTarget = useCallback((target: number) => {
-    const s = snapRef.current;
-    if (!s) return;
-    const sig = personDataSig(
-      personsByIdRef.current.get(target) ?? null,
-      s.faces,
-      s.settings ?? null
-    );
-    if (sig == null) return;
-    if (clusterGroupRef.current === "accuracy") {
-      const threshold = clusterThresholdRef.current;
-      api
-        .personFaceClusters(target, threshold)
-        .then((clusters) => {
-          prefetchRef.current.setClusters(target, threshold, sig, clusters);
-        })
-        .catch(() => {}); // best-effort — the normal fetch covers a miss
-    }
-    api
-      .getRefcrops(target)
-      .then((refcrops) => {
-        prefetchRef.current.setRefcrops(target, sig, refcrops);
-      })
-      .catch(() => {});
-    // #334: snapRef is useSnapshotSync's stable mirror ref
-  }, [snapRef]);
   const verdictMutate = useCallback(
     (
       fn: () => Promise<unknown>,
@@ -933,19 +857,6 @@ export default function App() {
           prior = r.prior;
           setSnap(r.next); // the cards respond BEFORE the IPC begins
         }
-        const pid = personIdRef.current;
-        if (modeRef.current === "review" && pid != null) {
-          const target = verdictAdvanceTarget(
-            s,
-            stepIdsRef.current,
-            pid,
-            stepIdxRef.current,
-            ids,
-            to,
-            faceFilterRef.current
-          );
-          if (target != null) prefetchTarget(target);
-        }
       }
       const flight = new Set(inFlightRef.current);
       for (const id of ids) flight.add(id);
@@ -959,44 +870,29 @@ export default function App() {
           setInFlight(inFlightRef.current);
         }
         if (!ok) {
-          // roll the flip back and clear THIS verdict's exhaust mark
-          // (#148 — it used to be cleared in the focus callback, which
-          // never ran on failure)
           // #325: guarded rollback — restores only the faces this
           // verdict flipped that no authoritative delta has since
           // touched
           if (prior && prior.size > 0)
             setSnap((cur) => (cur ? restoreLinkStatus(cur, prior, to) : cur));
-          exhaustAtRef.current = -1;
-          exhaustPidRef.current = null;
         }
         return ok;
       });
     },
     // #334: setSnap/setInFlight are stable setters; snapRef a stable mirror ref
-    [mutate, prefetchTarget, setInFlight, setSnap, snapRef]
+    [mutate, setInFlight, setSnap, snapRef]
   );
   // §4.44 + #222 (F-H3): the verdict callbacks live in reviewVerdicts.ts
   // (hook module, co-tested) — the #98 identity rule is preserved there:
-  // the person anchor is read via refs, so markExhaust → doAccept/
-  // doReject → faceMenu → gridHandlers stay identity-stable across a
-  // person advance / tree select and memo(FaceCard) skips untouched
-  // cards on every verdict
-  const { markExhaust, focusActed, focusActedUnlessNoop, doAccept, doReject } =
-    useReviewVerdicts({
-      mode,
-      personId,
-      stepIdx,
-      facesById,
-      verdictMutate,
-      setInfo,
-      setPending,
-      setPersonId,
-      lastSelRef,
-      hoverRef,
-      exhaustAtRef,
-      exhaustPidRef,
-    });
+  // facesById is read via a ref, so doAccept/doReject → faceMenu →
+  // gridHandlers stay identity-stable across a tree select and
+  // memo(FaceCard) skips untouched cards on every verdict
+  const { doAccept, doReject } = useReviewVerdicts({
+    facesById,
+    verdictMutate,
+    setInfo,
+    setPending,
+  });
   // #58 (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
   // selection; applied sequentially because each call re-assigns seq
@@ -1692,20 +1588,6 @@ export default function App() {
     setFocusFace(null);
   // #334: snapRef is useSnapshotSync's stable mirror ref
   }, [focusFace, win, personId, snap, snapRef, applyWindow]);
-  // #188/§4.40 — the position guard, on ENTRY only (a mode transition;
-  // the mount has no anchor): an anchored person without a new face
-  // advances to the next person in the step list that has one (forward,
-  // else the first; none ⇒ stay + toast)
-  useEffect(() => {
-    if (mode !== "review" || personId == null || !snap) return;
-    const has = (id: number) =>
-      snap.faces.some((f) => f.person_id === id && f.link_status === "provisional");
-    if (has(personId)) return;
-    const nextId = exhaustAdvanceTarget(stepIds, personId, stepIdx, has);
-    if (nextId != null) setPersonId(nextId);
-    else setInfo("no more persons to review");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
   // #99 (§4.9): persons-view cluster grouping — accuracy (default) or one
   // section per description; display-only, the selection is untouched
   const setClusterGroup = (next: ClusterGroup) => {
@@ -1874,16 +1756,10 @@ export default function App() {
       setImgSel((s) => clickImage(s, branchThumbs.images.map((x) => x.id), id, mods)),
     [branchThumbs]
   );
-  // #269 (§4.37 On entry): a faceless Rolls image open re-anchors the
-  // right pane on the open image's first visible face crop (spatial
-  // reading order); null (no crop / NULL person) leaves the current
-  // anchor untouched. Reads snap + face filter through refs so the
-  // callback identity never churns (the #228 F-L4 rule).
-  const anchorFirstCrop = useCallback((id: number) => {
-    const pid = firstCropPerson(snapRef.current, id, faceFilterRef.current);
-    if (pid != null) setPersonId(pid);
-    // #334: snapRef is useSnapshotSync's stable mirror ref
-  }, [snapRef]);
+  // #388 (rule 57): the Rolls image open no longer re-anchors the right
+  // pane on the image's first crop — the pane keeps the displayed
+  // person until the user selects another (§4.37 On entry retired;
+  // face-context opens keep re-anchoring, §37)
   // the thumbnail double-click / path-filter file entry: the #142 view-
   // context change behind the #123 drop-or-accept dialog
   const openThumb = useCallback(
@@ -1891,9 +1767,8 @@ export default function App() {
       confirmContext(() => {
         setMode("rolls");
         setImageId(id);
-        anchorFirstCrop(id); // #269 (§4.37): the right pane follows the first crop
       }),
-    [confirmContext, anchorFirstCrop]
+    [confirmContext]
   );
   // #235 (rule 46) — film-roll image stepping: ‹/› walk the selected
   // branch's listed images — the right pane's own thumbnails, list and
@@ -2111,7 +1986,6 @@ export default function App() {
           confirmContext(() => {
             setMode("rolls");
             setImageId(id);
-            anchorFirstCrop(id); // #269 (§4.37): the right pane follows the first crop
           }),
         rotateImages,
         // #268: non-empty return = original not found, temp copy opened —
@@ -2138,7 +2012,7 @@ export default function App() {
     // #228 (F-L4): sel/imgSel read via refs (see imageAreaMenu)
     // #334: selRef is useSelectionState's stable member
     [snap, branchThumbs, faceVisible, openMenu, confirmContext,
-     rotateImages, doAccept, changeSel, anchorFirstCrop, selRef]
+     rotateImages, doAccept, changeSel, selRef]
   );
 
   // ------------------------------------------------------------ sections
@@ -2488,16 +2362,14 @@ export default function App() {
         // #188/§4.40 + reopened (gui-design v3.93): the lock is the mode —
         // no any-view widening; the plain path applies only OUTSIDE Review
         // (a focus/rolls split is then its own context)
-        const ok = await verdictMutate(
+        await verdictMutate(
           () => api.acceptFaces(ids),
           ids,
           "confirmed",
           true
         );
-        if (ok) focusActed(ids); // #189/§4.41: focus follows the verdict
         return;
       }
-      markExhaust(); // #125: accepting may empty the current person
       const plan = acceptAdvancePlan(sections, route.actedKey, ids);
       // #140: the selection rewrite / scroll-to-next used to run
       // unconditionally — a failed accept (error toast from mutate) wiped
@@ -2512,11 +2384,8 @@ export default function App() {
         false
       );
       if (!ok) return;
-      // #189/§4.41: focus follows the verdict — with the #125 interplay
-      // guard (focusActedUnlessNoop): a no-op anchor re-set would
-      // clobber the exhaust hand-over on engines that flush this update
-      // as its own commit (WebKit); see the helper's comment.
-      focusActedUnlessNoop(ids, personId);
+      // #388 (rule 57): no focus-follow — the anchor is the user's. The
+      // section-level advance below moves the SELECTION, never the pane.
       const { selection, reveal } = reviewScope(plan);
       setSel(new Set(selection));
       if (reveal != null) {
@@ -2532,11 +2401,7 @@ export default function App() {
       mode,
       sections,
       verdictMutate,
-      markExhaust,
       facesById,
-      personId,
-      focusActed,
-      focusActedUnlessNoop,
       // #334: lastSelRef (useSelectionState's stable member) + setSel
       // (a stable useState setter)
       lastSelRef,
@@ -2544,66 +2409,10 @@ export default function App() {
     ]
   );
 
-  // #125 (§4.30): a verdict (Accept / Reject / Delete Person) that leaves
-  // the current person without a face under the review status steps past
-  // it — exactly what “›” does — instead of a black centre panel. The
-  // mark is set pre-mutation; this effect consumes it once the refreshed
-  // snap lands. Partial verdicts (the person still has review faces)
-  // never fire it.
-  useEffect(() => {
-    const at = exhaustAtRef.current;
-    if (at < 0) return;
-    // #234 (rule 45): a verdict in flight — the optimistic flip has
-    // already landed, the authoritative delta has not. Consuming the
-    // mark now would advance on stale data; the post-delta refresh
-    // re-runs this effect with the flight cleared.
-    if (inFlightRef.current.size > 0) return;
-    // #148: consume unconditionally — the mark must never linger across
-    // view switches / person changes and fire from stale state later
-    const markedPid = exhaustPidRef.current;
-    exhaustAtRef.current = -1;
-    exhaustPidRef.current = null;
-    const pid = personId;
-    // #148: the mark only ever advances the person it was set for — if
-    // the user navigated between mark and refresh, the verdict's
-    // fall-through no longer applies (that person's own verdict either
-    // set a fresh mark or the user took over)
-    if (pid == null || pid !== markedPid || !snap) return;
-    const status =
-      faceFilter === "confirmed" || faceFilter === "rejected" ? faceFilter : "provisional";
-    if (snap.faces.some((f) => f.person_id === pid && f.link_status === status)) return;
-    // #159 (§4.30, v3.58): the advance target is the first person ANCHOR
-    // forward — in the tree list — that still has a face of the review
-    // status. The old code landed on the immediate successor whatever
-    // they hold, so under Show=All (faceless shell persons everywhere in
-    // the list) and Show=New (a fully reviewed person loses their last
-    // matching face) the advance parked on a person with nothing to
-    // review — the reported 'nothing to show' centre pane with pending
-    // faces elsewhere. reviewFlow.exhaustAdvanceTarget re-derives the
-    // marked person's position from the CURRENT list (the §4.10 pruning
-    // may have removed them on this very refresh) and falls back to the
-    // captured index as the pruning gap.
-    const nextId = exhaustAdvanceTarget(stepIds, pid, at, (id) =>
-      snap.faces.some((f) => f.person_id === id && f.link_status === status)
-    );
-    if (nextId == null) {
-      setInfo("no more persons to review");
-      return;
-    }
-    setPersonId(nextId);
-    // #200 (§4.40): the fall-through advances INSIDE Review — the mode
-    // never changes here (the old setMode("person") yanked the user out
-    // of the review workflow)
-    if (mode !== "review") setMode("person");
-    setImageId(null);
-    // §4.15/#175: the advance ends an open full image/focus — the
-    // person on screen is no longer the one shown (stepping closes it too)
-    if (splitImageId != null) setSplitImageId(null);
-    // #234 (rule 45): `inFlight` is a dep — the flight CLEAR re-runs this
-    // effect so a mark deferred during the in-flight window is consumed
-    // on the authoritative snap (the delta render can land before the
-    // flight clear — the guard must not swallow the mark)
-  }, [snap, mode, personId, faceFilter, stepIds, splitImageId, inFlight]);
+  // #388 (rule 57): the #125 person-exhausted fall-through is retired —
+  // a verdict that drains the displayed person leaves the pane on it
+  // (the person view simply shows fewer/no matching faces; the tree
+  // badges tell the story). No mark, no advance, no navigation.
 
   // #176 (§4.41) — the sticky person: a Show change (or a verdict) that
   // hides EVERY face of the anchored person opens the guard dialog once
@@ -3490,7 +3299,6 @@ export default function App() {
                   person={displayPerson}
                   refcrops={refcrops}
                   snapshot={snap}
-                  faceFilter={faceFilter}
                   onName={renameOrMerge}
                   onNote={paneNote}
                   // #172/#173 (§4.38): the pane's ordered commit — pending
@@ -3588,7 +3396,6 @@ export default function App() {
         faceVisible={faceVisible}
         commitPending={commitPending}
         doReject={doReject}
-        markExhaust={markExhaust}
         mutate={mutate}
         refresh={refresh}
         changeFaceFilter={changeFaceFilter}

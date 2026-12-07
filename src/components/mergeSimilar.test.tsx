@@ -122,7 +122,6 @@ describe("DetailPane trigger (#287 / v13.1 #289)", () => {
         person={person}
         refcrops={[]}
         snapshot={null}
-        faceFilter="all"
         onName={vi.fn()}
         onNote={vi.fn()}
         onOpenPrimary={vi.fn()}

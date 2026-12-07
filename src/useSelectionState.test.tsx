@@ -206,7 +206,6 @@ describe("selectOnly + rangeSelect (#69/§4.37)", () => {
     expect(result.current.anchorRef.current).toBe(4);
     expect(result.current.lastSelRef.current).toBe(4);
     expect(spies.closeSplitForFaces).toHaveBeenCalledWith([4]);
-    expect(spies.followCrop).toHaveBeenCalledWith(4);
   });
 
   it("shift-click: the contiguous range anchor…clicked, over rendered order", () => {
@@ -244,6 +243,69 @@ describe("selectOnly + rangeSelect (#69/§4.37)", () => {
     act(() => result.current.selectOnly(7));
     act(() => result.current.rangeSelect(8));
     expect(result.current.sel).toEqual(new Set([7, 8]));
+  });
+});
+
+// ------------------------------------------------- #388 rule-57 anchoring
+
+describe("#388 (rule 57) — selection-origin anchoring", () => {
+  it("a plain click anchors the pane on the clicked card's person", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.selectOnly(1)); // person_id 10
+    expect(spies.setPersonId).toHaveBeenCalledWith(10);
+    // the split-gated followCrop is a ctrl-click concern now
+    expect(spies.followCrop).not.toHaveBeenCalled();
+  });
+
+  it("a plain click on a NULL person (legacy row) leaves the anchor untouched", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.selectOnly(2)); // person_id null
+    expect(result.current.sel).toEqual(new Set([2]));
+    expect(spies.setPersonId).not.toHaveBeenCalled();
+  });
+
+  it("ctrl/⌘-click (toggle) never anchors directly — only the split-gated followCrop", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.toggle(1)); // person_id 10
+    expect(spies.followCrop).toHaveBeenCalledWith(1);
+    expect(spies.setPersonId).not.toHaveBeenCalled();
+  });
+
+  it("a bulk op on an EMPTY selection anchors on the FIRST card in display order", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.toggleMany([1, 2], true));
+    expect(spies.setPersonId).toHaveBeenCalledWith(10); // face 1's person
+    expect(spies.setPersonId).toHaveBeenCalledTimes(1);
+  });
+
+  it("a bulk op EXTENDING an existing selection never re-anchors", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.selectOnly(2)); // anchor the pane state first
+    spies.setPersonId.mockClear();
+    act(() => result.current.toggleMany([1], true)); // extend onto face 1
+    expect(result.current.sel).toEqual(new Set([2, 1]));
+    expect(spies.setPersonId).not.toHaveBeenCalled();
+  });
+
+  it("a bulk OFF never anchors", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.toggleMany([1, 2], false));
+    expect(spies.setPersonId).not.toHaveBeenCalled();
+  });
+
+  it("a plain click re-anchors EVERY time — the origin follows the click", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.selectOnly(1)); // → person 10
+    act(() => result.current.selectOnly(1)); // again: still anchors
+    expect(spies.setPersonId).toHaveBeenCalledTimes(2);
+    expect(spies.setPersonId).toHaveBeenLastCalledWith(10);
   });
 });
 

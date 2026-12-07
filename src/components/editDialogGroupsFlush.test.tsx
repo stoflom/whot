@@ -185,7 +185,6 @@ describe("the pane's Update person flushes the group drafts too (#307)", () => {
         person={ALICE}
         refcrops={[] as Refcrop[]}
         snapshot={SNAP}
-        faceFilter="all"
         onName={vi.fn()}
         onNote={vi.fn()}
         onOpenPrimary={vi.fn()}

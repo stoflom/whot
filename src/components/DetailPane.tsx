@@ -10,7 +10,6 @@ import NameTypeahead from "./NameTypeahead";
 import PathTypeahead, { useGroupPathOptions } from "./PathTypeahead";
 import GroupListEditor from "./GroupListEditor";
 import type { SuggestOption } from "./SuggestInput";
-import { matchesStatusFilter, type FaceFilter } from "../viewFilters";
 import { selectAll } from "../autoText";
 import { isRejectedBin } from "../personNames";
 import ContextMenu, { type MenuState } from "./ContextMenu";
@@ -20,8 +19,6 @@ interface Props {
   person: Person | null;
   refcrops: Refcrop[];
   snapshot: Snapshot | null;
-  /** #99: face-status filter in the overview totals (#28 generalised) */
-  faceFilter: FaceFilter;
   onName: (id: number, name: string) => void;
   onNote: (id: number, note: string) => void;
   // #145: the avatar opens the primary face's full image in focus mode
@@ -460,13 +457,15 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
 }
 
 function DetailPane(props: Props) {
-  const { person, snapshot, faceFilter } = props;
+  const { person, snapshot } = props;
   if (person) {
     return <PersonView {...props} person={person} />;
   }
   if (!snapshot) return <div className="dim">loading…</div>;
+  // #388 (rule 57): the no-selection Overview reports the RAW database
+  // totals — the tree-local status filter never touches it
   const t = { total: 0, provisional: 0, confirmed: 0, rejected: 0 };
-  const faces = snapshot.faces.filter((f) => matchesStatusFilter(f.link_status, faceFilter));
+  const faces = snapshot.faces;
   for (const f of faces) {
     t.total++;
     t[f.link_status as keyof typeof t]++;

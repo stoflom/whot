@@ -110,7 +110,6 @@ const mount = (handlers: {
       person={PERSON}
       refcrops={REFCROPS}
       snapshot={SNAP}
-      faceFilter="all"
       onName={vi.fn()}
       onNote={vi.fn()}
       onOpenPrimary={vi.fn()}

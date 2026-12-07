@@ -51,9 +51,9 @@ Checks (contract refs: docs/gui-design.md):
   C21 the Show filter (a global control) lives in the top bar (#158,
       v3.57): topbar select present, centre-toolbar select gone, the
       view-local cluster-group seg stays in the person view
-  C22 the review exhaust advance lands on the first person after the
-      drained one with a reviewable face (§4.30, #159, v3.58) — never on
-      the raw successor with nothing left to review
+  C22 a draining verdict keeps the anchor (#388, rule 57 — retires the
+      §4.30 exhaust advance, #159): the tree selection and the right
+      pane stay on the drained person; no 'no more persons to review'
   C23 person-tree D&D re-homes ONE membership (§4.16, #157, v3.59):
       dragged-from row removed, target filed (INSERT OR IGNORE), other
       memberships kept; src==dst drop is a no-op
@@ -131,13 +131,13 @@ Checks (contract refs: docs/gui-design.md):
       the window (never past window − left − 200px), double-click
       restores the left-following default, and opening an image restores
       the normal layout (right pane back to its fixed width)
-  C36 the Review lock (#175, §4.40): engaging the padlock beside Show
-      pins Show → New (select disabled, button latched) and an anchored
-      person WITHOUT a new face advances to the next one that has one;
-      a verdict in PERSON view with focus open (the locked any-view
-      mark) exhausts the person → auto-advance to the next person with
-      new faces AND the focus split closes (§4.15); releasing lands in
-      Person mode with Show → All re-enabled
+  C36 the Review lock (#175, §4.40): the padlock beside Show is a pure
+      indicator — entering Review pins Show → New (select disabled,
+      button latched) and KEEPS the anchor even when the person is fully
+      reviewed (#388, rule 57 — the position guard is retired); exiting
+      via Rolls/Person keeps the select's value; a verdict in PERSON
+      view with focus open never advances the context and never closes
+      the focus split
   C37 Person mode stickiness + status colours (#176, §4.41): the
       Person tab is clickable without an anchor → the single-Close
       'Please select a person in the tree on the left' dialog +
@@ -198,9 +198,9 @@ Checks (contract refs: docs/gui-design.md):
       person's section and › continues from there (#200 reopened, §4.40)
   C60 closing the focus split returns the centre grid to its saved
       scroll place, not the top (#203 reopened, §4.40)
-  C61 a verdict made on a full-view film-roll card is a review verdict:
-      a drained person advances (fall-through + hand-over), the split
-      closes and the Review tab stays active (§4.40 reach / §4.30)
+  C61 a verdict made on a full-view film-roll card lands IN PLACE
+      (#388, rule 57): the face flips, the split stays open, the anchor
+      and the Review tab stay put — even when the person drains
   C62 a verdict costs exactly ONE ipc data transfer (#219): the mutation
       delta lands locally — the mock's invocation counter sees the
       accept_faces call but NO further get_snapshot re-fetch
@@ -2164,16 +2164,17 @@ def c21_show_filter_in_topbar(t):
            f"centre seg on review={topbar['seg']} (hidden, #163 → C27)")
 
 
-def c22_review_exhaust_skips_reviewed(t):
-    """#159 (§4.30, v3.58): after the last review verdict on a person the
-    exhaust advance lands on the first person AFTER them in the tree list
-    that still has a face of the review status — never on the raw
-    successor (which may hold nothing to review → 'nothing to show' with
-    pending faces elsewhere)."""
+def c22_draining_verdict_keeps_anchor(t):
+    """#388 (gui-design v26.0, rule 57 — retires #159/§4.30's exhaust
+    advance): a verdict that DRAINS the displayed person never
+    navigates. After accepting the person's whole review section the
+    tree selection and the right pane STAY on them (the badges and the
+    top-bar totals tell the story) and no 'no more persons to review'
+    toast appears."""
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
-      // a person with pending faces whose NEXT tree-list entry has none
+      // any person holding pending faces — the accept below drains them
       const seen = new Set(); const ids = [];
       for (const el of document.querySelectorAll('.tree-person')) {
         const id = String(el.getAttribute('data-person-id'));
@@ -2181,16 +2182,16 @@ def c22_review_exhaust_skips_reviewed(t):
       }
       const pend = id => window.__MOCK_SNAP.faces.filter(
         f => f.person_id === Number(id) && f.link_status === 'provisional').length;
-      for (let i = 0; i + 1 < ids.length; i++)
-        if (pend(ids[i]) > 0 && pend(ids[i + 1]) === 0) {
-          const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === ids[i]);
-          return {a: ids[i], aname: p?.name, b: ids[i + 1]};
+      for (const id of ids)
+        if (pend(id) > 0) {
+          const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === id);
+          return {a: id, aname: p?.name};
         }
       return null;
     """)
     if not pick:
-        record("C22 review exhaust skips reviewed persons (#159)", True,
-               "no person followed by a pending-less neighbour — vacuous")
+        record("C22 a draining verdict keeps the anchor (#388/rule 57)", True,
+               "no person holds pending faces — vacuous")
         return
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['a']}']").click()
@@ -2218,25 +2219,26 @@ def c22_review_exhaust_skips_reviewed(t):
       const id = Number(document.querySelector('.tree-person.selected')
         ?.getAttribute('data-person-id'));
       const info = document.querySelector('.info')?.textContent ?? null;
+      const dp = document.querySelector('.dp-person input');
       return {
         landed: id,
-        landedHasPending: window.__MOCK_SNAP.faces.some(
-          f => f.person_id === id && f.link_status === 'provisional'),
+        paneName: dp?.value ?? null,
         info,
+        left: window.__MOCK_SNAP.faces.filter(
+          f => f.person_id === id && f.link_status === 'provisional').length,
         view: [...document.querySelectorAll('.topbar nav button')]
           .filter(x => x.className.includes('active'))
           .map(x => x.textContent.trim().split('\n')[0]),
       };
     """)
-    ok = landed["landedHasPending"] or (
-      landed["info"] is not None
-      and "no more persons to review" in landed["info"])
-    # the old bug parked on the raw successor — recorded either way
-    ok = ok and landed["landed"] != pick["b"]
-    record("C22 review exhaust skips reviewed persons (#159)", ok,
-           f"acted {pick['aname']} (next list entry {pick['b']} has nothing "
-           f"to review) → landed on person {landed['landed']} "
-           f"(pending={landed['landedHasPending']}, info={landed['info']!r})")
+    ok = (landed["landed"] == int(pick["a"])          # the anchor never moved
+          and landed["paneName"] == pick["aname"]     # …and the pane agrees
+          and landed["info"] is None                  # no "no more persons"
+          and landed["left"] == 0)                    # drained — still anchored
+    record("C22 a draining verdict keeps the anchor (#388/rule 57)", ok,
+           f"acted {pick['aname']} (drained by the section accept) → tree "
+           f"selection {landed['landed']}, pane {landed['paneName']!r}, "
+           f"pending left={landed['left']}, info={landed['info']!r}")
 
 
 def c23_dnd_moves_one_membership(t):
@@ -3677,8 +3679,8 @@ def c36_review_lock(t):
     the padlock beside Show is a pure INDICATOR (a span, never
     clickable): 🔒 + Show disabled exactly while Review is active.
     Entering Review pins Show → New through the ordinary filter path
-    and runs the position guard (an anchored person without a new face
-    advances to the next one that has any); leaving via the
+    and KEEPS the anchor even when the person is fully reviewed (#388,
+    rule 57 — the position guard is retired); leaving via the
     Rolls/Person tab re-enables the select with its VALUE kept (no
     forced Show → All, no forced mode, no release action — the padlock
     ignores clicks in either state); and with the session lock gone a
@@ -3753,7 +3755,8 @@ def c36_review_lock(t):
              and p2_after["value"] == "confirmed")
 
     # ── phase 3: enter Review — pins New + disabled + locked, and the
-    #    position guard advances off a fully-reviewed anchor ──────────
+    #    anchor STAYS on the fully-reviewed person (#388, rule 57 — the
+    #    position guard is retired) ────────────────────────────────────
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const done = snap.persons.find(p => p.name !== 'Rejected' &&
@@ -3771,12 +3774,12 @@ def c36_review_lock(t):
         ? {doneId: done.id, twoId: two.id, twoFid: twoFid} : null;
     """)
     if pick is None:
-        record("C36 the Review lock (#175/§4.40, rewritten #188): indicator span, pin+guard on entry, value kept on exit, no any-view advance",
+        record("C36 the Review lock (#175/§4.40, rewritten #188/#388): indicator span, pin on entry + anchor kept, value kept on exit, no any-view advance",
                p1_ok and p2_ok,
                f"need a fully-reviewed person + a person with ≥1 new face — vacuous; p1={p1} p2={p2}")
         return
     # ── phase 3: enter Review — pins New + disabled + locked, and the
-    #    position guard advances off a fully-reviewed anchor ──────────
+    #    anchor STAYS on the fully-reviewed person (#388, rule 57) ────
     # (phase 2 exits on the Rolls tab — the tree renders on Person;
     # Show is 'confirmed' there, under which the fully-reviewed anchor
     # IS listed)
@@ -3796,8 +3799,8 @@ def c36_review_lock(t):
     """)
     p3_ok = (p3["tab"].startswith("Review") and p3["disabled"] and p3["latched"]
              and p3["value"] == "provisional"                 # pinned New on entry
-             and landed["id"] not in (None, pick["doneId"])    # position guard
-             and landed["hasNew"])
+             and landed["id"] == pick["doneId"]               # #388: anchor kept
+             and not landed["hasNew"])                        # …even fully reviewed
 
     # ── phase 4: while locked the indicator still ignores clicks ─────
     t.find_element(By.CSS_SELECTOR, ".lock-btn").click()
@@ -3867,7 +3870,7 @@ def c36_review_lock(t):
               # every corpus; the no-advance contract doesn't care)
 
     ok = p1_ok and p2_ok and p3_ok and p4_ok and p56_ok
-    record("C36 the Review lock (#175/§4.40, rewritten #188): indicator span, pin+guard on entry, value kept on exit, no any-view advance",
+    record("C36 the Review lock (#175/§4.40, rewritten #188/#388): indicator span, pin on entry + anchor kept, value kept on exit, no any-view advance",
            ok,
            f"1(load): span={p1['isSpan']} btn={p1['isButton']} locked={p1['latched']} "
            f"disabled={p1['disabled']} value={p1['value']!r}; "
@@ -4131,10 +4134,9 @@ def c38_verdict_icons(t):
     time.sleep(1.5)
     group_ok = all(s.endswith(":confirmed") for s in statuses(a["prov"]))
 
-    # #189/§4.41: the tick + section ✓ can DRAIN a's person — the anchor
-    # now follows the verdict, so §4.30's hand-over fires and lands in
-    # Person mode (the design's #125 flow). The ✗ below needs the review
-    # grid, so re-enter Review first (a no-op when no hand-over ran).
+    # #388 (rule 57): the tick + section ✓ can DRAIN a's person — the
+    # anchor never moves (the §4.30 hand-over is retired), so the grid
+    # stays put. The re-entry below is a harmless no-op safeguard.
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Review" in b.text][0].click()
     time.sleep(1.0)
@@ -4378,9 +4380,9 @@ def c40_db_status_totals(t):
     # ── phase C: verdicts move the totals (live) ─────────────────────
     prov = js(t, r"""
       return [...document.querySelectorAll('.face-card.status-provisional')]
-        .map(x => Number(x.dataset.faceId)).slice(0, 2);
+        .map(x => Number(x.dataset.faceId)).slice(0, 3);
     """)
-    if len(prov) < 2:
+    if len(prov) < 3:
         record("C40 top-bar DB status totals (#179/§4.41): no-anchor + DB-wide, filter/mode-independent, live verdicts",
                a_ok and b_ok,
                f"only {len(prov)} visible provisional cards — verdict phases vacuous; "
@@ -4398,9 +4400,9 @@ def c40_db_status_totals(t):
               and after_acc["provisional"] == base["provisional"] - 1
               and after_acc["confirmed"] == base["confirmed"] + 1)
 
-    # #189: the accept may have drained that person — the anchor follows
-    # the verdict, so §4.30's hand-over can leave Review; the reject card
-    # must be found in the review grid (a no-op when no hand-over ran)
+    # #388 (rule 57): the accept may have drained that person — the
+    # anchor never moves and Review is never left (the §4.30 hand-over
+    # is retired); the re-entry below is a harmless no-op safeguard
     active = js(t, r"""
       return (document.querySelector('.topbar nav button.active')?.textContent ?? '')
         .trim().split(/\s+/)[0] ?? '';
@@ -4409,6 +4411,20 @@ def c40_db_status_totals(t):
         [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
          if "Review" in b.text][0].click()
         time.sleep(1.0)
+
+    # the review-path accept REWRITES the selection to the acted section's
+    # remaining faces (§4.30's section advance) — and a card's ✗ acts on
+    # the selection scope (actionScope, §4.14). Pin the selection to a
+    # single OTHER card first (a plain click = selectOnly) so the reject
+    # below flips exactly its own face.
+    pin = t.find_element(By.CSS_SELECTOR,
+                         f".face-card[data-face-id='{prov[2]}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", pin)
+    time.sleep(0.3)
+    pin = t.find_element(By.CSS_SELECTOR,
+                         f".face-card[data-face-id='{prov[2]}']")
+    pin.click()
+    time.sleep(0.5)
 
     rej = t.find_element(By.CSS_SELECTOR,
                          f".face-card[data-face-id='{prov[1]}'] button[title^='Reject face']")
@@ -4434,18 +4450,15 @@ def c40_db_status_totals(t):
            f"reject {prov[1]} → chips={texts(c2)} snap={after_rej}")
 
 
-def c41_verdict_focuses_person(t):
-    """#189 (§4.41 'Focus follows the verdict'): Phase A — the grid-only
-    verdict on a person nobody picked (no anchor ⇒ no #125 mark, the app
-    stays in Review) now ANCHORS the drained person, so Person mode
-    opens at them instead of the §4.41 picker dead end; under Show → New
-    the drained person is tree-pruned and the 'No new faces' guard may
-    stand in front (Show All reveals them) — the pane must be theirs
-    either way. Phase B — a verdict on ANOTHER person while a different
-    one is anchored follows the action: the anchor moves to the acted
-    person, the §4.30 hand-over does NOT fire (its mark belongs to the
-    old anchor, #148) and the act stays in Review; Person mode opens at
-    the acted person."""
+def c41_verdict_never_anchors(t):
+    """#388 (gui-design v26.0, rule 57 — retires #189/§4.41 'focus
+    follows the verdict'): a verdict NEVER moves the anchor. Phase A —
+    a grid-only verdict made with NO anchor (a ctrl-click extension, the
+    one card interaction that never anchors): the person drains, the
+    pane stays on the status Overview and the tab stays Review.
+    Phase B — with Z anchored (tree click), a ctrl-click on X's card
+    then Accept: the face flips, but the pane AND the tree selection stay
+    on Z, the tab stays Review, and the partial verdict leaves X listed."""
     fresh(t)
     set_show_filter(t, "provisional")
 
@@ -4454,15 +4467,19 @@ def c41_verdict_focuses_person(t):
           return document.querySelector('.dp-person .typeahead input')?.value ?? null;
         """)
 
+    def overview():
+        return js(t, "return !!document.querySelector('.dp-summary')")
+
     def tab():
         return js(t, r"""
           return (document.querySelector('.topbar nav button.active')?.textContent ?? '')
             .trim().split(/\s+/)[0] ?? '';
         """)
 
-    def dialog_title():
+    def tree_sel():
         return js(t, r"""
-          return document.querySelector('.overlay .dialog h3')?.textContent.trim() ?? null;
+          const el = document.querySelector('.tree-person.selected');
+          return el ? Number(el.dataset.personId) : null;
         """)
 
     def bar_accept():
@@ -4481,61 +4498,43 @@ def c41_verdict_focuses_person(t):
                  f.link_status === 'provisional').length;
         """, pid)
 
-    # ── phase A: grid-only verdict, no anchor ever ───────────────────
+    # ── phase A: verdict with no anchor — nothing moves ──────────────
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const p = snap.persons.find(x => x.name !== 'Rejected' &&
         snap.faces.filter(f => f.person_id === x.id && f.link_status === 'provisional').length === 1 &&
         snap.faces.filter(f => f.person_id === x.id).length > 1);
-      return p ? {id: p.id, name: p.name} : null;
+      if (!p) return null;
+      const fid = snap.faces.find(f => f.person_id === p.id &&
+        f.link_status === 'provisional').id;
+      return {id: p.id, name: p.name, fid: fid};
     """)
     if pick is None:
-        record("C41 focus follows the verdict (#189/§4.41): grid-only verdict anchors the drained person, another-person verdict re-anchors without the hand-over",
-               True, "need a person with exactly one new face — vacuous")
+        record("C41 a verdict never anchors (#388/rule 57)", True,
+               "need a person with exactly one new face — vacuous")
         return
-    started = {"tab": tab(), "anchor0": js(t, "return !!document.querySelector('.tree-person.selected')")}
-    # #214: scroll-reach the section (the mount prefix may hide it —
-    # find_element grows for element queries, this one is js-based)
-    _grid_grow(t, f".face-section[data-section-key='rev-{pick['id']}']")
-    sel = js(t, r"""
-      const s = [...document.querySelectorAll('.face-section')].find(
-        x => x.dataset.sectionKey === 'rev-' + arguments[0]);
-      if (!s) return null;
-      const cb = s.querySelector('.select-all input');
-      if (!cb) return null;
-      cb.click();
-      return s.dataset.sectionKey;
-    """, pick["id"])
-    time.sleep(0.6)
-    accepted = sel is not None and bar_accept()
-    a = {"tab": tab(), "pane": pane_name(), "dlg": dialog_title(),
-         "left": prov_left(pick["id"])}
-    a_ok = (accepted and started["tab"] == "Review" and not started["anchor0"]
-            and a["tab"] == "Review"            # no mark was possible — no jump
-            and a["left"] == 0                   # drained
-            and a["pane"] == pick["name"]        # focus landed on them
-            and a["dlg"] != "Please select a person in the tree on the left")
+    started = {"tab": tab(), "anchor0": tree_sel(), "overview0": overview()}
+    # #214: scroll-reach the card (the mount prefix may hide it)
+    _grid_grow(t, f".face-card[data-face-id='{pick['fid']}']")
+    card = t.find_element(By.CSS_SELECTOR,
+                          f".face-card[data-face-id='{pick['fid']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    card = t.find_element(By.CSS_SELECTOR,
+                          f".face-card[data-face-id='{pick['fid']}']")
+    modclick(t, Keys.CONTROL, card)   # an extension — never anchors
+    time.sleep(0.5)
+    accepted = bar_accept()
+    a = {"tab": tab(), "pane": pane_name(), "overview": overview(),
+         "anchor": tree_sel(), "left": prov_left(pick["id"])}
+    a_ok = (accepted and started["tab"] == "Review"
+            and started["anchor0"] is None and started["overview0"]
+            and a["tab"] == "Review"            # the verdict never navigates
+            and a["left"] == 0                  # drained…
+            and a["anchor"] is None             # …with no anchor ever made
+            and a["pane"] is None and a["overview"])
 
-    # Person mode opens AT the drained person (the §4.41 guard may sit
-    # in front under Show → New — Show All must reveal the same pane)
-    person_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
-                  if "Person" in b.text][0]
-    person_btn.click()
-    time.sleep(1.2)
-    b = {"pane": pane_name(), "dlg": dialog_title()}
-    guard = b["dlg"] == "No new faces"
-    if guard:
-        show_all = [x for x in t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button")
-                    if x.text.strip() == "Show All"]
-        if show_all:
-            show_all[0].click()
-            time.sleep(1.0)
-        b = {"pane": pane_name(), "dlg": dialog_title()}
-    b_ok = (b["pane"] == pick["name"]
-            and b["dlg"] != "Please select a person in the tree on the left"
-            and (b["dlg"] is None or guard))     # only the §4.41 guard may show
-
-    # ── phase B: verdict on ANOTHER person while one is anchored ─────
+    # ── phase B: anchored Z, ctrl-click extension on X, accept ───────
     fresh(t)
     set_show_filter(t, "provisional")
     pick2 = js(t, r"""
@@ -4554,56 +4553,47 @@ def c41_verdict_focuses_person(t):
     c = {}
     if pick2:
         # anchor Z (tree click → Person mode), then back to Review
+        reveal_tree_person(t, pick2["zid"])
         t.find_element(By.CSS_SELECTOR,
                        f".tree-person[data-person-id='{pick2['zid']}']").click()
         time.sleep(1.0)
         [b2 for b2 in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
          if "Review" in b2.text][0].click()
         time.sleep(1.0)
-        c["before"] = {"tab": tab(), "pane": pane_name()}
-        # ONE card of X's section — a partial verdict (X keeps new faces
-        # and stays listed, so the tree selection can prove the anchor)
+        c["before"] = {"tab": tab(), "pane": pane_name(), "anchor": tree_sel()}
+        # ONE card of X's section — a ctrl-click extension (rule 57: an
+        # extension never re-anchors) and a partial verdict (X keeps new
+        # faces, so the tree can still prove the anchor)
+        _grid_grow(t, f".face-section[data-section-key='rev-{pick2['xid']}'] .face-card")
         card = t.find_element(By.CSS_SELECTOR,
                               f".face-section[data-section-key='rev-{pick2['xid']}'] .face-card")
         js(t, "arguments[0].scrollIntoView({block:'center'})", card)
         time.sleep(0.3)
         card = t.find_element(By.CSS_SELECTOR,
                               f".face-section[data-section-key='rev-{pick2['xid']}'] .face-card")
-        card.click()
+        modclick(t, Keys.CONTROL, card)
         time.sleep(0.5)
         accepted2 = bar_accept()
         time.sleep(1.0)
         c["after"] = {
-            "tab": tab(), "pane": pane_name(),
-            "sel": js(t, r"""
-              const el = document.querySelector('.tree-person.selected');
-              return el ? Number(el.dataset.personId) : null;
-            """),
+            "tab": tab(), "pane": pane_name(), "anchor": tree_sel(),
             "xleft": prov_left(pick2["xid"]),
         }
-        person_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
-                      if "Person" in b.text][0]
-        person_btn.click()
-        time.sleep(1.2)
-        c["person"] = {"pane": pane_name(), "dlg": dialog_title()}
         c_ok = (accepted2
                 and c["before"]["tab"] == "Review"
                 and c["before"]["pane"] == pick2["zname"]   # anchor was Z
-                and c["after"]["tab"] == "Review"            # #148: no hand-over
-                and c["after"]["pane"] == pick2["xname"]     # focus followed the action
-                and c["after"]["sel"] == pick2["xid"]        # …and the tree shows it
-                and c["after"]["xleft"] >= 1                 # partial: X still listed
-                and c["person"]["pane"] == pick2["xname"]
-                and c["person"]["dlg"] is None)               # X still has new faces
+                and c["after"]["tab"] == "Review"
+                and c["after"]["pane"] == pick2["zname"]    # the verdict did NOT follow
+                and c["after"]["anchor"] == pick2["zid"]    # …and the tree agrees
+                and c["after"]["xleft"] >= 1)               # partial: X still listed
     else:
         c_ok = True  # vacuous sub-phase
 
-    ok = a_ok and b_ok and c_ok
-    record("C41 focus follows the verdict (#189/§4.41): grid-only verdict anchors the drained person (Person opens at them, no picker), another-person verdict re-anchors without the §4.30 hand-over",
+    ok = a_ok and c_ok
+    record("C41 a verdict never anchors (#388/rule 57): grid-only verdict keeps the Overview, ctrl-click extension + accept keeps Z anchored",
            ok,
            f"A: started={started} picked={pick} → {a} accepted={accepted}; "
-           f"B(after Person): {b} guard={guard}; "
-           f"C: pick={pick2} {c}")
+           f"B: pick={pick2} {c}")
 
 
 def c42_edit_label_everywhere(t):
@@ -6701,15 +6691,14 @@ def c60_split_close_restores_grid_scroll(t):
                f"after close={st['top']} focus={st['focus']}")
 
 
-def c61_full_view_verdict_advances_review(t):
-    """Full-view verdicts are review verdicts (gui-design v3.93, §4.40
-    reach / §4.30 — the new issue logged alongside #200/#203): the
-    focus split is a zoom of the review, so a ✓ made on a film-roll
-    card keeps the review path — a person drained by the accept
-    advances (the fall-through marks it and hands over), the split
-    closes, the next face to review is focused, and the Review tab
-    stays active (the plain path — no advance, no hand-over — applies
-    only to a split open outside Review, which C36 phase 6 pins)."""
+def c61_full_view_verdict_lands_in_place(t):
+    """#388 (gui-design v26.0, rule 57 — retires v3.93's advance on a
+    full-view verdict): a ✓ made on a film-roll card is a review verdict
+    that lands IN PLACE — the face flips, the split stays open, the
+    anchor and the Review tab stay put, and the lock stays engaged —
+    even when the accept DRAINS the person (the fall-through and the
+    hand-over are retired; C36 phase 6 pins the same contract outside
+    Review)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review
@@ -6720,48 +6709,25 @@ def c61_full_view_verdict_advances_review(t):
         .map(r => Number(r.dataset.personId));
       const seen = new Set(); const order = [];
       for (const id of rows) if (!seen.has(id)) { seen.add(id); order.push(id); }
-      const prov = (pid) => snap.faces.some(
-        f => f.person_id === pid && f.link_status === 'provisional');
-      // a person with EXACTLY ONE provisional face (the accept drains
-      // them) and at least one reviewable successor in step order
-      for (let i = 0; i < order.length; i++) {
-        const pid = order[i];
+      // a person with EXACTLY ONE provisional face — the accept drains them
+      for (const pid of order) {
         const one = snap.faces.filter(
           f => f.person_id === pid && f.link_status === 'provisional');
-        if (one.length !== 1) continue;
-        const hasAfter = order.slice(i + 1).some(prov);
-        if (hasAfter)
+        if (one.length === 1)
           return {pid: pid, pname: snap.persons.find(p => p.id === pid)?.name ?? null,
                   fid: one[0].id, img: one[0].image_id};
       }
       return null;
     """)
     if pick is None:
-        record("C61 full-view accept advances the review (v3.93, §4.40 reach/§4.30)",
-               True, "no single-new-face person with a successor — vacuous")
+        record("C61 full-view accept lands in place (#388/rule 57)",
+               True, "no single-new-face person — vacuous")
         return
 
-    def navpos():
-        # #275: the centre toolbar (the person stepper) unmounts while a
-        # full image is up, so the stepper text itself is unreadable in
-        # the split — compute the same 0-based stepIdx the stepper shows
-        # (stepIds.indexOf(personId)): the ordinal of the SELECTED tree
-        # row among the visible tree rows (first occurrence — a
-        # multi-branch person renders a row per branch, #156)
-        return js(t, r"""
-          const rows = [...document.querySelectorAll('.tree-person')];
-          const seen = new Set(); const order = [];
-          for (const r of rows) { const id = Number(r.dataset.personId);
-            if (!seen.has(id)) { seen.add(id); order.push(id); } }
-          const sel = document.querySelector('.tree-person.selected');
-          const pid = sel ? Number(sel.dataset.personId) : null;
-          return pid != null ? order.indexOf(pid) : null;
-        """)
-
     # open the full view on that exact face (the roll lists every face
-    # of that image; the ✓ below clicks the card in the ROLL). The
-    # anchor follows the opened face (personId ⇒ stepIdx), so the pos
-    # is read AFTER the open (at load stepIdx is -1 — "–")
+    # of that image; the ✓ below clicks the card in the ROLL). The face-
+    # context open re-anchors the pane on the opened face's person
+    # (rule 37 — kept), so the anchor is the pick from here on
     card = t.find_element(By.CSS_SELECTOR,
                           f".face-card[data-face-id='{pick['fid']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
@@ -6773,23 +6739,9 @@ def c61_full_view_verdict_advances_review(t):
     dblclick(t, card)
     time.sleep(1.2)
     if not js(t, "return !!document.querySelector('.focus-pane')"):
-        record("C61 full-view accept advances the review (v3.93, §4.40 reach/§4.30)",
+        record("C61 full-view accept lands in place (#388/rule 57)",
                False, "focus split did not open")
         return
-    # the anchor follows the opened face (the split open sets personId),
-    # so the position is read AFTER the open (before it the right pane
-    # is unanchored — pos -1)
-    pos0 = navpos()
-    # The expected hand-over target CANNOT be read from the pre-verdict
-    # tree: the verdict legitimately re-seats the drained person
-    # (New→Accepted seat, §4.35), which re-sorts them into the Accepted
-    # branch's confirmed tail and reshapes the step order wholesale
-    # (#308: under Show=all the pick jumped idx 133→761, so "first
-    # provisional person after the pick" changed identity between the
-    # two shapes). The app advances by the #159 rule ON THE POST-VERDICT
-    # order — so the expectation below is the same rule mirrored in the
-    # check, evaluated after the verdict (reviewFlow.exhaustAdvanceTarget
-    # is the contract this pins).
     # the verdict is made IN the full view: the film-roll card's ✓
     fcard = t.find_element(By.CSS_SELECTOR,
                            f".focus-pane .face-card[data-face-id='{pick['fid']}']")
@@ -6797,67 +6749,32 @@ def c61_full_view_verdict_advances_review(t):
     time.sleep(0.3)
     fcard.find_element(By.CSS_SELECTOR, ".card-accept").click()
     time.sleep(2.0)
-    # #308: the expectation is computed POST-verdict (see the comment
-    # above the accept) — the #159 rule mirrored: scan the CURRENT step
-    # order from the index captured at mark time, except when the marked
-    # person moved UP (their re-seat let the old predecessor into the
-    # captured gap — start past it); skip the marked person; the first
-    # person still holding a face of the review status wins.
-    want_next = (
-        js(t, r"""
-          const snap = window.__MOCK_SNAP;
-          const rows = [...document.querySelectorAll('.tree-person')];
-          const seen = new Set(); const order = [];
-          for (const r of rows) { const id = Number(r.dataset.personId);
-            if (!seen.has(id)) { seen.add(id); order.push(id); } }
-          const cur = order.indexOf(arguments[0]);   // -1: pruned (Show → New)
-          const s = document.querySelector('.topbar-right select');
-          const status = (s?.value === 'confirmed' || s?.value === 'rejected')
-            ? s.value : 'provisional';
-          const prov = (pid) => snap.faces.some(
-            f => f.person_id === pid && f.link_status === status);
-          const capturedAt = arguments[1];
-          const first = (cur !== -1 && cur < capturedAt)
-            ? Math.min(capturedAt + 1, order.length)
-            : Math.max(0, Math.min(capturedAt, order.length));
-          for (const id of order.slice(first))
-            if (id !== arguments[0] && prov(id)) return id;
-          return null;
-        """, pick["pid"], pos0)
-        if pos0 is not None else None
-    )
     st = js(t, r"""
       const active = document.querySelector('.topbar nav button.active');
       const s = document.querySelector('.topbar-right select');
       const sel = document.querySelector('.tree-person.selected');
       const snap = window.__MOCK_SNAP;
-      const p = sel ? snap.persons.find(x => x.id === Number(sel.dataset.personId)) : null;
+      const pid = Number(arguments[0]);
       return {
         tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
         showDisabled: !!s?.disabled,
         locked: !!document.querySelector('.lock-btn.locked'),
         focus: !!document.querySelector('.focus-pane'),
         anchor: sel ? Number(sel.dataset.personId) : null,
-        anchorName: p ? p.name : null,
-        anchorHasNew: sel ? snap.faces.some(
-          f => f.person_id === Number(sel.dataset.personId) && f.link_status === 'provisional')
-          : false,
-        pos: arguments[1],
-        faceStatus: snap.faces.find(f => f.id === Number(arguments[0]))?.link_status ?? null,
+        provLeft: snap.faces.filter(
+          f => f.person_id === pid && f.link_status === 'provisional').length,
+        faceStatus: snap.faces.find(f => f.id === Number(arguments[1]))?.link_status ?? null,
       };
-    """, pick["fid"], navpos())
+    """, pick["pid"], pick["fid"])
     ok = (st["tab"] == "Review" and st["showDisabled"] is True and st["locked"] is True
-          and st["focus"] is False                  # the advance closed the split
-          and st["anchor"] is not None and st["anchor"] != pick["pid"]
-          and st["anchorHasNew"] is True            # handed over, not stranded
-          and want_next is not None and st["anchor"] == want_next
-          and st["pos"] is not None and pos0 is not None
-          and st["faceStatus"] == "confirmed")
-    record("C61 full-view accept advances the review (v3.93, §4.40 reach/§4.30)", ok,
-           f"{pick['pname']} (fid {pick['fid']}, pos {pos0}): "
-           f"tab={st['tab']!r} locked={st['locked']} focus={st['focus']} "
-           f"anchor={st['anchor']} ({st['anchorName']!r}) pos={st['pos']} "
-           f"want_next={want_next} faceStatus={st['faceStatus']!r}")
+          and st["focus"] is True                  # the split STAYS open
+          and st["anchor"] == pick["pid"]          # the anchor never moved
+          and st["provLeft"] == 0                  # drained…
+          and st["faceStatus"] == "confirmed")     # …and the verdict landed
+    record("C61 full-view accept lands in place (#388/rule 57)", ok,
+           f"{pick['pname']} (fid {pick['fid']}): tab={st['tab']!r} "
+           f"locked={st['locked']} focus={st['focus']} anchor={st['anchor']} "
+           f"provLeft={st['provLeft']} faceStatus={st['faceStatus']!r}")
 
 
 def _restart_session(holder):
@@ -8857,20 +8774,39 @@ def c83_person_pane_open_faces_back(t):
     Open faces in centre panel — opens the anchored person's faces in
     the centre's person view (the view a tree click produces; no new
     view type), and the toolbar's ← back button restores the view left
-    behind EXACTLY: the Rolls image detail (rule 37 anchors the pane on
-    the image's first-crop person) with its own anchor. The saved view
+    behind EXACTLY: the Rolls image detail with the pane's anchor kept
+    (#388, rule 57 — opening an image never re-anchors; the old first-
+    crop guess is retired). The saved view
     is one-deep and in-memory: a tab switch clears it, and a person view
     entered any other way has no back button. The text-field /
     refcrop-row right-clicks keep their own menus (vitest pins those)."""
     fresh(t)
     set_show_filter(t, "all")
+    # #388 (rule 57): opening a Rolls image no longer re-anchors the pane
+    # on the image's first crop — anchor one person explicitly first (a
+    # person WITH faces, so the pane menu's Open-faces entry is live)
+    anchored = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const p = snap.persons.find(x => x.name !== 'Rejected' &&
+        !/^unknown/i.test(x.name) &&
+        snap.faces.some(f => f.person_id === x.id));
+      return p ? {id: p.id, name: p.name} : null;
+    """)
+    if anchored is None:
+        record("C83 person pane Open faces + ← back (#382)", True,
+               "no named person holds faces — vacuous")
+        return
+    reveal_tree_person(t, anchored["id"])
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{anchored['id']}']").click()
+    time.sleep(1.0)
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
     time.sleep(1.0)
 
     # ── discovery: a branch with an image that qualifies for the flow —
-    # it has faces AND its first crop (rule 37's reading order: topmost
-    # y, then leftmost x, ties by face id) names a person, so opening it
-    # anchors the right pane on someone. Candidates are ordered by
+    # it has faces AND its first crop names a person (the discovery
+    # keeps its old shape; the crop no longer drives the anchor — #388).
+    # Candidates are ordered by
     # filename so the earliest ones are the likeliest to be mounted in
     # the bounded thumbs window.
     pick = js(t, r"""
@@ -8984,7 +8920,7 @@ def c83_person_pane_open_faces_back(t):
     def open_image():
         """double-click the target thumbnail (the DOM dispatch — the
         pointer-layer double_click deadlocks the X11 forwarding) and
-        wait for the image detail + the anchored person (rule 37)"""
+        wait for the image detail + the pane (its anchor kept, #388)"""
         ok = js(t, r"""
           const title = arguments[0];
           const th = [...document.querySelectorAll('.rolls-thumbs .img-thumb')]
@@ -9004,8 +8940,8 @@ def c83_person_pane_open_faces_back(t):
             time.sleep(0.2)
         return False
 
-    # ── phase A: the Rolls image detail, the pane anchored (rule 37),
-    #    and the pane's menu carries the ONE entry, enabled
+    # ── phase A: the Rolls image detail, the pane keeping its anchor
+    #    (#388), and the pane's menu carries the ONE entry, enabled
     if not open_image():
         record("C83 person pane Open faces + ← back (#382)", False,
                f"the image detail / anchored person never rendered ({target!r})")
@@ -9092,7 +9028,8 @@ def c83_person_pane_open_faces_back(t):
       return {first: btns[0]?.textContent ?? null, n: btns.length};
     """) if d else None
 
-    ok = (a == ["Open faces in centre panel::false"]
+    ok = (name_before == anchored["name"]      # the open never re-anchored
+          and a == ["Open faces in centre panel::false"]
           and entered and b is not None
           and b["first"] == "← back" and b["n"] == 3
           and b["cards"] > 0 and not b["detail"]
@@ -9202,7 +9139,7 @@ def main():
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
-    for fn in (r1_layout, r2_toggle_perf, c1_enter_stages_then_commits, c2_a_key_stages_then_commits, c3_bar_accept_commits, c4_noop_apply_feedback, c5_q4_stage_model, c6_esc_ordering, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_apply_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_staged_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_review_exhaust_skips_reviewed, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_bar_accept_selection_over_stage, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_focuses_person, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_step_from_empty_state, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_staged_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_advances_review, c62_one_ipc_transfer_per_action,
+    for fn in (r1_layout, r2_toggle_perf, c1_enter_stages_then_commits, c2_a_key_stages_then_commits, c3_bar_accept_commits, c4_noop_apply_feedback, c5_q4_stage_model, c6_esc_ordering, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_apply_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_staged_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_bar_accept_selection_over_stage, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_step_from_empty_state, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_staged_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
       c63_rolls_image_stepping, c64_roll_branch_reimport_recursive, c65_person_pane_merge_similar,
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,

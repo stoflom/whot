@@ -29,27 +29,6 @@ import type { Section } from "./components/FaceGrid";
     counting only the Show-filter-passing faces (§4.10). null = no
     visible crop or the crop's `person_id` is NULL → keep the current
     anchor (never cleared). */
-export function firstCropPerson(
-  snap: Snapshot | null,
-  imgId: number,
-  faceFilter: FaceFilter,
-): number | null {
-  if (!snap) return null;
-  let first: Face | null = null;
-  for (const f of snap.faces) {
-    if (f.image_id !== imgId) continue;
-    if (!matchesStatusFilter(f.link_status, faceFilter)) continue;
-    if (
-      first == null ||
-      f.y < first.y ||
-      (f.y === first.y && f.x < first.x) ||
-      (f.y === first.y && f.x === first.x && f.id < first.id)
-    )
-      first = f;
-  }
-  return first?.person_id ?? null;
-}
-
 /** the App view state that selects the section source. Declared here
     so the pure inputs stay structural — App keeps its own alias. */
 export type Mode = "review" | "rolls" | "person";

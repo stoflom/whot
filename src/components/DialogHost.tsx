@@ -111,7 +111,6 @@ interface Props {
   // the commit chain + verdicts (§4.44)
   commitPending: (all: Stage[], acceptIds?: number[], groupOps?: GroupOp[]) => Promise<void>;
   doReject: (ids: number[]) => void;
-  markExhaust: () => void;
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
   refresh: () => Promise<unknown>;
   changeFaceFilter: (f: FaceFilter) => void;
@@ -147,7 +146,7 @@ export default function DialogHost(p: Props) {
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
     confirmMerge, confirmFaceMerge, addPersonsToGroup, faceVisible,
-    commitPending, doReject, markExhaust, mutate, refresh, changeFaceFilter,
+    commitPending, doReject, mutate, refresh, changeFaceFilter,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
     setPickPersonDialog, setNoFacesDialog, setConfirmRemove, setSelPersons,
@@ -399,7 +398,9 @@ export default function DialogHost(p: Props) {
         <ConfirmRemoveDialog
           ids={confirmRemove}
           onConfirm={(ids) => {
-            markExhaust(); // #125: removing may empty the current person
+            // #388 (rule 57): no exhaust mark — removing the displayed
+            // person falls back to the status Overview via the
+            // setPersonId(null) below (the one unavoidable re-anchor)
             setConfirmRemove(null);
             setSelPersons((prev) => {
               const n = new Set(prev);

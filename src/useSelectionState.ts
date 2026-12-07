@@ -4,12 +4,26 @@
 // The face-selection layer (gui-design §4.44 round 2 stage 2, #293) —
 // ONE hook owns the `sel` state, its mirroring `selRef`, the
 // latest-selection anchor (`lastSelRef`, the #53 Ctrl-G fallback / #88
-// merge target) and the #69 range anchor, plus the whole ref-driven
-// handler family: `changeSel`, `toggle`, `toggleMany`, `rectToggle`,
-// `actionScope`, `selectOnly`, `rangeSelect` and `renderedIds`. Also
-// the tree's `selPersons` state (its #35/#62/#200 select logic — the
-// context confirm, the re-anchor, the mode routing — stays in App's
-// `handleTreeSelect`; only the state moves here).
+// merge target), the #69 range anchor and the #388 selection origin
+// (rule 57: the right pane anchors on the card that STARTED the
+// selection), plus the whole ref-driven handler family: `changeSel`,
+// `toggle`, `toggleMany`, `rectToggle`, `actionScope`, `selectOnly`,
+// `rangeSelect` and `renderedIds`. Also the tree's `selPersons` state
+// (its #35/#62/#200 select logic — the context confirm, the re-anchor,
+// the mode routing — stays in App's `handleTreeSelect`; only the state
+// moves here).
+//
+// #388 (rule 57) anchoring rules:
+//   - plain click (`selectOnly`) anchors the pane on the clicked card's
+//     person — a NULL person leaves it as it was;
+//   - ctrl/⌘-click (`toggle`) does NOT move the pane outside the focus
+//     split (inside it, §37's film-roll click still anchors via
+//     `followCrop`);
+//   - bulk ops (`toggleMany`) anchor on the first card in display
+//     order ONLY when the selection was empty — an extension never
+//     re-anchors;
+//   - shift-range (`rangeSelect`) never moves the pane (its fallback to
+//     `selectOnly` on a gone anchor is a plain click by definition).
 //
 // Identity per #98: every handler reads the live selection through
 // `selRef` — a selection change churns no callback identity, so
@@ -34,7 +48,8 @@ export interface SelectionDeps {
   closeSplitForFaces: (ids: number[]) => void;
   /** #201 (§4.37) — a crop click in the focus split follows the same
       plain-anchor rule as the overlay rects (#171): the right pane moves
-      to the clicked face's person; a NULL person_id leaves it as it was */
+      to the clicked face's person; a NULL person_id leaves it as it was.
+      Split-gated (App): ctrl-clicks anchor inside the split only */
   followCrop: (id: number) => void;
   /** #98: stable setter identity */
   setPersonId: (id: number | null) => void;
@@ -67,8 +82,21 @@ export function useSelectionState(deps: SelectionDeps) {
   selRef.current = sel;
   const lastSelRef = useRef<number | null>(null);
   // #69 — anchor + shift-click range selection over the rendered card
-  // order (sections render back-to-back, so ranges may span sections)
+  // order (sections render back-to-back, so ranges may span sections).
+  // NOTE: this is the RANGE anchor — re-set on every toggle by design;
+  // the pane-anchoring rule (#388, rule 57) lives in `anchorToFace`
+  // below and is driven by the selection ORIGIN, not by this ref.
   const anchorRef = useRef<number | null>(null);
+
+  // #388 (rule 57) — anchor the right pane on a face's person; a NULL
+  // person_id (legacy rows) leaves it untouched
+  const anchorToFace = useCallback(
+    (id: number) => {
+      const f = facesByIdRef.current.get(id);
+      if (f && f.person_id != null) setPersonId(f.person_id);
+    },
+    [facesByIdRef, setPersonId]
+  );
 
   // #123: a selection change INSIDE the context never asks — the
   // Apply → change → Apply loop is dialog-free by design
@@ -93,12 +121,17 @@ export function useSelectionState(deps: SelectionDeps) {
   );
   const toggleMany = useCallback(
     (ids: number[], on: boolean) => {
+      // #388 (rule 57): a bulk op anchors on the FIRST card in display
+      // order — but only when the selection was empty; extending an
+      // existing selection never re-anchors the pane
+      if (on && ids.length > 0 && selRef.current.size === 0)
+        anchorToFace(ids[0]);
       if (on && ids.length > 0) lastSelRef.current = ids[ids.length - 1];
       const n = new Set(selRef.current);
       ids.forEach((i) => (on ? n.add(i) : n.delete(i)));
       changeSel(n);
     },
-    [changeSel]
+    [changeSel, anchorToFace]
   );
   // #171 (§4.37) — a rect click in a full-image view toggles the
   // selection as before AND moves the right pane to that face's person:
@@ -110,10 +143,9 @@ export function useSelectionState(deps: SelectionDeps) {
   const rectToggle = useCallback(
     (id: number) => {
       toggle(id);
-      const f = facesByIdRef.current.get(id);
-      if (f && f.person_id != null) setPersonId(f.person_id);
+      anchorToFace(id); // #171 (§4.37): the rect's person owns the pane
     },
-    [toggle, facesByIdRef, setPersonId]
+    [toggle, anchorToFace]
   );
 
   // #49 (§4.14) — effective action scope: the active selection when the
@@ -132,16 +164,19 @@ export function useSelectionState(deps: SelectionDeps) {
       ).flatMap((s) => s.faceIds),
     [splitImageId, sectionsRef, sectionsForImageRef]
   );
-  // plain click: select just this card, drop the anchor
+  // plain click: select just this card, drop the range anchor — and the
+  // pane anchors on the clicked card's person wherever the card is
+  // (#388, rule 57: a plain click is an explicit selection act; the
+  // split-gated `followCrop` covers ctrl-clicks only)
   const selectOnly = useCallback(
     (id: number) => {
       anchorRef.current = id;
       closeSplitForFaces([id]);
-      followCrop(id); // #201 (§4.37): the right pane follows the crop
+      anchorToFace(id);
       lastSelRef.current = id;
       changeSel(new Set([id]));
     },
-    [closeSplitForFaces, followCrop, changeSel]
+    [closeSplitForFaces, anchorToFace, changeSel]
   );
   // shift-click: the contiguous range anchor…clicked card; the anchor
   // stays put so repeated shift-clicks re-anchor the same start, the
