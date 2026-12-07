@@ -1,7 +1,7 @@
 // #331 — the top bar subtree, extracted verbatim from App.tsx's render
 // (the header element: the mark, the three mode tabs, the busy roller,
 // the global Show filter + padlock, the DB-wide status totals and the
-// ↻ / ? / ⚙ buttons). App stays the state owner — the props ARE the
+// ↻ / ? / ⚙ / About buttons). App stays the state owner — the props ARE the
 // existing values and callbacks, relocated; no behaviour change. The
 // contract suite (C1–C74) pins the surface.
 import type { FaceFilter } from "../viewFilters";
@@ -32,6 +32,7 @@ interface Props {
   setError: (e: string | null) => void;
   setHelpOpen: (v: boolean) => void;
   setSettingsOpen: (v: boolean) => void;
+  setAboutOpen: (v: boolean) => void;
 }
 
 export default function TopBar({
@@ -51,6 +52,7 @@ export default function TopBar({
   setError,
   setHelpOpen,
   setSettingsOpen,
+  setAboutOpen,
 }: Props) {
   return (
     <header className="topbar">
@@ -183,6 +185,10 @@ export default function TopBar({
         </button>
         <button className="ghost" onClick={() => setSettingsOpen(true)} title="Settings">
           ⚙
+        </button>
+        {/* #383 (rule 55): the About button — ABOUT.txt + app version */}
+        <button className="ghost" onClick={() => setAboutOpen(true)} title="About WhoT">
+          About
         </button>
       </span>
     </header>

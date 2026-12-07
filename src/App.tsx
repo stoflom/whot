@@ -470,6 +470,8 @@ export default function App() {
   const [envOpen, setEnvOpen] = useState(false);
   // v12.2 (#279) — the ? help screen (top-bar ghost button beside ⚙)
   const [helpOpen, setHelpOpen] = useState(false);
+  // #383 (rule 55) — the About screen (top-bar button: ABOUT.txt + version)
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // #132: the info toast survives the action that raised it and clears on
   // the NEXT user action — capture phase, so it beats any child handler
@@ -3128,6 +3130,7 @@ export default function App() {
         refresh={refresh}
         setError={setError}
         setHelpOpen={setHelpOpen}
+        setAboutOpen={setAboutOpen}
         setSettingsOpen={setSettingsOpen}
       />
 
@@ -3549,6 +3552,7 @@ export default function App() {
         exportImage={exportImage}
         edit={edit}
         helpOpen={helpOpen}
+        aboutOpen={aboutOpen}
         settingsOpen={settingsOpen}
         envOpen={envOpen}
         noDb={noDb}
@@ -3592,6 +3596,7 @@ export default function App() {
         setExportImage={setExportImage}
         setEdit={setEdit}
         setHelpOpen={setHelpOpen}
+        setAboutOpen={setAboutOpen}
         setSettingsOpen={setSettingsOpen}
         setEnvOpen={setEnvOpen}
         setContextConfirm={setContextConfirm}

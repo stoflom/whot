@@ -2103,7 +2103,7 @@ def c15_merge_dialog_scroll(t):
       const rules = [...sheet.cssRules];
       const bad = [];
       if (rules.length === 0) bad.push('no rules parsed');
-      else if (rules.at(-1).selectorText !== '.merge-spacer')
+      else if (!rules.at(-1).selectorText.startsWith('.dialog.about'))
         bad.push('sheet stops at ' + rules.at(-1).selectorText);
       const btn = document.querySelector('button.merge-open');
       if (btn) btn.click();
@@ -2134,7 +2134,7 @@ def c15_merge_dialog_scroll(t):
     ok = not m["bad"]
     record("C15 merge dialog: sheet fully parsed, #126 cap + scroll list + pinned footer (v3.34/#137)",
            ok, "; ".join(m["bad"]) if m["bad"]
-           else f"last rule .merge-spacer; cap {m['m']}")
+           else f"sheet parsed to the final rule (.dialog.about); cap {m['m']}")
 
 
 def c21_show_filter_in_topbar(t):
@@ -9101,6 +9101,41 @@ def c83_person_pane_open_faces_back(t):
            f"reentered={reentered} review={d} person={d2}")
 
 
+def c84_about_screen(t):
+    """#383 (rule 55, v25.0): the About screen — the top-bar About button
+    opens a dialog carrying the ABOUT.txt statement and the app version
+    from package.json, and the close button dismisses it."""
+    fresh(t)
+    js(t, "[...document.querySelectorAll('header button')]"
+          ".find(b => b.title === 'About WhoT').click();")
+    time.sleep(0.8)
+    dlg = js(t, r"""
+      const d = document.querySelector('.dialog.about');
+      if (!d) return null;
+      return {
+        title: d.querySelector('h3') ? d.querySelector('h3').textContent.trim() : null,
+        version: d.querySelector('.version') ? d.querySelector('.version').textContent.trim() : null,
+        statement: d.querySelector('.about-text') ? d.querySelector('.about-text').textContent : '',
+      };
+    """)
+    opened = (dlg is not None
+              and dlg["title"] and "WhoT" in dlg["title"]
+              and dlg["version"] and dlg["version"].startswith("v")
+              and "Copyright" in dlg["statement"]
+              and "Apache License, Version 2.0" in dlg["statement"])
+    # the close button dismisses the dialog
+    if opened:
+        js(t, """
+          [...document.querySelectorAll('.dialog.about .dialog-actions button')]
+            .find(b => b.textContent.trim() === 'close').click();
+        """)
+        time.sleep(0.8)
+    closed = js(t, "return !document.querySelector('.dialog.about');")
+    record("C84 About screen (#383)", opened and closed,
+           f"dlg={{title: {dlg and dlg['title']!r}, version: {dlg and dlg['version']!r}, "
+           f"statement: {len(dlg and dlg['statement'] or '')} chars}} closed={closed}")
+
+
 def r3_tree_commit_ms(t):
     """#365/#369: interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -9168,7 +9203,8 @@ def main():
       c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane,
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
       c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
-      c82_film_roll_window_scrolls, c83_person_pane_open_faces_back, r3_tree_commit_ms):
+      c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
+      c84_about_screen, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

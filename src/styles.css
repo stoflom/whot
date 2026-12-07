@@ -1261,3 +1261,19 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
 }
 .merge-foot .input-group { flex: 1 1 12rem; min-width: 0; }
 .merge-spacer { flex: 1; }
+/* #383 (rule 55): the About dialog — the ABOUT statement scrolls under
+   the same 86vh cap the other long dialogs use, never the chrome */
+.dialog.about { max-height: 86vh; overflow-y: auto; }
+.dialog.about .version { margin: 0; font-size: 0.9rem; letter-spacing: 0.02em; }
+.dialog.about .about-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--dim);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

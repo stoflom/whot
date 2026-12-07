@@ -1,7 +1,7 @@
 // #331 — the dialog host subtree, extracted verbatim from App.tsx's
 // render: every overlay the app opens — the merge cluster (similar /
 // into / face-level / add-group), the annotated-export dialog, the
-// shared Edit dialog, the chrome dialogs (help / settings / env), the
+// shared Edit dialog, the chrome dialogs (help / settings / env / about), the
 // #295 context-confirm guard, the Person-mode guard dialogs, the
 // remove confirmation, the context menu and the two toasts. App stays
 // the state owner — the props ARE the existing values and callbacks,
@@ -39,6 +39,7 @@ import AddGroupDialog from "./AddGroupDialog";
 import AnnotatedExportDialog from "./AnnotatedExportDialog";
 import EditDialog from "./EditDialog";
 import HelpDialog from "./HelpDialog";
+import AboutDialog from "./AboutDialog";
 import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ContextConfirmDialog from "./ContextConfirmDialog";
@@ -67,6 +68,7 @@ interface Props {
   edit: EditState | null;
   // chrome + guards
   helpOpen: boolean;
+  aboutOpen: boolean;
   settingsOpen: boolean;
   envOpen: boolean;
   noDb: boolean;
@@ -118,6 +120,7 @@ interface Props {
   setExportImage: Dispatch<SetStateAction<ImageRow | null>>;
   setEdit: Dispatch<SetStateAction<EditState | null>>;
   setHelpOpen: Dispatch<SetStateAction<boolean>>;
+  setAboutOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setContextConfirm: Dispatch<SetStateAction<{ fn: () => void } | null>>;
@@ -135,7 +138,7 @@ interface Props {
 export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
-    exportImage, edit, helpOpen, settingsOpen, envOpen, noDb, contextConfirm,
+    exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb, contextConfirm,
     pickPersonDialog, noFacesDialog, confirmRemove, menu, pending, sel,
     selRef, pendingRef, personId, faceFilter, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
@@ -143,7 +146,7 @@ export default function DialogHost(p: Props) {
     confirmMerge, confirmFaceMerge, addPersonsToGroup, faceVisible,
     commitPending, doReject, markExhaust, mutate, refresh, changeFaceFilter,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
-    setEdit, setHelpOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
+    setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
     setPickPersonDialog, setNoFacesDialog, setConfirmRemove, setSelPersons,
     setPersonId, setMode, setPending, setInfo, setError,
   } = p;
@@ -325,6 +328,7 @@ export default function DialogHost(p: Props) {
         />
       )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
       {settingsOpen && snap && (
         <SettingsPopover
           settings={snap.settings}

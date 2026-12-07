@@ -25,6 +25,8 @@ matching Ch. 0.3's tour.*
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
 - **`?`** — the keyboard and mouse shortcut list.
+- **About** — the About dialog: the project's statement (licence, warranty
+  disclaimer) and the app version (Ch. 0).
 - **⚙** — the settings popover: the image and directory viewer programs,
   the similarity threshold used for grouping, the number of reference
   faces kept per person, and **environment…**, the dialog that shows where
@@ -143,6 +145,8 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
 - **No database yet** — first-run dialog offering to build the record
   store and import the first roll in one flow (Ch. 1.1).
 - **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom.
+- **About** — the About dialog: the project's statement and the app version
+  (the version WhoT reports in its window and its package).
 
 ## 5.8 Messages
 

@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 24.0** (#382; v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 25.0** (#383; v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -3090,6 +3090,30 @@ the image's person) or the full-image focus mode.
   pane menu → the person view with the back button → back restores the
   image detail and its anchor; the tree-selected person view has no
   back button; navigating away clears it.
+
+**55. (v25.0, #383) The About screen — the project's statement and the
+app version.** A ghost **About** button sits in the top bar's right corner
+beside the ? / ⚙ pair and opens a
+dedicated modal **About** dialog. It carries TWO things, and nothing
+else: the contents of `ABOUT.txt` (the project's public statement — copyright,
+warranty disclaimer, Apache-2.0 grant) and the app version, read from
+`package.json` (the tracked version the Tauri bundle must match).
+
+- **The surface**: a `.dialog.about` modal — title row with the app
+  name (whoT Face Manager) and a `v<version>` line, the ABOUT text in a
+  scrollable `pre` (the same 86vh cap
+  and scroll-under-the-chrome pattern as the environment dialog), and a
+  **close** button. Esc and click-away dismiss, like every other dialog.
+- **Sources**: `ABOUT.txt` is bundled via Vite's `?raw` import and the
+  version via a `package.json` import — both are build-time constants,
+  so the dialog can never drift from what the repo ships. No new IPC,
+  no new state beyond the boolean.
+- **Implementation (§4.44)**: the dialog stays a component
+  (`AboutDialog.tsx`); App owns `aboutOpen` and passes it down with the
+  rest of the Chrome props. A co-tested pin covers the statement, the
+  version and the dismissal paths (AboutDialog.test.tsx).
+- **gui-mock**: C84 pins the top-bar About button opening the dialog
+  (statement + version visible) and closing it.
 
 ## 5. Related documents
 
