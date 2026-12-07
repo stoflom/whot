@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 round 2 stage 2 (#293) — the face-selection layer hook,
 // co-located like useFaceDrag: a renderHook probe drives the handler
 // family through synthetic calls and pins the state/ref contract (the

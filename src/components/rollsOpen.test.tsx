@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #265 — the Rolls tree's open state is session state owned by App: the
 // pane renders it from props (opening a roll's grid unmounts the pane;
 // returning must show the tree the way it was) and a header toggle

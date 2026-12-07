@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #262/#270 (§4.21) — the description type-ahead: the vocabulary
 // (the distinct description TAGS — pipe-separated tokens — of the
 // snapshot's faces, most-used first, ties by name, count as the row

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #275 (gui-design v11.3) — the ONE full-image header bar: both
 // full-image surfaces render it (path + Copy, the mode-scoped ‹ n/m ›
 // cluster, the ⟳/⟲ stored rotation, close/back) instead of their two

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #331 — the dialog host subtree, extracted verbatim from App.tsx's
 // render: every overlay the app opens — the merge cluster (similar /
 // into / face-level / add-group), the annotated-export dialog, the

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #303 (gui-design v18.2, rule 52) — the environment dialog: the
 // machine's configuration in one place. The environment keys that
 // #302 merged into whotrc.json's `env` object (backend-design §2) as

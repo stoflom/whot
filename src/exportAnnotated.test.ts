@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #298 (gui-design v16.0, rule 51) — the annotated-image export's
 // PURE parts: the dimension math (rotation + max-dimension cap), the
 // default name, the status palette, the display-space overlay specs

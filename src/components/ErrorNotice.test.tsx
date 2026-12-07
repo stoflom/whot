@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #268 — CopyButton is the shared §4.26 copy affordance (exported so
 // the full-image headers can put the original's full path on the
 // clipboard). Verifies the render + clipboard contract.

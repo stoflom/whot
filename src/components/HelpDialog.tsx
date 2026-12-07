@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // v12.2 (#279) — the ? help screen: the shortcuts list moved out of the
 // settings popover (it crowded the popover's value fields; §4.48). A
 // plain modal dialog like every other overlay: registers with the

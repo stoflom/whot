@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """#236/#237 — the dump sanitizer: the gui-mock snapshot carries no personal data.
 
 Contract: test/gui-mock/README.md -> "Sanitization". The sanitizer is a

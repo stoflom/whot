@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // v13.0 (#287) — the anchored Merge Similar route (the person detail
 // panel): the same §4.28 triage dialog scoped to ONE person (only its
 // cluster is listed, titled `Similar to "name"`, the empty state names

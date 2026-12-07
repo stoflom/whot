@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """annotation_snapshot.py — one-off export/restore of manual annotations.
 
 Supports the schema v1.7 drop & recreate (#165, gui-design §4.35; AGENTS.md: no

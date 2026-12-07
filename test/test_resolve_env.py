@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """dbutil.resolve_env / user_config_path — the #302 environment source
 of record: a `.env` in the project root wins; otherwise the user
 whotrc.json's `env` object is read and expanded with the same `${VAR}`

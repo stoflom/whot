@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #172 (gui-design §4.38) — the person pane's staged group-list edits.
 // Pure logic: one staged op per row gesture, each mirroring one
 // `move_persons_between_groups` call (§4.16) — `from=""` adds a

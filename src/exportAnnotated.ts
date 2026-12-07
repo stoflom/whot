@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #298 (gui-design v16.0, rule 51) — the annotated-image export:
 // the full image with every visible face's rectangle + person-name
 // label baked into the pixels (#353: optionally a number chip plus a

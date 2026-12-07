@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #272 (gui-design v11.1) — `open_roll` opens the directory CONTAINING
 //! the image file in the file manager: `db::image_file_dir` is the parent
 //! of `images.primary_path` (a recursive roll import places the file in a

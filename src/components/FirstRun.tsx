@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { useState } from "react";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import Dialog from "./Dialog";

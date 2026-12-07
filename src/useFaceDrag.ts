@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #135/#136 (rule 34) + #260 — the centre pane's face-drag state machine,
 // factored out of App.tsx into a co-tested hook. The pure payload/merge
 // rules stay in faceDrop.ts; this owns the STATE (the live payload + the

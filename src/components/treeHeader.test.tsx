@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #261 (gui-design 6.1) — the left-pane top bar re-org: the header is
 // two rows — row 1 the person filter (search) input filling the row's
 // width with a Clear (✕) button at its right end; row 2 the ⌃/⌄ roll

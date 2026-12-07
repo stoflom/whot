@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { invoke } from "@tauri-apps/api/core";
 import { decodeImageBatch } from "./imageBatch";
 import { LruCache, revokeUrlAfterGrace } from "./lruCache";

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #365 — the bounded-window person-tree rule (gui-design v23.0, rule 31):
 // the tree flattens to a linear visible-row list and mounts only the rows
 // in and just beyond the viewport. PURE math + flatten correctness.

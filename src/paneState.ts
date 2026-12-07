@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (gui-design v3.94, #206 stage 2) — the session pane widths (#34)
 // and the §4.39 Rolls browsing centre width (#174) as a hook: App keeps
 // the named state it always had, the layout rules live here.

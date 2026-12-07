@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #226 (F-M7) — the ImportPane poll schedule. The pane used to tick
 // get_import_status every 300 ms for its whole open lifetime, running or
 // not; the schedule is now a pure function of the last observed run

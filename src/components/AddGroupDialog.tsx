@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Person } from "../api";
 import { normalizeGroupPath } from "../groupList";
 import type { SuggestOption } from "./PathTypeahead";

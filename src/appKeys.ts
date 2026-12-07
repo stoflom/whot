@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #258 — App's global keyboard dispatcher and its §-Q8 Esc stack,
 // relocated byte-for-byte from App.tsx into ONE co-tested hook.
 //

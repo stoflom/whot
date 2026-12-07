@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #383 (gui-design v25.0, rule 55) — the About screen's contract: the
 // ABOUT.txt statement renders (verbatim-ish — same source the app
 // ships as the public statement), the app version from package.json

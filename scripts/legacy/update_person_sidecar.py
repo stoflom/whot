@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 import re
 import sqlite3
 from collections import defaultdict

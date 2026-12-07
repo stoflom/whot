@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #297 (gui-design rule 50, v15.0) — the thin persistence hook: the ONE
 // restore effect (ids validated against the first snapshot; the #176
 // boot-guard suppression) and the throttled saves. App keeps only

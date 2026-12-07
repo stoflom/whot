@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared stdlib-only helpers for the WhoT scripts.
 
 The .env reader, the read-only connection, the coverage warning, the

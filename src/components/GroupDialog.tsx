@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useState } from "react";
 import PathTypeahead, { type SuggestOption } from "./PathTypeahead";
 import Dialog from "./Dialog";

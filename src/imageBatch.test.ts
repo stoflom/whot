@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #212 — the image-batch wire format.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

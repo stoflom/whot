@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * #138 (§4.30, Q8 stack): "An open modal owns the keyboard".
  *

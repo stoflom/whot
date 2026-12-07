@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #99 (gui-design §4.10 / §4.9) / #165, #305 — the persons-mode display
 // switches, as pure helpers: the 4-state face-status filter that replaces
 // show_rejected (`all` = every face, including rejected), the tree

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #203/#264 (gui-design §4.40) — the centre GRID keeps its scroll place
 // across any leave-and-return: the place is saved while the grid is on
 // screen (while `active`), and restored whenever the grid RETURNS

@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 # dbutil's shared §4.35 re-seat — the ONE implementation (#335).
 # reseat_persons used to have a divergent bulk copy in import_roll.py
 # (same rule cited, no insert-first, no reject-bin guard); the unify-on-

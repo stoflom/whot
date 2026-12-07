@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Unit tests for the pure parts of scripts/import_roll.py.
 
 Run: python3 -m unittest discover -s test

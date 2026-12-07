@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 round 2 stage 4 (#295) — the guard/confirm dialog surfaces'
 // copy + button contracts, co-located per component. Pins the rule 43
 // string rule (product language — no §-sections, no #issues in the

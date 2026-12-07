@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The #176 (§4.41) Person-mode guard dialogs (gui-design §4.44 round 2
 // stage 4, #295) — the no-anchor pointer (single Close, modeless — the
 // tree under it stays clickable) and the sticky-person guard (the Show

@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for scripts/cli_console.py and the §10 console contract (#79).
 
 Run: python3 -m unittest discover -s test

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (gui-design v3.94, #206 stage 4) — the context-menu compositions
 // as PURE functions returning MenuGroup[]: the face card menu (#32,
 // §4.14/§4.24), the right-pane thumbnail menu (§4.39) and the

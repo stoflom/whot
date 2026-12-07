@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type {
   FocusEvent as ReactFocusEvent,

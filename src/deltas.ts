@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #281 — the pure half of the #219 delta protocol: applying a `Delta` to
 // a `Snapshot` (upsert touched rows, drop removed persons) and the
 // exact staleness predicate. Extracted from App so both are unit-tested

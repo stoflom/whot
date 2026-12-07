@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 round 2 stage 3 (#294) — the backend sync hook, co-located like
 // appKeys.ts: a renderHook probe against a MOCKED `./api` seam pins the
 // cold-load #185 routing (error vs the §4.36 first-run case), the #219

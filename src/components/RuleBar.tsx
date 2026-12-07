@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #101 (§4.30): the bar's actions ALWAYS act on the selection and never
 // confirm (Q2/Q9) — the Edit dialog's scope selector is the only
 // object-vs-selection disambiguation. Selection actions grey out at

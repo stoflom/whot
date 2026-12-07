@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for scripts/harvest_legacy.py (design §8, staging schema v1.0).
 
 Run: python3 -m unittest discover -s test

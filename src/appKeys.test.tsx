@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #258 — the global keyboard dispatcher + Q8 Esc stack moved out of
 // App.tsx into appKeys.ts (the 15-property keyRef double literal is
 // now the ONE `input` object). This mirrors the dialogKeys /

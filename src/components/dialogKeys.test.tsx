@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #248 — the three dialogs that own the keyboard (useOwnsKeyboard) must
 // each install their own window-level Escape listener: App's Esc stack
 // bails out while ANY overlay owns the keyboard, so a dialog without its

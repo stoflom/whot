@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """pathmap.py — legacy path-map file for harvest + import (scripts-design §8.6).
 
 Rewrites legacy path prefixes (`D:/LIVE`, old NAS roots) onto the local

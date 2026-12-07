@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #174 (gui-design §4.39) — image selection over the branch thumbnails.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

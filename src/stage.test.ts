@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #101 (gui-design §4.24) — the stage/commit model behind grid editing.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

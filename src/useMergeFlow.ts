@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The merge engine (gui-design §4.44 round 2 stage 5, #296) — ONE hook
 // owns the merge state and its ordering: the #88/#287 triage
 // (`mergeOpen`/`mergeAnchor` — null = the tree route, non-null = the

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #374 (gui-design v23.4) — ONE shared clock for every windowed surface.
 // The centre grid and the tree each ran an independent forever 120 ms
 // timeout even while idle or hidden (8+ wakeups/s for no work), and each

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 # run_tests.sh — run the WhoT test suites, summarize results, clean up.
 #
 # Mirrors .github/workflows/ci.yml:

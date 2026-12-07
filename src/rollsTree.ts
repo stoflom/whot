@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #226 (F-M5) — the Rolls pane's hierarchy maths, extracted pure from
 // RollsPane.tsx. buildTree is verbatim; rollupIndex fuses the old
 // per-render recursive passes (rollup + hasListed + the sorted-children

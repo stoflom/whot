@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Serve the built WhoT frontend with the Tauri mock backend injected.
 
 Requires a fresh build first:  npm run build   (writes dist/).

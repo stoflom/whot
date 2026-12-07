@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #283 (N8) — the memo(SectionView) comparator, unit-tested at the
 // component level: identical props (same section object, same handler
 // identities, same signatures) ⇒ equal (the section re-renders nothing),

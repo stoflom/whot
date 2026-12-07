@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Dump the WhoT faces.db snapshot into snap.json for the Tauri mock backend.
 
 Read-only: the database is opened with mode=ro and never written to.

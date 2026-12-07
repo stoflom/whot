@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #326 — the ONE dialog chrome: every modal overlay renders through
 // this wrapper so assistive tech sees a real dialog (role="dialog",
 // aria-modal, aria-label from the title) instead of an unnamed div.

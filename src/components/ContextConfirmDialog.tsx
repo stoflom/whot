@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The #123 context-change guard dialog (gui-design §4.44 round 2
 // stage 4, #295) — the copy + button contract as a dedicated
 // component. The open/close decision and the accept/discard actions

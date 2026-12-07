@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #326 — the shared Dialog wrapper: a real dialog to assistive tech
 // (role="dialog", aria-modal, aria-label from the title), initial focus
 // moved inside, Tab trapped inside, focus restored on close, and the

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 round 2 stage 5 (#296) — the merge engine, co-located like the
 // other round-2 modules: a renderHook probe against a mocked `./api`
 // pins the §4.28 refusals and no-ops (the UnknownN target, the

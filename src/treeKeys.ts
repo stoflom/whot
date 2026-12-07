@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #333 — the ONE APG roving-tabindex tree-key handler. #255 put the
 // pattern on the person tree's rows/branches, the Rolls pane's branch
 // headers and the pane dividers; two near-identical implementations

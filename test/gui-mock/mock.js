@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Tauri mock backend for the WhoT GUI (test/gui-mock).
 //
 // In-memory emulation of the backend commands the Review flow uses, seeded

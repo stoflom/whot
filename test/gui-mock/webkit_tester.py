@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 # WebKit tester for the WhoT gui-mock suite (#170).
 #
 # Drop-in counterpart of the firefox-testing skill's FirefoxTester: the

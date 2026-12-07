@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #266 (gui-design §4.35) — the RejectedN cluster-person name family:
 // `Rejected` + digits, case-insensitive (the backend's
 // `is_rejected_cluster_name` parse rule, mirrored here so the family

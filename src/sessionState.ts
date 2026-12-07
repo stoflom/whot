@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #297 (gui-design rule 50, v15.0) — session persistence: the session-state
 // set (§3/§4.39) survives an app restart via localStorage. This module is
 // PURE — the versioned (de)serialiser and the snapshot validator. The

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { describe, expect, it } from "vitest";
 import { faceDragLive, faceDragPayload, faceMergePlan } from "./faceDrop";
 

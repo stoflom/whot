@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #212 — a tiny LRU map for the image caches: entries evict in
 // least-recently-used order once `max` is exceeded (Map iteration order
 // IS insertion order; a `get`/`set` of a live key refreshes it). The

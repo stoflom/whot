@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (#206 stage 4) — the context-menu compositions are pure; this
 // suite pins the rules the three menus run on:
 //   #49/§4.14  the multi-scope label suffixes + one-face-only entries

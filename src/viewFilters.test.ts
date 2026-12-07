@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #99 (gui-design §4.10 status filter / §4.9 Description mode).
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

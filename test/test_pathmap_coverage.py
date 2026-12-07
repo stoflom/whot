@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for scripts/pathmap.py and the coverage threshold (#83/#85).
 
 Run: python3 -m unittest discover -s test

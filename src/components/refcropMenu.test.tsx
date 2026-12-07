@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // v14.0 (#288) — the person detail pane's reference images (refcrops)
 // are interactive: the row's context menu (Select in grid, Open full
 // image, Open roll, Open roll path, Remove reference face) and the

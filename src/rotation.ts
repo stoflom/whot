@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #122 (gui-design rule 32) — display-rotation math, shared by the
 // renderer and the #118 import box transform:
 //

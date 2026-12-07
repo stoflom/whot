@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #298 (gui-design v16.0, rule 51) — the annotated-image export
 // dialog: file type (PNG/JPEG/WebP), size (original or a max
 // dimension) and the save path (native save dialog to browse). The

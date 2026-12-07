@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #167 — the import runner: spawn/monitor/kill `scripts/import_roll.py`
 //! as an independent child process + the `scan_import_dir` fs probe.
 //! Behaviour rules: docs/gui-design.md §4.36; structure:

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #194 (gui-design §4.25) — where a ‹ › step starts when the anchored
 // person is not in the current step list. Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

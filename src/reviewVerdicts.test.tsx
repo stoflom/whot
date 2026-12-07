@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #222 (F-H3) — the review-verdict hook keeps a stable callback identity
 // across a person advance / tree select in Review: the #98 chain
 // markExhaust → doAccept/doReject → faceMenu → gridHandlers must not

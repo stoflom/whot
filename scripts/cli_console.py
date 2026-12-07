@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """cli_console.py — shared CLI console for all WhoT scripts (scripts-design §10).
 
 One contract, four scripts:

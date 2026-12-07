@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #174 (gui-design §4.39) — image multi-select over the right-pane
 // branch thumbnails: the §4.23 anchor pattern over images — a plain
 // click selects just that thumb and moves the anchor, ctrl/⌘ toggles

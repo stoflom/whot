@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """import_harvested.py — attach harvested persons to existing faces (design §9).
 
 Merges one harvest staging DB (§8, schema v1.2) into a **vacuumed copy** of

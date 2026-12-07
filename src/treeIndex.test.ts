@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #223 (F-M1/F-M2) — the person tree's index pass. The suite pins the
 // extraction's contract: buildTree's placement/sort rules are verbatim
 // (they moved from PersonTree.tsx), and the index (one post-order pass)

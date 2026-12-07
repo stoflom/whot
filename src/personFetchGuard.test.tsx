@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #246 — the person fetches in App (personFaceClusters / getRefcrops)
 // must not let a LATE fetch land: the cleanup revokes the in-flight
 // promise, so person A's clusters can never render in person B's view.

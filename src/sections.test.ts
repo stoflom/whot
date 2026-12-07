@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (gui-design v3.94) — the centre-pane section derivations are
 // pure; this suite pins the grouping rules the grid runs on:
 //   §4.24  the image detail / focus film roll (by person, Show-filtered)

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #307 (v19.0) follow-up — the blur-proof commit buttons (dialog Accept,
 // pane "Update person") never blur the focused field, so the group list's
 // pending drafts (the add row, an inline re-home) must be FLUSHED into

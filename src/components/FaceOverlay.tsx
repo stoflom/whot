@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import type { Face } from "../api";
 import { useRotatedImage, imagePreview } from "../hooks";

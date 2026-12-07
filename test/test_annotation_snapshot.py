@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for scripts/annotation_snapshot.py (schema v1.6 export/restore).
 
 Run: python3 -m unittest discover -s test

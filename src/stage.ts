@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #101 (gui-design §4.24) — the stage/commit model behind grid editing:
 // Apply stages a change on a scope of faces (screen only), Accept
 // commits it. Everything here is pure so the contract is unit-testable.

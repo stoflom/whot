@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The About screen (#383): the project's ABOUT statement and the app
 // version, in one dialog. The text is bundled from ABOUT.txt (the file
 // the repo ships as the public statement) and the version from

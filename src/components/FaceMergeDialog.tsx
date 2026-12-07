@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect } from "react";
 import type { Person } from "../api";
 import type { FaceMergePlan } from "../faceDrop";

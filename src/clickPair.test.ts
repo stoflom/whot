@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (#206 stage 2) — the pane layout rules and the #191 click-pair
 // decision, extracted from App for testability (pure, DOM-light).
 // The wiring itself runs against the WebKitGTK window in gui-mock

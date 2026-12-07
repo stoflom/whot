@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """fix_status_groups.py — one-off #165 data fix: v1.6 → v1.7 in place.
 
 Upgrades a long-lived v1.6 `faces.db` to the v1.7 status-group layout

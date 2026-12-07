@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #221 (F-H1) — the rotated-image cache is now a Blob-URL LRU (the old
 // cache was a plain Map of base64 data URLs that was never evicted — the
 // only round-2 finding that could leak into OOM territory over a long

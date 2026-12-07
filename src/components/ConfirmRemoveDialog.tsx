@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The person-removal confirm (gui-design §4.44 round 2 stage 4, #295)
 // — the #165/§4.13 informational copy and the #266 wording as a
 // dedicated component; the removal action (the exhaust mark, the

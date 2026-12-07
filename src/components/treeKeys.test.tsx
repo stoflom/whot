@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #255 — keyboard accessibility for the three mouse-only controls: the
 // PersonTree branch nodes + person rows and the RollsPane branch headers
 // each now speak the APG tree pattern (role / aria / roving tabindex) and

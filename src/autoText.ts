@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #67: fields pre-filled with *auto-generated* text (the importer's
 // UnknownN clusters) should be replaced wholesale — on focus and on
 // click, for as long as the value is still auto-generated. The user

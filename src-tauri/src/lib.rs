@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! WhoT Face Manager — Tauri command surface (README.md "Tauri commands";
 //! architecture: docs/backend-design.md, behaviour rules: docs/gui-design.md §4).
 //!

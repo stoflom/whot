@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #303 (gui-design v18.2, rule 52) — the environment dialog's
 // contract: the prefill from the resolved env, the header contract
 // (mode/config/db + the .env override warning), the save round-trip

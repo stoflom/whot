@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #234 (gui-design rule 45) — the optimistic verdict flip. The flip is
 // the pre-IPC status change that makes the acted-upon cards respond at
 // click time; the §219 delta overwrites the flipped rows on arrival and

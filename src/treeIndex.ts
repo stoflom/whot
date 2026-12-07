@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #223 (F-M1/F-M2, round-2 perf) — the person tree's index pass. The
 // tree structure (buildTree) and the two queries App and the pane run
 // over it live here as PURE functions:

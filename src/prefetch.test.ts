@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #257 — the advance-target prefetch cache: bounded (an #212-style
 // LruCache — a long browsing session no longer leaks) and typed (a
 // discriminated union over the `c|`/`r|` namespaces — no `as` casts).

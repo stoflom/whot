@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #331 — the top bar subtree, extracted verbatim from App.tsx's render
 // (the header element: the mark, the three mode tabs, the busy roller,
 // the global Show filter + padlock, the DB-wide status totals and the

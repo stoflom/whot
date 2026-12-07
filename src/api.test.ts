@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #227 — the api.ts image-batch re-request loop: a byte-capped backend
 // response defers ids instead of losing them, a single-id miss is cached
 // as "no blob", and an all-missing batch costs exactly one IPC call.

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { Person, Settings } from "../api";
 import { aliasesToText, clusterPersons, textToAliases, type MergeCluster } from "../nameCluster";

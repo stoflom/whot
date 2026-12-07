@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The face-selection layer (gui-design §4.44 round 2 stage 2, #293) —
 // ONE hook owns the `sel` state, its mirroring `selRef`, the
 // latest-selection anchor (`lastSelRef`, the #53 Ctrl-G fallback / #88

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (gui-design rule 44) + round-2 session 4 (#222) — the
 // review-verdict callbacks leave App as a hook module. The #98 identity
 // rule is preserved by construction: the callbacks read the person

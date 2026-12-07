@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #135/#136 (rule 34) — face drag & drop: the drag-payload rule and the
 // face-level merge plan. Pure — unit-tested in faceDrop.test.ts.
 

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #262 (§4.21) — the Edit dialog's Description field has type-ahead over
 // the existing description tags: substring match, pick inserts the tag,
 // and in `|` add mode the leading `|` is stripped for matching and a

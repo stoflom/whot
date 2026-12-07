@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #226 (F-M6) + #283 (N8) — the pane-drag throttle: raw `mousemove`
 // events coalesce into at most ONE state update per animation frame (the
 // old listener ran setPaneSizes/setRollCenter per event — one whole-App

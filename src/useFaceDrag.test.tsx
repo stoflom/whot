@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #260 — the face-drag machine (useFaceDrag.ts), co-tested like
 // appKeys.ts: a mounted probe drives the five grid handlers through
 // synthetic DragEvents and pins the state/ref contract (the payload +

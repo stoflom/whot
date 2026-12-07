@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Detail-pane derivations (gui-design §4.44 round 2, #291/#292) — PURE
 // data mappings over the snapshot: the open image's row (the §4.24 Rolls
 // detail and the #275 focus split), the branch-thumb step index (rule

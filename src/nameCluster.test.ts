@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Unit tests for the Merge Similar Persons detection module (#88).
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

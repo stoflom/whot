@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Merge Similar Persons — pure detection module (#88, gui-design §4.28).
 //
 // Clusters persons whose names are near-identical: normalized casefold +

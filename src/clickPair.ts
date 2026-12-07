@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 (gui-design v3.94, #206 stage 2) — the click-pair guard as a
 // hook, with its decision rule pure (co-tested). 
 

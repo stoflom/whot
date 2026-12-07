@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #203/#264 (gui-design §4.40) — the centre grid keeps its scroll place:
 // saved while the grid is on screen (active), never overwritten while the
 // full image is open (inactive — the focus view's own scroll), restored

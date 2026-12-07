@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #212 — the image-batch wire format: ONE binary IPC response carries
 // many images as raw JPEG bytes (no base64, ~33% smaller transfers).
 // Pure encode/decode, mirrored on the Rust side by

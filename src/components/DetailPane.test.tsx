@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #327 — the DetailPane avatar is a real <button> (role/tabIndex/Enter
 // like every other comparable control): focusable, keyboard-activatable
 // semantics, and inert when the person has no primary face. The avatar

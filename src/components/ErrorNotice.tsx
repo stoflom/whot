@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // ErrorNotice — selectable, copyable error display (design §4.26, #81).
 //
 // Every error surfaced by the app must be cleanly copyable for filing

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """harvest_legacy.py — capture face & person data from the archival sources.
 
 Design: docs/scripts-design.md §8 (v6.4).  Replaces the legacy duo under

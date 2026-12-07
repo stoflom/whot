@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #234 (gui-design rule 45) — the optimistic verdict flip: the local,
 // pre-IPC status change a verdict applies to the snapshot so the
 // acted-upon cards respond the moment the click fires. The §219 delta

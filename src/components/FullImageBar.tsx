@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #275 (gui-design v11.3) — the ONE full-image header bar. Both
 // full-image surfaces (the card-double-click focus split and the Rolls
 // image detail) render this component instead of their two stacked

@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // The backend sync layer (gui-design §4.44 round 2 stage 3, #294) —
 // ONE hook owns the snapshot state and its transport: the #208 change
 // stamp (read before the rows, so the focus reload can skip a no-op

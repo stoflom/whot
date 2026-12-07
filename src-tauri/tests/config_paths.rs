@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #301/#302 — the config resolution overhaul (backend-design §2):
 //! repository mode unchanged (WHOT_ROOT / walk-up, `.env` source of
 //! record), installed mode (user config `~/.config/whot/whotrc.json`,

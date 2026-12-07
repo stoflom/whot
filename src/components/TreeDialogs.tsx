@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #331 — PersonTree's dialog cluster, extracted verbatim from
 // PersonTree.tsx's render: the §4.16 group dialogs (rename/move branch,
 // move persons), the shared AddGroupDialog (#256) and the delete-group

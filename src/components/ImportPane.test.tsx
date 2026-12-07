@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #247 — the import pane's poll chain survives App re-renders and still
 // fires `onImported` on the running → clean-exit flip. App used to pass
 // an inline arrow whose identity changed every render; the poll effect

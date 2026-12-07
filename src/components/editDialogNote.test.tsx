@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #307 (v19.0, §4.24) — the Edit dialog's Note field and the blur-proof
 // commit: the note stages raw (Apply) / commits (Accept) like every
 // field, the mixed placeholder applies, a touched note survives a scope

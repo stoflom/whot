@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #268/#285 — `open_image` opens the ORIGINAL: `db::image_open_paths`
 //! orders the recorded locations (primary first, then the `image_paths`
 //! alias set, deduplicated) and `db::resolve_open_image_target`

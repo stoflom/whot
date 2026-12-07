@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #234 (rule 45) — the advance-target prefetch, handed its own bounded
 // + typed home (#257). Previously an unbounded `Map<string, { sig:
 // string; value: unknown }>` inside App.tsx: entries accumulated for

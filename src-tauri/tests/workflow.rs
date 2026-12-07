@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! Integration tests over a self-built fixture DB (review F8).
 //!
 //! The database is created from `database/schema.sql` + deterministic seeded

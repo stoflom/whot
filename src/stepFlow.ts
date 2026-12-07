@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #194 (gui-design §4.25) — where a ‹ › step starts when the anchored
 // person is NOT in the current step list (stepIdx === -1: a verdict
 // drained them and the Show filter pruned them out, §4.30/§4.10).

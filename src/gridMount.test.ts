@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #358 — the bounded-window centre-grid rule (gui-design rule 31,
 // v22.0): the grid mounts only the sections in and just beyond the
 // viewport; estimated heights keep the scroll geometry cheap.

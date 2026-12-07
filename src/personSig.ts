@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Person-data signature (#213) — the cheap identity the App's refcrop
 // and cluster effects key on instead of the whole snapshot object.
 // PURE (the §4.44 convention): covers exactly the snapshot rows that can

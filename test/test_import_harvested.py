@@ -1,3 +1,6 @@
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests for scripts/import_harvested.py (design §9).
 
 Run: python3 -m unittest discover -s test

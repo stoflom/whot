@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #172 (gui-design §4.38) — the person pane's staged group-list edits.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

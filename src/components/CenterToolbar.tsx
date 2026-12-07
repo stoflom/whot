@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #331 — the centre pane's toolbar subtree, extracted verbatim from
 // App.tsx's render (the mode's ‹ n/m › stepper cluster + the person
 // view's cluster-group seg). App stays the state owner — the props ARE

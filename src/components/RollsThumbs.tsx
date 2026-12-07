@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { ImageRow } from "../api";
 import { useImageThumbImg } from "../hooks";

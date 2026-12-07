@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // Centre-pane section derivations (gui-design §4.44, v3.94) — PURE data
 // mappings over the snapshot: §4.24 the image detail (Rolls + focus
 // film roll), §4.9 the person view in both cluster-group modes,

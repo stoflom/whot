@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #216 follow-up — opt-in performance bench: wall-clock cost of the
 //! real backend verdict path (set_link_status) and the clusters
 //! recompute, measured against a COPY of the developer's real

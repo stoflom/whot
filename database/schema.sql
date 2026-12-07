@@ -1,3 +1,6 @@
+-- Copyright 2026 C Lombard
+-- SPDX-License-Identifier: Apache-2.0
+
 -- who app — faces.db schema (v1.9; behaviour rules: docs/gui-design.md §4,
 -- incl. §4.35: status seats New/Accepted/Rejected and the ≥1-group-row
 -- invariant). No migrations: drop and recreate. v1.9 (#220) adds

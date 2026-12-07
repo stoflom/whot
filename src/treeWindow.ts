@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #365 (gui-design v23.0, rule 31) — the person-tree window rule. The
 // tree never mounts the full list: a PURE flatten pass turns the
 // hierarchical tree into the linear visible-row list the `collapsed` set

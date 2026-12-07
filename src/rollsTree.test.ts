@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #226 (F-M5) — the Rolls pane's hierarchy maths, extracted pure from
 // RollsPane.tsx. The regression contract: rollupIndex's per-node totals
 // and pruned/sorted sub-branch lists are EQUIVALENT to the verbatim old

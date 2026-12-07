@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #101 (§4.24) + #259 — the commit engine's PURE core, co-tested like
 // stage.ts / reviewFlow.ts: what each staged op turns into (the #77
 // routing), what a whole commit run does at each step (plan, batch

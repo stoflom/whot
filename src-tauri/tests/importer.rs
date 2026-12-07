@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 //! #167 — import runner integration tests (backend-design §8): arg
 //! building, `scan_import_dir` over a temp tree, and a real child-process
 //! lifecycle against a stub script.

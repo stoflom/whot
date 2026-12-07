@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Snapshot } from "./api";
 import type { FaceFilter } from "./viewFilters";
 import type { Verdict } from "./verdictFlip";

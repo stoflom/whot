@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // §4.44 round 2 (#291/#292) — the detail derivations, extracted from
 // App for testability (pure: no state, no DOM, no IPC). The wiring
 // itself runs against the WebKitGTK window in gui-mock (the C-suite

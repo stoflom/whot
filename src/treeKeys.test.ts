@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #333 — the ONE APG roving-tabindex tree-key handler (extracted from
 // PersonTree's treeItemKey and RollsPane's branchKey): this pins the
 // shared contract at the unit level — Enter/Space activate, Up/Down

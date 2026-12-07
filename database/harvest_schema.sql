@@ -1,3 +1,6 @@
+-- Copyright 2026 C Lombard
+-- SPDX-License-Identifier: Apache-2.0
+
 -- harvest staging DB — staging design §8.2 (docs/scripts-design.md, schema v1.1)
 -- Created fresh by scripts/harvest_legacy.py; never migrated, never mixed
 -- with faces.db, and the harvester's only write target (invariants H1-H4).

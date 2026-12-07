@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // #298 (gui-design v16.0, rule 51) — the annotated-image export
 // dialog: the prefilled save path (the original's directory +
 // <stem>-annotated.<ext>), the file-type / max-dimension fields, the
