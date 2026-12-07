@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 25.0** (#383; v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 25.1** (#384; v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -3114,6 +3114,22 @@ warranty disclaimer, Apache-2.0 grant) and the app version, read from
   version and the dismissal paths (AboutDialog.test.tsx).
 - **gui-mock**: C84 pins the top-bar About button opening the dialog
   (statement + version visible) and closing it.
+
+**56. (v25.1, #384) The first-run dialog shows the NOTICE.** The
+first-start screen ("No database yet", §4.36) displays the project's
+`NOTICE.txt` — the licence notice the repo ships — below the intro
+paragraph and above the action row.
+
+- **The surface**: a `pre.notice` block in the dialog — verbatim
+  text (copyright, distribution terms, the modified-versions clause),
+  wrapped in the panel's muted block (the same treatment the About
+  dialog gives the statement, rule 55). The text is bundled at build
+  time (`?raw` import of NOTICE.txt) so the screen cannot drift from
+  the file the repo ships.
+- **The flow is unchanged** — Retry / Open import pane / environment…
+  (#303) stay as they are; the notice is an addition, never a gate.
+- **gui-mock**: C47 pins the notice on the dialog (the two contract
+  phrases: the copyright line and the modified-versions clause).
 
 ## 5. Related documents
 

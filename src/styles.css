@@ -1101,6 +1101,20 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
   background: var(--bg);
 }
 .first-run .import-pane { width: min(760px, 92vw); }
+/* #384 (rule 56): the first-run dialog shows the shipped NOTICE.txt —
+   verbatim text, wrapped, in the panel's muted block */
+.first-run .dialog .notice {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--dim);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 
 /* #67: name typeahead — suggestion dropdown over the existing persons */
 .typeahead { position: relative; display: block; }

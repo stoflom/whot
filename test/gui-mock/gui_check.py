@@ -5348,7 +5348,7 @@ def c47_first_run_no_database(t):
             appeared = True
             break
     if not appeared:
-        record("C47 first-run (#185/#186): no usable DB → dialog → standalone pane (--create-db pre-checked, combo refused) → Retry loads the app",
+        record("C47 first-run (#185/#186): no usable DB → dialog → NOTICE.txt shown → standalone pane (--create-db pre-checked, combo refused) → Retry loads the app",
                False, "the first-run dialog never appeared")
         return
     d = js(t, r"""
@@ -5357,11 +5357,15 @@ def c47_first_run_no_database(t):
         title: dlg.querySelector('h3')?.textContent.trim() ?? '',
         buttons: [...dlg.querySelectorAll('button')].map(b => b.textContent.trim()),
         noFatal: !document.body.innerText.includes('Could not load database'),
+        notice: dlg.querySelector('pre.notice')?.textContent ?? '',
       };
     """)
+    # #384 (rule 56): the shipped NOTICE.txt is displayed on the dialog
+    notice_ok = ("Copyright 2026 C Lombard" in d["notice"]
+                 and "Modified versions must clearly indicate" in d["notice"])
     d_ok = (d["title"] == "No database yet"
             and d["buttons"] == ["Retry", "Open import pane", "environment…"]
-            and d["noFatal"])
+            and d["noFatal"] and notice_ok)
 
     # the offer — the native picker returns the seeded folder
     js(t, "window.__MOCK_DIALOG_PICK__ = '/mnt/rolls/first-roll';")
@@ -5425,7 +5429,7 @@ def c47_first_run_no_database(t):
             break
 
     ok = d_ok and pane_ok and combo_ok and back_ok and retry_ok
-    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303) → standalone pane (--create-db pre-checked, combo refused) → ✕ back → Retry loads the app",
+    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303, NOTICE.txt shown #384) → standalone pane (--create-db pre-checked, combo refused) → ✕ back → Retry loads the app",
            ok,
            f"dialog={d} (ok={d_ok}); pane={p} (ok={pane_ok}); combo={combo} (ok={combo_ok}); "
            f"back={back_ok} retry={retry_ok}")

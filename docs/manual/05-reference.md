@@ -143,7 +143,8 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
   given (⚙ → environment…, also offered on first run). Read-only header,
   editable values; empty means the built-in default applies.
 - **No database yet** — first-run dialog offering to build the record
-  store and import the first roll in one flow (Ch. 1.1).
+  store and import the first roll in one flow (Ch. 1.1); it also shows
+  the project's licence notice.
 - **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom.
 - **About** — the About dialog: the project's statement and the app version
   (the version WhoT reports in its window and its package).
