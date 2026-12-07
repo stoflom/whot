@@ -3919,7 +3919,11 @@ def c37_person_sticky_colors(t):
     or not they read the whole database, never just the person); and
     the status colour scheme is ONE colour everywhere — select closed
     value, count chips and tree status branches resolve to the same rgb
-    per status (New red, Accepted green, Rejected gray; All = normal)."""
+    per status (New red, Accepted green, Rejected gray; All = normal).
+    The status seats are DISCOVERY-based (#380): a seat the corpus does
+    not occupy has no rows to render, so its branch leg is skipped as a
+    noted caveat — an OCCUPIED seat with no rendered branch still
+    fails."""
     fresh(t)
     set_show_filter(t, "all")
 
@@ -4012,31 +4016,51 @@ def c37_person_sticky_colors(t):
           return el ? getComputedStyle(el).color : null;
         """, sel)
 
-    set_show("provisional")  # dismissed in phase 2 for this pair — no dialog
-    new_rgb = {"select": rgb(".topbar-right select"),
-               "chip": rgb(".status-counts .c-prov"),
-               "branch": rgb(".tree-node.status-new .tree-node-name")}
-    set_show("confirmed")
-    ok_rgb = {"select": rgb(".topbar-right select"),
-              "chip": rgb(".status-counts .c-conf"),
-              "branch": rgb(".tree-node.status-accepted .tree-node-name")}
-    set_show("rejected")
+    # #380: the status seats are ordinary group paths (§4.35) — the
+    # system writes them when a person sits in one, and an EMPTY seat
+    # has no rows to render. The branch leg is therefore discovery-based
+    # like the rest of the corpus-agnostic suite (C23's rule): seat
+    # occupancy is read from the loaded snapshot, an occupied seat with
+    # no mounted branch fails ("MISSING"), and an empty seat skips its
+    # branch leg as a noted caveat
+    seats_occupied = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const n = (seat) => snap.persons.reduce(
+        (c, p) => c + p.groups.filter(g => g.split('|')[0] === seat).length, 0);
+      return {new: n('New'), accepted: n('Accepted'), rejected: n('Rejected')};
+    """)
+
+    scheme_rgbs = {}
+    seat_caveats = []
+    # provisional was dismissed in phase 2 for this pair — no dialog;
     # the anchored person may hold no rejected face — the guard dialog
-    # can pop here; it does not affect computed styles behind the overlay
-    rej_rgb = {"select": rgb(".topbar-right select"),
-               "chip": rgb(".status-counts .c-rej"),
-               "branch": rgb(".tree-node.status-rejected .tree-node-name")}
+    # can pop on that leg; it does not affect computed styles behind it
+    for value, chip_sel, seat in (("provisional", ".status-counts .c-prov", "new"),
+                                  ("confirmed", ".status-counts .c-conf", "accepted"),
+                                  ("rejected", ".status-counts .c-rej", "rejected")):
+        set_show(value)
+        d = {"select": rgb(".topbar-right select"), "chip": rgb(chip_sel)}
+        branch = rgb(f".tree-node.status-{seat} .tree-node-name")
+        if branch is not None:
+            d["branch"] = branch
+        elif seats_occupied[seat] > 0:
+            d["branch"] = "MISSING"  # occupied seat, no rendered branch
+        else:
+            seat_caveats.append(f"{seat} seat empty — branch leg skipped")
+        scheme_rgbs[value] = d
     set_show("all")
     all_rgb = rgb(".topbar-right select")
     normal_rgb = rgb("body")  # All = the default text colour (--text)
 
     def same(d):
-        vals = [v for v in d.values() if v]
-        return len(vals) == 3 and len(set(vals)) == 1
+        if "MISSING" in d.values():
+            return False  # an occupied seat whose branch never rendered
+        vals = list(d.values())
+        return all(vals) and len(set(vals)) == 1
 
-    colors_ok = (same(new_rgb) and same(ok_rgb) and same(rej_rgb)
-                 and len({new_rgb["chip"], ok_rgb["chip"], rej_rgb["chip"]}) == 3  # distinct
-                 and all_rgb == normal_rgb)                                        # All = normal text
+    colors_ok = (all(same(d) for d in scheme_rgbs.values())
+                 and len({d["chip"] for d in scheme_rgbs.values()}) == 3  # distinct
+                 and all_rgb == normal_rgb)                               # All = normal text
 
     ok = (not_disabled
           and d1 is not None and "Please select a person" in d1["title"]
@@ -4051,7 +4075,7 @@ def c37_person_sticky_colors(t):
            ok,
            f"tab enabled={not_disabled}; dialog1={d1} show={p1['show']} tab={p1['tab']!r} closed={d1_gone}; "
            f"dialog2={d2} closed={d2_gone} show={show_select()!r}; counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✗ {want['rejected']}); "
-           f"rgb new={new_rgb} ok={ok_rgb} rej={rej_rgb} all={all_rgb} vs normal={normal_rgb}")
+           f"rgb={scheme_rgbs} seats_occupied={seats_occupied} caveats={seat_caveats} all={all_rgb} vs normal={normal_rgb}")
 
 
 def c38_verdict_icons(t):
