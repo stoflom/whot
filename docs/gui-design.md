@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 25.1** (#384; v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 26.0** (#391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -84,6 +84,10 @@ setup dialog that edits it is #303):
 { "cluster_threshold": 0.40, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "image_viewer": "", "directory_viewer": "" }
 ```
 
+`face_filter` is the **Person Tree's status filter** (v26.0, §4.10):
+it prunes only the tree's person list — no other view, no rectangle,
+no thumbnail strip and the selection are never filtered by it.
+
 ## 3. Layout
 
 ```
@@ -124,17 +128,25 @@ setup dialog that edits it is #303):
   are not drop targets; the persons inside them are ordinary rows.
   Leaves = persons (avatar, name, counts: total / provisional / confirmed /
   rejected). The tree's header — the **left pane's top bar** — is
-  **two rows**: the **first row is the person filter (search) input
+  **three rows**: the **first row is the person filter (search) input
   filling the row's width, with a Clear (✕) button at its right end**;
-  the **second row is the ⌃/⌄ roll up/down buttons and the *Merge
+  the **second row is the tree's status filter** — a compact
+  `[All | New | Accepted | Rejected]` segmented control (v26.0, §4.10:
+  the filter is **tree-local** — it prunes only this pane's person list,
+  never any other view); the **third row is the ⌃/⌄ roll up/down
+  buttons and the *Merge
   Similar* button** (§4.28) — **icon-only** (the `⧉` glyph, like its
   ⌃/⌄ neighbours; the wording lives in the button's tooltip, v12.7/
   #286) — **pinned flush to the top of the pane**
   while the list scrolls (one sticky block whose panel background
   covers the full pane width and the pane's top padding, so no text
   can show through above or beside it). The left pane carries **no *Review* button**: the top bar's
-  status totals beside the lock (§4.41) already show the pending
-  count, and Review is entered from the top-bar mode selector. The
+  status totals (§4.41) already show the pending
+  count, and Review is entered from the top-bar mode selector.
+  When the status filter matches no person, the tree's scroll area shows
+  a short dim line (*no persons match this filter*) — the only empty
+  state the filter has (§4.41's guard dialogs are gone with the
+global filter). The
   filter matches **person name and/or
   group path** (case-insensitive substring); tree stays hierarchical
   below the match. **Clearing** the filter is available as the ✕
@@ -184,8 +196,7 @@ setup dialog that edits it is #303):
     v12.4/#280) and its totals in the **path tooltip** —
     `{n} img · {n} new · {n} ✓ · {n} ✗` — counted over **every** image
     under the branch, filter-independent like the person tree's raw
-    badges: the Show filter changes who is listed, never any
-    counters. Clicking a header expands/collapses **and selects** the
+    badges. Clicking a header expands/collapses **and selects** the
     branch (its direct images land in the right pane, every descendant
     while the header's recursive toggle is ticked); branches
     start collapsed, listed alphabetically by segment (images by
@@ -199,12 +210,9 @@ setup dialog that edits it is #303):
     menu lives on those right-pane thumbnails. Double-clicking a
     thumbnail opens that image's faces and its preview **annotated
     with its detected face rectangles** (see below); a
-    single click only selects it. **Show prunes the tree** (§4.10): an
-    image is listed only if it holds at least one face passing the Show
-    filter (a `no-face` image still lists under `All`) — and a branch
-    holding no listing image
-    is pruned entirely (set Show back to All to see everything again —
-    the branch raw counts keep such branches discoverable). An empty DB
+    single click only selects it. **Every image lists** — no status
+    filter prunes the path tree (v26.0: the status filter is tree-local,
+    §4.10; a `no-face` image lists like any other). An empty DB
     shows `no images yet`.
     **Path filter**: the pane is topped by a pinned (sticky)
     path-filter row — a text input plus a **browse…** button opening the
@@ -223,9 +231,9 @@ setup dialog that edits it is #303):
       (`scan_import_dir`, §4.36) and a directory holding ≥ 1 image
       file opens the **import pane in the right pane** instead of the hint.
     The root lives for the session (it survives tab switches; not
-    persisted to whotrc) and the Show filter keeps pruning under it
-    (§4.10). The native picker is stubbed in the GUI-mock harness.
-- **Status filter + cluster group** (§4.10/§4.9): the top bar's far
+    persisted to whotrc). The native picker is stubbed in the GUI-mock
+    harness.
+- **Top bar + cluster group** (§4.9): the top bar's far
   left carries the **whot mark** — the `public/whot.svg` logo (22px) beside
   the `WhoT Face Manager` title. The same svg is the **favicon**
   (`<link rel="icon" type="image/svg+xml" href="/whot.svg">` in
@@ -233,16 +241,11 @@ setup dialog that edits it is #303):
   under `src-tauri/icons/` (window/taskbar/dock icon, `.ico`, `.icns`,
   store logos) is generated from it via `npx tauri icon public/whot.svg`.
   The svg embeds a 594×594 raster, so the 32px variant is recognisable
-  but slightly soft.
-  `Show
-  [All | New | Accepted | Rejected]` — the face-status filter applied by
-  every view (default All; **New** is the `provisional` status, spelled
-  the way the face-card badge spells it) — lives in the **top bar**.
-  Beside it sits the **Review lock** (§4.40): a padlock
-  **indicator** — 🔒 exactly while Review
-  mode is active, never a control. In Review the Show select pins to
-  **New** and renders **disabled**; the way out is the ordinary
-  *Rolls*/*Person* tab switch (the select re-enables, its value stays). The center pane's toolbar right side carries the
+  but slightly soft. The **top bar carries no status filter** (v26.0):
+  the `[All | New | Accepted | Rejected]` status filter lives in the
+  **left pane's header** as the tree's own filter (§4.10) — the top bar
+  keeps only the whot mark, the mode selector, the status totals and
+  the help/settings buttons. The center pane's toolbar right side carries the
   persons-mode cluster-group toggle `[Description | Accuracy]`, and
   **only in the person view**: `cluster_group` shapes only how
 
@@ -268,9 +271,12 @@ setup dialog that edits it is #303):
   name-labelled rectangle** per visible face of that image, colour-coded by
   `link_status`; hover highlights the rectangle and its card (bidirectional),
   click toggles the face's selection **and moves the right pane to that
-  face's person (§4.37)** — and on opening a full image the right
-  pane follows the opening face's person (a faceless Rolls open: the
-  image's first face crop, §4.37).
+  face's person (§4.37 — a rect click is a face selection, so it
+  anchors)** — and opening **a face's** full image anchors the right
+  pane on that face's person; an open **without face context** (the
+  thumbnail double-click, the path-filter file entry, the *Open image*
+  menu, a faceless open) **keeps the current pane** (v26.0, §4.37 —
+  there is no first-crop guess any more).
   **The header shows where the original lives (#268), in ONE bar
   (#275)**: both full-image surfaces — the focus mode's pinned header
   row (§4.19) and the Rolls image-detail header — are the **same single
@@ -281,9 +287,8 @@ setup dialog that edits it is #303):
   nav cluster** with a **labelled counter** — Rolls steps the film
   roll's images (`345/560 images`, rule 46), Person/Review step the
   **faces of the right-pane person available for editing**
-  (`1/4 faces` — the person's visible faces in the person grid's
-  display order; in Review, the new faces under the pinned Show
-  filter): a step **opens the full image containing that face** and
+  (`1/4 faces` — the person's faces in the person grid's
+  display order; in Review, the pending faces): a step **opens the full image containing that face** and
   the view stays in full-image mode, the arrows are inactive at the
   first/last face, and the **← → arrow keys mirror the active arrows**;
   the **⟳/⟲ stored-rotation buttons** (§4.32 — both
@@ -466,9 +471,12 @@ setup dialog that edits it is #303):
   and then **grouped by similarity to the primary face** within each
   appearance (single-linkage, `cluster_threshold`, section shows min
   similarity) so impostors stand out; when a person has more than one
-  appearance, section headers carry the appearance name. Same
-  selection/operations as Review.
-- **Right pane — person detail** (when a person is selected): name (editable
+  appearance, section headers carry the appearance name. **Every face of
+  the person renders whatever the tree's status filter** (v26.0, §4.10) —
+  rejected faces sit in the person's Rejected section (greyed, §4.10).
+  Same selection/operations as Review.
+- **Right pane — person detail** (when a person is selected — the pane is
+  **strictly coupled** to the selection, rule 57): name (editable
   for known persons), group path (editable, `|`-separated; empty ⇒
   the person's status seat, §4.35 — and read-only for a `RejectedN`
   cluster person), note, primary-face picker, refcrops list.
@@ -481,13 +489,12 @@ setup dialog that edits it is #303):
   (Primary-face *setting* is the refcrop list above, not the avatar.)
   **The reference images are interactive** (v14.0/#288): each refcrop's
   image carries a **context menu** (right-click) and a **double-click** —
-  - *Select in grid* (the **double-click runs the same action**): if the
-    current Show filter hides the face, Show first switches to a filter
-    that shows it (the narrowest — *Accepted* for a confirmed refcrop);
-    the face is then **selected** (single-select semantics, a card click)
-    and **scrolled into view** in the centre grid (the virtualised grid
+  - *Select in grid* (the **double-click runs the same action**): the
+    face is **selected** (single-select semantics, a card click) and
+    **scrolled into view** in the centre grid (the virtualised grid
     mounts the window around the face first, as with the re-anchor/
-    reveal scrolls);
+    reveal scrolls) — no filter switch is needed: every face renders in
+    every view (v26.0, §4.10);
   - *Remove reference face*: the row's × button action;
   - *Open full image*: the face's image in focus mode (the same
     `confirmContext` → `setSplitImageId` path as the avatar click);
@@ -508,7 +515,7 @@ setup dialog that edits it is #303):
 - **Right pane — branch thumbnails** (Rolls mode, §4.39): while
   the user browses the path hierarchy, the right pane holds the
   **selected branch's images** — the direct children of that path only
-  (no recursion), filename order, Show-filtered (§4.10) — as
+  (no recursion), filename order — as
   thumbnails: plain click selects (ctrl/⌘ toggle, shift range),
   **double-click opens the image** (the image detail), the
   context menu carries the image actions (§4.39). This thumbnails pane
@@ -612,13 +619,13 @@ setup dialog that edits it is #303):
    against that person (§4.7) and the origin person is recomputed
    (primary/refcrops/seat, §4.5/§4.6/§4.35).
    Rejected faces: excluded from similarity grouping, primary-face
-   eligibility, refcrops and importer corpora — **visible under every
-   Show filter, including `All`** (§4.10). **Exit is assignment alone —
+   eligibility, refcrops and importer corpora — **visible in every view**
+   (v26.0: no filter hides a face anywhere, §4.10). **Exit is assignment alone —
    the claim rule:** plain Accept never
    un-rejects (§4.3); only an explicit assignment (assign, rename, merge,
    move, section rule, the Edit dialog committed with a name) un-rejects
    the faces it claims *and* moves them to the target. A rejected face is
-   visible (and selectable) under every Show filter — claiming one is
+   visible (and selectable) everywhere — claiming one is
    still a deliberate act: plain Accept skips it, only an explicit
    assignment un-rejects it.
 3. **Accept (without rename)** ⇒ selected faces `link_status='confirmed'`
@@ -687,8 +694,8 @@ setup dialog that edits it is #303):
    (orderings use `unwrap_or(Ordering::Equal)`).
    A **cluster-group toggle** sits in the Person view's centre toolbar —
    **only** there (hidden in Review and Rolls, where it changes
-   nothing) — hugging its right edge. (The Show filter is a **global**
-   control in the top bar.) Its values:
+   nothing) — hugging its right edge. (The status filter is tree-local
+   — §4.10 — and never changes what the person view renders.) Its values:
    `Accuracy` (default) keeps the rule above; `Description`
    collapses each appearance to **one section per distinct description**
    over the visible faces — no similarity split: the threshold is not
@@ -702,57 +709,48 @@ setup dialog that edits it is #303):
    titled `(no description)`, and make no
    similarity claims in this mode. The choice persists as
    `cluster_group` in `whotrc.json` (`accuracy` default).
-10. **Status filter** (`face_filter`) ⇒
-    `Show [All | New | Accepted | Rejected]` in the top bar: one
-    setting (whotrc `face_filter`: `all` (default) | `provisional` — UI
-    label **New**, the face-card badge's word — | `confirmed` —
-    UI label **Accepted** — | `rejected`). **`All` means every face,
-    including `rejected`** — `Show → Rejected` is the narrowed view of
-    the rejected faces (the reject bin). A legacy `show_rejected` key in
-    the config file is ignored on read. The Show control's **tooltip
-    spells this out** (the user-facing contract): `All = every face,
-    including rejected; switching it drops hidden faces from the
-    selection`.
-    The chosen status decides **every view's**
-    visibility: the person view's cluster sections and its Rejected
-    section (rejected faces render in that section under `All` and
-    `Show → Rejected`), image grids and full-image rectangles, the
-    review grid, the
-    **left-pane person presence** — a person holding no face that
-    matches the filter leaves the tree (set Show back to All to list
-    everyone again, including the faceless shells and the `RejectedN`
-    cluster persons — §4.35) — the
-    **Rolls path tree** — an image holding no face that matches
-    the filter is dropped from its branch and a branch left without a
-    listing image is pruned entirely (raw branch counts stay, so the
-    pruned branch is discoverable; a `no-face` image still lists under
-    `All`) — and the
-    **right-pane overview totals** (under `All` they include
-    rejected faces).
-    The badges of the persons that stay
-    listed carry their raw totals: the filter changes who is
-    listed, never any counters. A selection survives its person dropping
-    out of the tree — the person view simply shows nothing for them under
-    the filter. `link_status`
-    never changes: the filter is pure display. Switching it **drops
-    non-matching faces from the selection**: faces the filter hides can
-    never be bulk-acted on. Rejected faces are visible (and selectable)
-    under `All` too — claiming them stays deliberate: plain Accept skips
-    them (§4.3) and only an explicit assignment un-rejects (§4.2).
-    **Review special case**: `All`/`Provisional` show the pending set
-    (provisional — the default review), `Accepted` shows
-    confirmed faces, `Rejected` shows the reject bin — every rejected
-    face on its `RejectedN` cluster person (§4.35), so it renders as one
-    section **per cluster** to **assign from**; Accept is inert there
-    (§4.2).
+10. **Status filter — tree-local** (`face_filter`) ⇒ the
+    `[All | New | Accepted | Rejected]` segmented control in the
+    **left pane's pinned header** (the tree's own filter, v26.0/#391):
+    one setting (whotrc `face_filter`: `all` (default) | `provisional` —
+    UI label **New**, the face-card badge's word — | `confirmed` —
+    UI label **Accepted** — | `rejected`). A legacy `show_rejected` key
+    in the config file is ignored on read.
+    - **Scope: the left pane only.** The filter decides **which persons
+      the tree lists**: under `New`/`Accepted`/`Rejected`, only persons
+      holding ≥ 1 face of that status are listed; under `All`, **every**
+      person lists — the faceless shells and the `RejectedN` cluster
+      persons included (§4.35). The badges of the listed persons carry
+      their **raw totals**: the filter changes who is listed, never any
+      counter. When the filter matches nobody, the tree's scroll area
+      shows a dim *no persons match this filter* line.
+    - **Nothing else is filtered.** The Review grid is the pending set
+      by its own definition (§4.30); the Person view always shows
+      **all** of the anchored person's faces (rejected faces render in
+      the person's Rejected section, greyed); the full-image rectangles
+      draw **every** face (§4.11); the Rolls path tree and the branch
+      thumbnails list **every** image (`no-face` images included);
+      the right-pane Overview shows the **raw DB totals**. **Switching
+      the filter never drops faces from the selection** — the filter
+      cannot hide a face anywhere, so no selection surgery is needed.
+    - **The reject bin is a tree route**: `Rejected` in the tree filter
+      lists the `RejectedN` cluster persons (§4.35); picking one shows
+      its faces in the Person view to assign from. There is **no
+      dedicated reject-bin view** and the Review mode has **no status
+      variants** — Review is always the pending set.
+    - `link_status` never changes: the filter is pure navigation. The
+      anchored person survives the filter pruning them from the tree —
+      the right pane keeps showing them (rule 57) and the Person view
+      keeps rendering their faces.
 11. **Full-image annotation** ⇒ every full-size image draws one rectangle
     per visible face from `faces.x/y/w/h` against the canonical
     `images.width/height` coordinate space, percentage-scaled so it stays
     correct at any rendered size. Rectangles are active: hover highlights
     rectangle + card (shared hover state), click toggles selection **and
     re-anchors the right pane on the face's person (§4.37)**; colours
-    follow `link_status` (warn/ok/bad). `no-face` images and hidden faces
-    (§4.10) draw no rectangles.
+    follow `link_status` (warn/ok/bad). `no-face` images
+    draw no rectangles — every face of every image draws one (v26.0:
+    no filter hides a face, §4.10).
 12. **Import-time appearance inheritance** ⇒ the importer's
     known/unknown corpora are keyed by `(person, COALESCE(description,''))` —
     a *partition* of the person's confirmed vectors, so the winning person
@@ -775,10 +773,10 @@ setup dialog that edits it is #303):
     stale primary pointer at these faces is cleared first. **No undo**
     (the faces themselves are never deleted; they sit in the reject bin
     and can be re-claimed **only by an assignment** — §4.2/§4.35 — which
-    un-rejects and moves them). With `face_filter` set to anything but
-    `Rejected` (§4.10) the removed faces vanish
-    immediately (the image-detail grid shows no *unassigned* section — no
-    unowned faces exist). The `RejectedN` cluster
+    un-rejects and moves them). The removed faces **stay visible** —
+    they render in the `RejectedN` cluster person's Person view and in
+    every image's grid (v26.0: no filter hides a face, §4.10; there is
+    no *unassigned* section — no unowned faces exist). The `RejectedN` cluster
     persons themselves **cannot be removed** (§4.35). Available from
     the person-tile context menu (also for a
     multi-selection), the reference-set pane and — batched — from tree
@@ -879,20 +877,21 @@ setup dialog that edits it is #303):
     **Display guarantees**: group paths are **case-significant**
     — `Family|Smiths` and `family|Smith` are distinct data and each
     renders its own branch (the builder is case-sensitive; do not fold).
-    Under the **All** face-status filter and an empty text filter, **every
+    Under the tree filter's **All** and an empty text filter, **every
     person in the snapshot is findable in the tree** — including faceless
     named persons (their own branch, or their status seat when unfiled,
     §4.35). Under New/Accepted/Rejected the
     tree lists only persons holding ≥ 1 face of that status (§4.10) — a
     person with no matching face is not listed, so reach them
-    by switching Show to All. The badges of the persons that stay listed
-    always carry their raw totals; the filter changes who is
-    listed and which faces render in the middle pane, never whose faces
-    exist or their counts. A person renders under **every** listed path
-    (see §3); further groups stay visible in the row tooltip.
+    by switching the tree's filter to All. The badges of the persons
+    that stay listed always carry their raw totals; the filter changes
+    who is listed — never whose faces exist, their counts, or which
+    faces any view renders (§4.10). A person renders under **every**
+    listed path (see §3); further groups stay visible in the row tooltip.
     A branch whose listed persons are all filtered out disappears with
-    them; the `RejectedN` cluster persons are listed under `All` and
-    `Show → Rejected` (§4.35), and only while they hold faces.
+    them; the `RejectedN` cluster persons are listed under the tree
+    filter's `All` and `Rejected` (§4.35/§4.10), and only while they
+    hold faces.
 17. **Selection accelerators** ⇒ Ctrl/⌘-click on a face-card body
     toggles that card in the selection — the tree's idiom, mirrored
     on cards; plain click stays inert so double-click-to-open is
@@ -1243,15 +1242,16 @@ setup dialog that edits it is #303):
       rejected face, a plain accept-commit skips it — while
       committing a **name** to it is the claim (§4.35: the assignment
       un-rejects).
-      **The pending-op drop is owned by `doReject` and the filter
-      change**: dropped pending ops (now-rejected faces, §4.2)
+      **The pending-op drop is owned by `doReject`**: dropped pending
+      ops (now-rejected faces, §4.2)
       are not special-cased per entry point — the drop lives inside
       `doReject`, so every reject path (bar ✗, `R` key, card ✗,
       context-menu Reject, Edit-dialog Reject) drops staged ops touching
-      now-rejected faces by construction, and `changeFaceFilter` drops
-      the stages of the faces the new filter hides — staged ops on
-      rejected or hidden faces must never remain in the set for the
-      next commit (invisible and silently committed otherwise).
+      now-rejected faces by construction — staged ops on
+      rejected faces must never remain in the set for the
+      next commit (invisible and silently committed otherwise). The
+      tree's status filter hides no face anywhere (v26.0, §4.10), so
+      no filter change ever touches the staged set.
     - The right-panel DetailPane and
       the tree inline rename **stay inline** (a single person, no
       scope ambiguity); the grid's cards, cluster headers and rule bar
@@ -1277,7 +1277,7 @@ setup dialog that edits it is #303):
     over the ‹ › buttons themselves) the step bases on the **last
     anchored person's position** in the current step list, clamped to the
     list's bounds — so stepping from an anchor that has just left
-    the list (a verdict drained it, §4.10 pruned it under Show → New)
+    the list (the tree's status filter no longer lists it — §4.10)
     continues where the user left off instead of jumping to the list's
     start/end and losing the place; only when no person was ever anchored
     does the step fall back to the list's start/end.
@@ -1525,15 +1525,15 @@ setup dialog that edits it is #303):
       the selection — the plan comes from the pre-accept sections
       (`acceptAdvancePlan`), which stay valid afterwards because
       accepting never changes another section's members.
-    - **Person mode and focus mode outside Review: context never
-      moves by itself** — same selection rules, same dialog, same
-      stage/commit; only the advance disappears, and the right panel
-      stays extra. A full image opened **from Review** keeps the review
-      path: a verdict made there (✓ accept, ✗ reject) marks the
-      person-exhausted fall-through like any review verdict — a
-      drained person advances, the split closes, and the next face to
-      review is focused (§4.40 reach: the focus split is a zoom of the
-      review, not a different context).
+    - **A verdict never moves the person anchor** (v26.0, rule 57) —
+      in Review or anywhere else: Accept/Reject on the last face of a
+      person leaves the anchor and the right pane on that person; the
+      drained section simply leaves the grid (it holds no pending
+      faces) and moving on is an explicit act (a tree click, the ‹ ›
+      stepper, a card click). A full image opened **from Review** keeps
+      the review path for its selection (the §4.30 section rules) but
+      the split's lifecycle is unchanged (§4.15) — a verdict there
+      closes nothing and focuses nothing.
     - **Bottom bar**: `Apply · Accept · Undo° · Edit… ·
       Reject · clear` — every action scoped to the selection with no
       confirmation dialog; selection actions grey out at N = 0 and
@@ -1552,43 +1552,16 @@ setup dialog that edits it is #303):
       failed accept surfaces its error toast and leaves the selection —
       nothing about the selection, the staged set or the advance plan
       changes on failure.
-    - **Person-exhausted fall-through**: when
-      **Accept, Reject or Delete Person** leaves the current person with
-      **no faces left** (no sections for it in the refreshed snapshot,
-      under the current face filter), the context advances to the
-      **next person of the review step list — exactly what “›”
-      (`stepPerson(1)`) does** — instead of leaving a black centre
-      panel. The fall-through keeps the user **in Review** (§4.40:
-      stepping never leaves the mode). The verdict also **focuses its acted-on person**
-      (post-success, §4.41): with the anchor on the acted person the
-      mark comparison below is unchanged and this hand-over fires, while
-      a grid-only verdict (no anchor ⇒ no mark) simply gains the anchor
-      for Person mode to open. Partial actions (remaining faces/sections)
-      keep the
-      existing section-level advance or stay put; the step reuses the
-      ‹ › code path, so cursor-as-target and list-end behaviour
-      follow the stepping rules. At the end of the list the context
-      stays and a toast says the review is exhausted.
-      **The advance skips persons with nothing left to review**: the
-      target is the first person **after** the drained one in
-      the step list that still holds a face of the review status — not
-      the raw successor, which under Show=All can be a faceless shell or
-      under Show=New a person whose matching faces were just decided
-      (that person may also have dropped out of the list on this very
-      refresh via the §4.10 pruning; the marked person's current index is
-      then re-derived — `exhaustAdvanceTarget` — and the captured index
-      serves as the pruning gap to continue from). With no forward
-      candidate the context stays and "no more persons to review" is
-      reported.
-      **The exhaust mark is strictly bound**: the pre-mutation
-      mark (`exhaustAtRef`) remembers **which person** it was set for,
-      is consumed unconditionally (so it can never linger across view
-      switches, even if the snapshot refresh lands elsewhere), and acts
-      only when the consumer is still the marked person **and the view
-      is Review** (§4.40: the lock is the mode) — anything else
-      silently drops it. The advance **ends an open full
-      image / focus split** (§4.15: the person on screen is no longer
-      the one shown — stepping closes it too).
+    - **No person-exhausted fall-through** (v26.0, rule 57): the
+      drain hand-over, the exhaust marks and the advance-target
+      prefetch are **gone** — a verdict that drains a person (or a
+      Delete Person on the anchored person) never advances the context
+      or the anchor. A drained person's sections leave the grid on the
+      refreshed snapshot; the §4.30 section-level advance above still
+      runs for a partial/full accept within the grid, and at the end of
+      the review the grid shows its empty state and the user steps on
+      explicitly (‹ ›, the tree, a card). Removing the anchored person
+      falls the right pane back to the status Overview (rule 57).
     - **An open modal owns the keyboard**: while any dialog, menu or
       settings layer is open, every other shortcut is suppressed.
       **One overlay registry instead of hand lists**: every modal
@@ -1990,8 +1963,9 @@ setup dialog that edits it is #303):
       rule; a face matching nothing — including one **with no
       embedding** (legacy, #41) — starts a fresh `RejectedN`. Each
       person: state `created`, seat row always `Rejected` (the one
-      derivation it never re-evaluates); listed in the tree under `All`
-      and `Show → Rejected`, and only while it holds faces (§4.10). The **names are reserved**
+      derivation it never re-evaluates); listed in the tree under the
+      tree filter's `All` and `Rejected`, and only while it holds
+      faces (§4.10). The **names are reserved**
       in `validate_person_name` as the family `^Rejected\d+$`
       (the `Unknown*` analogue; the exact name `Rejected` stays
       reserved) and are numbered collision-free over the existing
@@ -2010,8 +1984,9 @@ setup dialog that edits it is #303):
       (§4.3). On a rejected-only scope Accept is inert with the info
       toast “assign a person to bring it back”, and the assignment paths
       (rule bar *Edit…*, context menu, Edit dialog committed with a
-      name) are the way back — reachable only while `Show = Rejected`
-      (§4.10), so no bulk operation can claim by accident.
+      name) are the way back — claiming a rejected face is **always a
+      deliberate assignment** (§4.2), never a bulk accept: plain Accept
+      skips rejected faces under every filter state.
     - **Data fixes**: `scripts/fix_status_groups.py` upgrades a v1.6
       database **in place** (backup first; verified; refuses anything
       but `1.6`): creates the reject home, moves every rejected face —
@@ -2047,9 +2022,8 @@ setup dialog that edits it is #303):
    - **Branch open routes (v12.5, #284)**: the same context menu
      carries two more entries, both acting on the branch itself and
      **unconditionally enabled** — a visible branch may hold no direct
-     listing image (a sub-branch-only branch, or one whose direct
-     images the Show filter pruned while a descendant keeps it alive,
-     §4.10), but the actions target the branch, not its images:
+     listing image (a sub-branch-only branch), but the actions target
+     the branch, not its images:
      *Open roll* **selects the branch** (its grid lands in the right
      pane, §4.39 — the same end state as the header click) and adds it
      to the **open-set when closed** (an ancestors-visible branch has
@@ -2199,24 +2173,20 @@ setup dialog that edits it is #303):
      independent process); Start/Stop stay reachable by reopening the
      pane on the same directory.
 
-37. **The right pane follows the full image** ⇒ while a full-size
-   image is on screen the right pane must answer "who is this?" without
-   the user hunting in the tree:
-   - **On entry**: opening the **focus split** (card double-click or
-     *Open full image* on a face) re-anchors the right pane on **the
-     person owning that face** (#271 dropped the thumbnail's redundant
-     *Open full image (focused)* entry — focus open stays reachable from
-     the card). Opening the **Rolls image detail**
-     re-anchors on the opening face's person when the entry carries a
-     face context; an entry without one (the thumbnail open —
-     double-click, path-filter file entry, *Open image* menu) re-anchors
-     on **the person owning the image's first face crop**: spatial
-     reading order over the visible crops — topmost `y`, then leftmost
-     `x`, ties by face id (the §4.11 crop rectangles in the canonical
-     `images.width/height` space) — counting only the Show-filter-passing
-     faces (§4.10). No visible crop, or the crop's `person_id` is
-     `NULL`, **keeps the current person** (the pane shows whatever it
-     showed, incl. its empty state when none is anchored).
+37. **The right pane and the full image** ⇒ the strict anchor
+   contract (rule 57) governs every full-image interaction; the
+   full-image surfaces add exactly two anchoring acts and one explicit
+   non-act:
+   - **On entry — a face context anchors**: opening the **focus split**
+     (card double-click or *Open full image* on a face) re-anchors the
+     right pane on **the person owning that face** — opening a face's
+     image is a deliberate act on that face, so it counts as selecting
+     it (rule 57). Opening the **Rolls image detail** from a face
+     context anchors the same way. An entry **without** face context
+     (the thumbnail double-click, the path-filter file entry, the
+     *Open image* menu, a faceless open) **keeps the current pane** —
+     v26.0 dropped the first-crop guess: an image the user did not open
+     *through a face* never re-anchors the pane.
    - **On rectangle/crop click**: clicking a rect in either
      full-image surface — or a face card in the focus split's film
      roll below the image — switches the right pane to
@@ -2312,9 +2282,9 @@ setup dialog that edits it is #303):
      re-validated when the root changes (a selection outside the new
      root falls back to the root).
    - **The right pane shows the selected branch's images — direct
-     children by default**, ordered by filename and Show-listed by the
-     §4.10 rule (an image lists iff it holds ≥ 1 matching face; `All`
-     lists every image — branch counters stay raw, §4.16). The branch
+     children by default**, ordered by filename — **every image of the
+     path lists** (v26.0: no filter prunes the Rolls pane, §4.10;
+     branch counters stay raw, §4.16). The branch
      header carries a **recursive toggle** (v12.4, #280): per-branch
      **session state** (like the branch open-set), ticked via the
      header icon or the context menu's *Include sub-branch images*
@@ -2327,9 +2297,8 @@ setup dialog that edits it is #303):
      descendants instead).
    - **The centre renders no thumbnails**: the hierarchy (headers with
      expand arrows + the per-branch icon row, v12.4/#280) is the
-     centre's whole content; the Rolls path filter, Show pruning and
-     the import entry (§4.36) apply
-     as in §3.
+     centre's whole content; the Rolls path filter and
+     the import entry (§4.36) apply as in §3.
    - **Branch header icon row (v12.4, #280)**: the header's counts text
      is gone — its `{img} img · {new} new · {✓} ✓ · {✗} ✗` rollup moves
      into the roll-path tooltip (`path — N img · N new · N ✓ · N ✗`),
@@ -2391,108 +2360,62 @@ setup dialog that edits it is #303):
      back). The person
      detail keeps its Review/Person-mode home (§4.38).
 
-40. **The Review lock** ⇒ the lock IS the
-   Review mode:
-   - **Indicator only**: a **padlock in the top bar, beside the `Show`
-     select** — a pure indicator, never a control: it reads **🔒 exactly
-     while Review mode is active** and 🔓 otherwise, and it is not
-     clickable. The state derives from `mode === "review"`.
-   - **Locked while in Review**: `Show` pins to **New**
-     (`provisional`) through the ordinary filter path (§4.10: faces the
-     new filter hides leave the selection and their staged ops drop)
-     and the select renders **disabled** — on every entry
-     into Review (the top-bar *Review* button, the post-delete
-     fallback, and the initial load) and for
-     as long as Review stays active. If the entering anchor holds no
-     new face, the **position guard** first advances to the next person
-     in the step list that does (forward, else the first such person;
-     with none, stay and report `no more persons to review`).
+40. **Review mode: sticky mode, kept scroll place** ⇒ (v26.0/#391:
+   the **Review lock is retired** — the padlock indicator and the Show
+   pinning are gone; the status filter is tree-local (§4.10) and
+   Review is the pending set by its own definition (§4.30). The mode's
+   behavioural contract remains, minus the lock):
+   - **The mode selector is the only mode surface**: no padlock, no
+     disabled control — `mode === "review"` drives the centre panel
+     and nothing else.
    - **Exit is a mode switch**: the user selects **Rolls** or
      **Person** — the ordinary confirm switch (the §4.24 staged-set
-     confirm). The select
-     **re-enables** and its **value stays** (no forced Show → All, no
-     forced follow-up mode): the tab click *is* the exit. The §4.41
-     guards (*No new faces*, *Please select a person…*) cover any
-     resulting empty state, so nothing else fires on exit.
+     confirm); nothing else fires on exit (the right pane keeps its
+     anchored person, rule 57, or shows the status Overview).
    - **Review is sticky**: neither stepping (‹ › / ← → — the anchor
      advances to the next reviewable person, the mode does not), a
-     **person-tree selection**, nor the §4.30 person-exhausted
-     fall-through ever leaves Review; only the tab clicks above exit
-     it. A tree select in Review **re-anchors the review**: the
-     clicked person becomes the review focus — the step index points
-     at them, the full image closes (the attention shifted, §4.15),
-     and the centre grid scrolls to that person's section, so the
-     index and the visible place never disagree — and the review then
-     continues from there (stepping and verdicts run from the new
-     anchor).
+     **person-tree selection**, nor a verdict ever leaves Review; only
+     the tab clicks above exit it. A tree select in Review
+     **re-anchors the review**: the clicked person becomes the review
+     focus — the step index points at them, the full image closes (the
+     attention shifted, §4.15), the right pane anchors on them (rule
+     57: a tree select is an explicit selection) and the centre grid
+     scrolls to that person's section, so the index and the visible
+     place never disagree — and the review then continues from there
+     (stepping and verdicts run from the new anchor).
    - **The grid keeps its scroll place** across any leave-and-return
      — a mode switch **and** opening/closing the full image: the place
      is saved while the grid is on screen (the container's scroll while
      the full image is open is the focus view's own and never overwrites
      it) and restored whenever the grid returns, so the centre
      toolbar's index and the visible place never disagree.
-   - **Reach**: the §4.30 exhaust machinery is mode-gated — verdicts
-     made in Review mark and hand over, **including verdicts made in
-     the full image while Review is active** (the split is a zoom of
-     the review — §4.30's accept keeps the review path there, and a
-     drained person's advance closes the split and focuses the next
-     face to review); verdicts in Person/focus/rolls mode never
-     advance (the plain path applies only to a split open outside
-     Review).
    - **Actions**: no verdict or assignment rule is mode-dependent.
 
-41. **Person mode: sticky person, guard dialogs, counts, status
-   colours** ⇒ Person mode's behaviour is otherwise unchanged:
-   - **The Person tab is always clickable**: without an anchored
-     person a click switches to Person mode, sets **Show → All** (every
-     status branch — `New`, `Accepted`, `Rejected` — is then listed,
-     §4.35) and opens the dialog
-     *Please select a person in the tree on the left* (a single
-     **Close** button). With an anchor the click is the plain mode
-     switch — the anchor survives mode switches (§3), so the person
-     last worked on (incl. out of the Review workflow, §4.40) is
-     still the one shown.
-   - **Sticky person**: once selected the user stays on that person. If
-     a Show change — or a verdict — leaves the anchored person with
-     **zero faces under the current filter** (while holding faces at
-     all; faceless shells are their own state and never trigger it),
-     Person mode opens *No new faces* — the title follows the filter
-     (accepted/rejected; under All *No faces to show*) — with
-     **Show All** (sets Show → All) and **Close** (dismissed for that
-     person+filter pair until either changes).
-   - **The empty state says what to do next**: when the anchored
-     person holds **no face under the current Show filter**, the centre
-     pane's empty state is guidance, not a bare *nothing to show* — it
-     names the active filter and points at the ‹ › controls:
-     - the person has faces but none under Show →
-       New/Accepted/Rejected: *No **{New/Accepted/Rejected}** faces to
-       show — pick another person in the list, or click **›** to step to
-       the next person.* The message does **not** suggest switching Show
-       to All — the §4.41 guard dialog above already offers **Show All**,
-       and the two must not contradict each other;
-     - the person has no faces at all (a faceless shell, which the
-       guard never triggers): *This person has no faces — pick another
-       person in the list, or click **›** to step to the next person.*
+41. **Person mode: counts, status colours, the no-anchor state** ⇒
+   (v26.0/#391: the sticky-person guards, the *Show All* dialog and
+   the filter-named empty states are **retired** — with the status
+   filter tree-local (§4.10) and the anchor strict (rule 57), no
+   status change can empty the anchored person's view, so nothing
+   needs guarding):
+   - **The Person tab is always clickable**: a plain mode switch — the
+     anchor survives mode switches (§3), so the person last worked on
+     is still the one shown. **Without an anchor** the switch is plain
+     too (v26.0 dropped the *Please select a person* dialog): the
+     centre shows the person view's no-anchor empty state and the
+     right pane shows the **status Overview** (rule 57).
+   - **The empty state says what to do next**: the anchored person
+     with **no faces at all** (a faceless shell) gets guidance, not a
+     bare *nothing to show*: *This person has no faces — pick another
+     person in the list, or click **›** to step to the next person.*
      Without an anchored person (and everywhere the pane has no person
      context — Rolls, image detail) the bare *nothing to show* stays.
-   - **Focus follows the verdict**: every successful **Accept /
-     Reject** moves the anchor to the **acted-on person** — the owner
-     of the cursor-as-target face (§4.25) — so Person mode always
-     opens at the **last person the user worked on**: the grid-only
-     verdict (no anchor yet ⇒ no §4.30 mark, no hand-over — the
-     verdict itself anchors the drained person, so the picker dialog
-     never dead-ends a relook), the verdict on a person other
-     than the current anchor (the anchor follows the action), or a
-     run of verdicts (the anchor walks with the work). The update runs
-     **after** the mutation succeeds and **after** the pre-mutation
-     exhaust mark is captured, so the mark comparison and the §4.30
-     hand-over are untouched: when anchor and acted person coincide
-     (the common case) the drain hand-over proceeds as the §4.30 rules
-     describe.
+   - **Verdicts never move the anchor** (rule 57): Accept/Reject acts
+     on the selection; the right pane stays on the anchored person
+     through the whole run of verdicts.
    - **Top-bar status totals**: the top bar **always** shows the
      **database's live face totals** as
      an overview — `★ N` (New), `✓ N` (Accepted), `✗ N` (Rejected) —
-     **independent of mode, Show filter and selection** (shown with no
+     **independent of mode and selection** (shown with no
      anchor at all) and re-derived from the refreshed snapshot on every
      mutation (accept, reject, assign/merge, delete). Same chips and
      the colours below; the tooltip reads `totals in the database` —
@@ -2502,8 +2425,8 @@ setup dialog that edits it is #303):
      language is red — ✗ buttons and reject actions), Accepted =
      green, Rejected = gray, All/default = normal text** — everywhere
      status TEXT appears: the tree's status branches and group branch
-     labels, the Show select (its options **and** its closed value),
-     the face-card status badges and the count chips
+     labels, the tree's status filter seg (its options **and** its
+     selected value), the face-card status badges and the count chips
      (`c-prov`/`c-conf`/`c-rej`). The face-rectangle overlay palette
      (§4.11) is a separate mechanism.
 
@@ -2591,9 +2514,9 @@ setup dialog that edits it is #303):
     merges with the EMPTY group part (#178/§4.1) and the #133
     success-only re-anchor). App-owned by design: `mutate` (the
     one IPC seam — binds `applyDeltas`/`refresh`, clears the
-    selection on its clearSel path), the #234 advance-target
-    prefetch and the #222 verdict-flight `inFlight` (verdict
-    machinery bound to the view-state refs), the §4.23 `imgSel`
+    selection on its clearSel path) and the #222 verdict-flight
+    `inFlight` (verdict machinery bound to the view-state refs), the
+    §4.23 `imgSel`
     thumb selection (its branch reset lives in the root/branch
     state block) and the #275 hover highlight (already
     imperative — `data-sync-hover`, no React state).
@@ -2609,7 +2532,7 @@ setup dialog that edits it is #303):
     renderable subtrees are components whose props ARE the existing
     values/callbacks, relocated — App stays the sole state owner and
     no behaviour changes: the top bar (`TopBar.tsx` — the mode tabs,
-    the busy roller, the global Show filter + padlock, the DB-wide
+    the busy roller, the DB-wide
     status totals, ↻/?/⚙), the centre toolbar (`CenterToolbar.tsx` —
     the mode's ‹ n/m › stepper cluster + the person view's
     cluster-group seg), the dialog host (`DialogHost.tsx` — every
@@ -2637,8 +2560,7 @@ non-rejected faces to `confirmed`, reject flips non-rejected faces to
 acted-upon face rows are replaced, so memoized cards elsewhere skip
 re-render (#222). The §219 delta overwrites those rows with the
 authoritative state on arrival. If the IPC fails, the pre-flip rows
-are restored, the failed verdict's exhaust mark (§4.30) is cleared,
-and the error toast is shown as before. The rollback is **guarded**
+are restored, and the error toast is shown as before. The rollback is **guarded**
 (v19.4, #325): a pre-flip row is restored only when the current row
 is still exactly this verdict's optimistic flip (field-equal) — an
 authoritative row that landed mid-flight (a concurrent verdict's
@@ -2653,24 +2575,11 @@ dimmed, and the selection bar's Accept/Reject are disabled while any
 selected face is in flight. The top-bar `working…` roller (rule 11)
 is unchanged.
 
-§4.30's advance and §4.41's focus still run **only on success** — on
-the authoritative snapshot — never on the optimistic state. The
-exhaust-advance effect defers consuming the mark while any verdict is
-in flight, so the optimistic flip can never trigger an advance.
-
-In Review mode, when a verdict is predicted to exhaust the anchored
-person (every face of the person under the current review status is
-acted upon), the app prefetches the advance target's similarity
-clusters and reference crops *in parallel* with the verdict IPC. The
-prefetch cache is a **bounded, typed store** (v5.8, #257): an LRU over
-one discriminated-union value type — clusters keyed `id|threshold`,
-refcrops keyed `id` — capped at the same limit as the rotated-image
-cache, so a long session evicts least-recently-used entries instead of
-growing unboundedly (an evicted entry costs one ordinary refetch). The
-cluster and refcrop effects consume a prefetched entry only when the
-target person's §213 data signature is unchanged at consumption
-time; a failed prefetch never surfaces — the normal fetch path covers
-it. The cluster and refcrop fetches are themselves **staleness-guarded**
+Nothing navigates on a verdict any more (v26.0, rule 57: the anchor
+never moves on a verdict, and the exhaust advance is gone) — so there
+is no post-success advance or focus to gate on the authoritative
+snapshot, and no advance-target prefetch to run in parallel with the
+verdict IPC. The cluster and refcrop fetches are themselves **staleness-guarded**
 (v5.4, #246): each effect's cleanup revokes its in-flight IPC, so a
 fetch of the previous person can never land after the switch, and a
 failed refcrop fetch surfaces as an error like every other fetch
@@ -2690,7 +2599,7 @@ not cross branch boundaries.
 
 The cluster works only on the selected branch's list. When the open
 image is not in it — it was opened from the path filter in another
-branch, or the Show filter no longer lists it — the position reads
+branch — the position reads
 `–/m` and both buttons are disabled. While **browsing** (no image
 open) the centre renders no toolbar at all, as before (#163).
 
@@ -2855,10 +2764,10 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
 - **The contract**: ONE versioned blob under one key
   (`whot.session.v1`); corrupt/absent/mismatched schema is silently
   ignored (session state is an affordance, never an error screen).
-  The #176 Person-mode guard dialogs do not fire on the boot
-  restore (they guard user-driven navigation); the §4.40 Review
-  position guard still runs if the restored anchor holds no
-  provisional face — the review continues from where it was.
+  The restore is unguarded (v26.0: the #176 guard dialogs and the
+  §4.40 position guard are retired) — the restored anchor, mode and
+  tree filter simply show (rule 57); the review continues from where
+  it was.
   Identity per #98: restore is setters only; saves read through
   refs in throttled listeners — no callback churn.
 - **gui-mock determinism**: the harness clears the session key on
@@ -3041,8 +2950,7 @@ into the app behind it.
   document). Stacked dialogs: only the topmost one — the one that
   grabbed focus on open — traps; a lower dialog's trap sees focus
   outside itself and stands down.
-- **The modeless exception** (the #176/§4.41 click-through pointer,
-  `guards.tsx`): a modeless dialog is NOT a modal dialog — no
+- **The modeless exception**: a modeless dialog is NOT a modal dialog — no
   `aria-modal`, no initial focus move, no trap — the background stays
   interactive. It still owns the keyboard while mounted (#138).
 - **Registration rides the wrapper**: the #138 overlay registration
@@ -3130,6 +3038,41 @@ paragraph and above the action row.
   (#303) stay as they are; the notice is an addition, never a gate.
 - **gui-mock**: C47 pins the notice on the dialog (the two contract
   phrases: the copyright line and the modified-versions clause).
+
+57. **The strict anchor contract** (v26.0/#391) ⇒ the right pane's
+   person is **one piece of state with one job**: it shows the person
+   the user is working on, and it changes **only when the user
+   selects a new person**:
+   - **Selection acts that anchor** — a **tree row select** (plain,
+     ctrl/⌘ multi-select anchors on the first-selected person — the
+     selection origin, §3), a **face-card click** in the centre grid
+     (the selection origin again: a plain click anchors on that card's
+     person; ctrl/⌘ and shift extensions do not move the anchor; bulk
+     operations — select-all, the context menus' select entries —
+     anchor on the first card in display order when the selection was
+     empty and leave it alone otherwise), a **rectangle/crop click** in
+     a full-image surface (§37), and opening **a face's** full image
+     (§37). Everything else — verdicts, assignments, renames, group
+     moves, description edits, re-seatings, refcrop changes, mode
+     switches, the tree's status filter, snapshot refreshes — leaves
+     the anchor **exactly where it is**, through every state change,
+     in every mode.
+   - **The two unavoidable re-anchors** — a **rename-merge** that
+     absorbs the displayed person re-anchors on the survivor (§4.1:
+     the pane must keep showing the person the faces now belong to);
+     **removing the displayed person** (§4.13) falls the pane back to
+     the status Overview. A person that merely loses faces (drained by
+     verdicts, emptied by an assignment) **keeps the pane** — the
+     drained state is shown, never navigated away from.
+   - **No selection → the status Overview**: with no anchored person
+     the right pane shows the **Overview** — the raw database totals
+     (persons/named/images/rolls, `★/✓/✗` face counts) and a guidance
+     line — the same panel the top-bar chips summarise (§4.41).
+   - **Session state**: the anchor is persisted and restored like the
+     rest of the session state (rule 50), and survives mode switches
+     (§3). The tree's status filter is likewise session state — it
+     prunes the tree's list only and can never hide, drop or re-anchor
+     anything (§4.10).
 
 ## 5. Related documents
 
