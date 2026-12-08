@@ -3,10 +3,12 @@
 
 // #331 — the top bar subtree, extracted verbatim from App.tsx's render
 // (the header element: the mark, the three mode tabs, the busy roller,
-// the global Show filter + padlock, the DB-wide status totals and the
-// ↻ / ? / ⚙ / About buttons). App stays the state owner — the props ARE the
-// existing values and callbacks, relocated; no behaviour change. The
-// contract suite (C1–C74) pins the surface.
+// the Review-lock indicator, the DB-wide status totals and the
+// ↻ / ? / ⚙ / About buttons). #389 (v26.0, §3): the global Show filter
+// is GONE from the top bar — the status filter lives in the Person
+// Tree's pinned header as the tree's own filter (§4.10). App stays the
+// state owner — the props ARE the existing values and callbacks,
+// relocated. The contract suite (C1–C74) pins the surface.
 import type { FaceFilter } from "../viewFilters";
 import type { Mode } from "../sections";
 
@@ -20,7 +22,6 @@ interface Props {
   mode: Mode;
   pendingCount: number;
   busy: boolean;
-  faceFilter: FaceFilter;
   statusTotals: StatusTotals;
   personId: number | null;
   /** the #123 drop-or-accept guard wrapping every tab switch */
@@ -30,6 +31,9 @@ interface Props {
   setSplitImageId: (id: number | null) => void;
   /** #176 (§4.41): the Person tab with no anchor opens the picker */
   setPickPersonDialog: (v: boolean) => void;
+  /** #389: still the tree's status filter setter — the Person tab's
+      no-anchor path lands the tree on All (#176; the dialog and this
+      nudge both retire with #390) */
   changeFaceFilter: (f: FaceFilter) => void;
   refresh: () => Promise<unknown>;
   setError: (e: string | null) => void;
@@ -42,7 +46,6 @@ export default function TopBar({
   mode,
   pendingCount,
   busy,
-  faceFilter,
   statusTotals,
   personId,
   confirmContext,
@@ -95,8 +98,8 @@ export default function TopBar({
               setImageId(null);
               setSplitImageId(null); // #55 (§4.19)
               // #176 (§4.41): no anchor yet — land in Person mode with
-              // Show → All (the status branches are listed) and point
-              // at the tree
+              // the tree filter at All (every status is listed) and
+              // point at the tree
               if (personId == null) {
                 changeFaceFilter("all");
                 setPickPersonDialog(true);
@@ -120,47 +123,13 @@ export default function TopBar({
             <span className="dim">working…</span>
           </>
         )}
-        {/* #158 (§3, v3.57): the Show filter lives in the top bar — it is
-            a global control applied across all panes (#99, §4.10) and not
-            something the Person view (or any single pane) owns. #305:
-            All includes rejected faces (#165/§4.10);
-            #175/§4.40: locked to New while Review runs —
-            the titles stay reference-free (§4.43) */}
-        <label
-          title={
-            mode === "review"
-              ? "Locked to New while Review is active — leave Review via the Rolls or Person tab"
-              : "All = every face, including rejected; switching it drops hidden faces from the selection"
-          }
-        >
-          show
-          <select
-            value={faceFilter}
-            disabled={mode === "review"}
-            // #176 (§4.41): the closed value speaks the status colour
-            className={`st-${faceFilter}`}
-            onChange={(e) => changeFaceFilter(e.target.value as FaceFilter)}
-          >
-            <option value="all">All</option>
-            <option value="provisional">New</option>
-            <option value="confirmed">Accepted</option>
-            <option value="rejected">Rejected</option>
-          </select>
-        </label>
-        {/* #188 (§4.40): the padlock is a pure INDICATOR — 🔒 exactly
-            while Review mode is active (Show pinned New + disabled);
-            never clickable, no engage/release. #175: its tooltips stay
-            reference-free (§4.43) */}
-        <span
-          className={`lock-btn${mode === "review" ? " locked" : ""}`}
-          title={
-            mode === "review"
-              ? "Show is locked to New while Review is active — leave via the Rolls or Person tab"
-              : "Show is unlocked outside Review"
-          }
-        >
-          {mode === "review" ? "🔒" : "🔓"}
-        </span>
+        {/* #389 (v26.0, §3): the Show select is GONE from the top bar —
+            the status filter lives in the Person Tree's pinned header
+            and prunes the tree only (§4.10). */}
+        {/* #188 (§4.40) → #389 (v26.0, §3/§4.40): the padlock is GONE
+            with the lock — the mode selector is the only mode surface
+            (§4.40 v26.0: no padlock, no disabled control), and the
+            status filter lives in the tree header (§4.10). */}
         {/* #179 (§4.41): the DB-wide status totals — always visible,
             an overview of the database; never scoped to the anchor,
             the mode or the filter */}

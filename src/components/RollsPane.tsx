@@ -4,7 +4,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { scanImportDir, type Face, type ImageRow } from "../api";
-import type { FaceFilter } from "../viewFilters";
 import { buildTree, dirBranch, faceTotalsOf, rollupIndex, type DirNode, type Totals } from "../rollsTree";
 import { rovingTreeKey } from "../treeKeys";
 
@@ -14,9 +13,9 @@ import { rovingTreeKey } from "../treeKeys";
 // in its file's directory branch. The import-roll sections (and the
 // #146 per-roll counting / #151 zero-image-roll rule) are gone: the pane
 // ignores the imports and simply organises the pictures by their paths.
-// Show (§4.10) is active here: an image is listed only if it holds a
-// face matching the filter and an emptied branch is pruned — the branch
-// counters stay filter-independent raw totals (#129 convention).
+// #389 (v26.0, §4.10): EVERY image lists — the status filter is
+// tree-local and prunes no branch here; the branch counters are raw
+// totals (#129 convention, unchanged).
 // #174 (§4.39): the centre renders NO thumbnails any more — a header
 // click toggles the branch AND selects it, and the selected branch's
 // direct images appear in the right pane (RollsThumbs).
@@ -24,7 +23,6 @@ import { rovingTreeKey } from "../treeKeys";
 interface Props {
   images: ImageRow[];
   faces: Face[];
-  faceFilter: FaceFilter;
   /** #162: the path-filter root ('/' = whole tree) — session-scoped, lives in App */
   root: string;
   onRootChange: (path: string) => void;
@@ -234,23 +232,20 @@ function BranchView({
   );
 }
 
-function RollsPane({ images, faces, faceFilter, root, onRootChange, onOpenImage, selected, onSelect, openSet, onToggle, onImportDir, onReimport, recursiveSet, onToggleRecursive, onBranchMenu }: Props) {
+function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, onSelect, openSet, onToggle, onImportDir, onReimport, recursiveSet, onToggleRecursive, onBranchMenu }: Props) {
   const tree = useMemo(() => buildTree(images, root), [images, root]);
 
-  // per-image raw face counters + the Show-filter presence set (§4.10,
-  // shared with the right-pane thumbnails, #174)
-  const { faceTotals, listed } = useMemo(
-    () => faceTotalsOf(faces, images, faceFilter),
-    [images, faces, faceFilter]
-  );
+  // per-image raw face counters (#129; #389: no filter-presence set —
+  // every image lists)
+  const faceTotals = useMemo(() => faceTotalsOf(faces), [faces]);
 
-  // #226 (F-M5): the roll-ups, the pruning and the sort — one pass per
-  // tree/faces/filter change, never per render (the old code re-ran
-  // rollup + hasListed recursively for every rendered header on every
-  // expand/collapse)
+  // #226 (F-M5): the roll-ups and the sort — one pass per tree/faces
+  // change, never per render (the old code re-ran rollup + hasListed
+  // recursively for every rendered header on every expand/collapse).
+  // #389 (v26.0 §4.10): no pruning — every sub-branch lists
   const { totals, visible } = useMemo(
-    () => rollupIndex(tree, faceTotals, listed),
-    [tree, faceTotals, listed]
+    () => rollupIndex(tree, faceTotals),
+    [tree, faceTotals]
   );
 
   // #255: the roving-tabindex focus for the branch headers — the first

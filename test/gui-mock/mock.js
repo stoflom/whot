@@ -468,10 +468,10 @@
     person_face_clusters: ({ personId }) => {
       // mirrors db.rs §4.9: every non-rejected, non-discarded face of the
       // person clusters (provisional included) — a confirmed-only mock
-      // rendered an empty centre for a Show=New person view (a new face
-      // could never appear in accuracy mode), which C36 trips on once the
-      // dump holds a person with ≥2 new faces (its pick is no longer
-      // vacuous)
+      // rendered an empty centre for a provisional-only person (a new
+      // face could never appear in accuracy mode), which left the
+      // person-view pickers vacuous once the dump held a person with
+      // ≥2 new faces
       const fs = SNAP.faces.filter(
         (f) => f.person_id === personId && f.link_status !== "rejected"
         && f.state !== "discarded");

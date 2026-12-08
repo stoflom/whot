@@ -8,7 +8,7 @@
 // digits) is the LEGACY system person, retired by the one-shot split —
 // writer-owned in the backend either way, so the GUI treats the whole
 // family identically: no rename/move/file/merge/remove/drop, no name or
-// seat prefill. The family is listed under All and Show → Rejected while
+// seat prefill. The family is listed under All and Rejected while
 // it holds faces (§4.10, #305).
 // Pure.
 

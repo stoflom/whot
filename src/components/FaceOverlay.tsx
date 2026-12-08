@@ -17,7 +17,8 @@ interface Props {
   /** canonical coordinate space (images.width / images.height, schema #18) */
   width: number;
   height: number;
-  /** already visibility-filtered by the caller (§4.10 — hidden faces excluded) */
+  /** every face of the open image (#389, v26.0 §4.11: no status filter
+      hides a face — the rectangles draw them all, status-coloured) */
   faces: Face[];
   sel: Set<number>;
   onToggle: (id: number) => void;

@@ -107,7 +107,6 @@ interface Props {
   confirmMerge: (target: Person) => void;
   confirmFaceMerge: () => Promise<unknown>;
   addPersonsToGroup: (ids: number[], path: string) => void;
-  faceVisible: (f: Face) => boolean;
   // the commit chain + verdicts (§4.44)
   commitPending: (all: Stage[], acceptIds?: number[], groupOps?: GroupOp[]) => Promise<void>;
   doReject: (ids: number[]) => void;
@@ -145,7 +144,7 @@ export default function DialogHost(p: Props) {
     selRef, pendingRef, personId, faceFilter, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
-    confirmMerge, confirmFaceMerge, addPersonsToGroup, faceVisible,
+    confirmMerge, confirmFaceMerge, addPersonsToGroup,
     commitPending, doReject, mutate, refresh, changeFaceFilter,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
@@ -214,16 +213,15 @@ export default function DialogHost(p: Props) {
         />
       )}
       {/* #298 (rule 51): the annotated-image export — the bar's ⤓ and
-          the image-area menu's entry both land here; the faces are the
-          §4.10 visible pass of the invoked image */}
+          the image-area menu's entry both land here; the faces are
+          EVERY face of the invoked image (#389, v26.0 §4.11: no status
+          filter hides a face from the export either) */}
       {exportImage && (
         <AnnotatedExportDialog
           image={exportImage}
           faces={
             snap
-              ? snap.faces.filter(
-                  (f) => f.image_id === exportImage.id && faceVisible(f)
-                )
+              ? snap.faces.filter((f) => f.image_id === exportImage.id)
               : []
           }
           personName={(pid) =>

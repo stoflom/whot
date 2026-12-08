@@ -65,8 +65,6 @@ import { acceptAdvancePlan } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   emptyStateHint,
-  listedImages,
-  matchesStatusFilter,
   personTreeMembers,
   type ClusterGroup,
   type FaceFilter,
@@ -77,7 +75,6 @@ import { descTagOptions } from "./descTags";
 import { useScrollPlace } from "./scrollPlace";
 import { scheduleTick, nudgeWindowPoll } from "./windowScheduler";
 import {
-  dropStagesForFaces,
   indexStagedSet,
   objectInsideSelection,
   stageSummarySet,
@@ -560,8 +557,10 @@ export default function App() {
     splitImageId,
   });
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
-  // #99 (§4.10): the status filter — one value drives every view's
-  // visibility, tree presence/counts (#28 generalised) and the review set
+  // #99 (§4.10) / #389 (v26.0): the TREE-LOCAL status filter — it
+  // decides only which persons the left pane's tree lists
+  // (personTreeMembers); no other view, rectangle, thumbnail strip or
+  // the selection is ever filtered by it
   const faceFilter = (snap?.settings.face_filter ?? "all") as FaceFilter;
   // #297 (rule 50): the persistence — the ONE restore effect (ids
   // validated against the snapshot; the #176 boot-guard key pre-seeded)
@@ -591,26 +590,23 @@ export default function App() {
   });
   const clusterGroup = snap?.settings.cluster_group ?? "accuracy";
   const clusterThreshold = snap?.settings.cluster_threshold ?? 0.4;
-  // #215: a stable identity — the memo(pane) handlers below carry it
-  const faceVisible = useCallback(
-    (f: Face) => matchesStatusFilter(f.link_status, faceFilter),
-    [faceFilter]
-  );
-  // #127/#128 → #152, #165, #305 (§4.10): the face-status filter decides
-  // the tree's person presence — All means every face, including
-  // rejected: persons holding ≥ 1 face (any status) stay (plus the
-  // faceless shells, #127/#128), the reject-bin persons `RejectedN`
-  // list under All while they hold faces (§4.35/#266);
-  // New/Accepted/Rejected list only persons holding ≥ 1 face of that
-  // status; the listed badges stay raw totals (#129's badge rule —
-  // unchanged, only presence moved)
+  // #127/#128 → #152, #165, #305 (§4.10); scoped tree-local by #389:
+  // the status filter decides the tree's person presence — All means
+  // every face, including rejected: persons holding ≥ 1 face (any
+  // status) stay (plus the faceless shells, #127/#128), the reject-bin
+  // persons `RejectedN` list under All while they hold faces
+  // (§4.35/#266); New/Accepted/Rejected list only persons holding ≥ 1
+  // face of that status; the listed badges stay raw totals (#129's
+  // badge rule — unchanged, only presence moved). #389 (rule 10): the
+  // pruning touches NOTHING else — the anchored person survives it
+  // (rule 57) and no selection member is ever dropped by a switch
   const treePersons = useMemo(
     () => (snap ? personTreeMembers(snap.persons, snap.faces, faceFilter) : []),
     [snap, faceFilter],
   );
   // #152: the selection survives its person dropping out of the tree —
-  // the detail pane keeps working off the unfiltered snapshot (the person
-  // view shows no faces for them under the filter)
+  // the detail pane keeps working off the unfiltered snapshot (#389:
+  // the person view shows ALL of their faces whatever the tree filter)
   const displayPerson = useMemo(
     () => (personId != null ? personsById.get(personId) ?? null : null),
     [personsById, personId]
@@ -1158,64 +1154,38 @@ export default function App() {
     [renameMerge, personsById, mutate]
   );
 
-  // #23/#99 — change the status filter; faces the new filter hides leave
-  // the selection so they can never be bulk-acted on invisibly (§4.10)
-  // v14.0 (#288): identity-stable (the #98 rule) — the pane's refcrop
-  // *Select in grid* calls it to surface a face the Show filter hides
+  // #23/#99 — change the tree's status filter. #389 (v26.0, §4.10):
+  // the filter is TREE-LOCAL — switching it never drops faces from the
+  // selection and never drops staged ops (no face is hidden anywhere
+  // anymore); it only persists the new value for the tree. Identity-
+  // stable (the #98 rule)
   const changeFaceFilter = useCallback((next: FaceFilter) => {
     if (!snap || next === snap.settings.face_filter) return;
-    const visible = new Set(
-      snap.faces
-        .filter((f) => matchesStatusFilter(f.link_status, next))
-        .map((f) => f.id)
-    );
-    const kept = [...selRef.current].filter((id) => visible.has(id));
-    if (kept.length !== selRef.current.size) changeSel(new Set(kept));
-    // #141 (F2): pending ops on now-hidden faces are invisible to the
-    // user yet still committed by the next Accept, with the staged strip
-    // counting faces that no longer display anywhere — drop them
-    setPending((p) => dropStagesForFaces(p, [...selRef.current].filter((id) => !visible.has(id))));
     mutate(() => api.setSettings({ ...snap.settings, face_filter: next }));
-    // #334: changeSel/selRef are useSelectionState's stable members
-  }, [snap, mutate, changeSel, selRef]);
+  }, [snap, mutate]);
   // v14.0 (#288) — *Select in grid* (also the refcrop row's
-  // double-click): single-select (a card click), the Show filter first
-  // switches to one that shows the face (a refcrop is a confirmed face
-  // — "confirmed" is the narrowest such filter), then the lazy grid
-  // grows-then-scrolls it into view (the focusFace reveal below);
-  // defined after changeFaceFilter (its dep array reads it eagerly —
-  // a TDZ hazard if hoisted above)
+  // double-click): single-select (a card click), then the lazy grid
+  // grows-then-scrolls it into view (the focusFace reveal below).
+  // #389 (v26.0, §4.10): the old "switch Show first" dance is gone —
+  // the tree's status filter hides nothing, every face renders in
+  // every view, so the face is always reachable as-is
   const paneSelectRefcrop = useCallback(
     (faceId: number) => {
       const snap = snapRef.current;
       const f = snap?.faces.find((x) => x.id === faceId);
       if (!snap || !f) return; // stale row — no grid target
-      const filter = (snap.settings.face_filter ?? "all") as FaceFilter;
-      if (!matchesStatusFilter(f.link_status, filter)) {
-        changeFaceFilter(f.link_status === "confirmed" ? "confirmed" : "all");
-      }
       changeSel(new Set([faceId]));
       setFocusFace(faceId);
     },
     // #334: snapRef is useSnapshotSync's stable mirror ref
-    [changeFaceFilter, changeSel, snapRef]
+    [changeSel, snapRef]
   );
-  // #188 (§4.40) — the lock IS the mode: entering Review (any route,
-  // incl. the initial load) pins Show → New through the ordinary filter
-  // path; once per entry (pinnedRef) so later changes stick — the user
-  // is locked out by the disabled select, while a test harness may
-  // still dispatch changes
-  const pinnedRef = useRef(false);
-  useEffect(() => {
-    if (mode !== "review") {
-      pinnedRef.current = false;
-      return;
-    }
-    if (pinnedRef.current || !snap) return;
-    pinnedRef.current = true;
-    changeFaceFilter("provisional");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, snap]);
+  // #188 (§4.40) → #389 (v26.0, §4.40): the Review entry pin is GONE —
+  // the lock is retired: the status filter is tree-local (§4.10) and
+  // Review is the pending set by its own definition (§4.30), so there
+  // is nothing left to pin; `mode === "review"` drives the centre
+  // panel and nothing else (the mode selector is the only mode
+  // surface). The padlock indicator went with it (TopBar).
   // #203 + reopened (gui-design v3.93, §4.40) + #264: the centre GRID
   // keeps its scroll place in EVERY mode — the place is saved while the
   // grid is on screen (the hook's gate: not while the full image is
@@ -1725,11 +1695,12 @@ export default function App() {
 
   // #174 (§4.39): the selected branch's images for the right pane —
   // DIRECT children only (the directory of primary_path equals the
-  // branch — never the recursion), Show-listed (§4.10, shared helper),
-  // filename order; `deeper` drives the drill hint
+  // branch — never the recursion), filename order; `deeper` drives the
+  // drill hint. #389 (v26.0, §4.39): EVERY image lists — the status
+  // filter is tree-local and prunes no thumbnail (faceless images
+  // included)
   const branchThumbs = useMemo(() => {
     if (!snap) return { images: [] as ImageRow[], deeper: false };
-    const listed = listedImages(snap.images, snap.faces, faceFilter);
     const under = rollBranch === "/" ? "/" : `${rollBranch}/`;
     // v12.4 (#280)/§4.39: the branch's recursive toggle — ticked lists
     // every descendant image, not just the ones filed *at* the branch
@@ -1740,15 +1711,14 @@ export default function App() {
       : snap.images.filter((x) => dirBranch(x.primary_path) === rollBranch);
     const deeper = snap.images.some(
       (x) =>
-        listed.has(x.id) &&
         dirBranch(x.primary_path) !== rollBranch &&
         x.primary_path.startsWith(under)
     );
     return {
-      images: inBranch.filter((x) => listed.has(x.id)).sort((a, b) => byFilename(a, b)),
+      images: [...inBranch].sort((a, b) => byFilename(a, b)),
       deeper,
     };
-  }, [snap, rollBranch, faceFilter, rollRecursive]);
+  }, [snap, rollBranch, rollRecursive]);
   // thumb clicks — §4.23's anchor pattern over the branch's display
   // order (face selection untouched); the pane drops stale ids itself
   const thumbClick = useCallback(
@@ -1935,9 +1905,8 @@ export default function App() {
   const imageAreaMenu = useCallback(
     (e: ReactMouseEvent, imageId: number) => {
       if (!snap) return;
-      const faces = snap.faces.filter(
-        (f) => f.image_id === imageId && faceVisible(f)
-      );
+      // #389 (v26.0 §4.10): EVERY face of the image — no status filter
+      const faces = snap.faces.filter((f) => f.image_id === imageId);
       openMenu(e, imageAreaMenuGroups({
         imageId,
         faces,
@@ -1966,16 +1935,15 @@ export default function App() {
     },
     // #228 (F-L4): sel read via selRef — the callback identity must not
     // churn per face selection (it re-renders memo(RollsThumbs))
-    [snap, faceVisible, openMenu, rotateImg, changeSel, openRollBranch, openExport]
+    [snap, openMenu, rotateImg, changeSel, openRollBranch, openExport]
   );
 
   const imageMenu = useCallback(
     (image: ImageRow, e: ReactMouseEvent) => {
       if (!snap) return;
       const inBranch = new Set(branchThumbs.images.map((x) => x.id));
-      const faces = snap.faces.filter(
-        (f) => f.image_id === image.id && faceVisible(f)
-      );
+      // #389 (v26.0 §4.10): EVERY face of the image — no status filter
+      const faces = snap.faces.filter((f) => f.image_id === image.id);
       openMenu(e, thumbMenuGroups({
         image,
         imgSel: imgSelRef.current,
@@ -2011,7 +1979,7 @@ export default function App() {
     },
     // #228 (F-L4): sel/imgSel read via refs (see imageAreaMenu)
     // #334: selRef is useSelectionState's stable member
-    [snap, branchThumbs, faceVisible, openMenu, confirmContext,
+    [snap, branchThumbs, openMenu, confirmContext,
      rotateImages, doAccept, changeSel, selRef]
   );
 
@@ -2103,9 +2071,8 @@ export default function App() {
   // detail and the #55 focus-mode film roll share it (§4.44: the rule
   // is the pure sectionsForImage; this is the identity-stable wrapper)
   const sectionsForImage = useCallback(
-    (imgId: number): Section[] =>
-      sectionsForImageOf(snap, personsById, imgId, faceFilter),
-    [snap, personsById, faceFilter]
+    (imgId: number): Section[] => sectionsForImageOf(snap, personsById, imgId),
+    [snap, personsById]
   );
 
   // #98 (§4.31): memoised — computed once per snapshot/view/person/focus
@@ -2134,13 +2101,12 @@ export default function App() {
         selectedPerson: sectionsPersonObj,
         clusters,
         facesById,
-        faceFilter,
         clusterGroup,
         stagedIdx: sectionsStagedIdx,
         sectionsForImage,
       }),
     [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, facesById,
-     faceFilter, clusterGroup, sectionsStagedIdx, sectionsForImage] // #155/#224: the staged (§4.24) descriptions drive the regroup, gated to where it is read
+     clusterGroup, sectionsStagedIdx, sectionsForImage] // #155/#224: the staged (§4.24) descriptions drive the regroup, gated to where it is read
   );
   sectionsRef.current = sections;
   // #358: the measured-height prefix — shared with FaceGrid (the spacer
@@ -2414,17 +2380,18 @@ export default function App() {
   // (the person view simply shows fewer/no matching faces; the tree
   // badges tell the story). No mark, no advance, no navigation.
 
-  // #176 (§4.41) — the sticky person: a Show change (or a verdict) that
-  // hides EVERY face of the anchored person opens the guard dialog once
-  // per person+filter pair (Close dismisses until either changes);
-  // faceless shells (total 0) are their own state and never trigger it
+  // #176 (§4.41) — the sticky person: the guard's premise was the
+  // global filter hiding EVERY face of the anchored person. #389
+  // (v26.0 §4.10) made the filter tree-local — no face is hidden
+  // anywhere, so the raw "holds no face at all" check below can no
+  // longer fire for a person with faces; the dialog is dead code until
+  // #390 removes the machinery. Faceless shells (total 0) are their own
+  // state and never triggered it either
   useEffect(() => {
     if (mode !== "person" || personId == null || !snap) return;
     const p = personsById.get(personId);
     if (!p || p.counts.total === 0) return;
-    const visible = snap.faces.some(
-      (f) => f.person_id === personId && matchesStatusFilter(f.link_status, faceFilter)
-    );
+    const visible = snap.faces.some((f) => f.person_id === personId);
     if (visible) return;
     const key = `${personId}|${faceFilter}`;
     if (noFacesKeyRef.current === key) return;
@@ -2443,9 +2410,7 @@ export default function App() {
     if (
       !p ||
       p.counts.total === 0 ||
-      snap.faces.some(
-        (f) => f.person_id === personId && matchesStatusFilter(f.link_status, faceFilter)
-      )
+      snap.faces.some((f) => f.person_id === personId)
     )
       setNoFacesDialog(false);
   }, [noFacesDialog, mode, personId, snap, personsById, faceFilter]);
@@ -2601,7 +2566,7 @@ export default function App() {
   const mouseRef = useRef({ x: -1, y: -1 });
   // #194 (§4.25): the LAST anchored person's position in the current step
   // list — the step base when the anchor has left the list (stepIdx -1,
-  // e.g. a verdict drained it and §4.10 pruned it under Show → New) and
+  // e.g. a verdict drained it and §4.10 pruned it under the New filter) and
   // the cursor hit missed (the cursor is over the ‹ › buttons themselves).
   // Updated wherever the anchor lands, so every selection path feeds it.
   const lastStepPosRef = useRef(-1);
@@ -2653,12 +2618,13 @@ export default function App() {
     },
     [stepIdx, stepIds, splitImageId, confirmContext, mode]
   );
-  // #194 (§4.41) — the empty state says what to do next: the anchored
-  // person holds no face under the current Show filter, so the bare
-  // "nothing to show" becomes guidance naming the active filter and
-  // pointing at ‹ › (see emptyStateHint). Person context only (Person
-  // mode + anchored person); everywhere else the bare message stays (the
-  // grid falls back when the hint is undefined).
+  // #194 (§4.41) — the empty state says what to do next. #389 (v26.0
+  // §4.10): with the filter tree-local the anchored person's grid only
+  // empties for a faceless shell — the hint's filter-named variants are
+  // unreachable and #390 simplifies the helper to the shell case.
+  // Person context only (Person mode + anchored person); everywhere
+  // else the bare message stays (the grid falls back when the hint is
+  // undefined).
   const emptyHint =
     mode === "person" && selectedPerson
       ? emptyStateHint(selectedPerson.counts.total, faceFilter)
@@ -2839,12 +2805,12 @@ export default function App() {
     [snap, splitImageId]
   );
   const focusFaces = useMemo(
-    () => (splitRow ? facesOfImage(snap, splitRow.id, faceFilter) : []),
-    [snap, splitRow, faceFilter]
+    () => (splitRow ? facesOfImage(snap, splitRow.id) : []),
+    [snap, splitRow]
   );
   const detailFaces = useMemo(
-    () => (imgRow ? facesOfImage(snap, imgRow.id, faceFilter) : []),
-    [snap, imgRow, faceFilter]
+    () => (imgRow ? facesOfImage(snap, imgRow.id) : []),
+    [snap, imgRow]
   );
   // #275 (gui-design v11.3) — a full image is up on either surface: the
   // card-double-click split (focus pane) or the Rolls image detail.
@@ -2853,8 +2819,8 @@ export default function App() {
   const fullImageOpen = fullImageOpenFor(splitRow, mode, imageId, imgRow);
   // #275 (gui-design v11.4) — the focus bar's FACE step: the right-pane
   // person's editable faces in the view's display order (person grid
-  // sections in Person, the pinned-filter faces in Review) and the open
-  // image's position in that list — the pure rule is splitStepFor
+  // sections in Person, the pending faces in Review — #389) and the
+  // open image's position in that list — the pure rule is splitStepFor
   // (detailView.ts, co-tested over personFaceList/splitStepPos)
   const splitStep = useMemo(
     () =>
@@ -2863,11 +2829,10 @@ export default function App() {
         personId,
         sections,
         snap?.faces ?? [],
-        faceFilter,
         facesById,
         splitRow
       ),
-    [mode, personId, sections, snap, faceFilter, facesById, splitRow]
+    [mode, personId, sections, snap, facesById, splitRow]
   );
   // one step = open the full image holding the target face; the view
   // STAYS in full-image mode (the bar is the only grid return). At the
@@ -2930,7 +2895,6 @@ export default function App() {
         mode={mode}
         pendingCount={pendingCount}
         busy={busy}
-        faceFilter={faceFilter}
         statusTotals={statusTotals}
         personId={personId}
         confirmContext={confirmContext}
@@ -2955,6 +2919,8 @@ export default function App() {
             selectedId={personId}
             filter={filter}
             onFilter={setFilter}
+            faceFilter={faceFilter}
+            onFaceFilterChange={changeFaceFilter}
             collapsed={treeCollapsed}
             onSetCollapsed={toggleTreeCollapsed}
             onSelect={handleTreeSelect}
@@ -3108,10 +3074,6 @@ export default function App() {
             <RollsPane
               images={snap.images}
               faces={snap.faces}
-              // #161: Show is active in the Rolls path tree — an image is
-              // listed only if it holds a matching face (branch counters
-              // stay raw; see RollsPane)
-              faceFilter={faceFilter}
               root={rollRoot}
               onRootChange={changeRollRoot}
               // #174 (§4.39): the selected branch — a header click
@@ -3393,7 +3355,6 @@ export default function App() {
         confirmMerge={confirmMerge}
         confirmFaceMerge={confirmFaceMerge}
         addPersonsToGroup={addPersonsToGroup}
-        faceVisible={faceVisible}
         commitPending={commitPending}
         doReject={doReject}
         mutate={mutate}

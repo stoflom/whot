@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #99 (gui-design §4.10 / §4.9) / #165, #305 — the persons-mode display
-// switches, as pure helpers: the 4-state face-status filter that replaces
-// show_rejected (`all` = every face, including rejected), the tree
-// presence rule, and the Description-mode grouping.
+// switches, as pure helpers. #389 (v26.0, §4.10): the 4-state status
+// filter is TREE-LOCAL — it decides only which persons the left pane's
+// tree lists; no other view, rectangle, thumbnail strip or the
+// selection is ever filtered by it. What remains here: the presence
+// rule + the match predicate (the tree's own) and the Description-mode
+// grouping.
 
 import type { Face } from "./api";
 
@@ -13,9 +16,10 @@ export type FaceFilter = "all" | "provisional" | "confirmed" | "rejected";
 /** whotrc `cluster_group` — how the person view forms sections */
 export type ClusterGroup = "accuracy" | "description";
 
-/** does a face of this link_status survive the filter? — `all` means
-    EVERY face, including `rejected` (#305/§4.10: `Show → Rejected` is
-    the narrowed view of the rejected faces). */
+/** does a face of this link_status pass the TREE's status filter?
+    `all` means every face, including `rejected` (#305/§4.10). #389:
+    the tree's own presence predicate — it prunes the tree's person
+    list and nothing else. */
 export function matchesStatusFilter(status: string, filter: FaceFilter): boolean {
   return filter === "all" || status === filter;
 }
@@ -43,13 +47,17 @@ export function emptyStateHint(totalFaces: number, filter: FaceFilter): string {
   return `No ${label}faces to show — pick another person in the list, or click › to step to the next person.`;
 }
 
-/** #152 (§4.10, rewritten by #165, #305): the left-pane tree's person
-    presence. Under 'all' — every face, including rejected — EVERY person
-    is listed: face holders of any status, the faceless shells (#127/#128)
-    and the reject-bin persons `RejectedN` (§4.35/#266).
+/** #152 (§4.10, rewritten by #165, #305; scoped tree-local by #389):
+    the left-pane tree's person presence. Under 'all' — every face,
+    including rejected — EVERY person is listed: face holders of any
+    status, the faceless shells (#127/#128) and the reject-bin persons
+    `RejectedN` (§4.35/#266).
     Under New/Accepted/Rejected only persons holding ≥ 1 face of that
-    status survive — a person with no matching face leaves the tree while
-    the badges of those that stay carry raw totals (#129). */
+    status survive — a person with no matching face leaves the tree
+    while the badges of those that stay carry raw totals (#129).
+    #389 (rule 10): pruning the tree never touches any other view —
+    the anchored person survives the pruning (rule 57) and the
+    selection is never dropped by a filter switch. */
 export function personTreeMembers<P extends { id: number; name?: string }>(
   persons: P[],
   faces: { person_id: number | null; link_status: string }[],
@@ -63,24 +71,11 @@ export function personTreeMembers<P extends { id: number; name?: string }>(
   return persons.filter((p) => visible.has(p.id));
 }
 
-/** #174 (§4.39) — which images the Show filter lists (§4.10): an
-    image lists iff it holds ≥ 1 face passing the filter; under `all`
-    every image lists (no-face images included). Shared by the Rolls
-    path tree (#161) and the right-pane branch thumbnails. */
-export function listedImages(
-  images: { id: number }[],
-  faces: { image_id: number; link_status: string }[],
-  filter: FaceFilter,
-): Set<number> {
-  const listed = new Set<number>();
-  for (const f of faces) if (matchesStatusFilter(f.link_status, filter)) listed.add(f.image_id);
-  if (filter === "all") for (const i of images) listed.add(i.id);
-  return listed;
-}
-
 /** Description mode (#99): one cluster per distinct description over the
-    faces given (already visibility-filtered by the caller) — ordered by
-    first appearance, the empty description last (Ungrouped convention). */
+    faces given — ordered by first appearance, the empty description
+    last (Ungrouped convention). #389 (v26.0, §4.10): the caller passes
+    the person's faces UNFILTERED — no status filter prunes a view
+    anymore. */
 export function groupByDescription(
   faces: Pick<Face, "id" | "description">[],
 ): { description: string; faceIds: number[] }[] {

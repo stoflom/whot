@@ -97,8 +97,8 @@ describe("stepIndexIn (rule 46 / #235)", () => {
   });
 
   it("-1 = not in the list → `–/m`, both buttons disabled", () => {
-    // opened from the path filter in another branch, or the Show filter
-    // no longer lists it
+    // opened from the path filter in another branch (#389, v26.0: every
+    // image lists — the tree's status filter removes none from a list)
     expect(stepIndexIn(list, 99)).toBe(-1);
   });
 
@@ -109,7 +109,7 @@ describe("stepIndexIn (rule 46 / #235)", () => {
 
 // ------------------------------------------------------- facesOfImage
 
-describe("facesOfImage (§4.10/#99 — one Show filter drives every view)", () => {
+describe("facesOfImage (#389, v26.0 §4.10 — EVERY face of the image)", () => {
   const snap = snapWith(
     [img(1)],
     [
@@ -120,23 +120,18 @@ describe("facesOfImage (§4.10/#99 — one Show filter drives every view)", () =
     ],
   );
 
-  it("all = every face of the image, incl. rejected (#305), snapshot order", () => {
-    expect(facesOfImage(snap, 1, "all").map((f) => f.id)).toEqual([10, 11, 12]);
-  });
-
-  it("provisional/confirmed/rejected list only that status", () => {
-    expect(facesOfImage(snap, 1, "confirmed").map((f) => f.id)).toEqual([11]);
-    expect(facesOfImage(snap, 1, "rejected").map((f) => f.id)).toEqual([12]);
+  it("every face of the image, incl. rejected (#305), snapshot order", () => {
+    expect(facesOfImage(snap, 1).map((f) => f.id)).toEqual([10, 11, 12]);
   });
 
   it("only the named image's faces (never a neighbour's)", () => {
-    expect(facesOfImage(snap, 2, "all").map((f) => f.id)).toEqual([13]);
-    expect(facesOfImage(snap, 3, "all")).toEqual([]); // no face on image 3
+    expect(facesOfImage(snap, 2).map((f) => f.id)).toEqual([13]);
+    expect(facesOfImage(snap, 3)).toEqual([]); // no face on image 3
   });
 
   it("the empty list with no snapshot or nothing open", () => {
-    expect(facesOfImage(null, 1, "all")).toEqual([]);
-    expect(facesOfImage(snap, null, "all")).toEqual([]);
+    expect(facesOfImage(null, 1)).toEqual([]);
+    expect(facesOfImage(snap, null)).toEqual([]);
   });
 });
 
@@ -180,33 +175,34 @@ describe("splitStepFor (#275 — the focus bar's `‹ n/m faces ›` step)", () 
 
   it("Person mode steps in the section display order; pos = the open image's FIRST face", () => {
     expect(
-      splitStepFor("person", 1, sections, faces, "all", facesById, split2)
+      splitStepFor("person", 1, sections, faces, facesById, split2)
     ).toEqual({ ids: [10, 11, 12, 13], pos: 1 });
   });
 
-  it("Review mode takes the person's faces under the pinned filter in snapshot order", () => {
-    // review's personFaceList filters by the pinned status ("provisional"
-    // under the all-like fallback) — every fixture face is provisional
-    const step = splitStepFor("review", 1, sections, faces, "all", facesById, split2);
+  it("Review mode takes the person's PENDING faces in snapshot order", () => {
+    // #389 (v26.0 §4.30): Review is always the pending set — review's
+    // personFaceList filters by link_status "provisional"; every
+    // fixture face is provisional
+    const step = splitStepFor("review", 1, sections, faces, facesById, split2);
     expect(step.ids).toEqual([10, 11, 12, 13]);
     expect(step.pos).toBe(1);
   });
 
   it("no list for a NULL person (an unassigned face opened the view)", () => {
     expect(
-      splitStepFor("person", null, sections, faces, "all", facesById, split2)
+      splitStepFor("person", null, sections, faces, facesById, split2)
     ).toEqual({ ids: [], pos: -1 });
   });
 
   it("no list with nothing open", () => {
     expect(
-      splitStepFor("person", 1, sections, faces, "all", facesById, null)
+      splitStepFor("person", 1, sections, faces, facesById, null)
     ).toEqual({ ids: [], pos: -1 });
   });
 
   it("pos -1 = the person holds no face on the open image (both arrows inactive)", () => {
     expect(
-      splitStepFor("person", 1, sections, faces, "all", facesById, img(99))
+      splitStepFor("person", 1, sections, faces, facesById, img(99))
     ).toEqual({ ids: [10, 11, 12, 13], pos: -1 });
   });
 });

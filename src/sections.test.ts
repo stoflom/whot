@@ -3,11 +3,16 @@
 
 // §4.44 (gui-design v3.94) — the centre-pane section derivations are
 // pure; this suite pins the grouping rules the grid runs on:
-//   §4.24  the image detail / focus film roll (by person, Show-filtered)
-//   §4.30  the review grouping (importer person, UnknownN first)
-//   §4.9   the person view in both cluster-group modes
+//   §4.24  the image detail / focus film roll (by person, EVERY face)
+//   §4.30  the review grouping (importer person, UnknownN first, always
+//          the pending set — #389)
+//   §4.9   the person view in both cluster-group modes (all of the
+//          person's faces; the Rejected section always renders)
 //   §4.35  the rejected section + the system person's empty rule default
 //   #155   the staged (§4.24) description drives the Description regroup
+// #389 (v26.0, §4.10): the status filter is TREE-LOCAL — no derivation
+// here takes a filter any more; the cases that pinned the global
+// filter's variants are retired or re-pinned to the new contract.
 import { describe, expect, it } from "vitest";
 import { buildSections, personFaceList, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
@@ -115,7 +120,6 @@ function build(over: Partial<SectionInputs> = {}) {
     personId: null,
     selectedPerson: null,
     clusters: null,
-    faceFilter: "all",
     clusterGroup: "accuracy",
     stagedIdx: new Map(),
     snap: snap(personsFixture, facesFixture),
@@ -127,7 +131,6 @@ function build(over: Partial<SectionInputs> = {}) {
         snap(personsFixture, facesFixture),
         personsByIdFixture,
         imgId,
-        over.faceFilter ?? "all",
       ),
     ...over,
   });
@@ -136,7 +139,7 @@ function build(over: Partial<SectionInputs> = {}) {
 // ---------------------------------------------------------------- §4.37
 
 describe("sectionsForImage (image detail, §4.24)", () => {
-  it("groups the image's visible faces by person; hides status-filtered ones", () => {
+  it("groups EVERY face of the image by person, incl. rejected (#389, #305)", () => {
     const s = snap(
       [person(1, "Anna", { total: 2 }), person(2, "Bert", { total: 1 })],
       [
@@ -145,8 +148,9 @@ describe("sectionsForImage (image detail, §4.24)", () => {
         face({ image: 9, person: 2, status: "rejected" }),
       ],
     );
-    // All (#305): every face, including rejected — Bert's rejected face shows
-    const all = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9, "all");
+    // #389 (v26.0 §4.10): no status filter — every face lists, Bert's
+    // rejected face included
+    const all = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9);
     expect(all.map((x) => x.title)).toEqual(["Anna", "Bert"]);
     expect(all[0]).toMatchObject({
       key: "img-1",
@@ -155,10 +159,6 @@ describe("sectionsForImage (image detail, §4.24)", () => {
     });
     expect(all[0].faceIds).toHaveLength(2);
     expect(all[1].faceIds).toHaveLength(1);
-    // Rejected: Bert's rejected face is the only visible one
-    const rej = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9, "rejected");
-    expect(rej.map((x) => x.title)).toEqual(["Bert"]);
-    expect(rej[0].faceIds).toHaveLength(1);
   });
 
   it("orphan faces land in the 'unassigned' section", () => {
@@ -166,7 +166,7 @@ describe("sectionsForImage (image detail, §4.24)", () => {
       [person(1, "Anna", { total: 1 })],
       [face({ image: 9, person: 1 }), face({ image: 9, person: null })],
     );
-    const out = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9, "all");
+    const out = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9);
     expect(out.map((x) => x.title)).toEqual(["Anna", "unassigned"]);
     expect(out[1].ruleDefaultName).toBeUndefined();
   });
@@ -176,14 +176,14 @@ describe("sectionsForImage (image detail, §4.24)", () => {
       [person(3, "Anna", { total: 1 }, ["Family|Smith|gen1"])],
       [face({ image: 9, person: 3 })],
     );
-    const out = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9, "all");
+    const out = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9);
     expect(out[0].ruleDefaultGroup).toBe("Family|Smith|gen1");
     // a New-seat person's seat is never prefiled into a group field
     const st = snap(
       [person(4, "Unknown9", { total: 1 }, ["New"])],
       [face({ image: 9, person: 4 })],
     );
-    const out2 = sectionsForImage(st, new Map(st.persons.map((p) => [p.id, p])), 9, "all");
+    const out2 = sectionsForImage(st, new Map(st.persons.map((p) => [p.id, p])), 9);
     expect(out2[0].ruleDefaultGroup).toBe("");
   });
 });
@@ -214,7 +214,7 @@ describe("review grouping (§4.30)", () => {
     expect(out[2].ruleDefaultName).toBe("Anna");
   });
 
-  it("the Show filter picks the review status: accepted-only grouping", () => {
+  it("Review is ALWAYS the pending set — no status variant any more (#389, §4.30)", () => {
     resetFixtures(
       [person(3, "Anna", { total: 2 })],
       [
@@ -222,9 +222,9 @@ describe("review grouping (§4.30)", () => {
         face({ person: 3, status: "confirmed" }),
       ],
     );
-    const out = build({ mode: "review", faceFilter: "confirmed" });
+    const out = build({ mode: "review" });
     expect(out).toHaveLength(1);
-    expect(out[0].faceIds).toHaveLength(1); // only the confirmed face
+    expect(out[0].faceIds).toHaveLength(1); // only the provisional face
   });
 
   it("personless faces still render (legacy rows, 'unassigned' bucket is review-side too)", () => {
@@ -241,7 +241,7 @@ describe("review grouping (§4.30)", () => {
 // ---------------------------------------------------------------- §4.35
 
 describe("the system person's rule defaults (§4.35)", () => {
-  it("Show → Rejected keeps rejected faces grouped, Rejected's default name is never prefilled", () => {
+  it("rejected faces never reach a review section (#389: Review is the pending set)", () => {
     resetFixtures(
       [
         person(99, "Rejected", { total: 2 }),
@@ -253,11 +253,19 @@ describe("the system person's rule defaults (§4.35)", () => {
         face({ person: 3, status: "rejected" }),
       ],
     );
-    const out = build({ mode: "review", faceFilter: "rejected" });
-    // order: neither name starts Unknown → both by id
-    expect(out.map((x) => x.key)).toEqual(["rev-3", "rev-99"]);
-    expect(out[1].ruleDefaultName).toBe(""); // a claim needs a typed name
-    expect(out[0].ruleDefaultName).toBe("Anna");
+    expect(build({ mode: "review" })).toEqual([]);
+  });
+
+  it("a RejectedN person's default name is never prefilled (#165)", () => {
+    // the claim path only ever prefills TYPED names — a bin person that
+    // nonetheless holds a pending face groups with an EMPTY default
+    resetFixtures(
+      [person(99, "Rejected3", { total: 1 })],
+      [face({ person: 99, status: "provisional" })],
+    );
+    const out = build({ mode: "review" });
+    expect(out.map((x) => x.key)).toEqual(["rev-99"]);
+    expect(out[0].ruleDefaultName).toBe(""); // a claim needs a typed name
   });
 });
 
@@ -293,18 +301,17 @@ describe("person view — accuracy mode (§4.9)", () => {
     expect(out[1].description).toBeUndefined();
   });
 
-  it("the filter may empty a cluster — dropped; section numbering restarts over survivors", () => {
+  it("a stale cluster entry (face gone from the snapshot) is dropped; numbering restarts over survivors", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
-        face({ id: 11, person: 1, status: "rejected" }),
         face({ id: 12, person: 1, status: "confirmed" }),
         face({ id: 13, person: 1, status: "confirmed" }),
       ],
     );
     const single: AppearanceGroup[] = [
       { description: "", clusters: [
-        [{ face_id: 11, sim: 0.9 }],                       // rejected → drops under confirmed
+        [{ face_id: 11, sim: 0.9 }],                       // not in the snapshot → drops
         [{ face_id: 12, sim: 0.7 }, { face_id: 13, sim: 0.8 }],
       ] },
     ];
@@ -313,16 +320,15 @@ describe("person view — accuracy mode (§4.9)", () => {
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
       clusters: single,
-      faceFilter: "confirmed", // #305: under All the rejected face would survive
     });
-    // §4.9: the emptied cluster leaves, and the survivor is renumbered "Group 1"
+    // §4.9: the stale entry leaves, and the survivor is renumbered "Group 1"
     expect(out).toHaveLength(1);
     expect(out[0].title).toBe("Group 1 — closest to primary");
     expect(out[0].faceIds).toEqual([12, 13]);
     expect(out[0].subtitle).toBe("≥ 70% similar to primary");
   });
 
-  it("the rejected section appears while the filter shows rejected — under All and Show → Rejected (§4.10, #305)", () => {
+  it("the Rejected section ALWAYS renders — rejected faces live here, greyed (#389, decision 6)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 2 })],
       [
@@ -333,33 +339,17 @@ describe("person view — accuracy mode (§4.9)", () => {
     const clusters: AppearanceGroup[] = [
       { description: "", clusters: [[{ face_id: 11, sim: 0.9 }]] },
     ];
-    // All — every face (§4.10, #305): the rejected section is appended last
-    const all = build({
+    // #389 (v26.0 §4.9): no filter variant any more — every build
+    // appends the Rejected section last; the tree's filter prunes the
+    // tree, nothing here
+    const out = build({
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
       clusters,
     });
-    expect(all.map((x) => x.key)).toEqual(["cl-0-0", "rejected"]);
-    expect(all[1].faceIds).toEqual([14]);
-    // Show → Rejected: rejected faces join — the section is appended last
-    const rej = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
-      faceFilter: "rejected",
-    });
-    expect(rej.map((x) => x.key)).toEqual(["rejected"]);
-    expect(rej[0].faceIds).toEqual([14]);
-    const prov = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
-      faceFilter: "provisional",
-    });
-    expect(prov.map((x) => x.key)).toEqual([]);
+    expect(out.map((x) => x.key)).toEqual(["cl-0-0", "rejected"]);
+    expect(out[1].faceIds).toEqual([14]);
   });
 
   it("a person without clusters state gets no similarity sections (IPC still loading)", () => {
@@ -408,7 +398,7 @@ describe("person view — description mode (§4.9, #155)", () => {
     expect(bare.map((x) => x.title)).toEqual(["hat", "beard|glasses", "(no description)"]);
   });
 
-  it("rejected and discarded faces never reach the Description grouping (the Rejected section carries them under All, #305)", () => {
+  it("rejected and discarded faces never reach the Description grouping (the Rejected section ALWAYS carries them — #389, decision 6)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
@@ -514,22 +504,21 @@ describe("#275 (gui-design v11.4) — the full-image bar's FACE step", () => {
       { key: "pd-7-a", title: "A", faceIds: [1, 2] },
       { key: "pd-7-b", title: "B", faceIds: [3] },
     ];
-    expect(personFaceList("person", 7, sections, [], "all")).toEqual([
+    expect(personFaceList("person", 7, sections, [])).toEqual([
       1, 2, 3,
     ]);
   });
 
-  it("review: the person's faces under the pinned filter, snapshot order", () => {
+  it("review: the person's PENDING faces, snapshot order (#389)", () => {
     const fs = [
       face({ id: 1, person: 7, status: "provisional" }),
       face({ id: 2, person: 7, status: "confirmed" }),
       face({ id: 3, person: 7, status: "provisional" }),
       face({ id: 4, person: 8, status: "provisional" }),
     ];
-    expect(personFaceList("review", 7, [], fs, "provisional")).toEqual([
+    expect(personFaceList("review", 7, [], fs)).toEqual([
       1, 3,
     ]);
-    expect(personFaceList("review", 7, [], fs, "confirmed")).toEqual([2]);
   });
 
   it("a NULL person (unassigned face opened the view) has no list", () => {
@@ -538,12 +527,11 @@ describe("#275 (gui-design v11.4) — the full-image bar's FACE step", () => {
         "person",
         null,
         [{ key: "k", title: "t", faceIds: [1] }],
-        [],
-        "all"
+        []
       )
     ).toEqual([]);
     expect(
-      personFaceList("review", null, [], [face({ person: 7 })], "provisional")
+      personFaceList("review", null, [], [face({ person: 7 })])
     ).toEqual([]);
   });
 

@@ -39,28 +39,31 @@ Checks (contract refs: docs/gui-design.md):
       whole payload; empty-description cards refuse the drop (#136)
   C15 served stylesheet fully parsed + merge dialog honours #126:
       86vh cap, scrolling list, pinned action row (v3.34/#137)
-  C16 Show filter prunes the tree person list (#152, §4.10 — sees
-      C8 updated accordingly)
-  C18 Rolls pane mirrors the filesystem path hierarchy and Show prunes
-      it (#161, v3.60)
+  C16 the tree's status filter prunes the tree person list (#152,
+      §4.10 — #389: tree-local; sees C8 updated accordingly)
+  C18 Rolls pane mirrors the filesystem path hierarchy; the tree's
+      status filter prunes NOTHING here (#161, v3.60, #389)
   C19 staged dialog-Apply (§4.24) regroups the Description-mode sections
       live (#155, v3.55): Undo returns the committed grouping; bar Accept
       commits the description
   C20 a person with SEVERAL group rows renders under EVERY path
       (§4.16, #156, v3.56 — stepped once; branch bulk-ops dedupe)
-  C21 the Show filter (a global control) lives in the top bar (#158,
-      v3.57): topbar select present, centre-toolbar select gone, the
-      view-local cluster-group seg stays in the person view
+  C21 the status filter is a TREE-LOCAL control and lives in the Person
+      Tree's pinned header as a compact seg (All/New/Accepted/Rejected)
+      (#158, v3.57 → #389, v26.0 §3/§4.10): topbar select gone,
+      centre-toolbar select gone, the view-local cluster-group seg
+      stays in the person view
   C22 a draining verdict keeps the anchor (#388, rule 57 — retires the
       §4.30 exhaust advance, #159): the tree selection and the right
       pane stay on the drained person; no 'no more persons to review'
   C23 person-tree D&D re-homes ONE membership (§4.16, #157, v3.59):
       dragged-from row removed, target filed (INSERT OR IGNORE), other
       memberships kept; src==dst drop is a no-op
-  C24 the theme is dark: :root sets color-scheme dark and the top-bar
-      Show select renders its value text in the theme text colour
-      (#158 follow-up — WebKit's light-scheme defaults washed the value
-      out against the dark panel)
+  C24 the theme is dark: :root sets color-scheme dark and the tree's
+      filter input renders its text in the theme text colour (#158
+      follow-up — WebKit's light-scheme defaults washed control text
+      out against the dark panel; the old top-bar select carried that
+      wound, the select is gone with #389)
   C25 the Merge Similar Persons dialog has a visible cancel button in
       its action row — it closes the dialog with nothing applied (#160,
       v3.61 — Esc worked but was invisible); v12.7/#286: the tree's
@@ -80,10 +83,10 @@ Checks (contract refs: docs/gui-design.md):
       space offers no menu at all, and the person dialog ADDS the typed
       path as another membership (current groups kept; Move keeps
       replace-all)
-  C29 Show=All includes rejected: the reject-bin person (`RejectedN`
-      family) and its branch list under Show→All while it holds faces
-      (as well as Show→Rejected), and the Show tooltip spells the
-      contract out (#165, §4.10, #305)
+  C29 the All filter includes rejected: the reject-bin person
+      (`RejectedN` family) and its branch list under All while it holds
+      faces (as well as under Rejected), and the tree seg's tooltip
+      spells the tree-local contract out (#165, §4.10, #305, #389)
   C30 with a live staged set, bar Accept commits the staged ops and
       accepts the DISPLAYED selection — not just the staged face ids
       (#166, §4.30/§4.24: stage on a few Description-mode faces, select
@@ -131,24 +134,20 @@ Checks (contract refs: docs/gui-design.md):
       the window (never past window − left − 200px), double-click
       restores the left-following default, and opening an image restores
       the normal layout (right pane back to its fixed width)
-  C36 the Review lock (#175, §4.40): the padlock beside Show is a pure
-      indicator — entering Review pins Show → New (select disabled,
-      button latched) and KEEPS the anchor even when the person is fully
-      reviewed (#388, rule 57 — the position guard is retired); exiting
-      via Rolls/Person keeps the select's value; a verdict in PERSON
-      view with focus open never advances the context and never closes
-      the focus split
-  C37 Person mode stickiness + status colours (#176, §4.41): the
-      Person tab is clickable without an anchor → the single-Close
-      'Please select a person in the tree on the left' dialog +
-      Show → All; anchoring a person without new faces and switching
-      Show → New opens 'No new faces' with Show All + Close; the top
-      bar carries the anchored person's live counts (? new, ✓
-      accepted, ✗ rejected); and the status scheme is one colour
-      everywhere — the Show select (closed value), the top-bar count
-      chips and the tree status branches resolve to the same rgb
-      (New = red, Accepted = green, Rejected = gray; All = the normal
-      text colour)
+  C36 the Review lock is RETIRED (#175/§4.40 → #389, v26.0 §3/§4.40):
+      no padlock, no select, no disabled control in the top bar — the
+      mode selector is the only mode surface; a verdict in PERSON view
+      with focus open never advances the context and never closes the
+      focus split, and the anchor never moves (#388, rule 57)
+  C37 Person mode stickiness + status colours (#176, §4.41 → #389,
+      v26.0): the Person tab is clickable without an anchor → the
+      single-Close 'Please select a person in the tree on the left'
+      dialog (the 'No new faces' guard phase is retired — dead code
+      until #390); the top bar carries the DB-wide status totals
+      (#179 — ★ new, ✓ accepted, ✗ rejected); and the status scheme is
+      one colour everywhere it renders — the top-bar count chips and
+      the tree status branches resolve to the same rgb (New = orange,
+      Accepted = green, Rejected = gray; #202/#365)
   C38 verdict icon shortcuts (#177, §4.42): the card tick accepts ONE
       card as-is (mock: only that face flips to confirmed — the §4.14
       card scope); the cluster header's ✓ flips the WHOLE group's faces
@@ -159,11 +158,13 @@ Checks (contract refs: docs/gui-design.md):
       SILENT MERGE, not a UNIQUE-constraint crash (#193, §4.16): the
       person keeps one row at the destination, the rest of the branch
       rewrites normally, no error toast
-  C49 stepping from an empty centre (#194, §4.25/§4.41): with the
-      anchored person pruned from the step list (Show switch or a
-      verdict drain) the empty pane names the active filter and points
-      at › (faceless shells get their own hint), and › continues from
-      the LAST anchored position (clamped) — not the list start
+  C49 stepping after the anchor leaves the step list (#194,
+      §4.25/§4.41 → #389): a filter switch or a verdict drain prunes
+      the anchor — the centre KEEPS rendering its faces (the
+      tree-local filter hides nothing; the filter-named empty states
+      are retired) — and › continues from the LAST anchored position
+      (clamped), not the list start; faceless shells get their own
+      hint
   C50 merge-confirmation chips are selectable (#196, §4.28): clicking
       a source chip prefills the "Merge into" input (same resolution
       as the typeahead), styles it selected and drops it from the
@@ -185,17 +186,18 @@ Checks (contract refs: docs/gui-design.md):
       merge-into confirmation, the merge-similar dialog, the Edit
       dialog, a no-op toast and the Rolls pane (#195, §4.43)
   C55 Review is sticky — › steps the anchor INSIDE Review: the Review
-      tab stays active, the lock stays engaged and Show stays disabled
-      after a step (#200, §4.40)
-  C56 New = orange — the top-bar count chip, the Show option and the
-      card badge render --warn, never the reject red (#202, §4.41)
+      tab stays active and the step index moves on after a step (#200,
+      §4.40 → #389: the lock's legs are retired)
+  C56 New = orange — the top-bar count chip and the card badge render
+      --warn, never the reject red (#202, §4.41 → #389: the Show
+      option's colour is gone with the select)
   C57 a film-roll crop click in the focus split moves the right pane
       to that face's person, split and tab untouched (#201, §4.37)
   C58 Review keeps its scroll — leave to Person and return: the centre
       is back at the saved place, not the top (#203, §4.40)
-  C59 a tree select re-anchors Review — the tab stays Review, the lock
-      and the disabled Show stay engaged, the grid lands on the clicked
-      person's section and › continues from there (#200 reopened, §4.40)
+  C59 a tree select re-anchors Review — the tab stays Review, the grid
+      lands on the clicked person's section and › continues from there
+      (#200 reopened, §4.40 → #389: the lock's legs are retired)
   C60 closing the focus split returns the centre grid to its saved
       scroll place, not the top (#203 reopened, §4.40)
   C61 a verdict made on a full-view film-roll card lands IN PLACE
@@ -591,7 +593,7 @@ def fresh(t):
     # #297 (rule 50): localStorage SURVIVES a Selenium page reload, so a
     # "fresh" boot must explicitly clear the session blob and reload once
     # — otherwise a persisted place/mode from an earlier check would
-    # leak into the next one and the baseline (Review, Show → All) drifts.
+    # leak into the next one and the baseline (Review, tree filter All) drifts.
     # The second clear guards a late 300 ms save from the FIRST boot
     # landing between the clear and the second boot's synchronous read.
     # #355: clear on the CURRENT page BEFORE the first navigate too.
@@ -631,29 +633,12 @@ def fresh(t):
     while time.time() < deadline:
         n = js(t, "return document.querySelectorAll('.face-card').length")
         if n:
-            # #188/§4.40: the load lands in Review, where the entry pin
-            # fires (Show → New) — the suite's baseline has always been
-            # the seed's Show → All, so force it back.
-            # #352: the pin is a post-paint effect on [mode, snap] that
-            # fires AROUND first render (observed 60–150 ms either side
-            # of the first cards, engine-warm-up dependent) — and the
-            # seed's default filter IS "all" (the select reads "all"
-            # from frame one), so a value poll CANNOT tell "pin not
-            # fired yet" from "baseline reached": dispatching early
-            # just lets the pin overwrite the dispatch, and the boot
-            # hands off pinned (Show=New, tree pruned to the 12
-            # provisional persons — the check then runs in a world it
-            # did not plan for). The pin is once-per-boot (pinnedRef),
-            # so wait for it to FIRE (the value leaves "all") before
-            # dispatching; the timeout covers the pin-never-fires case
-            # (a leaked session blob with mode ≠ review), where the
-            # baseline holds anyway. A pin slipping past the dispatch
-            # (pathological) still hits set_show_filter's retry loop.
-            deadline_pin = time.time() + 2
-            while time.time() < deadline_pin:
-                if js(t, "return " + _show_select_js() + "?.value", "all") != "all":
-                    break
-                time.sleep(0.05)
+            # #389 (v26.0, §4.40): the #188 Review entry pin is GONE
+            # (the lock is retired — nothing fires on mode entry any
+            # more), and fresh's session wipe leaves the tree filter at
+            # its seed default (All). Force the baseline explicitly
+            # anyway: a leaked/persisted filter must never tilt the
+            # next check (set_show_filter's retry covers the refetch).
             set_show_filter(t, "all")
             return n
         time.sleep(0.3)
@@ -988,23 +973,23 @@ def tree_badges(t):
     """)
 
 
-def _show_select_js():
-    return (
-        "[...document.querySelectorAll('select')]"
-        ".find(x => [...x.options].some(o => o.value === arguments[0]))"
-    )
+def _tree_seg_js():
+    """#389 (v26.0, §4.10): the tree's status filter seg — the ACTIVE
+    button's data-value ('all' when nothing is active). The filter is
+    TREE-LOCAL: it prunes the tree's person list only."""
+    return "document.querySelector('.tree-seg button.active')?.dataset.value ?? 'all'"
 
 
 # #205: the drag checks' subject pickers may only choose faces the
 # CURRENT centre view actually renders. Both checks run the person view
-# (below), where the visible set is matchesStatusFilter (§4.10) over
-# the live Show value AND non-discarded (the #99 description/cluster
-# branches; mock.js person_face_clusters mirrors db.rs: non-rejected,
-# non-discarded) — `vis` mirrors that predicate exactly.
+# (below), where #389 (v26.0 §4.10) made EVERY face render whatever the
+# tree's filter — the drag-source set is the cluster/description
+# branch's (mock.js person_face_clusters mirrors db.rs: non-rejected,
+# non-discarded; the Rejected section is display-only, never a drag
+# source), so `vis` mirrors that predicate exactly — filter-
+# independent now (the old global-filter term is gone).
 _VIS_JS = (
-    "const ff = " + _show_select_js() + "?.value ?? 'all';\n"
-    "const vis = f => (ff === 'all' ? f.link_status !== 'rejected'"
-    " : f.link_status === ff)\n"
+    "const vis = f => f.link_status !== 'rejected'"
     "                 && f.state !== 'discarded';\n"
 )
 
@@ -1044,25 +1029,24 @@ def person_grid_ready(t, pid, want_ids, timeout=15):
 
 
 def set_show_filter(t, value):
-    """flip the top-bar Show filter (§4.10) to `value` and wait for the refetch.
+    """flip the TREE-LOCAL status filter (#389, v26.0 §4.10) to `value`
+    and wait for the seg to land on it. The filter prunes the tree's
+    person list only — grids, overlay and Rolls never prune.
 
-    #188/§4.40: the Review entry pin (Show → New) can fire AFTER our
-    dispatch — engine-dependent microtask ordering (seen on WebKit,
-    where React also flushes the app's focus-actor updates separately).
-    The pin consumes itself, so re-dispatch until the value sticks."""
+    # #389 (v26.0, §4.40): the old #188 Review entry pin is retired —
+    # nothing fires on mode entry to fight the dispatch any more; the
+    # retry loop only covers the async refetch landing late."""
     for _ in range(4):
         js(t, f"""
-          const s = {_show_select_js()};
-          if (s && s.value !== arguments[0]) {{
-            s.value = arguments[0];
-            s.dispatchEvent(new Event('change', {{bubbles: true}}));
-          }}
+          const b = document.querySelector(
+            '.tree-seg button[data-value="' + arguments[0] + '"]');
+          if (b && !b.classList.contains('active')) b.click();
         """, value)
         for _ in range(12):
-            if js(t, f"return {_show_select_js()}?.value", value) == value:
+            if js(t, "return " + _tree_seg_js()) == value:
                 return
             time.sleep(0.2)
-    raise RuntimeError(f"Show filter would not take: wanted {value!r}")
+    raise RuntimeError(f"tree status filter would not take: wanted {value!r}")
 
 
 def c8_tree_counts_ignore_filter(t):
@@ -1071,7 +1055,7 @@ def c8_tree_counts_ignore_filter(t):
     expected — so only persons listed under BOTH filters are compared.
     #365: the windowed tree mounts one window, not the whole list — the
     comparison runs with the tree filtered to ONE discovered person with
-    a new face, so every row stays mounted under both Show values and
+    a new face, so every row stays mounted under both filter values and
     the two windows are identical."""
     fresh(t)
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
@@ -1170,12 +1154,13 @@ def scroll_tree_until(t, code, *args, max_steps=250):
 
 
 def c16_filter_prunes_tree(t):
-    """#152 (§4.10): with Show=New, persons without a provisional face are
-    not listed; Show=All lists everyone again (incl. faceless shells).
-    #365: the tree mounts a bounded window, not the whole list — the
-    contract is asserted over the MOUNTED window: no non-provisional
-    person is listed under New, the pruned list is non-vacuous, and
-    Show=All restores the identical window (same list ⇒ same rows)."""
+    """#152 (§4.10) → #389 (v26.0, §4.10): with the tree's filter on
+    New, persons without a provisional face are not listed; All lists
+    everyone again (incl. faceless shells). #365: the tree mounts a
+    bounded window, not the whole list — the contract is asserted over
+    the MOUNTED window: no non-provisional person is listed under New,
+    the pruned list is non-vacuous, and All restores the identical
+    window (same list ⇒ same rows)."""
     fresh(t)
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
     all_ids = tree_person_ids(t)
@@ -1194,31 +1179,29 @@ def c16_filter_prunes_tree(t):
     nonvac = len(new_ids) > 0
     restores = all_again == all_ids
     ok = pruned and nonvac and restores
-    record("C16 Show filter prunes the tree person list (#152)", ok,
+    record("C16 the tree's status filter prunes the tree person list (#152, #389)", ok,
            f"window: all={len(all_ids)} → new={len(new_ids)} "
            f"(all-pruned={pruned}, nonvacuous={nonvac}; {len(expected)} "
-           f"provisional persons in the dump); Show=All restores the "
+           f"provisional persons in the dump); All restores the "
            f"window: {restores}")
 
 
 def c29_show_rejected_bin_165(t):
-    """#165/§4.10, #305: Show=All includes rejected — the reject-bin
-    person (the `RejectedN` cluster family) and its branch list under
-    Show→All while it holds faces, as well as under Show→Rejected, and
-    the Show tooltip spells the contract out (read OUTSIDE Review —
-    while Review is active the label instead spells the lock, #188/§4.40
-    and C36; the Person tab's modeless picker may open, the tree behind
-    it is what this check reads)."""
+    """#165/§4.10, #305 → #389 (v26.0, §4.10): the All filter includes
+    rejected — the reject-bin person (the `RejectedN` cluster family)
+    and its branch list under All while it holds faces, as well as under
+    Rejected, and the tree seg's tooltip spells the tree-local contract
+    out (static — the mode never colours it; the Person tab's modeless
+    picker may open, the tree behind it is what this check reads)."""
     fresh(t)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Person" in b.text][0].click()
     time.sleep(0.8)
     tip = js(t, """
-      const s = [...document.querySelectorAll('select')]
-        .find(x => [...x.options].some(o => o.value === 'rejected'));
-      return (s && s.closest('label') && s.closest('label').getAttribute('title')) || '';
+      const s = document.querySelector('.tree-header .tree-seg');
+      return (s && s.getAttribute('title')) || '';
     """)
-    tip_ok = "All = every face, including rejected" in tip
+    tip_ok = "prunes the tree only" in tip
 
     # #266: the legacy single bin `Rejected` is retired (one-shot split);
     # the cluster family `RejectedN` is the reject bin now — the check
@@ -1230,13 +1213,13 @@ def c29_show_rejected_bin_165(t):
       return p ? p.name : null;
     """)
     if cluster is None:
-        record("C29 Show=All includes the rejected bin — it lists under All and Show→Rejected (#165/§4.10, #266 family, #305)",
+        record("C29 All includes the rejected bin — it lists under All and Rejected (#165/§4.10, #266 family, #305, #389)",
                False, f"no non-empty RejectedN cluster in the dump; tooltip ok={tip_ok}")
         return
     legacy = js(t, "return !!window.__MOCK_SNAP.persons.find(p => p.name === 'Rejected')")
     # #365: the windowed tree mounts ~one window of rows — pin the name
     # filter to the cluster so its branch + rows stay mounted under every
-    # Show value (the filter is orthogonal to §4.10 pruning)
+    # status value (the name filter is orthogonal to §4.10 pruning)
     tree_filter(t, cluster)
 
     def tree_state():
@@ -1256,24 +1239,24 @@ def c29_show_rejected_bin_165(t):
 
     set_show_filter(t, "all")
     all_state = tree_state()
-    # Show=All (#305): the Rejected status branch renders with the
-    # discovered cluster person's row under it
+    # All (#305): the Rejected status branch renders with the discovered
+    # cluster person's row under it
     all_ok = (all_state["branch"] and all_state["rows"] >= 1
               and all_state["rejRows"] >= 1)
     set_show_filter(t, "provisional")
     prov_state = tree_state()
-    # Show=New: no Rejected branch, no cluster rows at all
+    # New: no Rejected branch, no cluster rows at all
     prov_ok = ((not prov_state["branch"]) and prov_state["rows"] == 0
                and prov_state["rejRows"] == 0)
     set_show_filter(t, "rejected")
     rej_state = tree_state()
-    # Show=Rejected: the Rejected status branch renders with the
-    # discovered cluster person's row under it
+    # Rejected: the Rejected status branch renders with the discovered
+    # cluster person's row under it
     rej_ok = rej_state["branch"] and rej_state["rows"] >= 1
     set_show_filter(t, "all")
     ok = (tip_ok and all_ok and prov_ok and rej_ok
           and all_state["snapRejected"] > 0 and legacy is False)
-    record("C29 Show=All includes the rejected bin — it lists under All and Show→Rejected (#165/§4.10, #266 family, #305)",
+    record("C29 All includes the rejected bin — it lists under All and Rejected (#165/§4.10, #266 family, #305, #389)",
            ok, f"tooltip ok={tip_ok} ({tip[:60]!r}); cluster={cluster}; "
                f"legacy Rejected present={legacy} (want False); "
                f"all: branch={all_state['branch']} rows={all_state['rows']} rejRows={all_state['rejRows']}; "
@@ -1393,8 +1376,9 @@ def c18_rolls_path_tree(t):
     tree — branch headers mirror the primary_path segments (collapsed at
     start), every directory branch (and its ancestors) renders once
     expanded, the CENTRE renders no thumbnails (#174 — images live as
-    the right pane's branch thumbs), and Show=New prunes branches
-    without a provisional face."""
+    the right pane's branch thumbs). #389 (v26.0, §4.10): the tree's
+    status filter prunes NOTHING here — every image lists whatever its
+    faces' statuses (faceless images included)."""
     fresh(t)
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
     js(t, """
@@ -1449,21 +1433,19 @@ def c18_rolls_path_tree(t):
 
     headers = header_paths()
     open_ok = sorted(headers) == expected_dirs("window.__MOCK_SNAP.images")
-    # Show=New: branches survive only where a provisional face lists
+    # #389 (v26.0, §4.10): the tree's status filter is TREE-LOCAL — the
+    # Rolls path tree prunes nothing: filter=New lists the IDENTICAL
+    # branch set (the old pruning oracle is retired)
     set_show_filter(t, "provisional")
     time.sleep(0.8)
     headers_new = header_paths()
-    prune_ok = sorted(headers_new) == expected_dirs(
-        "window.__MOCK_SNAP.images.filter(i => "
-        "new Set(window.__MOCK_SNAP.faces.filter(f => f.link_status === 'provisional')"
-        ".map(f => f.image_id)).has(i.id))"
-    )
+    prune_ok = sorted(headers_new) == sorted(headers)
     set_show_filter(t, "all")
     ok = headers0 == top and pure and open_ok and prune_ok
-    record("C18 Rolls pane mirrors the filesystem path tree, Show prunes (#161/#174)", ok,
+    record("C18 Rolls pane mirrors the filesystem path tree, the tree filter prunes nothing (#161/#174, #389)", ok,
            f"top-level headers={headers0} (expected {top}); centre grids/thumbs="
            f"{center['grids']}/{center['thumbs']} (want 0/0); branches after expand "
-           f"={len(headers)} exact={open_ok}; Show=New branches={len(headers_new)} "
+           f"={len(headers)} exact={open_ok}; New-filter branches={len(headers_new)} "
            f"exact={prune_ok}")
 
 
@@ -1952,8 +1934,8 @@ def c14_drag_sources(t):
       if (!row?.draggable) bad.push('tree-person not draggable');
       return bad;
     """)
-    # #165/§4.35 + #266, #305: the reject-bin rows (the writer-owned
-    # `RejectedN` cluster family) are listed under All and Show →
+    # #165/§4.35 + #266, #305 → #389: the reject-bin rows (the
+    # writer-owned `RejectedN` cluster family) are listed under All and
     # Rejected, and are never drag sources
     set_show_filter(t, "rejected")
     bad += js(t, r"""
@@ -2141,27 +2123,36 @@ def c15_merge_dialog_scroll(t):
 
 
 def c21_show_filter_in_topbar(t):
-    """:0158 (v3.57): the Show status filter is a GLOBAL control and lives
-    in the top bar where every tab can reach it — not in the person view's
-    centre toolbar next to the view-local cluster-group seg."""
+    """:0158 (v3.57) → #389 (v26.0, §3/§4.10): the status filter is a
+    TREE-LOCAL control and lives in the Person Tree's pinned header — a
+    compact segmented control (All/New/Accepted/Rejected) in the header's
+    second row. The top bar carries NO status filter any more, and the
+    person view's centre toolbar keeps only the view-local cluster-group
+    seg."""
     fresh(t)
-    topbar = js(t, """
+    r = js(t, """
+      const seg = document.querySelector('.tree-header .tree-seg');
+      const btns = seg ? [...seg.querySelectorAll('button')] : [];
       return {
-        sel: !!document.querySelector('.topbar select'),
-        opts: [...(document.querySelector('.topbar select')?.options ?? [])]
-          .map(o => o.value),
-        val: document.querySelector('.topbar select')?.value ?? null,
-        centre: !!document.querySelector('.center-toolbar select'),
-        seg: !!document.querySelector('.center-toolbar .seg'),
+        seg: !!seg,
+        vals: btns.map(b => b.dataset.value),
+        labels: btns.map(b => b.textContent.trim()),
+        active: seg ? (seg.querySelector('button.active')?.dataset.value ?? null) : null,
+        topbarSel: !!document.querySelector('.topbar select'),
+        centreSel: !!document.querySelector('.center-toolbar select'),
+        centreSeg: !!document.querySelector('.center-toolbar .seg'),
       };
     """)
-    ok = (topbar["sel"] and topbar["centre"] is False
-          and set(["all", "provisional", "confirmed", "rejected"]
-                  ).issubset(set(topbar["opts"])))
-    record("C21 Show filter lives in the top bar (#158)", ok,
-           f"topbar select={topbar['sel']} (opts={topbar['opts']}, "
-           f"value={topbar['val']}), centre toolbar select={topbar['centre']}, "
-           f"centre seg on review={topbar['seg']} (hidden, #163 → C27)")
+    ok = (r["seg"]
+          and r["vals"] == ["all", "provisional", "confirmed", "rejected"]
+          and r["labels"] == ["All", "New", "Accepted", "Rejected"]
+          and r["active"] == "all"
+          and r["topbarSel"] is False and r["centreSel"] is False)
+    record("C21 the tree-local status filter lives in the tree header (#389)", ok,
+           f"tree seg={r['seg']} (vals={r['vals']}, labels={r['labels']}, "
+           f"active={r['active']}), topbar select={r['topbarSel']}, "
+           f"centre toolbar select={r['centreSel']}, "
+           f"centre seg on review={r['centreSeg']} (hidden, #163 → C27)")
 
 
 def c22_draining_verdict_keeps_anchor(t):
@@ -2417,34 +2408,32 @@ def c23_dnd_moves_one_membership(t):
 
 
 def c24_dark_scheme_native_controls(t):
-    """#158 follow-up (v3.59.1): the theme is dark — :root must declare
-    color-scheme: dark so native form controls (the select's dropdown
-    list and arrow, scrollbars) render dark-scheme, and the top-bar Show
-    select's value text must be the theme text colour. WebKit's
-    light-scheme defaults washed the value text out against the dark
-    panel."""
+    """#158 follow-up (v3.59.1) → #389 (v26.0, §3): the theme is dark —
+    :root must declare color-scheme: dark so native form controls
+    (scrollbars, the tree's filter input) render dark-scheme, and the
+    tree's filter input's text must be the theme text colour. WebKit's
+    light-scheme defaults washed control text out against the dark
+    panel — the old top-bar select carried that wound; the select is
+    gone with #389 and the tree's search input is the native control
+    that carries the contract now."""
     fresh(t)
-    # a status colour class (st-provisional warns, st-confirmed greens)
-    # would colour the value text — the baseline read wants the plain
-    # theme text colour
-    set_show_filter(t, "all")
     r = js(t, """
       const scheme = getComputedStyle(document.documentElement).colorScheme;
-      const sel = document.querySelector('.topbar-right select');
+      const inp = document.querySelector('.tree-filter');
       return {
         scheme: scheme,
-        selColor: sel ? getComputedStyle(sel).color : null,
+        inpColor: inp ? getComputedStyle(inp).color : null,
       };
     """)
     # --text is #dce4ee
     ok = (isinstance(r, dict)
           and r.get("scheme") == "dark"
-          and r.get("selColor") == "rgb(220, 228, 238)")
+          and r.get("inpColor") == "rgb(220, 228, 238)")
     detail = (f"color-scheme={r.get('scheme') if r else None} "
-              f"(want dark); topbar select value text="
-              f"{r.get('selColor') if r else None} "
+              f"(want dark); tree filter input text="
+              f"{r.get('inpColor') if r else None} "
               f"(want rgb(220, 228, 238))")
-    record("C24 dark color-scheme, legible top-bar select (#158 follow-up)",
+    record("C24 dark color-scheme, legible tree filter input (#158 follow-up, #389)",
            ok, detail)
 
 
@@ -2942,11 +2931,10 @@ def c31_rolls_import_pane(t):
 # passes reliably — a full-suite abort at C32 is a known harness flake,
 # not an app regression.
 #
-# #188/§4.40 interaction: re-entering Review fires the entry pin
-# (Show → New), which would hide the CONFIRMED faces phase B needs in
-# the overlay — the phase-B Review click therefore restores Show → All
-# through the harness dispatch (set_show_filter fights the pin's own
-# dispatch; the review-disabled select still accepts it).
+# #389 (v26.0, §4.10): the old #188 entry-pin interaction is moot — the
+# pin is retired, and the overlay renders EVERY face of the image
+# whatever the tree's filter ("no filter hides a face anywhere"), so
+# phase B's Review re-entry needs no filter restoration any more.
 def c32_full_image_follows_person(t):
     """#171 (§4.37): the right pane follows the full image —
     card double-click opens focus mode AND shows that card's person in
@@ -3054,11 +3042,9 @@ def c32_full_image_follows_person(t):
     import_open = view_state()
 
     js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
-    # the entry pin (#188/§4.40) fired on this re-entry (Show → New) —
-    # phase B needs the shared image's CONFIRMED faces visible in the
-    # overlay, so restore Show → All (harness dispatch — see the note
-    # above the check)
-    set_show_filter(t, "all")
+    # #389 (v26.0, §4.10): no filter restoration on re-entry — the pin
+    # is retired and the overlay renders every face of the image whatever
+    # the tree's filter (the old Show → All dispatch is gone)
     card2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['cardId']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", card2)
     time.sleep(0.3)
@@ -3475,23 +3461,10 @@ def c34_rolls_branch_thumbnails(t):
     # ── mode round-trip: the branch selection is session state ────────
     js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
     time.sleep(0.8)
-    # #188/§4.40: entering Review re-pins Show → New (an async settings
-    # write) — this check's baseline is Show → All (harness dispatch
-    # through the disabled select) or the thumbs prune to the pending
-    # images only. Wait for the pin to LAND first: dispatching 'all'
-    # while it is in flight early-returns (settings still read 'all')
-    # and the pin then wins the race.
-    pin_deadline = time.time() + 5
-    while time.time() < pin_deadline:
-        if js(t, "return document.querySelector('.topbar-right select')?.value") == "provisional":
-            break
-        time.sleep(0.2)
-    set_show_filter(t, "all")
-    settle = time.time() + 5
-    while time.time() < settle:
-        if js(t, "return document.querySelector('.topbar-right select')?.value") == "all":
-            break
-        time.sleep(0.2)
+    # #389 (v26.0, §4.10/§4.40): the old pin-race dance is moot — the
+    # #188 entry pin is retired (nothing fires on mode entry), and the
+    # status filter is tree-local: Rolls is never pruned, so the thumbs
+    # this check reads cannot be affected by any filter state.
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
     time.sleep(0.8)
     after_trip = pane_state()
@@ -3675,146 +3648,54 @@ def c35_rolls_layout(t):
 
 
 def c36_review_lock(t):
-    """#175 rewritten by #188 (§4.40): the lock IS the Review mode —
-    the padlock beside Show is a pure INDICATOR (a span, never
-    clickable): 🔒 + Show disabled exactly while Review is active.
-    Entering Review pins Show → New through the ordinary filter path
-    and KEEPS the anchor even when the person is fully reviewed (#388,
-    rule 57 — the position guard is retired); leaving via the
-    Rolls/Person tab re-enables the select with its VALUE kept (no
-    forced Show → All, no forced mode, no release action — the padlock
-    ignores clicks in either state); and with the session lock gone a
-    verdict made OUTSIDE Review never advances the context and never
-    closes the focus split (the #175 any-view mark is dead — the old
-    check asserted exactly the opposite while locked)."""
-    fresh(t)   # Show → All baseline (fresh forces it after the load pin)
+    """#175 rewritten by #188 (§4.40) → #389 (v26.0, §3/§4.40): the
+    Review lock is RETIRED — the mode selector is the only mode surface:
+    no padlock indicator, no disabled control anywhere in the top bar,
+    and nothing fires on mode entry (the #188 entry pin is gone — the
+    status filter is tree-local, §4.10, and Review is the pending set by
+    its own definition, §4.30). What survives of the old check is its
+    verdict witness: a verdict made OUTSIDE Review — person view with
+    the focus split open — must NOT advance the context and NOT close
+    the focus (#175 any-view mark is dead) and the anchor never moves
+    (#388, rule 57). The retired legs are the lock's own: the padlock
+    span, the disabled select, the value-kept-on-exit and the pin."""
+    fresh(t)   # All baseline (fresh forces it; no pin fires any more)
 
-    def lock_state():
-        return js(t, r"""
-          const b = document.querySelector('.lock-btn');
-          const s = document.querySelector('.topbar-right select');
-          return {btn: !!b, isSpan: !!b && b.tagName === 'SPAN',
-                  isButton: !!document.querySelector('button.lock-btn'),
-                  latched: !!b && b.classList.contains('locked'),
-                  pressed: b?.getAttribute('aria-pressed') ?? null,
-                  disabled: s?.disabled ?? null, value: s?.value ?? null,
-                  labelTitle: document.querySelector('.topbar-right label')?.getAttribute('title') ?? '',
-                  padlockTitle: b?.getAttribute('title') ?? '',
-                  // #365: the selection is model state on .tree-scroll —
-                  // the window may not carry the selected row
-                  selected: (() => {
-                    const v = document.querySelector('.tree-scroll')
-                      ?.getAttribute('data-selected-person');
-                    return v ? Number(v) : null;
-                  })(),
-                  focus: !!document.querySelector('.focus-pane'),
-                  tab: (document.querySelector('.topbar nav button.active')?.textContent ?? '')
-                    .trim().split(/\s+/)[0] ?? ''};
-        """)
+    # ── phase 1: the lock is GONE — no padlock, no select, no disabled
+    #    control in the top bar; the tab bar is the only mode surface
+    #    (§4.40 v26.0) ─────────────────────────────────────────────────
+    p1 = js(t, r"""
+      return {
+        lock: !!document.querySelector('.lock-btn'),
+        sel: !!document.querySelector('.topbar select'),
+        disabled: [...document.querySelectorAll('.topbar button, .topbar select')]
+          .some(x => x.disabled),
+        tab: (document.querySelector('.topbar nav button.active')?.textContent ?? '')
+          .trim().split(/\s+/)[0] ?? '',
+      };
+    """)
+    p1_ok = (not p1["lock"] and not p1["sel"] and not p1["disabled"]
+             and p1["tab"].startswith("Review"))
 
-    # the load pin can land AFTER fresh's last confirmation (the async
-    # settings/snapshot fetch resolves late) — settle it: re-force the
-    # baseline until it sticks past a pause
-    for _ in range(6):
-        if lock_state()["value"] == "all":
-            break
-        set_show_filter(t, "all")
-        time.sleep(1.0)
-    p1 = lock_state()
-
-    def click_tab(name):
-        [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
-         if name in b.text][0].click()
-        time.sleep(1.0)
-
-    # ── phase 1: in Review (the load) — indicator + disabled, a span
-    #    (not a button), no aria-pressed, rule-worded tooltips, and the
-    #    harness's Show → All baseline intact ──────────────────────────
-    p1 = lock_state()
-    p1_ok = (p1["btn"] and p1["isSpan"] and not p1["isButton"]
-             and p1["latched"] and p1["pressed"] is None
-             and p1["disabled"] and p1["value"] == "all"
-             and p1["tab"].startswith("Review")
-             and "Locked to New while Review is active" in p1["labelTitle"]
-             and "locked to New while Review is active" in p1["padlockTitle"])
-
-    # ── phase 2: exit via Rolls keeps the value; the padlock ignores
-    #    clicks (there is no engage/release any more) ─────────────────
-    set_show_filter(t, "confirmed")   # harness dispatch — a real user can't
-    click_tab("Rolls")
-    p2 = lock_state()
-    t.find_element(By.CSS_SELECTOR, ".lock-btn").click()
-    time.sleep(0.8)
-    p2_after = lock_state()
-    p2_ok = (p2["tab"].startswith("Rolls") and not p2["disabled"]
-             and p2["value"] == "confirmed"                    # value KEPT on exit
-             and not p2["latched"]
-             and "unlocked outside Review" in p2["padlockTitle"]
-             and p2_after["tab"].startswith("Rolls")           # the click did nothing
-             and not p2_after["latched"] and not p2_after["disabled"]
-             and p2_after["value"] == "confirmed")
-
-    # ── phase 3: enter Review — pins New + disabled + locked, and the
-    #    anchor STAYS on the fully-reviewed person (#388, rule 57 — the
-    #    position guard is retired) ────────────────────────────────────
+    # ── phase 2: the verdict witness — exit via Person, open focus on
+    #    a new face, Accept: focus STAYS open, the tab stays Person,
+    #    the anchor is unchanged and the verdict itself lands ──────────
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
-      const done = snap.persons.find(p => p.name !== 'Rejected' &&
-        !/^unknown/i.test(p.name) && p.counts.total > 0 && p.counts.provisional === 0
-        && p.counts.confirmed > 0);
-      // the corpus may hold NO NAMED person with a new face (this dump
-      // keeps every provisional on UnknownN clusters) — allow Unknown
-      // persons for `two`; the phase-5/6 witness (verdict outside
-      // Review: no advance, no close) doesn't care about the name
       const two = snap.persons.find(p => p.name !== 'Rejected' &&
         p.counts.provisional >= 1);
       const twoFid = two ? snap.faces.find(f =>
         f.person_id === two.id && f.link_status === 'provisional')?.id ?? null : null;
-      return done && two && twoFid != null
-        ? {doneId: done.id, twoId: two.id, twoFid: twoFid} : null;
+      return two && twoFid != null ? {twoId: two.id, twoFid: twoFid} : null;
     """)
     if pick is None:
-        record("C36 the Review lock (#175/§4.40, rewritten #188/#388): indicator span, pin on entry + anchor kept, value kept on exit, no any-view advance",
-               p1_ok and p2_ok,
-               f"need a fully-reviewed person + a person with ≥1 new face — vacuous; p1={p1} p2={p2}")
+        record("C36 the Review lock is retired; a verdict outside Review never advances (#175/§4.40, #389)",
+               p1_ok,
+               f"need a person with ≥1 new face — vacuous; p1={p1}")
         return
-    # ── phase 3: enter Review — pins New + disabled + locked, and the
-    #    anchor STAYS on the fully-reviewed person (#388, rule 57) ────
-    # (phase 2 exits on the Rolls tab — the tree renders on Person;
-    # Show is 'confirmed' there, under which the fully-reviewed anchor
-    # IS listed)
-    click_tab("Person")
-    reveal_tree_person(t, pick["doneId"])  # #365: mount the anchor's row
-    click_safe(t, t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['doneId']}']"))
+    [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
+     if "Person" in b.text][0].click()
     time.sleep(0.8)
-    click_tab("Review")
-    p3 = lock_state()
-    landed = js(t, r"""
-      // #365: model-state selection (the window may not carry the row)
-      const v = document.querySelector('.tree-scroll')
-        ?.getAttribute('data-selected-person');
-      const id = v ? Number(v) : null;
-      const p = id == null ? null : window.__MOCK_SNAP.persons.find(x => x.id === id);
-      return {id, hasNew: p ? p.counts.provisional > 0 : false};
-    """)
-    p3_ok = (p3["tab"].startswith("Review") and p3["disabled"] and p3["latched"]
-             and p3["value"] == "provisional"                 # pinned New on entry
-             and landed["id"] == pick["doneId"]               # #388: anchor kept
-             and not landed["hasNew"])                        # …even fully reviewed
-
-    # ── phase 4: while locked the indicator still ignores clicks ─────
-    t.find_element(By.CSS_SELECTOR, ".lock-btn").click()
-    time.sleep(0.8)
-    p4 = lock_state()
-    p4_ok = (p4["tab"].startswith("Review") and p4["disabled"] and p4["latched"]
-             and p4["value"] == "provisional")
-
-    # ── phase 5/6: exit via Person (value kept again); a verdict made
-    #    OUTSIDE Review — person view with the focus split open — must
-    #    NOT advance the context and NOT close the focus: the #175
-    #    any-view mark died with the session lock ─────────────────────
-    click_tab("Person")
-    p5 = lock_state()
     reveal_tree_person(t, pick["twoId"])  # #365: mount the row
     click_safe(t, t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['twoId']}']"))
     time.sleep(0.8)
@@ -3828,7 +3709,7 @@ def c36_review_lock(t):
     card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['twoFid']}']")
     dblclick(t, card)
     time.sleep(1.0)
-    focus_before = lock_state()
+    focus_before = js(t, "return !!document.querySelector('.focus-pane')")
     fcard = t.find_element(
         By.CSS_SELECTOR, f".focus-pane .face-card[data-face-id='{pick['twoFid']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", fcard)
@@ -3841,15 +3722,18 @@ def c36_review_lock(t):
     if accept:
         accept[0].click()
         time.sleep(1.5)
-    # the accept may DRAIN two (every corpus person holds ≤1 new face
-    # right now) — under the kept Show→New the drained row VANISHES
-    # (§4.10) and `selected` would read null without the tree ever
-    # having moved. Flip Show → All (the select is enabled outside
-    # Review; a filter flip never moves the anchor) so the anchored
-    # row renders again
-    set_show_filter(t, "all")
-    time.sleep(0.6)
-    p6 = lock_state()
+    # #389 (v26.0, §4.10): no filter flip any more — the old check had
+    # to restore Show → All so a drained row re-rendered under the
+    # global filter; the tree-local All lists everyone, and the anchor
+    # is MODEL state on .tree-scroll regardless of the mounted window
+    p2 = js(t, r"""
+      const v = document.querySelector('.tree-scroll')
+        ?.getAttribute('data-selected-person');
+      return {selected: v ? Number(v) : null,
+              focus: !!document.querySelector('.focus-pane'),
+              tab: (document.querySelector('.topbar nav button.active')?.textContent ?? '')
+                .trim().split(/\s+/)[0] ?? ''};
+    """)
     two_after = js(t, r"""
       const fid = Number(arguments[0]);
       const f = window.__MOCK_SNAP.faces.find(x => x.id === fid);
@@ -3857,31 +3741,23 @@ def c36_review_lock(t):
         f => f.person_id === Number(arguments[1]) && f.link_status === 'provisional').length;
       return {status: f?.link_status ?? null, left};
     """, pick["twoFid"], pick["twoId"])
-    p56_ok = (p5["tab"].startswith("Person") and not p5["disabled"]
-              and p5["value"] == "provisional"               # value kept (2nd exit)
-              and not p5["latched"]
-              and accepted
-              and focus_before["focus"]                      # focus opened
-              and p6["focus"]                                # …and STAYS open (#175 gone)
-              and p6["tab"].startswith("Person")            # no hand-over anywhere
-              and p6["selected"] == pick["twoId"]            # anchor unchanged
-              and two_after["status"] == "confirmed")        # the verdict itself lands
-              # (the accept may DRAIN two — ≥2-new persons are not in
-              # every corpus; the no-advance contract doesn't care)
+    ok = (p1_ok
+          and accepted
+          and focus_before                      # focus opened
+          and p2["focus"]                       # …and STAYS open (#175 gone)
+          and p2["tab"].startswith("Person")    # no hand-over anywhere
+          and p2["selected"] == pick["twoId"]   # anchor unchanged (#388)
+          and two_after["status"] == "confirmed")   # the verdict itself lands
+          # (the accept may DRAIN two — ≥2-new persons are not in
+          # every corpus; the no-advance contract doesn't care)
 
-    ok = p1_ok and p2_ok and p3_ok and p4_ok and p56_ok
-    record("C36 the Review lock (#175/§4.40, rewritten #188/#388): indicator span, pin on entry + anchor kept, value kept on exit, no any-view advance",
+    record("C36 the Review lock is retired; a verdict outside Review never advances (#175/§4.40, #389)",
            ok,
-           f"1(load): span={p1['isSpan']} btn={p1['isButton']} locked={p1['latched']} "
-           f"disabled={p1['disabled']} value={p1['value']!r}; "
-           f"2(exit→Rolls): value={p2['value']!r} enabled={not p2['disabled']} "
-           f"lock={p2['latched']} clickNoOp={p2_after['tab']}/{p2_after['latched']}; "
-           f"3(entry): value={p3['value']!r} disabled={p3['disabled']} "
-           f"guard {pick['doneId']}→{landed}; "
-           f"4(locked click): {p4['tab']}/{p4['value']!r}/{p4['latched']}; "
-           f"5/6(→Person, verdict outside Review): kept={p5['value']!r} "
-           f"accepted={accepted} focus {focus_before['focus']}→{p6['focus']} "
-           f"tab={p6['tab']!r} sel={p6['selected']} (want {pick['twoId']}) "
+           f"1(lock gone): padlock={p1['lock']} select={p1['sel']} "
+           f"disabled={p1['disabled']} tab={p1['tab']!r}; "
+           f"2(verdict outside Review): accepted={accepted} "
+           f"focus {focus_before}→{p2['focus']} tab={p2['tab']!r} "
+           f"sel={p2['selected']} (want {pick['twoId']}) "
            f"verdict={two_after['status']!r} twoLeft={two_after['left']}")
 
 
@@ -3918,20 +3794,22 @@ def chip_texts(total):
 
 
 def c37_person_sticky_colors(t):
-    """#176 (§4.41): the Person tab is clickable without an anchor (the
-    single-Close pointer dialog + Show → All); a Show change that hides
-    every face of the anchored person opens 'No new faces' (Show All /
-    Close); the top bar shows the DB-WIDE status totals (#179 — anchored
-    or not they read the whole database, never just the person); and
-    the status colour scheme is ONE colour everywhere — select closed
-    value, count chips and tree status branches resolve to the same rgb
-    per status (New red, Accepted green, Rejected gray; All = normal).
-    The status seats are DISCOVERY-based (#380): a seat the corpus does
-    not occupy has no rows to render, so its branch leg is skipped as a
-    noted caveat — an OCCUPIED seat with no rendered branch still
-    fails."""
+    """#176 (§4.41) → #389 (v26.0, §3/§4.10/§4.41): the Person tab is
+    clickable without an anchor — the single-Close picker dialog still
+    stands (the #176 guard machinery retires with #390) and the tree
+    lands on All; the top bar shows the DB-WIDE status totals (#179 —
+    anchored or not they read the whole database, never just the
+    person); and the status colour scheme is ONE colour everywhere it
+    renders — the count chips and the tree status branches resolve to
+    the same rgb per status (New orange, Accepted green, Rejected gray;
+    #202/#365). The retired legs are the global filter's: the select's
+    closed value + options' colours and the 'No new faces' guard (the
+    tree-local filter hides no face — the guard is dead code until
+    #390 removes it). The status seats are DISCOVERY-based (#380): a
+    seat the corpus does not occupy has no rows to render, so its
+    branch leg is skipped as a noted caveat — an OCCUPIED seat with no
+    rendered branch still fails."""
     fresh(t)
-    set_show_filter(t, "all")
 
     def dialog():
         return js(t, r"""
@@ -3941,22 +3819,15 @@ def c37_person_sticky_colors(t):
                   buttons: [...d.querySelectorAll('button')].map(b => b.textContent.trim())};
         """)
 
-    def show_select():
-        return js(t, "return document.querySelector('.topbar-right select')?.value ?? null;")
-
-    def set_show(value):
-        js(t, r"""
-          const el = document.querySelector('.topbar-right select');
-          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
-          setter.call(el, arguments[0]);
-          el.dispatchEvent(new Event('change', {bubbles: true}));
-        """, value)
-        time.sleep(1.0)
+    def seg_filter():
+        return js(t, "return " + _tree_seg_js())
 
     def tab_active():
         return js(t, r"return (document.querySelector('.topbar nav button.active')?.textContent ?? '').trim().split(/\s+/)[0] ?? '';")
 
-    # ── phase 1: the Person tab without an anchor ────────────────────
+    # ── phase 1: the Person tab without an anchor — the picker dialog
+    #    still stands (#176; it retires with #390) and the tree lands
+    #    on All ────────────────────────────────────────────────────────
     person_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
                   if "Person" in b.text][0]
     not_disabled = js(t, """
@@ -3967,7 +3838,7 @@ def c37_person_sticky_colors(t):
     person_btn.click()
     time.sleep(1.0)
     d1 = dialog()
-    p1 = {"show": show_select(), "tab": tab_active()}
+    p1 = {"filter": seg_filter(), "tab": tab_active()}
     close1 = [b for b in t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button")
               if b.text.strip() == "Close"]
     if close1:
@@ -3975,44 +3846,24 @@ def c37_person_sticky_colors(t):
         time.sleep(0.6)
     d1_gone = dialog() is None
 
-    # ── phase 2: anchor a person WITHOUT new faces; Show → New ────────
-    pick = js(t, r"""
-      const snap = window.__MOCK_SNAP;
-      const p = snap.persons.find(x => x.name !== 'Rejected' &&
-        !/^unknown/i.test(x.name) && x.counts.total > 0 && x.counts.provisional === 0
-        && x.counts.confirmed > 0);
-      return p ? {id: p.id, counts: {...p.counts}} : null;
-    """)
-    if pick is None:
-        record("C37 Person stickiness + status colours (#176/§4.41)", True,
-               "need a fully-reviewed person — vacuous")
-        return
-    reveal_tree_person(t, pick["id"])  # #365: mount the row
-    t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']").click()
-    time.sleep(0.8)
-    set_show("provisional")
-    d2 = dialog()
-    show_all = [b for b in t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button")
-                if b.text.strip() == "Show All"]
-    if show_all:
-        show_all[0].click()
-        time.sleep(1.0)
-    d2_gone = dialog() is None
-
-    # ── phase 3: the top-bar totals are DB-wide (#179) even while a
-    #    person is anchored — they must ignore the anchor ─────────────
+    # ── phase 2: the top-bar totals are DB-wide (#179) even with no
+    #    anchor — they must read the whole database ───────────────────
+    #    (#389: the old 'No new faces' guard phase is retired — the
+    #    tree-local filter never hides a face, so no Show change can
+    #    empty the anchored person's view; the guard is dead code
+    #    until #390 removes it)
     counts = topbar_totals(t)
     want = status_totals(t)
     counts_ok = (counts is not None
                  and (counts['n'], counts['a'], counts['r']) == chip_texts(want)
                  and counts['title'] == "totals in the database")
 
-    # ── phase 4: one colour scheme everywhere ────────────────────────
+    # ── phase 3: one colour scheme everywhere it renders ─────────────
     # #365: the status branches sit deep in the top-level order — the
     # windowed tree only mounts them at the TOP once every branch is
-    # rolled up (⌃); phase 2's name filter must be cleared first (⌃ is
-    # disabled while a filter is set)
-    tree_filter(t, "")
+    # rolled up (⌃); clear any name filter first (⌃ is disabled while
+    # a filter is set)
+    tree_filter(t, "")  # clear any name filter (#365: ⌃ is disabled while one is set)
     js(t, "document.querySelector('.tree-actions-row button')?.click()")  # ⌃
     time.sleep(0.8)
 
@@ -4036,16 +3887,17 @@ def c37_person_sticky_colors(t):
       return {new: n('New'), accepted: n('Accepted'), rejected: n('Rejected')};
     """)
 
+    # #389 (v26.0, §4.10/§4.41): no filter switch, no select leg — the
+    # chips and the tree status branches render under the All baseline
+    # whatever the filter (the old loop switched Show per status to
+    # colour the select's closed value — the select is gone, and the
+    # chips/branches are filter-independent CSS)
     scheme_rgbs = {}
     seat_caveats = []
-    # provisional was dismissed in phase 2 for this pair — no dialog;
-    # the anchored person may hold no rejected face — the guard dialog
-    # can pop on that leg; it does not affect computed styles behind it
     for value, chip_sel, seat in (("provisional", ".status-counts .c-prov", "new"),
                                   ("confirmed", ".status-counts .c-conf", "accepted"),
                                   ("rejected", ".status-counts .c-rej", "rejected")):
-        set_show(value)
-        d = {"select": rgb(".topbar-right select"), "chip": rgb(chip_sel)}
+        d = {"chip": rgb(chip_sel)}
         branch = rgb(f".tree-node.status-{seat} .tree-node-name")
         if branch is not None:
             d["branch"] = branch
@@ -4054,9 +3906,6 @@ def c37_person_sticky_colors(t):
         else:
             seat_caveats.append(f"{seat} seat empty — branch leg skipped")
         scheme_rgbs[value] = d
-    set_show("all")
-    all_rgb = rgb(".topbar-right select")
-    normal_rgb = rgb("body")  # All = the default text colour (--text)
 
     def same(d):
         if "MISSING" in d.values():
@@ -4065,23 +3914,19 @@ def c37_person_sticky_colors(t):
         return all(vals) and len(set(vals)) == 1
 
     colors_ok = (all(same(d) for d in scheme_rgbs.values())
-                 and len({d["chip"] for d in scheme_rgbs.values()}) == 3  # distinct
-                 and all_rgb == normal_rgb)                               # All = normal text
+                 and len({d["chip"] for d in scheme_rgbs.values()}) == 3)  # distinct
 
     ok = (not_disabled
           and d1 is not None and "Please select a person" in d1["title"]
           and d1["buttons"] == ["Close"]                       # single Close button
-          and p1["show"] == "all" and p1["tab"].startswith("Person")
+          and p1["filter"] == "all" and p1["tab"].startswith("Person")
           and d1_gone
-          and d2 is not None and d2["title"] == "No new faces"
-          and sorted(d2["buttons"]) == ["Close", "Show All"]
-          and show_all and d2_gone and show_select() == "all"
           and counts_ok and colors_ok)
-    record("C37 Person stickiness + status colours (#176/§4.41): no-anchor dialog + Show All, 'No new faces' guard, top-bar DB totals (#179), one colour scheme",
+    record("C37 Person stickiness + status colours (#176/§4.41, #389): no-anchor dialog, top-bar DB totals (#179), one colour scheme",
            ok,
-           f"tab enabled={not_disabled}; dialog1={d1} show={p1['show']} tab={p1['tab']!r} closed={d1_gone}; "
-           f"dialog2={d2} closed={d2_gone} show={show_select()!r}; counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✗ {want['rejected']}); "
-           f"rgb={scheme_rgbs} seats_occupied={seats_occupied} caveats={seat_caveats} all={all_rgb} vs normal={normal_rgb}")
+           f"tab enabled={not_disabled}; dialog1={d1} filter={p1['filter']} tab={p1['tab']!r} closed={d1_gone}; "
+           f"counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✗ {want['rejected']}); "
+           f"rgb={scheme_rgbs} seats_occupied={seats_occupied} caveats={seat_caveats}")
 
 
 def c38_verdict_icons(t):
@@ -4359,7 +4204,7 @@ def c40_db_status_totals(t):
             and c0["title"] == "totals in the database"
             and (c0["n"], c0["a"], c0["r"]) == chip_texts(base))
 
-    # ── phase B: the Show filter and the mode never tilt the totals ──
+    # ── phase B: the tree filter and the mode never tilt the totals ──
     set_show_filter(t, "provisional")
     c_filter = topbar_totals(t)
     set_show_filter(t, "all")
@@ -4844,6 +4689,10 @@ def c43_single_only_menu_items(t):
     """)  # persons WITH pending faces — 'Select their pending faces' is
          # then disabled only by the multi-scope (#182), never by content
     c_ok = None
+    # the detail is built inside the branch — the record f-string below
+    # must never dereference the menu-item locals on the vacuous path
+    # (they are only assigned when two provisional persons mount)
+    c_detail = f"pids={pids} — vacuous (need 2 mounted persons w/ pending faces)"
     if len(pids) == 2:
         r0 = f".tree-person[data-person-id='{pids[0]}']"
         r1 = f".tree-person[data-person-id='{pids[1]}']"
@@ -4885,6 +4734,9 @@ def c43_single_only_menu_items(t):
                 and c_ren_s["found"] and not c_ren_s["disabled"]
                 and c_pend_s["found"] and not c_pend_s["disabled"]
                 and c_sel == 2)
+        c_detail = (f"pids={pids} open={c_open} rename={c_ren} pend={c_pend} "
+                    f"move={c_move} single open={c_open_s} rename={c_ren_s} "
+                    f"sel={c_sel} (ok={c_ok})")
     else:
         c_ok = True  # vacuous sub-phase
 
@@ -4894,8 +4746,7 @@ def c43_single_only_menu_items(t):
            f"A: multi={a_multi} scope={a_scope} single={a_single} sel={a_sel}; "
            f"B: pick={pick} open={b_open} rot={b_rot} "
            f"single open={b_open_s} sel={b_sel!r} (ok={b_ok}); "
-           f"C: pids={pids} open={c_open} rename={c_ren} pend={c_pend} move={c_move} "
-           f"single open={c_open_s} rename={c_ren_s} sel={c_sel} (ok={c_ok})")
+           f"C: {c_detail}")
 
 
 def c44_rotate_image_cascades(t):
@@ -5556,14 +5407,17 @@ def c48_branch_rename_clash_merges(t):
 
 
 def c49_step_from_empty_state(t):
-    """#194 (§4.25/§4.41, v3.87): with the anchored person OUT of the
-    current step list (a verdict drained them and the Show filter pruned
-    them, or a Show switch hid every face) the empty centre pane says
-    WHAT TO DO — it names the active filter and points at › (the bare
-    'nothing to show' is gone) — and › continues from the LAST anchored
-    position (clamped), not the list start. Two paths: (A) a Show switch
-    prunes the anchor; (B) the §4.41 guard Close on a verdict drain.
-    Faceless shells (total 0) get their own hint."""
+    """#194 (§4.25/§4.41, v3.87) → #389 (v26.0, §4.10/§4.41): the
+    filter-named empty states ('No New faces to show…') and the §4.41
+    guard are RETIRED — the tree-local filter never empties the anchored
+    person's view (every face renders whatever the filter), so the
+    centre is never empty for a person with faces and #390 simplifies
+    the hint helper. What survives of the contract: (A) a filter switch
+    prunes the anchor OUT of the step list (nav-pos '–/N') while the
+    centre KEEPS rendering the anchor's faces — and › continues from
+    the LAST anchored position (clamped), not the list start; (B) a
+    verdict drain prunes the anchor the same way; (C) a faceless shell
+    (total 0) gets its own guidance hint."""
     HINT_SHELL = ("This person has no faces — pick another person in the list, "
                   "or click › to step to the next person.")
 
@@ -5587,14 +5441,14 @@ def c49_step_from_empty_state(t):
     def landed_id(t):
         return js(t, "return Number(document.querySelector('.tree-person.selected')?.getAttribute('data-person-id'))")
 
-    def close_guard(t, label="Close"):
-        return js(t, r"""
-          const b = [...document.querySelectorAll('.overlay .dialog button')]
-            .find(x => x.textContent.trim() === arguments[0]);
-          if (!b) return false; b.click(); return true;
-        """, label)
+    def nav_pos(t):
+        return js(t, "return document.querySelector('.center-toolbar .nav-pos')?.textContent?.trim() ?? null")
 
-    # ── A: Show switch prunes the anchor (hint + › from last position) ──
+    def face_count(t):
+        return js(t, "return document.querySelectorAll('.face-card').length")
+
+    # ── A: a filter switch prunes the anchor — the centre keeps
+    #    rendering its faces; › from last position ────────────────────
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -5613,29 +5467,29 @@ def c49_step_from_empty_state(t):
       return null;
     """)
     if not pick:
-        record("C49 step from an empty centre: hint + › from last anchored position (#194)", True,
+        record("C49 step after the anchor leaves the list: centre keeps rendering + › from last anchored position (#194, #389)", True,
                "no provisional-only person past index 0 — vacuous")
         return
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['id']}']").click()
     time.sleep(1.0)
-    # switch to the Person tab (the anchor holds a new face — no guard)
+    # switch to the Person tab (the anchor holds a new face — no guard;
+    # the #176 guard is dead code under the tree-local filter until #390)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Person" in b.text][0].click()
     time.sleep(1.0)
-    # Show → Accepted hides every one of the anchor's (provisional) faces
+    # filter → Accepted: the tree prunes the anchor (it holds no
+    # confirmed face) — but the centre is NOT empty (#389: the
+    # tree-local filter never hides a face, and the old §4.41 guard is
+    # dead code), so no empty-state hint renders
     set_show_filter(t, "confirmed")
     time.sleep(1.4)
-    # the §4.41 sticky-person guard may stand in front — Close it
-    guard = js(t, "return document.querySelector('.overlay .dialog h3')?.textContent.trim() ?? null")
-    if guard:
-        close_guard(t, "Close")
-        time.sleep(0.8)
     hint_a = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
-    pos_a = js(t, "return document.querySelector('.center-toolbar .nav-pos')?.textContent?.trim() ?? null")
+    faces_a = face_count(t)
+    pos_a = nav_pos(t)
     newlist_a = step_ids(t)
-    hint_a_ok = (hint_a == "No Accepted faces to show — pick another person in the list, "
-                 "or click › to step to the next person.")
+    # #389: the centre keeps rendering the anchor's (provisional) faces
+    hint_a_ok = (hint_a is None and faces_a > 0)
     # nav-pos reads '–/N' while the anchor is out of the list
     pruned_a = pos_a is not None and pos_a.startswith("–")
     click_next(t)
@@ -5644,7 +5498,7 @@ def c49_step_from_empty_state(t):
     landed_a = landed_id(t)
     a_ok = hint_a_ok and pruned_a and want_a is not None and landed_a == want_a
 
-    # ── B: a verdict drain + guard Close (hint + › from last position) ──
+    # ── B: a verdict drain prunes the anchor the same way ────────────
     fresh(t)
     set_show_filter(t, "provisional")
     pick2 = js(t, r"""
@@ -5688,23 +5542,25 @@ def c49_step_from_empty_state(t):
           window.__C49 = !!b;
         """)
         time.sleep(2.2)
-        guard2 = js(t, "return document.querySelector('.overlay .dialog h3')?.textContent.trim() ?? null")
-        if guard2:
-            close_guard(t, "Close")
-            time.sleep(0.8)
-        hint_b = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
+        # #389: no guard dialog any more (the §4.41 sticky-person guard
+        # is dead code) and no empty state — the drain prunes the anchor
+        # from the step list (the filter is New; the drained person holds
+        # no provisional face any more) while the centre KEEPS rendering
+        # the anchor's now-confirmed face
+        pos_b = nav_pos(t)
+        faces_b = face_count(t)
         newlist_b = step_ids(t)
-        hint_b_ok = (hint_b == "No New faces to show — pick another person in the list, "
-                    "or click › to step to the next person.")
+        pruned_b = pos_b is not None and pos_b.startswith("–")
         click_next(t)
         want_b_idx = min(min(pick2["idx"], len(newlist_b) - 1) + 1, len(newlist_b) - 1)
         want_b = int(newlist_b[want_b_idx]) if newlist_b else None
         landed_b = landed_id(t)
         b_ok = (js(t, "return window.__C49seg")
                 and js(t, "return window.__C49")
-                and hint_b_ok and want_b is not None and landed_b == want_b)
-        detail_b = (f"drained {pick2['id']} (idx {pick2['idx']}) → hint={hint_b!r} "
-                    f"(ok={hint_b_ok}); › landed {landed_b} want {want_b} (list {len(newlist_b)})")
+                and pruned_b and faces_b > 0
+                and want_b is not None and landed_b == want_b)
+        detail_b = (f"drained {pick2['id']} (idx {pick2['idx']}) → pruned={pruned_b} "
+                    f"faces={faces_b}; › landed {landed_b} want {want_b} (list {len(newlist_b)})")
 
     # ── C: a faceless shell's own hint (the §4.41 guard never fires) ──
     fresh(t)
@@ -5732,8 +5588,8 @@ def c49_step_from_empty_state(t):
         detail_c = f"shell {shell} → hint={hint_c!r} (ok={c_ok})"
 
     ok = a_ok and (b_ok or "vacuous" in detail_b) and (c_ok or "vacuous" in detail_c)
-    record("C49 step from an empty centre: hint + › from last anchored position (#194)", ok,
-           f"A show-switch: hint_ok={hint_a_ok} pruned={pruned_a} landed {landed_a} want {want_a}; "
+    record("C49 step after the anchor leaves the list: centre keeps rendering + › from last anchored position (#194, #389)", ok,
+           f"A filter-switch: hint_ok={hint_a_ok} pruned={pruned_a} landed {landed_a} want {want_a}; "
            f"B verdict-drain: {detail_b}; C shell: {detail_c}")
 
 
@@ -6232,10 +6088,11 @@ def c54_no_refs_in_ui_strings(t):
 
 
 def c55_review_sticky_on_step(t):
-    """#200 (§4.40): Review is sticky — › advances the anchor INSIDE
-    Review: the Review tab stays active, the lock stays engaged and the
-    Show select stays disabled after a step (the Rolls/Person tab
-    clicks are the only exit)."""
+    """#200 (§4.40) → #389 (v26.0, §4.40): Review is sticky — ›
+    advances the anchor INSIDE Review: the Review tab stays active and
+    the step index moves on after a step (the Rolls/Person tab clicks
+    are the only exit). The old legs are gone with the lock (#389):
+    the Show select's disabled state and the padlock latch."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -6244,12 +6101,15 @@ def c55_review_sticky_on_step(t):
     def state():
         return js(t, r"""
           const active = document.querySelector('.topbar nav button.active');
-          const sel = document.querySelector('.topbar-right select');
+          const m = (document.querySelector('.nav-pos')?.textContent ?? '')
+            .match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+          const v = document.querySelector('.tree-scroll')
+            ?.getAttribute('data-selected-person');
           return {
             tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
-            showDisabled: !!sel?.disabled,
-            locked: !!document.querySelector('.lock-btn.locked'),
-            pos: document.querySelector('.nav-pos')?.textContent.trim() ?? '',
+            pos: m ? Number(m[1]) : null,
+            n: m ? Number(m[2]) : null,
+            anchor: v ? Number(v) : null,
           };
         """)
 
@@ -6265,17 +6125,23 @@ def c55_review_sticky_on_step(t):
         nxt[0].click()
         time.sleep(0.8)
     after = state()
-    ok = (after["tab"] == "Review"
-          and after["showDisabled"] is True
-          and after["locked"] is True)
+    # › moved the anchor forward (or the list was exhausted — the step
+    # was a no-op at the end); the mode never moved
+    stepped = (before["pos"] is None or after["pos"] is None
+               or after["n"] != before["n"]
+               or after["pos"] == min(before["pos"] + 1, before["n"] - 1)
+               or after["anchor"] != before["anchor"])
+    ok = (after["tab"] == "Review" and stepped)
     record("C55 review sticky: › steps inside Review (#200, §4.40)", ok,
            f"before={before} after={after}")
 
 
 def c56_new_is_orange(t):
-    """#202 (§4.41): New = orange — the top-bar count chip, the Show
-    option and the face-card badge render --warn; red (--bad) stays the
-    reject language."""
+    """#202 (§4.41) → #389 (v26.0, §4.41): New = orange — the top-bar
+    count chip and the face-card badge render --warn; red (--bad) stays
+    the reject language. The Show option's colour is gone with the
+    select (#389); the tree status branches carry the scheme too (C37
+    pins them against the chips)."""
     fresh(t)
     st = js(t, r"""
       const cs = getComputedStyle(document.documentElement);
@@ -6294,7 +6160,6 @@ def c56_new_is_orange(t):
         warnRGB: hex2rgb(cs.getPropertyValue('--warn')),
         badRGB: hex2rgb(cs.getPropertyValue('--bad')),
         chip: col('.status-counts .c-prov'),
-        option: col('option[value="provisional"]'),
         badge: col('.face-badge.status-provisional'),
         rejectRed: col('.ctx-item.danger'),
       };
@@ -6303,7 +6168,7 @@ def c56_new_is_orange(t):
     def orange(v):
         return v is not None and v == st["warnRGB"] and v != st["badRGB"]
 
-    ok = (orange(st["chip"]) and orange(st["option"])
+    ok = (orange(st["chip"])
           and (st["badge"] is None or orange(st["badge"])))
     record("C56 New = orange, red stays reject (#202, §4.41)", ok, str(st))
 
@@ -6433,8 +6298,9 @@ def c59_tree_select_reanchors_review(t):
     #352) instead of switching into Person mode, and the review continues
     from there (stepping walks off the new anchor). The Rolls/Person tab
     clicks remain the only exit. #352: the check is boot-shape-agnostic —
-    it asserts against the layout the app actually produced, whatever the
-    #188 Show-pin boot race left behind."""
+    it asserts against the layout the app actually produced (the #188
+    Show-pin boot race is gone with #389 — no pin fires on entry, so the
+    tree is never boot-pruned; the clamp shape stays a defensive leg)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -6504,7 +6370,6 @@ def c59_tree_select_reanchors_review(t):
     tree_filter(t, "")  # back to the full tree before the assertions
     st = js(t, r"""
       const active = document.querySelector('.topbar nav button.active');
-      const s = document.querySelector('.topbar-right select');
       // #365: the anchor is model state on .tree-scroll; the section is
       // keyed by the picked person (the windowed tree may not carry it)
       const sel = document.querySelector('.tree-scroll');
@@ -6515,8 +6380,6 @@ def c59_tree_select_reanchors_review(t):
         .match(/^(\d+)\/(\d+)$/);
       return {
         tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
-        showDisabled: !!s?.disabled,
-        locked: !!document.querySelector('.lock-btn.locked'),
         anchor: sel ? Number(sel.getAttribute('data-selected-person') || 0) : null,
         pos: m ? Number(m[1]) : null,
         n: m ? Number(m[2]) : null,
@@ -6533,14 +6396,12 @@ def c59_tree_select_reanchors_review(t):
     # sections CANNOT (nothing below to scroll past), so the browser clamps
     # at the document bottom and the section rests off-target by its own
     # overshoot. #352: the review sections order by person id (UnknownN
-    # first), NOT tree/step order — when the #188 pin wins the boot race
-    # the pruned tree (n=12) makes C59's target the LAST section and the
-    # clamp IS the contract there (measured constant every run: 512 px
-    # on the issue reporter's machine, 196 px here — the magnitude
-    # varies with section height/viewport; the clamp does not). Assert
-    # per shape, not per boot filter;
-    # under Show=all the #214 prefix grow leaves ≥4 sections below the
-    # target, so top-align always holds there.
+    # first), NOT tree/step order — the clamp branch is defensive now
+    # (#389: the entry pin is gone, the tree is never boot-pruned, so
+    # the #214 prefix grow leaves ≥4 sections below the target and
+    # top-align always holds); the measured constants varied with
+    # section height/viewport (512 px on the issue reporter's machine,
+    # 196 px here) — the clamp does not. Assert per shape.
     if (st["sectionOffset"] is None or st["scrollTop"] is None
             or st["maxScroll"] is None):
         scroll_ok = False
@@ -6553,8 +6414,7 @@ def c59_tree_select_reanchors_review(t):
             # visible from the bottom edge
             scroll_ok = (st["scrollTop"] >= st["maxScroll"] - 1
                          and st["sectionOffset"] >= 0)
-    reanchored = (st["tab"] == "Review" and st["showDisabled"] is True
-                  and st["locked"] is True
+    reanchored = (st["tab"] == "Review"
                   and st["anchor"] == pick["id"]      # the click IS the focus
                   and (p0 is None or st["n"] == p0["n"])  # p0 None: stepIdx -1 at load
                   and st["pos"] is not None
@@ -6577,7 +6437,7 @@ def c59_tree_select_reanchors_review(t):
     ok = reanchored and cont
     record("C59 tree select re-anchors Review (#200 reopened, §4.40)", ok,
            f"click {pick['id']} (was {a0}, pos {p0}): "
-           f"tab={st['tab']!r} locked={st['locked']} disabled={st['showDisabled']} "
+           f"tab={st['tab']!r} "
            f"anchor={st['anchor']} pos={st['pos']}/{st['n']} "
            f"sectionOffset={st['sectionOffset']} "
            f"scrollTop={st['scrollTop']}/{st['maxScroll']}; "
@@ -6695,10 +6555,10 @@ def c61_full_view_verdict_lands_in_place(t):
     """#388 (gui-design v26.0, rule 57 — retires v3.93's advance on a
     full-view verdict): a ✓ made on a film-roll card is a review verdict
     that lands IN PLACE — the face flips, the split stays open, the
-    anchor and the Review tab stay put, and the lock stays engaged —
-    even when the accept DRAINS the person (the fall-through and the
-    hand-over are retired; C36 phase 6 pins the same contract outside
-    Review)."""
+    anchor and the Review tab stay put — even when the accept DRAINS
+    the person (the fall-through and the hand-over are retired; the
+    lock's legs are gone with #389, and C36 pins the same no-advance
+    contract outside Review)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review
@@ -6751,14 +6611,11 @@ def c61_full_view_verdict_lands_in_place(t):
     time.sleep(2.0)
     st = js(t, r"""
       const active = document.querySelector('.topbar nav button.active');
-      const s = document.querySelector('.topbar-right select');
       const sel = document.querySelector('.tree-person.selected');
       const snap = window.__MOCK_SNAP;
       const pid = Number(arguments[0]);
       return {
         tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
-        showDisabled: !!s?.disabled,
-        locked: !!document.querySelector('.lock-btn.locked'),
         focus: !!document.querySelector('.focus-pane'),
         anchor: sel ? Number(sel.dataset.personId) : null,
         provLeft: snap.faces.filter(
@@ -6766,14 +6623,14 @@ def c61_full_view_verdict_lands_in_place(t):
         faceStatus: snap.faces.find(f => f.id === Number(arguments[1]))?.link_status ?? null,
       };
     """, pick["pid"], pick["fid"])
-    ok = (st["tab"] == "Review" and st["showDisabled"] is True and st["locked"] is True
+    ok = (st["tab"] == "Review"
           and st["focus"] is True                  # the split STAYS open
           and st["anchor"] == pick["pid"]          # the anchor never moved
           and st["provLeft"] == 0                  # drained…
           and st["faceStatus"] == "confirmed")     # …and the verdict landed
     record("C61 full-view accept lands in place (#388/rule 57)", ok,
            f"{pick['pname']} (fid {pick['fid']}): tab={st['tab']!r} "
-           f"locked={st['locked']} focus={st['focus']} anchor={st['anchor']} "
+           f"focus={st['focus']} anchor={st['anchor']} "
            f"provLeft={st['provLeft']} faceStatus={st['faceStatus']!r}")
 
 
@@ -6889,13 +6746,14 @@ def c63_rolls_image_stepping(t):
 
     browse_bar = js(t, "return document.querySelector('.center-toolbar') != null")
 
-    # a branch with 3–6 listed (Show → All) images — small enough to
-    # walk to the end of the roll, big enough to step on both sides
+    # a branch with 3–6 listed images — small enough to walk to the end
+    # of the roll, big enough to step on both sides
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const dirOf = (p) => { const i = p.lastIndexOf("/"); return i <= 0 ? "/" : p.slice(0, i); };
-      // Show → All lists EVERY image (viewFilters.listedImages) — the
-      // picker ran with the All filter set, so no per-face filtering here
+      // #389 (v26.0, §4.10): Rolls lists EVERY image whatever the tree's
+      // filter — the old listedImages term is gone (the filter is
+      // tree-local), so no per-face filtering here
       const listed = new Set(snap.images.map((im) => im.id));
       const base = (p) => { const i = p.lastIndexOf("/"); return i === -1 ? p : p.slice(i + 1); };
       const by = new Map();

@@ -1,13 +1,15 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #261 (gui-design 6.1) — the left-pane top bar re-org: the header is
-// two rows — row 1 the person filter (search) input filling the row's
-// width with a Clear (✕) button at its right end; row 2 the ⌃/⌄ roll
+// #261 (gui-design 6.1) / #389 (gui-design v26.0, §3) — the left-pane
+// top bar re-org: the header is three rows — row 1 the person filter
+// (search) input filling the row's width with a Clear (✕) button at its
+// right end; row 2 the TREE-LOCAL status filter seg (All/New/Accepted/
+// Rejected — it prunes the tree only, §4.10); row 3 the ⌃/⌄ roll
 // controls and the *Merge Similar* button. The old *Review — N pending*
-// button is gone (the top bar's status totals beside the lock, §4.41,
-// show the pending count). Clearing the filter is available as the ✕
-// button *and* as a *Clear* entry in the input's context menu.
+// button is gone (the top bar's status totals, §4.41, show the pending
+// count). Clearing the filter is available as the ✕ button *and* as a
+// *Clear* entry in the input's context menu.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +19,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 afterEach(cleanup);
 import PersonTree from "./PersonTree";
 import type { Person } from "../api";
+import type { FaceFilter } from "../viewFilters";
 import type { TreeNode } from "../treeIndex";
 
 // jsdom does not implement scrollIntoView — stub it for the whole suite.
@@ -37,15 +40,25 @@ const person = (id: number, name: string, groups: string[] = []): Person => ({
 });
 
 const tree: TreeNode = { name: "", personIds: [1], children: [] };
+const emptyTree: TreeNode = { name: "", personIds: [], children: [] };
 
-const renderTree = (filter = "", onFilter: (v: string) => void = vi.fn()) =>
+const renderTree = (
+  filter = "",
+  onFilter: (v: string) => void = vi.fn(),
+  faceFilter: FaceFilter = "all",
+  onFaceFilterChange: (f: FaceFilter) => void = vi.fn(),
+  persons: Person[] = [person(1, "Alice")],
+  treeArg: TreeNode = tree,
+) =>
   render(
     <PersonTree
-      tree={tree}
-      persons={[person(1, "Alice")]}
+      tree={treeArg}
+      persons={persons}
       selectedId={1}
       filter={filter}
       onFilter={onFilter}
+      faceFilter={faceFilter}
+      onFaceFilterChange={onFaceFilterChange}
       collapsed={new Set()}
       onSetCollapsed={() => {}}
       onSelect={() => {}}
@@ -62,20 +75,45 @@ const renderTree = (filter = "", onFilter: (v: string) => void = vi.fn()) =>
     />
   );
 
-describe("left-pane top bar (#261, gui-design 6.0)", () => {
-  it("renders two rows: search + ✕ on top, roll controls + Merge below", () => {
+describe("left-pane top bar (#261, gui-design 6.0; #389 three rows)", () => {
+  it("renders three rows: search + ✕, the status filter seg, roll controls + Merge", () => {
     renderTree();
     const tools = document.querySelector(".tree-tools")!;
     const rows = Array.from(tools.children) as HTMLElement[];
-    expect(rows.map((r) => r.className)).toEqual(["tree-filter-row", "tree-actions-row"]);
+    expect(rows.map((r) => r.className)).toEqual([
+      "tree-filter-row",
+      "tree-status-row",
+      "tree-actions-row",
+    ]);
     const row1 = Array.from(rows[0].children) as HTMLElement[];
-    const row2 = Array.from(rows[1].children) as HTMLElement[];
+    const row3 = Array.from(rows[2].children) as HTMLElement[];
     expect(row1.map((k) => k.tagName)).toEqual(["INPUT", "BUTTON"]);
     expect((row1[0] as HTMLInputElement).placeholder).toBe("search persons…");
     expect(row1[1].textContent).toBe("✕");
     // v12.7 (#286): the merge button is icon-only (⧉) — the wording
     // lives in the tooltip
-    expect(row2.map((k) => k.textContent)).toEqual(["⌃", "⌄", "⧉"]);
+    expect(row3.map((k) => k.textContent)).toEqual(["⌃", "⌄", "⧉"]);
+  });
+
+  it("#389: the status filter seg renders All/New/Accepted/Rejected with the active state", () => {
+    const onFaceFilterChange = vi.fn();
+    renderTree("", vi.fn(), "provisional", onFaceFilterChange);
+    const seg = document.querySelector(".tree-seg")!;
+    const buttons = Array.from(seg.querySelectorAll("button")) as HTMLButtonElement[];
+    expect(buttons.map((b) => b.textContent)).toEqual(["All", "New", "Accepted", "Rejected"]);
+    expect(buttons.map((b) => b.className)).toEqual(["", "active", "", ""]);
+    fireEvent.click(buttons[3]);
+    expect(onFaceFilterChange).toHaveBeenCalledWith("rejected");
+  });
+
+  it("#389: the filter's empty state — a short dim line when the filter matches nobody", () => {
+    renderTree("", vi.fn(), "provisional", vi.fn(), [], emptyTree);
+    expect(screen.getByText("no persons match this filter")).toBeTruthy();
+  });
+
+  it("#389: no empty line under All (the tree's other empty states are untouched)", () => {
+    renderTree("", vi.fn(), "all", vi.fn(), [], emptyTree);
+    expect(screen.queryByText("no persons match this filter")).toBeNull();
   });
 
   it("no longer renders the *Review — N pending* button", () => {

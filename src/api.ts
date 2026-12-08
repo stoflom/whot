@@ -66,7 +66,8 @@ export interface ImportRow {
 export interface Settings {
   cluster_threshold: number;
   refcrop_n: number;
-  /** #99 (§4.10): status filter for every view — replaces show_rejected */
+  /** #99 (§4.10): the Person Tree's status filter — tree-local (#389):
+      it prunes the tree's person list only; replaces show_rejected */
   face_filter: "all" | "provisional" | "confirmed" | "rejected";
   /** #99 (§4.9): persons-view cluster grouping */
   cluster_group: "accuracy" | "description";

@@ -110,6 +110,8 @@ describe("PersonTree APG tree (#255)", () => {
         selectedId={1}
         filter=""
         onFilter={() => {}}
+        faceFilter="all"
+        onFaceFilterChange={() => {}}
         collapsed={collapsed}
         onSetCollapsed={setCollapsed}
         onSelect={() => {}}
@@ -252,6 +254,8 @@ describe("PersonTree windowed rows (#371)", () => {
         selectedId={null}
         filter=""
         onFilter={() => {}}
+        faceFilter="all"
+        onFaceFilterChange={() => {}}
         collapsed={collapsed}
         onSetCollapsed={setCollapsed}
         onSelect={() => {}}
@@ -322,6 +326,8 @@ describe("PersonTree windowed rows (#371)", () => {
             selectedId={null}
             filter=""
             onFilter={() => {}}
+            faceFilter="all"
+            onFaceFilterChange={() => {}}
             collapsed={new Set()}
             onSetCollapsed={() => {}}
             onSelect={() => {}}
@@ -374,6 +380,8 @@ describe("PersonTree windowed rows (#371)", () => {
           selectedId={null}
           filter=""
           onFilter={() => {}}
+          faceFilter="all"
+          onFaceFilterChange={() => {}}
           collapsed={new Set()}
           onSetCollapsed={() => {}}
           onSelect={() => {}}
@@ -434,7 +442,6 @@ describe("RollsPane APG tree (#255)", () => {
       <RollsPane
         images={images}
         faces={faces}
-        faceFilter="all"
         root="/"
         onRootChange={() => {}}
         onOpenImage={() => {}}

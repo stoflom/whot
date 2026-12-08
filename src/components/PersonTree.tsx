@@ -15,6 +15,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { Person } from "../api";
+import type { FaceFilter } from "../viewFilters";
 import { useFaceImage } from "../hooks";
 import NameTypeahead from "./NameTypeahead";
 import { groupPathOptions } from "./PathTypeahead";
@@ -71,6 +72,11 @@ interface Props {
       same visible order the tree renders (#31) */
   filter: string;
   onFilter: (v: string) => void;
+  /** #389 (v26.0, §4.10): the TREE-LOCAL status filter — it prunes only
+      this pane's person list (personTreeMembers); no other view is ever
+      filtered by it. Owned by App (whotrc `face_filter`, persisted) */
+  faceFilter: FaceFilter;
+  onFaceFilterChange: (f: FaceFilter) => void;
   onSelect: (id: number, e?: ReactMouseEvent) => void;
   /** multi-selection for bulk actions (#35): ctrl/cmd-click toggles,
       shift-click extends over the visible order */
@@ -308,7 +314,7 @@ function PersonRow({
 // own values moved
 const MemoPersonRow = memo(PersonRow);
 
-function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, selectedIds, onRename, onSelectPending, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
+function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
   // #135: a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
@@ -877,11 +883,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
 
   return (
     <div className="person-tree">
-      {/* gui-design 6.1 / #261: the left-pane top bar — two rows: the
-          search input (flex) + Clear (✕) on top, then the roll
-          controls + Merge Similar. The old *Review — N pending* button
-          is gone: the top bar's status totals beside the lock (§4.41)
-          show the pending count. */}
+      {/* gui-design 6.1 / #261 / #389 (v26.0, §3): the left-pane top
+          bar — three rows: the search input (flex) + Clear (✕) on top,
+          then the TREE-LOCAL status filter seg, then the roll controls +
+          Merge Similar. The old *Review — N pending* button is gone: the
+          top bar's status totals (§4.41) show the pending count. */}
       <div className="tree-header">
         <div className="tree-tools">
           {/* gui-design 6.1: row 1 — search input + Clear (✕) */}
@@ -920,7 +926,49 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
               ✕
             </button>
           </div>
-          {/* gui-design 6.1: row 2 — roll controls + Merge Similar */}
+          {/* #389 (v26.0, §4.10): row 2 — the tree-local status filter:
+              a compact segmented control. It decides ONLY which persons
+              this tree lists (rule 10) — every face stays visible in
+              every other view, and switching it never drops the
+              selection. The titles stay reference-free (§4.43) */}
+          <div className="tree-status-row">
+            <span
+              className="seg tree-seg"
+              role="group"
+              aria-label="status filter"
+              title="List only persons holding at least one face of the chosen status — the filter prunes the tree only; every face stays visible everywhere"
+            >
+              <button
+                className={faceFilter === "all" ? "active" : ""}
+                data-value="all"
+                onClick={() => onFaceFilterChange("all")}
+              >
+                All
+              </button>
+              <button
+                className={faceFilter === "provisional" ? "active" : ""}
+                data-value="provisional"
+                onClick={() => onFaceFilterChange("provisional")}
+              >
+                New
+              </button>
+              <button
+                className={faceFilter === "confirmed" ? "active" : ""}
+                data-value="confirmed"
+                onClick={() => onFaceFilterChange("confirmed")}
+              >
+                Accepted
+              </button>
+              <button
+                className={faceFilter === "rejected" ? "active" : ""}
+                data-value="rejected"
+                onClick={() => onFaceFilterChange("rejected")}
+              >
+                Rejected
+              </button>
+            </span>
+          </div>
+          {/* gui-design 6.1: row 3 — roll controls + Merge Similar */}
           <div className="tree-actions-row">
             <button
               className="ghost"
@@ -967,6 +1015,13 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, onSelect, sel
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
       >
+        {/* #389 (v26.0, §4.10): the filter's ONLY empty state — a short
+            dim line when the status filter matches no person. The §4.41
+            guard dialogs are gone with the global filter (#390 retires
+            the remnants) */}
+        {rows.length === 0 && faceFilter !== "all" && (
+          <div className="tree-filter-empty">no persons match this filter</div>
+        )}
         {/* #375 (v23.3): the spacers/window wrappers are presentational —
             role=none puts the treeitems directly under the tree */}
         <div className="tree-spacer" role="none" style={{ height: prefix[rows.length] ?? 0 }}>

@@ -14,21 +14,12 @@
 // latest-value refs stay App-owned.
 
 import type { AppearanceGroup, Face, Person, Snapshot } from "./api";
-import { groupByDescription, matchesStatusFilter, type ClusterGroup, type FaceFilter } from "./viewFilters";
+import { groupByDescription, type ClusterGroup } from "./viewFilters";
 import type { StagedEntry } from "./stage";
 import { renameGroupFor } from "./groupList";
 import { isRejectedBin } from "./personNames";
 import type { Section } from "./components/FaceGrid";
 
-/** #269 (§4.37 On entry): the person the right pane re-anchors on when
-    the Rolls image detail opens WITHOUT a face context (thumbnail
-    double-click, path-filter file entry, *Open image* menu) — the person
-    owning the image's first face crop: spatial reading order over the
-    visible crops (topmost `y`, then leftmost `x`, ties by face id — the
-    §4.11 crop rectangles in the canonical `images.width/height` space),
-    counting only the Show-filter-passing faces (§4.10). null = no
-    visible crop or the crop's `person_id` is NULL → keep the current
-    anchor (never cleared). */
 /** the App view state that selects the section source. Declared here
     so the pure inputs stay structural — App keeps its own alias. */
 export type Mode = "review" | "rolls" | "person";
@@ -47,7 +38,6 @@ export interface SectionInputs {
   /** §4.9 accuracy-mode similarity clusters (App's IPC state) */
   clusters: AppearanceGroup[] | null;
   facesById: Map<number, Face>;
-  faceFilter: FaceFilter;
   clusterGroup: ClusterGroup;
   /** §4.24/#155: the staged set drives the Description-mode grouping
       too — indexed per face (#224); App passes it only where the
@@ -74,19 +64,17 @@ export function sectionsPersonKey(
 }
 
 /** one section per person over an image's faces — the §4.24 Rolls image
-    detail and the §4.19 focus-mode film roll share it. DIRECT grouping:
-    the Show filter (§4.10) picks the faces, order = filter pass order. */
+    detail and the §4.19 focus-mode film roll share it. DIRECT grouping
+    over EVERY face of the image (#389, v26.0 §4.10: no status filter
+    hides a face anywhere), order = snapshot order. */
 export function sectionsForImage(
   snap: Snapshot | null,
   personsById: Map<number, Person>,
   imgId: number,
-  faceFilter: FaceFilter,
 ): Section[] {
   if (!snap) return [];
   const byPerson = new Map<number | null, Face[]>();
-  for (const f of snap.faces.filter(
-    (x) => x.image_id === imgId && matchesStatusFilter(x.link_status, faceFilter)
-  )) {
+  for (const f of snap.faces.filter((x) => x.image_id === imgId)) {
     const arr = byPerson.get(f.person_id) ?? [];
     arr.push(f);
     byPerson.set(f.person_id, arr);
@@ -109,12 +97,13 @@ export function sectionsForImage(
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
   const { snap, mode, imageId, personId, selectedPerson, clusters,
-          facesById, faceFilter, clusterGroup, stagedIdx,
+          facesById, clusterGroup, stagedIdx,
           sectionsForImage } = inp;
   if (!snap) return [];
   if (imageId != null) {
-    // §4.24: an open image owns the pane — its filter-pass faces grouped
-    // by person, whatever mode opened it (the detail is its own context)
+    // §4.24: an open image owns the pane — its faces (EVERY one,
+    // #389) grouped by person, whatever mode opened it (the detail is
+    // its own context)
     return sectionsForImage(imageId);
   }
   if (mode === "person" && personId != null) {
@@ -133,8 +122,7 @@ export function buildSections(inp: SectionInputs): Section[] {
         (f) =>
           f.person_id === personId &&
           f.state !== "discarded" &&
-          f.link_status !== "rejected" &&
-          matchesStatusFilter(f.link_status, faceFilter)
+          f.link_status !== "rejected"
       );
       groupByDescription(
         visible.map((f) => ({
@@ -163,14 +151,14 @@ export function buildSections(inp: SectionInputs): Section[] {
       let n = 0;
       groups.forEach((g, gi) => {
         g.clusters.forEach((cl, ci) => {
-          // #99: the filter may empty a cluster — drop it and recompute
-          // the similarity claim over the faces that survive
+          // #99: a stale index entry (face gone from the snapshot) is
+          // dropped and the similarity claim recomputed over the faces
+          // that survive. #389 (v26.0 §4.10): no status filter prunes
+          // the cluster — the IPC itself excludes rejected faces, which
+          // live in the Rejected section below (decision 6)
           const ids = cl
             .map((c) => c.face_id)
-            .filter((id) => {
-              const f = facesById.get(id);
-              return f != null && matchesStatusFilter(f.link_status, faceFilter);
-            });
+            .filter((id) => facesById.get(id) != null);
           if (ids.length === 0) return;
           n += 1;
           const kept = new Set(ids);
@@ -198,22 +186,21 @@ export function buildSections(inp: SectionInputs): Section[] {
         });
       });
     }
-    if (matchesStatusFilter("rejected", faceFilter)) {
-      const rej = snap.faces.filter(
-        (f) => f.person_id === personId && f.link_status === "rejected"
-      );
-      if (rej.length > 0)
-        out.push({ key: "rejected", title: "Rejected", faceIds: rej.map((f) => f.id) });
-    }
+    // #389 (master #391 decision 6, v26.0 §4.9): the Rejected section
+    // ALWAYS renders — rejected faces live here, greyed, no toggle
+    const rej = snap.faces.filter(
+      (f) => f.person_id === personId && f.link_status === "rejected"
+    );
+    if (rej.length > 0)
+      out.push({ key: "rejected", title: "Rejected", faceIds: rej.map((f) => f.id) });
     return out;
   }
-  // review (and any other non-person, non-image view): the pending set
-  // under All/Provisional (#99), or the status picked in the filter —
-  // grouped by importer person, UnknownN first
-  const reviewStatus =
-    faceFilter === "confirmed" || faceFilter === "rejected" ? faceFilter : "provisional";
+  // review (and any other non-person, non-image view): ALWAYS the
+  // pending set — #389 (v26.0 §4.30): Review has no status variant;
+  // re-looking at accepted/rejected persons is the tree filter + the
+  // Person view — grouped by importer person, UnknownN first
   const byPerson = new Map<number | null, Face[]>();
-  for (const f of snap.faces.filter((x) => x.link_status === reviewStatus)) {
+  for (const f of snap.faces.filter((x) => x.link_status === "provisional")) {
     const arr = byPerson.get(f.person_id) ?? [];
     arr.push(f);
     byPerson.set(f.person_id, arr);
@@ -245,27 +232,22 @@ export function buildSections(inp: SectionInputs): Section[] {
 // the state, this owns the list rule.
 
 /** The ordered "available for editing" face list of a person: Person
-    mode reuses the person grid's sections (Description/Accuracy, the
-    Show filter and the staged descriptions all applied upstream in
-    buildSections); Review takes the person's faces under the pinned
-    filter in snapshot order — the review branch's own within-person
-    order. A NULL person (an unassigned face opened the view) has no
-    list. */
+    mode reuses the person grid's sections (Description/Accuracy and
+    the staged descriptions applied upstream in buildSections); Review
+    takes the person's PENDING faces in snapshot order — the review
+    branch's own within-person order (#389, v26.0 §4.30: Review is
+    always the pending set). A NULL person (an unassigned face opened
+    the view) has no list. */
 export function personFaceList(
   mode: Mode,
   personId: number | null,
   sections: Section[],
   faces: Face[],
-  faceFilter: FaceFilter
 ): number[] {
   if (personId == null) return [];
   if (mode === "person") return sections.flatMap((s) => s.faceIds);
-  const status =
-    faceFilter === "confirmed" || faceFilter === "rejected"
-      ? faceFilter
-      : "provisional";
   return faces
-    .filter((f) => f.person_id === personId && f.link_status === status)
+    .filter((f) => f.person_id === personId && f.link_status === "provisional")
     .map((f) => f.id);
 }
 

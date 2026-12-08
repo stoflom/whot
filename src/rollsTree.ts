@@ -10,7 +10,6 @@
 // walks is regression-tested in rollsTree.test.ts.
 
 import type { Face, ImageRow } from "./api";
-import { listedImages, type FaceFilter } from "./viewFilters";
 
 /** a directory node — images sit in their own directory, sub-directories branch below */
 export interface DirNode {
@@ -72,15 +71,11 @@ export function buildTree(images: ImageRow[], root: string): DirNode {
   return tree;
 }
 
-/** per-image raw face counters + the Show-filter presence set (§4.10,
-    shared with the right-pane thumbnails, #174): an image is listed
-    iff it holds ≥ 1 face matching the filter; under 'all'
-    every image is listed (faceless shells included) */
-export function faceTotalsOf(
-  faces: Face[],
-  images: ImageRow[],
-  faceFilter: FaceFilter
-): { faceTotals: Map<number, Totals>; listed: Set<number> } {
+/** per-image raw face counters. #389 (v26.0, §4.10): the Show filter
+    is tree-local — every image lists in the Rolls path tree and the
+    branch thumbnails (faceless images included), so there is no
+    filter-presence set to compute here anymore. */
+export function faceTotalsOf(faces: Face[]): Map<number, Totals> {
   const faceTotals = new Map<number, Totals>();
   for (const f of faces) {
     let t = faceTotals.get(f.image_id);
@@ -92,20 +87,19 @@ export function faceTotalsOf(
     else if (f.link_status === "confirmed") t.done++;
     else if (f.link_status === "rejected") t.rejected++;
   }
-  return { faceTotals, listed: listedImages(images, faces, faceFilter) };
+  return faceTotals;
 }
 
 /** one post-order pass over the tree:
-    - totals: branch totals over every image beneath the branch — raw,
-      filter-independent (#129) — for EVERY node (the old rollup ran
-      per rendered header per render);
-    - visible: the branch's sub-branches that hold a listing image
-      somewhere beneath them (the old hasListed filter), name-sorted —
-      a branch the Show filter empties is pruned */
+    - totals: branch totals over every image beneath the branch — raw
+      (#129) — for EVERY node (the old rollup ran per rendered header
+      per render);
+    - visible: the branch's sub-branches, name-sorted. #389 (v26.0,
+      §4.10): EVERY image lists — the status filter is tree-local and
+      prunes no branch anywhere, so nothing is filtered out here. */
 export function rollupIndex(
   tree: DirNode,
-  faceTotals: Map<number, Totals>,
-  listed: Set<number>
+  faceTotals: Map<number, Totals>
 ): { totals: Map<DirNode, Totals>; visible: Map<DirNode, DirNode[]> } {
   const totals = new Map<DirNode, Totals>();
   const visible = new Map<DirNode, DirNode[]>();
@@ -126,13 +120,7 @@ export function rollupIndex(
       t.pending += c.pending;
       t.done += c.done;
       t.rejected += c.rejected;
-      // the old hasListed: the branch holds a listing image somewhere
-      // beneath it (its own images count too)
-      if (
-        child.images.some((x) => listed.has(x.id)) ||
-        (visible.get(child)?.length ?? 0) > 0
-      )
-        kids.push(child);
+      kids.push(child);
     }
     kids.sort((a, b) => a.name.localeCompare(b.name));
     totals.set(node, t);

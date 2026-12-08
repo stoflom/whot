@@ -14,8 +14,8 @@ export function PickPersonDialog({ onClose }: { onClose: () => void }) {
     <ConfirmDialog
       title="Please select a person in the tree on the left"
       body={
-        "Person mode works on the person anchored in the tree — under Show → All " +
-        "every status branch (New, Accepted, Rejected) is listed."
+        "Person mode works on the person anchored in the tree — under the " +
+        "All filter every status branch (New, Accepted, Rejected) is listed."
       }
       confirmLabel="Close"
       onlyConfirm

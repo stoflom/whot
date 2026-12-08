@@ -110,34 +110,13 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .topbar h1 { font-size: 1.05rem; margin: 0; font-weight: 600; white-space: nowrap; }
 .topbar nav { display: flex; gap: 0.4rem; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
-/* #99: cluster-group toggle + status filter in the top bar */
-.topbar-right .seg { display: inline-flex; gap: 2px; }
-.topbar-right label { display: inline-flex; align-items: center; gap: 0.35rem; }
-/* #188 (§4.40): the Review lock beside the Show select — an INDICATOR
-   (a span, never clickable), so it carries the button chrome itself */
-.topbar-right select:disabled { opacity: 0.55; cursor: not-allowed; }
-.lock-btn {
-  display: inline-block;
-  background: var(--panel2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 0.95rem;
-  padding: 0.1rem 0.45rem;
-  cursor: default;
-}
-.lock-btn.locked {
-  background: color-mix(in srgb, var(--accent) 25%, var(--panel2));
-  border-color: var(--accent);
-}
-/* #176 (§4.41): the Show select speaks the status colours (its options
-   and its closed value), the tree's status branches too */
-.topbar-right select.st-provisional { color: var(--warn); }
-.topbar-right select.st-confirmed { color: var(--ok); }
-.topbar-right select.st-rejected { color: var(--dim); }
-.topbar-right select option[value="provisional"] { color: var(--warn); }
-.topbar-right select option[value="confirmed"] { color: var(--ok); }
-.topbar-right select option[value="rejected"] { color: var(--dim); }
+/* #389 (v26.0, §3): the top bar's select rules AND the padlock (#188)
+   are gone with the Show select / the Review lock (the cluster-group
+   seg lives in the centre toolbar, #163) — the mode selector is the
+   only mode surface (§4.40 v26.0) */
+/* #389 (v26.0, §3): the Show select's status-colour rules are gone
+   with the select — the status filter lives in the tree header now;
+   the status colours survive on the badges, chips and cards (§4.11) */
 .tree-node.status-new .tree-node-name { color: var(--warn); }
 .tree-node.status-accepted .tree-node-name { color: var(--ok); }
 .tree-node.status-rejected .tree-node-name { color: var(--dim); }
@@ -157,17 +136,6 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 @keyframes busy-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .busy-roller { animation: none; border-top-color: var(--dim); }
-}
-.topbar-right select {
-  font: inherit;
-  background: var(--panel2);
-  /* #158 follow-up: native <select> value text does not reliably inherit
-     on WebKit without the dark color-scheme on :root — pin it explicitly
-     so the value stays legible on the dark panel */
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 1px 4px;
 }
 .pill {
   background: var(--warn);
@@ -873,8 +841,9 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .tree-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.5rem 0.5rem; }
 .tree-spacer { position: relative; width: 100%; }
 .tree-window { display: flex; flex-direction: column; }
-/* #261 (gui-design 6.1): the left-pane top bar — two rows: row 1 the
-   search input (flex) + Clear (✕); row 2 the roll controls + Merge
+/* #261 (gui-design 6.1) / #389 (v26.0, §3): the left-pane top bar —
+   three rows: row 1 the search input (flex) + Clear (✕); row 2 the
+   tree-local status filter seg; row 3 the roll controls + Merge
    Similar */
 .tree-tools {
   display: flex;
@@ -882,13 +851,19 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
   gap: 2px;
   margin-bottom: 0.3rem;
 }
-.tree-filter-row, .tree-actions-row {
+.tree-filter-row, .tree-status-row, .tree-actions-row {
   display: flex;
   align-items: center;
   gap: 2px;
 }
 .tree-filter-row .tree-filter { flex: 1; margin-bottom: 0; min-width: 0; }
 .tree-tools button { font-size: 0.9rem; padding: 0.1rem 0.45rem; flex: none; }
+/* #389 (v26.0, §4.10): the tree-local status filter — a compact seg;
+   the generic button.active carries the selected state */
+.tree-seg { display: inline-flex; gap: 2px; }
+/* #389: the filter's only empty state — a short dim line in the tree's
+   scroll area when the status filter matches no person */
+.tree-filter-empty { color: var(--dim); font-size: 0.85rem; padding: 0.6rem 0.2rem; }
 
 /* reference groups per appearance (v1.3 §4.6) */
 .refcrop-group { display: flex; flex-direction: column; gap: 0.4rem; }

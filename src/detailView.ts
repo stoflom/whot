@@ -4,20 +4,19 @@
 // Detail-pane derivations (gui-design §4.44 round 2, #291/#292) — PURE
 // data mappings over the snapshot: the open image's row (the §4.24 Rolls
 // detail and the #275 focus split), the branch-thumb step index (rule
-// 46's `n` of `n/m`), the Show-filtered face list of an image (§4.10/#99),
-// the full-image-open rule (one bar above the image, no separate centre
-// toolbar) and the focus-bar face step composition (#275 — the
-// `‹ 1/4 faces ›` step and the ← → keys share the one rule). App composes
-// them but owns none of these rules — every behavioural correction is
-// implemented and regression-tested HERE (nothing touches state, DOM or
-// IPC).
+// 46's `n` of `n/m`), the face list of an image (#389, v26.0 §4.10:
+// EVERY face — no status filter hides one), the full-image-open rule
+// (one bar above the image, no separate centre toolbar) and the
+// focus-bar face step composition (#275 — the `‹ 1/4 faces ›` step and
+// the ← → keys share the one rule). App composes them but owns none of
+// these rules — every behavioural correction is implemented and
+// regression-tested HERE (nothing touches state, DOM or IPC).
 //
 // The #98 identity rule is untouched: App keeps only the useMemo
 // bindings, churning at exactly the old rates; `stepSplitFace` (the
 // state transition behind a step) stays App-owned.
 
 import type { Face, ImageRow, Snapshot } from "./api";
-import { matchesStatusFilter, type FaceFilter } from "./viewFilters";
 import { personFaceList, splitStepPos, type Mode } from "./sections";
 import type { Section } from "./components/FaceGrid";
 
@@ -34,24 +33,23 @@ export function imageRowFor(
 
 /** The open image's position in a listed image sequence (rule 46 — the
     selected branch's roll list): 0-based index, or -1 = not in the list
-    (opened from the path filter in another branch, or the Show filter no
-    longer lists it) → `–/m`, both buttons disabled. */
+    (opened from the path filter in another branch) → `–/m`, both
+    buttons disabled. #389 (v26.0 §4.39): every image lists — the status
+    filter is tree-local and never removes one from a list. */
 export function stepIndexIn(images: ImageRow[], imageId: number | null): number {
   return imageId != null ? images.findIndex((x) => x.id === imageId) : -1;
 }
 
-/** The Show-filter-passing face list of one image (§4.10/#99 — one
-    filter drives every view's visibility): snapshot order. `snap` null
-    or no image row → the empty list. */
+/** The face list of one image — EVERY face of it (#389, v26.0 §4.10:
+    no status filter hides a face anywhere; the full-image rectangles
+    and the image menus all read this): snapshot order. `snap` null or
+    no image row → the empty list. */
 export function facesOfImage(
   snap: Snapshot | null,
   imageId: number | null,
-  faceFilter: FaceFilter,
 ): Face[] {
   if (snap == null || imageId == null) return [];
-  return snap.faces.filter(
-    (f) => f.image_id === imageId && matchesStatusFilter(f.link_status, faceFilter),
-  );
+  return snap.faces.filter((f) => f.image_id === imageId);
 }
 
 /** #275 (gui-design v11.3) — a full image is up on either surface: the
@@ -69,20 +67,20 @@ export function fullImageOpenFor(
 
 /** #275 (gui-design v11.4) — the focus bar's FACE step: the right-pane
     person's editable faces in the view's display order (person grid
-    sections in Person, the pinned-filter faces in Review) and the open
-    image's position in that list — the pure rule is personFaceList/
-    splitStepPos (sections.ts, co-tested). A null person (an unassigned
-    face opened the view) or no open image has no list. */
+    sections in Person, the pending faces in Review — #389: Review is
+    always the pending set) and the open image's position in that list
+    — the pure rule is personFaceList/splitStepPos (sections.ts,
+    co-tested). A null person (an unassigned face opened the view) or
+    no open image has no list. */
 export function splitStepFor(
   mode: Mode,
   personId: number | null,
   sections: Section[],
   faces: Face[],
-  faceFilter: FaceFilter,
   facesById: Map<number, Face>,
   splitRow: ImageRow | null | undefined,
 ): { ids: number[]; pos: number } {
   if (splitRow == null || personId == null) return { ids: [], pos: -1 };
-  const ids = personFaceList(mode, personId, sections, faces, faceFilter);
+  const ids = personFaceList(mode, personId, sections, faces);
   return { ids, pos: splitStepPos(ids, facesById, splitRow.id) };
 }

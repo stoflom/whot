@@ -58,7 +58,6 @@ const renderRolls = (openSet: Set<string>, onToggle: (p: string) => void) =>
     <RollsPane
       images={images}
       faces={faces}
-      faceFilter="all"
       root="/"
       onRootChange={() => {}}
       onOpenImage={() => {}}
@@ -106,7 +105,6 @@ describe("Rolls branch header icon row (#280)", () => {
       <RollsPane
         images={images}
         faces={faces}
-        faceFilter="all"
         root="/"
         onRootChange={() => {}}
         onOpenImage={() => {}}
