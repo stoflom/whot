@@ -1090,6 +1090,24 @@ def tree_person_ids(t):
     """)
 
 
+def settled_tree_ids(t, tries=40, streak=3):
+    """Distinct person ids, read once the tree window has SETTLED — the
+    window re-derives over fresh measured heights after a filter flip and
+    a read taken mid-transition can catch a one-row transient (observed
+    under a 962 px viewport: 32 rows settling to 31 within ~0.2 s), which
+    would make an identity comparison of two windows fail on noise. Polls
+    until `streak` consecutive reads are identical (or `tries` run out);
+    a two-read match is too easy to hit inside the transient."""
+    runs = []
+    for _ in range(tries):
+        cur = tree_person_ids(t)
+        runs.append(cur)
+        if len(runs) >= streak and runs[-1] == runs[-2] == runs[-3]:
+            return cur
+        time.sleep(0.1)
+    return runs[-1] if runs else []
+
+
 def tree_filter(t, value):
     """#365: set the tree's name filter. The windowed tree mounts ~one
     window of rows, so the filter is the reliable way to bring specific
@@ -1145,12 +1163,14 @@ def c16_filter_prunes_tree(t):
     bounded window, not the whole list — the contract is asserted over
     the MOUNTED window: no non-provisional person is listed under New,
     the pruned list is non-vacuous, and All restores the identical
-    window (same list ⇒ same rows)."""
+    window (same list ⇒ same rows). Reads go through settled_tree_ids —
+    the window re-derives over fresh heights after a filter flip, and a
+    mid-transition read catches a one-row transient (see the helper)."""
     fresh(t)
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
-    all_ids = tree_person_ids(t)
+    all_ids = settled_tree_ids(t)
     set_show_filter(t, "provisional")
-    new_ids = tree_person_ids(t)
+    new_ids = settled_tree_ids(t)
     expected = js(t, """
       return window.__MOCK_SNAP.persons
         .map(p => String(p.id))
@@ -1159,7 +1179,7 @@ def c16_filter_prunes_tree(t):
           .map(f => String(f.person_id))).has(id));
     """)
     set_show_filter(t, "all")
-    all_again = tree_person_ids(t)
+    all_again = settled_tree_ids(t)
     pruned = set(new_ids) <= set(expected)  # nothing un-provisional is listed
     nonvac = len(new_ids) > 0
     restores = all_again == all_ids
