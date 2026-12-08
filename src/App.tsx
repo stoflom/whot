@@ -833,6 +833,20 @@ export default function App() {
     verdictMutate,
     setInfo,
   });
+  // §4.58 (#397): Delete is PERMANENT — one command discards the scope
+  // (state='discarded' + the reject half's re-home, one transaction);
+  // the delta carries removedFaces and the grid/counts drop the rows on
+  // the applied snapshot. No confirmation dialog (§4.30: the bar and the
+  // menus act on the selection directly); the selection clears with the
+  // discard (the faces are gone). #98: `mutate` is stable, so doDelete's
+  // identity never churns — the faceMenu/gridHandlers chain stays put.
+  const doDelete = useCallback(
+    (ids: number[]) =>
+      ids.length > 0
+        ? mutate(() => api.discardFaces(ids), true)
+        : Promise.resolve(false),
+    [mutate]
+  );
   // #58 (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
   // selection; applied sequentially because each call re-assigns seq
@@ -1602,6 +1616,7 @@ export default function App() {
       toggleMany,
       doAccept,
       doReject,
+      doDelete,
       doPrimary,
       doRefcrop,
       rotateFace,
@@ -1615,7 +1630,7 @@ export default function App() {
       addFaceGroup: (ids) => setFaceAddGroup({ ids }),
       splitImageId,
     }));
-  }, [actionScope, toggle, toggleMany, doAccept, doReject,
+  }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete,
       doPrimary, doRefcrop, splitImageId, openMenu, openEdit, changeSel,
       confirmContext, rotateFace,
       // #334: the refs are stable (useSelectionState members)
@@ -3168,6 +3183,7 @@ export default function App() {
         onAssign={() => openEdit("selection")}
         onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}
+        onDelete={() => doDelete([...selRef.current])} // §4.58 (#397)
         onClear={() => changeSel(new Set())}
       />
 

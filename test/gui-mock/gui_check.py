@@ -3947,7 +3947,9 @@ def c38_verdict_icons(t):
         .map(b => b.textContent.trim());
       return {ok: btn('ok'), bad: btn('bad')};
     """)
-    bar_ok = bar["ok"] == ["✓ Accept"] and bar["bad"] == ["✗ Reject"]
+    # v27.0 (#397): the bar carries Delete (§4.58) beside the verdict
+    # icons — plain text (no glyph), the verdict icons unchanged
+    bar_ok = bar["ok"] == ["✓ Accept"] and bar["bad"] == ["✗ Reject", "Delete"]
 
     ok = one_ok and rest_still and group_ok and reject_ok and bar_ok
     record("C38 verdict icon shortcuts (#177/§4.42): card tick = one card as-is, cluster ✓/✗ = the whole group, bar icons",
@@ -8934,6 +8936,119 @@ def r3_tree_commit_ms(t):
                         if any(v is None for v in times.values()) else ""))
 
 
+def c85_delete_discards_selection(t):
+    """§4.58 (#397): the bar's Delete permanently discards the selection —
+    one command sets `state='discarded'` + `link_status='rejected'` (the
+    reject half re-homes onto the Rejected cluster person); NO
+    confirmation dialog (§4.30: the bar acts on the selection directly).
+    The faces leave the grid and the status totals (the chips read the
+    snapshot, which no longer holds them), and the face menu carries the
+    same action. Discarded faces stay out of the served snapshot (the
+    mock filters them like the backend's `state != 'discarded'` queries).
+    The backend half (re-home invariant, no resurrection, empty errors)
+    is pinned in src-tauri/tests/workflow.rs."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def raw(fid):
+        """the RAW mock row — discarded rows stay in __MOCK_SNAP
+        (Delete is a lifecycle flag, not a physical delete)"""
+        return js(t, r"""
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+          return f ? {state: f.state ?? null, status: f.link_status} : null;
+        """, fid)
+
+    def visible_chips():
+        """the chip strings the visible faces must render as (§4.58:
+        discarded faces count nowhere)"""
+        return js(t, r"""
+          const out = {provisional: 0, confirmed: 0, rejected: 0};
+          for (const f of window.__MOCK_SNAP.faces) {
+            if (f.state === 'discarded') continue;
+            if (f.link_status in out) out[f.link_status]++;
+          }
+          return out;
+        """)
+
+    def card_present(fid):
+        return js(t, """
+          return !!document.querySelector(".face-card[data-face-id='" + arguments[0] + "']");
+        """, fid)
+
+    def del_button():
+        return [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
+                if b.text.strip() == "Delete"]
+
+    def discard_ok(fid):
+        r = raw(fid)
+        return r is not None and r["state"] == "discarded" and r["status"] == "rejected"
+
+    # ── phase A: the bar's Delete over a 2-card selection ─────────────
+    ids = js(t, r"""
+      return [...document.querySelectorAll('.face-card')].slice(0, 2)
+        .map(c => Number(c.dataset.faceId));
+    """)
+    if len(ids) < 2:
+        record("C85 Delete discards the selection (§4.58/#397)", True,
+               "need at least two face cards — vacuous")
+        return
+    c = lambda i: f".face-card[data-face-id='{i}']"
+    t.find_element(By.CSS_SELECTOR, c(ids[0])).click()
+    time.sleep(0.3)
+    modclick(t, Keys.SHIFT, t.find_element(By.CSS_SELECTOR, c(ids[1])))
+    time.sleep(0.4)
+    btns = del_button()
+    if len(btns) != 1:
+        record("C85 Delete discards the selection (§4.58/#397)", False,
+               f"the rule bar carries {len(btns)} Delete buttons")
+        return
+    chips0 = topbar_totals(t)
+    btns[0].click()
+    time.sleep(1.5)
+    # §4.30/§4.58: no confirmation dialog — the discard is the click
+    dialog = js(t, "return !!document.querySelector('.dialog')")
+    gone = not any(card_present(i) for i in ids)
+    disc = all(discard_ok(i) for i in ids)
+    want = chip_texts(visible_chips())
+    chips1 = topbar_totals(t)
+    chips_ok = (chips1 is not None and chips0 is not None
+                and (chips1["n"], chips1["a"], chips1["r"]) == want
+                and (chips0["n"], chips0["a"], chips0["r"]) != want)
+    sel_left = js(t, "return [...document.querySelectorAll('.face-card.selected')].length")
+    ok = gone and disc and chips_ok and not dialog and sel_left == 0
+    record("C85 Delete discards the selection (§4.58/#397)", ok,
+           f"cards gone={gone} mock discarded+rejected={disc} "
+           f"dialog={dialog} chips {chips0 and (chips0['n'], chips0['a'], chips0['r'])}"
+           f" -> {chips1 and (chips1['n'], chips1['a'], chips1['r'])} "
+           f"(want {want}) sel_left={sel_left}")
+
+    # ── phase B: the face menu carries the same action ────────────────
+    fresh(t)
+    set_show_filter(t, "all")
+    fid = first_card_id(t)
+    if fid is None:
+        record("C85b menu Delete (§4.58/#397)", True, "no face card — vacuous")
+        return
+    js(t, "arguments[0].scrollIntoView({block:'center'})",
+       t.find_element(By.CSS_SELECTOR, c(fid)))
+    time.sleep(0.3)
+    ctxclick(t, t.find_element(By.CSS_SELECTOR, c(fid)))
+    time.sleep(0.6)
+    menu_item = js(t, r"""
+      const el = [...document.querySelectorAll('.ctx-item')]
+        .find(x => x.textContent.trim().startsWith('Delete'));
+      if (!el) return null;
+      const danger = el.classList.contains('danger');
+      el.click();
+      return {danger};
+    """)
+    time.sleep(1.5)
+    ok_b = (menu_item is not None and menu_item["danger"]
+            and discard_ok(fid) and not card_present(fid))
+    record("C85b menu Delete discards (§4.58/#397)", ok_b,
+           f"menu item={menu_item} mock={raw(fid)} card gone={not card_present(fid)}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -8950,7 +9065,7 @@ def main():
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
       c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
-      c84_about_screen, r3_tree_commit_ms):
+      c84_about_screen, c85_delete_discards_selection, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

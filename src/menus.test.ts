@@ -81,6 +81,7 @@ const faceCb = {
   toggleMany: noOp,
   doAccept: noOp,
   doReject: noOp,
+  doDelete: noOp,
   doPrimary: noOp,
   doRefcrop: noOp,
   rotateFace: noOp,
@@ -160,6 +161,41 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
       ]),
     });
     expect(item(g2, "Reject (2 selected)")!.disabled).toBe(true);
+  });
+
+  it("offers Delete over the whole scope, danger-styled, never disabled (§4.58/#397)", () => {
+    const calls: number[][] = [];
+    const g = faceMenuGroups({
+      ...faceCb,
+      doDelete: (ids: number[]) => calls.push(ids),
+      id: 1,
+      face: face({ id: 1 }),
+      sel: new Set<number>(),
+      section: null,
+      actionScope: () => [1, 2],
+      facesById: new Map<number, Face>([
+        [1, face({ id: 1, status: "rejected" })],
+        [2, face({ id: 2, status: "confirmed" })],
+      ]),
+    });
+    const del = item(g, "Delete (2 selected)");
+    expect(del).toBeTruthy();
+    // never disabled: a discarded face is out of the grid, so the scope
+    // can never be all-discarded (Reject's disable rule does NOT apply)
+    expect(del!.disabled).toBeFalsy();
+    del!.onClick();
+    expect(calls).toEqual([[1, 2]]);
+    // a single-face scope keeps the plain label
+    const g1 = faceMenuGroups({
+      ...faceCb,
+      id: 1,
+      face: face({ id: 1 }),
+      sel: new Set<number>(),
+      section: null,
+      facesById: new Map<number, Face>(),
+    });
+    expect(item(g1, "Delete")).toBeTruthy();
+    expect(item(g1, "Delete (1 selected)")).toBeFalsy();
   });
 
   it("greys the one-face-only entries for a multi-scope (#182/§4.14)", () => {

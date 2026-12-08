@@ -51,6 +51,13 @@
     }
     return h | 0;
   };
+  // §4.58 (#397): a discarded face leaves the VISIBLE snapshot — backend
+  // parity: every face-selecting query filters `state != 'discarded'`.
+  // The raw SNAP (window.__MOCK_SNAP) keeps the row (Delete is a
+  // lifecycle flag, not a physical delete); every serialization the GUI
+  // sees goes through snapText().
+  const visibleFaces = () => SNAP.faces.filter((f) => f.state !== "discarded");
+  const snapText = () => JSON.stringify({ ...SNAP, faces: visibleFaces() });
   // #167: the import slot (mirrors importer.rs: one child at a time,
   // append-only line buffer, killed/exit markers)
   const imp = { running: false, killed: false, exit: null, lines: [], started: 0, opts: null, timers: [] };
@@ -103,7 +110,9 @@
   const rederiveNames = () => {
     const byPd = new Map();
     for (const f of SNAP.faces) {
-      if (f.person_id == null) continue;
+      // §4.58 (#397): discarded faces leave the seq/name derivation —
+      // the visible faces keep contiguous seqs (backend recompute parity)
+      if (f.person_id == null || f.state === "discarded") continue;
       const k = f.person_id + "\u0000" + (f.description ?? "");
       if (!byPd.has(k)) byPd.set(k, []);
       byPd.get(k).push(f);
@@ -121,7 +130,10 @@
 
   const recount = () => {
     for (const p of SNAP.persons) {
-      const fs = SNAP.faces.filter((f) => f.person_id === p.id);
+      // §4.58 (#397): a discarded face counts nowhere
+      const fs = SNAP.faces.filter(
+        (f) => f.person_id === p.id && f.state !== "discarded"
+      );
       p.counts = {
         total: fs.length,
         provisional: fs.filter((f) => f.link_status === "provisional").length,
@@ -257,11 +269,15 @@
         throw new Error("no such table: images (sqlite)");
       // #208: the stamp travels with the snapshot (backend parity: read
       // before the data — one serialization serves both)
-      const text = JSON.stringify(SNAP);
+      // §4.58 (#397): snapText() — discarded faces leave the snapshot
+      const text = snapText();
       return { version: stampOf(text), ...JSON.parse(text) };
     },
     // #208 — the focus/visibility reload's cheap probe
-    get_data_version: () => stampOf(JSON.stringify(SNAP)),
+    // §4.58 (#397): the probe stamps the SAME serialization as the
+    // snapshot (snapText) — a discarded face leaves the visible rows,
+    // so the raw stamp would miss the change
+    get_data_version: () => stampOf(snapText()),
     assign_person: assignPerson,
     accept_faces: ({ faceIds }) => {
       // #165/§4.3: plain accept never un-rejects; seat-holders re-derive
@@ -279,6 +295,25 @@
         if (scope.has(f.id)) {
           f.link_status = "rejected";
           f.person_id = rej.id;
+        }
+      rederiveNames(); recount(); fixPrimaries(); reseatAll();
+    },
+    discard_faces: ({ faceIds }) => {
+      // §4.58 (#397): Delete is PERMANENT — the reject half first
+      // (idempotent: an already-rejected face is not re-homed, the
+      // re-home is a no-op), then the lifecycle flag, one batch. The
+      // row stays in SNAP (ground truth); snapText() hides it from the
+      // snapshot and the counts drop it (recount/rederiveNames skip
+      // discarded faces, like the backend's recompute).
+      const rej = ensureRejected();
+      const scope = new Set(faceIds);
+      for (const f of SNAP.faces)
+        if (scope.has(f.id)) {
+          if (f.link_status !== "rejected") {
+            f.link_status = "rejected";
+            f.person_id = rej.id;
+          }
+          f.state = "discarded";
         }
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
     },
@@ -574,14 +609,17 @@
   // command's pre-write read) — the GUI's staleness check compares it
   // against its applied stamp, so the mock must chain it exactly like
   // the backend or every delta would look stale and force a refresh.
-  const delta = (removed = [], base) => {
-    const text = JSON.stringify(SNAP);
+  const delta = (removed = [], base, removedFaces = []) => {
+    // §4.58 (#397): snapText() — the delta carries the VISIBLE rows;
+    // removedFaces names the rows that left (the GUI drops them)
+    const text = snapText();
     return {
       ...JSON.parse(text),
       version: stampOf(text),
       base: base ?? stampOf(text),
       drifted: false,
       removed,
+      removedFaces,
     };
   };
   for (const name of [
@@ -589,15 +627,18 @@
     "set_face_descriptions", "set_primary_face", "set_person_name",
     "set_person_group", "set_person_note", "move_persons_to_group",
     "move_persons_between_groups", "rename_group", "delete_group",
-    "remove_persons", "add_refcrop", "remove_refcrop", "rotate_image",
-    "rotate_images", "rotate_face",
+    "remove_persons", "discard_faces", "add_refcrop", "remove_refcrop",
+    "rotate_image", "rotate_images", "rotate_face",
   ]) {
     const orig = cmd[name];
     cmd[name] = (args) => {
       const removed = name === "remove_persons" ? (args?.personIds ?? []) : [];
-      const base = stampOf(JSON.stringify(SNAP)); // #281: pre-write stamp
+      // §4.58 (#397): Delete returns the discarded ids as removedFaces
+      const removedFaces =
+        name === "discard_faces" ? [...(args?.faceIds ?? [])] : [];
+      const base = stampOf(snapText()); // #281: pre-write stamp
       orig(args);
-      return delta(removed, base);
+      return delta(removed, base, removedFaces);
     };
   }
 

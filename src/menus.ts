@@ -36,6 +36,9 @@ export interface FaceMenuInput {
   toggleMany: (ids: number[], on: boolean) => void;
   doAccept: (ids: number[]) => void;
   doReject: (ids: number[]) => void;
+  /** §4.58 (#397): the permanent discard — one command over the scope,
+      no confirmation dialog (§4.30: the bar/menus act on the selection) */
+  doDelete: (ids: number[]) => void;
   doPrimary: (id: number) => void;
   doRefcrop: (id: number) => void;
   /** #122: crop display rotation — per face, independent of the image */
@@ -97,6 +100,14 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           onClick: () => inp.doReject(scope),
           // reject stays offered while any face of the scope is not rejected
           disabled: !scope.some((sid) => facesById.get(sid)?.link_status !== "rejected"),
+          danger: true,
+        },
+        {
+          // §4.58 (#397): Delete is PERMANENT — the faces leave every
+          // view, count and corpus for good (Reject is the recoverable
+          // bin); no confirmation dialog, the action is the selection
+          label: label("Delete"),
+          onClick: () => inp.doDelete(scope),
           danger: true,
         },
         {

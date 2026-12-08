@@ -4,11 +4,11 @@
 // #101 (§4.30): the bar's actions ALWAYS act on the selection and never
 // confirm (Q2/Q9) — the Edit dialog's scope selector is the only
 // object-vs-selection disambiguation. Selection actions grey out at
-// N = 0. v27.0 (#396): the bar is `Edit… · Accept · Reject · clear` —
-// the staged-preview level is gone, so there is no Apply (the dialog
-// commits directly) and no Undo (a committed edit is undone by Revert,
-// §4.59). Delete (§4.58) and Revert (§4.59) join this bar with their
-// own issues.
+// N = 0. v27.0 (#396): the staged-preview level is gone, so there is no
+// Apply (the dialog commits directly) and no Undo (a committed edit is
+// undone by Revert, §4.59). The bar is `Edit… · Accept · Reject ·
+// Delete · clear` — Delete (§4.58, #397) is the permanent discard; Revert
+// (§4.59, #399) joins this bar with its own issue.
 
 interface Props {
   count: number;
@@ -20,6 +20,8 @@ interface Props {
   /** accept the selection (advances in Review) */
   onAccept: () => void;
   onReject: () => void;
+  /** §4.58 (#397): permanently discard the selection — no dialog */
+  onDelete: () => void;
   onClear: () => void;
 }
 
@@ -29,6 +31,7 @@ export default function RuleBar({
   onAssign,
   onAccept,
   onReject,
+  onDelete,
   onClear,
 }: Props) {
   const none = count === 0;
@@ -68,6 +71,14 @@ export default function RuleBar({
         title={`Reject the ${count} selected face(s) — hidden unless the filter shows them (shortcut: R)`}
       >
         ✗ Reject
+      </button>
+      <button
+        className="bad"
+        disabled={none}
+        onClick={onDelete}
+        title={`Delete the ${count} selected face(s) — permanently discards them; they leave every view, count and corpus for good`}
+      >
+        Delete
       </button>
       <button className="secondary" disabled={none} onClick={onClear} title="Clear the selection">
         clear
