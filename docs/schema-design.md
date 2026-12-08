@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 2.5** (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 3.0** (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction)
 
 Split out of `docs/gui-design.md` (v3.16). Revision history lives in the
@@ -18,7 +18,7 @@ specified in `docs/scripts-design.md` §8.2 (not repeated here).
 
 | Database | DDL | Version row | Lifetime |
 | --- | --- | --- | --- |
-| `faces.db` | `database/schema.sql` | `'1.9'` | long-lived; **dropped & recreated** on structural schema change; semantic changes ship as a one-off data fix (§5) |
+| `faces.db` | `database/schema.sql` | `'2.0'` | long-lived; **dropped & recreated** on structural schema change; semantic changes ship as a one-off data fix (§5) |
 | harvest staging | `database/harvest_schema.sql` | `'1.2'` | created fresh by every `harvest_legacy.py` run; consumed once by `import_harvested.py` |
 
 The harvester never touches `faces.db` (scripts-design §8 H2); the
@@ -39,12 +39,21 @@ One line each; the DDL carries the columns.
   (§4); per-image rectangle is the face identity (§3).
   `description_key` mirrors `description` normalised (`''` for NULL) so
   the seq-group key is indexable (v1.9, #220).
+  `provisional_person_id` records the import-time person (v2.0, #395) so
+  **Revert** can restore it; `reassigned` is gone (it was write-only —
+  `link_status` already protects user verdicts). `state='discarded'` is
+  now written by the face **Delete** action (gui-design §4.58) and read
+  as an exclusion everywhere.
 - `face_embeddings` — one vector per `(face_id, model)`; storage in §6.
 - `persons` — name is unique and **reserved** at the edges: `UnknownN`
   for importer clusters and the `RejectedN` cluster-person family
   (`^Rejected\d+$`, plus the retired exact name `Rejected` — #266,
   gui-design §4.35); optional
   `primary_face_id` (nullable — see §5) with `primary_pinned`.
+  `state='deleted'` is the soft-delete marker (v2.0, #400): the row,
+  groups, refcrops and faces survive, working queries use the
+  `v_persons_active` view (or the same `state != 'deleted'` filter), and
+  the tree owns the derived `Deleted` seat (gui-design §4.60).
 - `person_groups` — `|`-paths, one row per membership; the person tree
   is *derived* from these paths (gui-design §3), never stored. **At least
   one row per person is invariant** (gui-design §4.35): the three
@@ -119,7 +128,7 @@ mid-flight — both writers seat instead, and the fix script asserts.
   anything else at recreate instructions
   (`sqlite3 data/faces.db < database/schema.sql`), never on the first
   query.
-- The expected value `'1.9'` is kept equal across **five** places, one
+- The expected value `'2.0'` is kept equal across **five** places, one
   of them the Python reference: `scripts/dbutil.py` (`SCHEMA_VERSION`,
   #337 — the ONE Python copy; `import_roll.py` and
   `annotation_snapshot.py` take theirs from it); the non-Python copies
@@ -133,6 +142,15 @@ mid-flight — both writers seat instead, and the fix script asserts.
   backed-up, verified **in-place data fix**, not a migration framework — the app itself never migrates
   (AGENTS.md). The gate forces it: a v1.6 database is refused by a v1.7
   build until fixed. Fresh databases come from the DDL as always.
+- **v1.9 → v2.0** is a **drop & recreate** (the first structural change
+  since v1.9): drop the dead `faces.reassigned` column, add
+  `faces.provisional_person_id` (the import-time person that Revert
+  restores, gui-design §4.59), add `deleted` to the `persons.state`
+  CHECK (gui-design §4.60) and add the `v_persons_active` exclusion
+  view. There is no in-place step: preserve annotations with
+  `scripts/annotation_snapshot.py export` → recreate → `restore`.
+  The boot-time gate refuses any marker other than `'2.0'` and points
+  at the recreate instructions.
 - **v1.8 → v1.9** moved no data: one column added
   (`faces.description_key`, backfilled from `description`), one index
   swapped (`idx_faces_person` → `idx_faces_person_desc_seq`) and one
@@ -208,22 +226,35 @@ gives the reason; every unmarked row is produced by the listed triggers.
 | --- | --- | --- | --- | --- |
 | — | — | `detected` | `provisional` | **roll import INSERT** (`store_image`) — both columns born fixed: `state='detected'`, status starts `provisional` (new cluster, joined cluster or known-person match alike) |
 | `detected` | `provisional` | `detected` | `confirmed` | **Accept** (§4.3); **Assignment/merge** (§4.1, person re-homes); **snapshot restore** applying a recorded `confirmed` |
-| `detected` | `provisional` | `detected` | `rejected` | **Reject** (§4.2 — re-homes onto its `RejectedN` cluster person, #266); **Remove person** (§4.13); **restore** of a recorded-rejected face |
-| `detected` | `confirmed` | `detected` | `rejected` | **Reject**; **Remove person**; **restore** of a recorded-rejected face |
+| `detected` | `provisional` | `detected` | `rejected` | **Reject** (§4.2 — re-homes onto its `RejectedN` cluster person, #266); **restore** of a recorded-rejected face |
+| `detected` | `confirmed` | `detected` | `rejected` | **Reject**; **restore** of a recorded-rejected face |
 | `detected` | `confirmed` | `detected` | `provisional` | **Harvest claim `--overwrite`** (forces `provisional`; person re-homes) |
 | `detected` | `rejected` | `detected` | `provisional` | **Harvest claim `--overwrite`** — also moves the face *out* of the reject bin (claim-like) |
 | `detected` | `rejected` | `detected` | `confirmed` | **Assignment = the claim** (§4.35 — the only GUI exit from `rejected`); restore of a recorded-`confirmed` face over a rejected one |
 | `detected` | any | `detected` | recorded value | **Snapshot restore** (`annotation_snapshot`) — writes the recorded `link_status` + person move; recorded-rejected homes on its recorded `RejectedN` cluster bin (or the legacy bin — #266); unmatched faces skipped |
 | `detected` | `confirmed` | `detected` | `confirmed` | pair unchanged — **person re-homes** on assignment/merge; description/seq/name/rotation edits (derived/display only) |
 | `detected` | `provisional` | `detected` | `provisional` | pair unchanged — **harvest claim of a provisional face** (status kept; person re-homes) |
-| ✗ `imported`, `created`, `discarded` | any | same | — | **✗ NOT LOGICAL** — no writer ever sets `faces.state`; every INSERT passes `'detected'`; `discarded` exists only as a CHECK that eligibility filters tolerate (legacy/foreign rows) |
+| `detected` | `provisional`, `confirmed`, `rejected` | `discarded` | `rejected` | **Delete** (gui-design §4.58) — the reject half re-homes onto the face's `RejectedN` cluster; the discard half is permanent (no un-discard path; re-import never resurrects) |
+| `detected` | `confirmed`, `rejected` | `detected` | `provisional` | **Revert** (gui-design §4.59) — `person_id = provisional_person_id`, status back to `provisional`; a missing/deleted provisional person mints an `UnknownN`. Single-level; `provisional_person_id` is never overwritten by `assign_person` |
+| ✗ `imported`, `created` | any | same | — | **✗ NOT LOGICAL** — no writer ever sets those `faces.state` values; every INSERT passes `'detected'` (`created` is reserved for a future draw-a-rectangle path) |
+| ✗ `discarded` | any | `detected` | any | **✗ NOT LOGICAL** — discard is permanent this pass; no writer un-discards |
 | ✗ any | — (NULL) | any | — | **✗ NOT LOGICAL** — `link_status` is `NOT NULL` (DDL): a face never exists without a link state |
+
+Discarded faces are **excluded from every read path** (gui-design §4.58):
+a query that selects faces for a view, count, primary/refcrop eligibility,
+clustering, corpus, export or annotation pass must filter
+`faces.state != 'discarded'`. The writer that discards also re-homes the
+face onto its `RejectedN` cluster (§7.4), so the ordinary rejected-face
+invariants hold for it too.
 
 ### 7.3 persons — `persons.state` × `person_groups.path`
 
-`persons.state` is set **once at INSERT** (`created` = roll import/GUI/
-restore, `imported` = harvest) and never transitions — all later change
-lives in the link column and in the row's existence.
+`persons.state` is set at INSERT (`created` = roll import/GUI/restore,
+`imported` = harvest) and has one transition pair: **soft delete**
+(`created`/`imported` → `deleted`) and its deliberate resurrection
+(`deleted` → `created`, by an explicit assignment/rename to the name —
+gui-design §4.60). Every other later change lives in the link column and
+in the row's existence.
 
 | persons.state (1) | person_groups.path (1) | persons.state (2) | person_groups.path (2) | transition triggers (1) → (2) |
 | --- | --- | --- | --- | --- |
@@ -231,17 +262,20 @@ lives in the link column and in the row's existence.
 | — | — | `created` | seat-by-state / real path | **assignment creates a named person** — empty input ⇒ seat, given path ⇒ real |
 | — | — | `imported` | real path / seat | **harvest import creates** (staging groups, else the §9.4 seat pass) |
 | — | — | `created` | real path / seat | **snapshot restore creates** (recorded groups; groupless ⇒ seat pass) |
-| — | — | `created` | seat `Rejected` | **a reject-bin person created on demand** (#266) — first Reject/Remove person (per cluster resolution), restore of a recorded bin, or the legacy split |
+| — | — | `created` | seat `Rejected` | **a reject-bin person created on demand** (#266) — first Reject (per cluster resolution), restore of a recorded bin, or the legacy split |
 | `created`, `imported` | seat `New` | `created`, `imported` | seat `Accepted` | **last provisional leaves** — Accept of it, reject-move/claim/harvest-claim takes it, or restore's seat pass |
 | `created`, `imported` | seat `Accepted` | `created`, `imported` | seat `New` | **roll import matches** a new provisional onto a seated person (`store_image` re-seat) |
 | `created`, `imported` | seat … | `created`, `imported` | real path P | **filing replaces the seat** — assign-with-path, *Move to group…*, *Add group…*, D&D |
 | `created`, `imported` | real path P | `created`, `imported` | seat-by-state | **unfiling re-derives** — `delete_group` (last row), empty *Move to group…*, `rename_group → ""`, D&D-unfile |
 | `created`, `imported` | real P | `created`, `imported` | real P′ | **`rename_group`/move prefix rewrite** — path value changes, still a real link |
-| `created`, `imported` | any | — | — | **person deleted** — Remove person (§4.13), source emptied by assign/merge (§4.1 shell rule), sweeps (§4.27 `UnknownN`, harvest §9.8 `imported` shells, restore-end) |
+| `created`, `imported` | any | `deleted` | unchanged | **Remove person** (§4.13/§4.60) — soft delete; faces, groups and refcrops stay for an undelete |
+| `deleted` | any | `created` | unchanged | **deliberate resurrection** — an explicit assignment/rename to the deleted person's name (§4.60) |
+| `created`, `imported` | any | — | — | **row physically deleted** — source emptied by assign/merge (§4.1 shell rule), sweeps (§4.27 `UnknownN`, harvest §9.8 `imported` shells, restore-end); the future hard **Remove** of a deleted person also lands here |
 | `created` | seat `Rejected` | — row deleted | — | **emptied by claims** — swept (§4.27 extends to the family, #266), invisible outside `Show → Rejected`; the number is free again once the row is gone |
 | ✗ `created`, `imported` | ∅ (no rows) | — | — | **✗ NOT LOGICAL** — group invariant: ≥ 1 `person_groups` row (writer-enforced; pre-seating databases are migrated by `fix_status_groups.py`) |
 | ✗ — | a path on nobody | — | — | **✗ NOT LOGICAL** — orphan group row (FK `person_id → persons`) |
 | ✗ `imported` | seat `Rejected` | — | — | **✗ NOT LOGICAL** — the reject-bin persons are always `'created'`: harvest never mints the reserved family (`taken_cf` guard), restore/fix insert `'created'` |
+| ✗ `deleted` | seat `Rejected` | `deleted` | — | **✗ NOT LOGICAL** — the `RejectedN` cluster persons are writer-owned and cannot be removed/soft-deleted (`guard_system_person`, §4.35) |
 | ✗ (row deleted) | any path | — | — | **✗ NOT LOGICAL** — group rows die with the person (`ON DELETE CASCADE`) |
 
 ### 7.4 Cross-table invariants (also asserted by the fix script / writer guards)
@@ -249,6 +283,18 @@ lives in the link column and in the row's existence.
 - `path = 'New'` on a person whose §7.2 faces contain **zero
   `provisional`** is not logical — seat derivation re-evaluates at every
   mutation (`reseat`), including harvest claims of the origin's faces.
+- **Discarded faces are invisible**: every read path filters
+  `faces.state != 'discarded'`; a discarded face still exists (re-import
+  must consume its detection) but never reaches a grid, count, corpus,
+  export, annotation pass or eligibility query.
+- **Deleted persons own only invisible faces**: a `persons.state='deleted'`
+  row keeps its `faces.person_id` links, but no working query may expose
+  those faces (nor the person outside the tree's `Deleted` seat). Reads
+  use `v_persons_active` or the equivalent `state != 'deleted'` filter.
+- **Every new face carries `provisional_person_id`** — both importers and
+  the GUI's creation paths set it at INSERT; `assign_person` never
+  overwrites it. A NULL is legal only for legacy/restored rows and makes
+  Revert an informed no-op (gui-design §4.59).
 - **Any non-rejected face on a reject-bin person** (`RejectedN` family
   or the retired exact `Rejected`, + `confirmed`/`provisional`) is not
   logical (#266) — guarded in the reject writers, asserted by the fix

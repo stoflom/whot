@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 26.0** (#391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 27.0** (#393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -31,6 +31,9 @@ user:
 - select a whole group or any subset of faces and **assign them a real person**
   (name + group) — this *accepts* the faces (`link_status = 'confirmed'`);
 - **reject** faces (`link_status = 'rejected'`);
+- **delete** faces (`state = 'discarded'`) when they are garbage rather than a
+  recoverable mislink, and **revert** a face to its import-time/provisional
+  link (`person_id = provisional_person_id`, `link_status = 'provisional'`);
 - give a face a **description** (e.g. `beard|glasses`);
 - pick each person's **primary face** (icon);
 - browse persons in a **hierarchical tree by group**, with a name/group filter;
@@ -40,10 +43,11 @@ user:
 
 All panes re-sync after every mutation.
 
-Non-goals: deleting faces (persons *can* be removed — §4.13; their
-faces become rejected and join the `RejectedN` cluster persons, §4.35), editing embeddings, multi-group
+Non-goals: un-deleting a discarded face (§4.58 — Delete is permanent this
+pass), editing embeddings, multi-group
 membership UI (one group path per person), i18n. (Moving faces between
-persons by drag & drop is a feature — rule 34.)
+persons by drag & drop is a feature — rule 34; persons *can* be
+soft-deleted — §4.13/§4.60.)
 
 ## 2. Stack
 
@@ -101,7 +105,7 @@ no thumbnail strip and the selection are never filtered by it.
 │ counts:      │ (name strip · image · group · desc ·      │ refcrops      │
 │ prov/conf/rej│  accuracy + Edit…)                        │ (scrollable)  │
 ├──────────────┴───────────────────────────────────────────┴───────────────┤
-│ rule bar: N sel · [Apply][Accept][Undo°][Edit…][Reject][clear]           │
+│ rule bar: N sel · [Edit…][Accept][Reject][Delete][Revert][clear]         │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -117,12 +121,16 @@ no thumbnail strip and the selection are never filtered by it.
   reached, and branch bulk operations (§4.13 subtree remove) dedupe the
   ids across placements. **Status branches** (§4.35) hold the
   rest: `New`, `Accepted` and `Rejected` are ordinary group paths that
-  are system-written *status seats* — every person always has ≥ 1 group
-  row, so the virtual `Ungrouped`/`Unknown` branches and the `Unknown`
+  are system-written *status seats*, and a fourth **`Deleted`** branch
+  is derived from `persons.state='deleted'` (§4.60) — every person
+  always has ≥ 1 group row, so the virtual `Ungrouped`/`Unknown`
+  branches and the `Unknown`
   group value are gone. The importer seeds `New` for every `UnknownN`
   it creates; accepting re-seats an unfiled person to `Accepted`; every
   rejected face lives on a `RejectedN` cluster person (seat `Rejected`) —
-  one per similarity cluster, §4.35.
+  one per similarity cluster, §4.35. A deleted person renders under
+  `Deleted` instead of its real groups and keeps its rows for an
+  undelete.
   The three status paths are reserved segments (§4.16) — no typed path,
   dialog or drop can produce them — and their branches carry no menu and
   are not drop targets; the persons inside them are ordinary rows.
@@ -168,12 +176,14 @@ global filter). The
   switch and each mode owns its centre panel and the default content of
   its right pane (Review/Person: the grid + the person detail /
   Overview; Rolls: the path hierarchy + the branch thumbnails, §4.39).
-  A mode switch is a view-context change (§4.24 staged-set confirm) and
+  A mode switch is a view-context change (v27.0: immediate — the staged
+  drop-or-accept dialog is retired, §4.24) and
   mode state (the Rolls root, the branch selection, the
   person anchor) is session state, surviving switches unless a rule
   below says otherwise.
 - **Center pane — by mode**:
-  - **Review** (default): all faces that are `provisional` (i.e. still to be
+  - **Review** (default): all non-discarded faces of active persons that
+    are `provisional` (i.e. still to be
     decided on), **grouped by their importer person** (`UnknownN` clusters).
     Each group section has: select-all checkbox, face count, the current
     `UnknownN` name, and **name / group / description labels** with one
@@ -223,8 +233,8 @@ global filter). The
       the root's immediate sub-directories; empty input = `/` = the
       whole tree);
     - a path **equal to an image's `primary_path`** opens **that one
-      image in full-image mode** (the same view-context change as a
-      thumbnail double-click, incl. the §4.24 staged-set confirm);
+      image in full-image mode** (the same immediate view-context change
+      as a thumbnail double-click);
     - anything else is refused with a dim hint (`no images under …`) and
       the current root stays — **unless the path is a real, not-yet-imported
       directory**: it is then checked against the filesystem
@@ -482,8 +492,8 @@ global filter). The
   cluster person), note, primary-face picker, refcrops list.
   **The avatar click opens the primary face's image**: the large
   avatar *is* the primary face, and clicking it opens the **full-image
-  focus mode** for that face's image (the same `confirmContext` →
-  `setSplitImageId` path as the card double-click and the "Open full
+  focus mode** for that face's image (the same `setSplitImageId` path
+  as the card double-click and the "Open full
   image" menu entries), with the tooltip/title saying so; when the person
   has no primary face there is nothing to open and the click stays inert.
   (Primary-face *setting* is the refcrop list above, not the avatar.)
@@ -493,11 +503,12 @@ global filter). The
     face is **selected** (single-select semantics, a card click) and
     **scrolled into view** in the centre grid (the virtualised grid
     mounts the window around the face first, as with the re-anchor/
-    reveal scrolls) — no filter switch is needed: every face renders in
-    every view (v26.0, §4.10);
+    reveal scrolls) — no filter switch is needed: every face of an active
+    person renders in every view (v26.0, §4.10; discarded faces and
+    deleted persons' faces are the §4.58/§4.60 exceptions);
   - *Remove reference face*: the row's × button action;
   - *Open full image*: the face's image in focus mode (the same
-    `confirmContext` → `setSplitImageId` path as the avatar click);
+    `setSplitImageId` path as the avatar click);
   - *Open roll* / *Open roll path*: the image's own routes (Rolls mode
     with the tree opened at the image's branch; the image's directory in
     the file manager) with the **same gating as the centre image's menu
@@ -525,12 +536,11 @@ global filter). The
   (the reopen facility keeps a view back) so the thumbnails render —
   **once an image is open the pane returns
   to the person detail** for face/person editing (§4.37/§4.39).
-- **Rule bar (bottom)**: always visible when ≥1 face is selected **or a
-  stage is live**, in any center-pane view: `N selected · [Apply] [Accept]
-  [Undo°] [Edit…] [Reject] [clear]` (§4.30) — `Apply` stages a
-  preview (a `staged: …` strip shows it), `Accept` commits it, `Undo`
-  greys out without a preview; `Edit…` opens the shared Edit dialog
-  with scope preset to Selection (§4.24).
+- **Rule bar (bottom)**: always visible when ≥1 face is selected, in any
+  center-pane view: `N selected · [Edit…] [Accept] [Reject] [Delete]
+  [Revert] [clear]` (§4.30) — `Edit…` opens the shared Edit dialog
+  with scope preset to Selection (§4.24), `Delete` discards permanently
+  (§4.58), `Revert` restores the provisional link (§4.59).
 
 - **Face card**: top to bottom — the **name strip inside the image
   frame at the top** (label; edited via the card's **Edit…** dialog, §4.24),
@@ -700,10 +710,9 @@ global filter). The
    collapses each appearance to **one section per distinct description**
    over the visible faces — no similarity split: the threshold is not
    consulted and `person_face_clusters` is not called (no IPC). The
-   §4.24 staged preview drives the grouping too: a face with a
-   **staged** description groups under the description it will land in
-   on **Accept** — the preview shows the staged label in the section it
-   belongs to; commit, Undo and Cancel return the committed grouping.
+   grouping is always the **committed** description: an Edit-dialog
+   Accept writes the DB directly and the grid regroups on the refreshed
+   snapshot (v27.0, #396 — no staged preview).
    Sections
    are ordered by first appearance with the empty description last,
    titled `(no description)`, and make no
@@ -719,13 +728,18 @@ global filter). The
     - **Scope: the left pane only.** The filter decides **which persons
       the tree lists**: under `New`/`Accepted`/`Rejected`, only persons
       holding ≥ 1 face of that status are listed; under `All`, **every**
-      person lists — the faceless shells and the `RejectedN` cluster
-      persons included (§4.35). The badges of the listed persons carry
+      active person lists — the faceless shells and the `RejectedN` cluster
+      persons included (§4.35). **Deleted** persons (§4.60) are never
+      listed in the normal branches: they appear only under the
+      `Deleted` seat, which remains visible while it holds anyone so a
+      soft-deleted person stays recoverable. The badges of the listed persons carry
       their **raw totals**: the filter changes who is listed, never any
       counter. When the filter matches nobody, the tree's scroll area
       shows a dim *no persons match this filter* line.
-    - **Nothing else is filtered.** The Review grid is the pending set
-      by its own definition (§4.30); the Person view always shows
+    - **Nothing else is filtered** (beyond the two lifecycle exclusions:
+      discarded faces, §4.58, and the faces of deleted persons, §4.60).
+      The Review grid is the provisional
+      set by its own definition (§4.30); the Person view always shows
       **all** of the anchored person's faces (rejected faces render in
       the person's Rejected section, greyed); the full-image rectangles
       draw **every** face (§4.11); the Rolls path tree and the branch
@@ -737,7 +751,7 @@ global filter). The
       lists the `RejectedN` cluster persons (§4.35); picking one shows
       its faces in the Person view to assign from. There is **no
       dedicated reject-bin view** and the Review mode has **no status
-      variants** — Review is always the pending set.
+      variants** — Review is always the provisional set.
     - `link_status` never changes: the filter is pure navigation. The
       anchored person survives the filter pruning them from the tree —
       the right pane keeps showing them (rule 57) and the Person view
@@ -750,7 +764,8 @@ global filter). The
     re-anchors the right pane on the face's person (§4.37)**; colours
     follow `link_status` (warn/ok/bad). `no-face` images
     draw no rectangles — every face of every image draws one (v26.0:
-    no filter hides a face, §4.10).
+    no filter hides a face, §4.10), except discarded faces (§4.58) and
+    the faces of soft-deleted persons (§4.60), which draw none.
 12. **Import-time appearance inheritance** ⇒ the importer's
     known/unknown corpora are keyed by `(person, COALESCE(description,''))` —
     a *partition* of the person's confirmed vectors, so the winning person
@@ -762,25 +777,25 @@ global filter). The
     label derives accordingly — imported matches arrive already labelled
     with the appearance they matched. Faces with no match above threshold
     still cluster into new `UnknownN` persons.
-13. **Removing a person** ⇒ `remove_persons(person_ids)`, one
-    transaction per call: every face of each person becomes
-    `link_status='rejected'` and **moves to its `RejectedN` cluster
-    person** (§4.2/§4.35 — every path that rejects a face lands it in a
-    cluster, so no
-    writer ever leaves a face unowned; `faces.person_id` stays nullable in
-    the DDL but is never written `NULL`), and the person row is deleted —
-    `person_groups` and `person_refcrops` cascade, any *other* person's
-    stale primary pointer at these faces is cleared first. **No undo**
-    (the faces themselves are never deleted; they sit in the reject bin
-    and can be re-claimed **only by an assignment** — §4.2/§4.35 — which
-    un-rejects and moves them). The removed faces **stay visible** —
-    they render in the `RejectedN` cluster person's Person view and in
-    every image's grid (v26.0: no filter hides a face, §4.10; there is
-    no *unassigned* section — no unowned faces exist). The `RejectedN` cluster
-    persons themselves **cannot be removed** (§4.35). Available from
-    the person-tile context menu (also for a
+13. **Removing a person — soft delete** (v27.0, #400) ⇒
+    `remove_persons(person_ids)`, one transaction per call: each person
+    becomes `persons.state='deleted'`. Its **faces remain linked** (not
+    re-homed, not rejected, not discarded) and its `person_groups` and
+    `person_refcrops` rows survive, so an undelete can restore the
+    person exactly. Deleted persons are **out of every working view**:
+    the snapshot excludes persons in state `deleted` from the normal
+    person lists and excludes their faces from grids, counts, Review,
+    image rectangles and corpora (a face is visible only while its
+    owner is active). The tree renders them under a single **`Deleted`**
+    seat (§4.60) — never under their real groups — where they stay
+    listed even though their faces are hidden. **Undelete / hard Remove**
+    are a planned follow-up context menu (§4.60), not part of this
+    pass. The `RejectedN` cluster persons **cannot be removed**
+    (§4.35). Available from the person-tile context menu (also for a
     multi-selection), the reference-set pane and — batched — from tree
-    branch menus (§3).
+    branch menus (§3). The old reject-and-rehome removal is retired;
+    faces are only ever rejected/claimed through the face actions
+    (§4.2/§4.58).
 14. **Selection-scoped face actions** ⇒ every face action has one
     *effective scope*: the active selection when the invoked card is part
     of it (`sel.size > 1`), otherwise just that card. Context-menu entries
@@ -1052,15 +1067,16 @@ global filter). The
       tag colour. Card order top to bottom: the **name
       strip inside the image frame at the top**, the image, **group**
       and **description** as full-width rows, then **accuracy + Edit…**
-      (and the ★/◈/✗ action row). Labels are display only: they update
-      per object when an apply/accept changed some cards and not others,
-      and a pending preview marks them — **unmistakably** (accent tint
-      + underline + weight), echoed by a `staged: …` strip on the
-      bottom bar while a stage is live. Empty group/description render as
-      the dimmed hints (§Face card: `Friends|School` / `description`).
-      Apply with **no changed field**
-      raises the "nothing to apply" toast; Accept with no changes still
-      accepts the scope (§4.30).
+      (and the ★/◈/✗ action row). Labels are display only: the dialog
+      commits **directly to the DB** (v27.0, #396 — staged preview is
+      gone), so a successful commit re-renders the affected cards from
+      the fresh snapshot; there is no pending overlay and no bottom-bar
+      `staged:` strip. Empty group/description render as the dimmed hints
+      (§Face card: `Friends|School` / `description`).
+      A commit with **no changed field** raises the "nothing to apply"
+      toast; Accept with no changes still accepts the scope (§4.30).
+      A directly-committed edit is undone by the DB-based **Revert**
+      (§4.59), not by a stage.
     - **One shared dialog**: four labelled fields — name, group,
       description, **note** (v19.0, #307) — the first three carrying the
       §4.21 suggestions (a picked name
@@ -1070,16 +1086,13 @@ global filter). The
       the group field reads **Person group** and the description field
       reads **Face description** (the scope selector keeps its plain
       `Group`; the pane's list header stays `Groups`).
-      **Prefills are what the cards show**: the live pending set's
-      staged overlay (the same later-ops-wins merge the labels use)
-      over the committed values — the Apply → re-Edit loop appends to
-      what was just staged instead of re-typing it, and a value staged
-      by any earlier Apply (even from another scope covering the same
-      faces) is what the field opens with. When a field genuinely
+      **Prefills are what the cards show**: the committed values of the
+      chosen scope's faces (there is no staged overlay — every prior
+      edit is already in the DB). When a field genuinely
       disagrees across the scope's faces the input stays **empty** with
       the placeholder `various — type to set all` (placeholder only —
-      `various` must never become a staged value; an empty untouched
-      field stays out of the stage). Opening
+      `various` must never become a committed value; an empty untouched
+      field stays out of the commit). Opening
       it follows the selection rules: on an object **inside** the
       current selection the selection is kept; **outside**, the
       selection becomes that card (header → that cluster). The
@@ -1087,9 +1100,9 @@ global filter). The
       → `Selection` when that card sits inside a multi-face selection,
       else `Card`**, Edit on a **header →
       `Group`**, bottom bar → **`Selection`** (greyed at N = 0); the
-      selector switches scope explicitly and **Apply binds the stage to
-      the chosen scope's faceIds**; Accept commits those staged ops and
-      then accepts the **chosen scope** (the staged set supplies the
+      selector switches scope explicitly; **Accept commits the touched
+      fields to the chosen scope's faceIds** and
+      then accepts the **chosen scope** (the field writes supply the
       edits, never the acceptance scope). A scope switch **keeps every
       field the user already touched in this dialog session** — only
       untouched fields re-base on the new scope's prefill (the group
@@ -1136,25 +1149,26 @@ global filter). The
       - **touched + empty**: each person's note is cleared (the same
         deliberate-clear semantics as group/description).
       The op applies per **DISTINCT owner** of the scope's faces,
-      resolved AFTER the staged field writes (the same owner resolution
+      resolved AFTER the field writes (the same owner resolution
       the §4.38 group-list edits use, #181) — so a name assignment in
       the same Accept lands the note on the surviving/created person,
       and a scope spanning several persons writes each one separately
       (looped `set_person_note` calls, deltas collected like the group
-      ops). It stages with Apply and commits with Accept like every
-      field: `Stage` gains `note?` (the raw dialog value, add-mode
-      marker included — the expansion happens at commit), the staged
-      strip's summary gains a note line (`note “…”` / `note +“…”` /
-      `note → cleared`), and the cards do NOT preview it (a note is
-      person-level; the pane shows it).
-    - **Buttons**: `Apply` = stage + close (screen preview), `Accept` =
-      commit the staged ops, then accept the chosen scope (the shortcut
-      — “Accept is what makes my changes permanent”), `Reject` = the
-      scope’s verdict,
-      `Cancel`/Esc = discard the pending set. **Enter = Accept**, **Esc
-      = Cancel** — inside the dialog only.
-      **The buttons are blur-proof (v19.0, #307)**: clicking Apply or
-      Accept acts as if **Enter had been pressed in the focused field
+      ops). It commits with Accept like every field (the raw dialog
+      value carries the add-mode marker; the expansion happens at
+      commit), and the cards do NOT preview it (a note is person-level;
+      the pane shows it).
+    - **Buttons**: `Accept` = commit the touched fields, then accept the
+      chosen scope (the shortcut — “Accept is what makes my changes
+      permanent”), `Reject` = the scope’s verdict,
+      `Cancel`/Esc = discard the dialog. **Enter = Accept-but-stay-open**
+      (commits the fields, keeps the dialog open and rebases the group
+      prefill; the Accept button still closes), **Esc = Cancel** —
+      inside the dialog only. This is the power-user loop: commit the
+      current card/scope, then keep editing the next one without
+      reopening the dialog.
+      **The buttons are blur-proof (v19.0, #307)**: clicking Accept acts
+      as if **Enter had been pressed in the focused field
       first** — the buttons never take focus from the fields
       (`onMouseDown` preventDefault, the §4.38 "Update person" idiom),
       and the commit reads each field's **live DOM value** as the last
@@ -1177,58 +1191,22 @@ global filter). The
       buttons and plain keys never confirm, and the dialog's selector is
       the *only* object-vs-selection disambiguation, chosen before
       anything runs — no confirmation dialog is needed.
-    - **Stage / preview state — the pending set**: the
-      stage is an **accumulating set of pending ops**, one per Apply —
-      `{faceIds, name?, group?, desc?, note?}` bound to that Apply's scope.
-      The working loop is **Apply → change → Apply → … until Accept or
-      Cancel**: Apply never commits, it only extends the set (screen
-      preview on the labels, the `staged: …` strip shows the whole set;
-      in Description mode the preview includes the **section
-      regrouping**); **Accept commits every op** through the same field
-      routing as the commit below and drives the review advance off the
-      committed ids; a
-      re-Apply on the **same faceIds** replaces that op (latest wins); **Undo and
-      Cancel/Esc discard the whole set** (Undo = Cancel — re-editing is
-      just opening Edit… again).
-      **Apply always has a concrete target**: the bar's Apply
-      stays enabled while a staged set is live even when the selection
-      is empty (staged ops survive selection changes by design) — with
-      an empty selection, `barApply` scopes the dialog's Selection onto
-      the **staged set's face ids** (largest staged set first), so the
-      opened dialog always has a concrete target; when neither a
-      selection nor a staged set exists, Apply is disabled anyway
-      (RuleBar's `none && !stageLive`).
-      **A failed commit keeps the staged set**: the set is
-      cleared **only after the whole commit lands** — the ops execute
-      one by one, and a failure re-stages the failed op **and everything
-      after it** (the applied prefix stays; the error toast names the op
-      that stopped the commit), so the staged strip keeps showing what
-      remains and Accept can simply be retried. The staged field writes
-      are idempotent, so the retry re-applies nothing visibly.
-    - **No dialog inside the context**: changing the selection
-      while the set is live — clicking another card, extending the
-      selection, opening Edit… on another card (whose selection rule
-      then makes the card the selection) — is **part of the Apply loop
-      and never asks**. The drop/accept dialog comes up **only when the
-      context changes completely**: selecting/stepping to **another
-      person**, or switching the view context (top-bar tabs / focus)
-      with a live set. In that dialog **both branches move the context**
-      *accept* commits the set first, then the
-      context switches; *cancel* discards it, then the context switches.
-      Text is never dropped silently.
-      **"Open image" is a view-context change**: the image menu's
-      "Open image" and a right-pane thumbnail double-click rebind
-      the centre pane to another image and therefore go through
-      `confirmContext`
-      (discard-or-accept of a live staged set) like every
-      tab/step/tree/focus route.
-    - **The stored context-confirm action is object-wrapped**:
-      the pending action is kept as `useState<{fn} | null>` and set with
-      `setContextConfirm({ fn: action })` — a bare function passed to a
-      `useState` setter is read by React as a function-form updater and
-      **executed immediately** (storing its `undefined` return) instead
-      of being stored, which would silently disable the dialog (gui-mock
-      C5 locks the wrapper in place).
+    - **No staged preview (v27.0, #396)**: the dialog writes **directly
+      to the DB** on Accept — there is no pending set, no `Apply`, no
+      `Undo`, no `staged:` strip and no screen preview. The dialog opens
+      with the committed prefill; a scope switch or a snapshot refresh
+      re-bases the untouched fields in the open dialog only (#197
+      retention stays). Selection and view-context changes never need a
+      drop-or-accept dialog because there is nothing pending; an
+      in-progress dialog is simply cancelled by Esc/click-away.
+      **A failed commit** surfaces its error toast and leaves the dialog
+      open with the typed values, so the user can retry (the field
+      writes are idempotent). The old in-memory command stack is
+      replaced by the DB-based **Revert** action (§4.59).
+    - **No context-confirm registry**: the staged-set guard machinery
+      (`confirmContext`, the wrapped pending action, the #123
+      drop-or-accept dialog) is retired with the pending set. A context
+      change is always immediate.
     - **Commit keeps the field routing** — a name change through
       `assign_person` (group applied on create/UnknownN-rename, later
       explicit groups via `set_person_group`), a group-only change
@@ -1238,20 +1216,10 @@ global filter). The
       the `|` add-mode and the per-person final note are computed at
       commit; an empty touched note clears) — an empty field counts as
       unchanged.
-      **Accept never un-rejects (§4.2):** a stage may display on a
-      rejected face, a plain accept-commit skips it — while
-      committing a **name** to it is the claim (§4.35: the assignment
-      un-rejects).
-      **The pending-op drop is owned by `doReject`**: dropped pending
-      ops (now-rejected faces, §4.2)
-      are not special-cased per entry point — the drop lives inside
-      `doReject`, so every reject path (bar ✗, `R` key, card ✗,
-      context-menu Reject, Edit-dialog Reject) drops staged ops touching
-      now-rejected faces by construction — staged ops on
-      rejected faces must never remain in the set for the
-      next commit (invisible and silently committed otherwise). The
-      tree's status filter hides no face anywhere (v26.0, §4.10), so
-      no filter change ever touches the staged set.
+      **Accept never un-rejects (§4.2):** a field-only commit on a
+      rejected face skips it — while committing a **name** to it is the
+      claim (§4.35: the assignment un-rejects). The tree's status filter
+      hides no face anywhere (v26.0, §4.10).
     - The right-panel DetailPane and
       the tree inline rename **stay inline** (a single person, no
       scope ambiguity); the grid's cards, cluster headers and rule bar
@@ -1509,14 +1477,12 @@ global filter). The
     the flag contract is unit-testable without a database or the face
     model.
 
-30. **Review mode flow: apply / accept** ⇒
-    two commit levels, and only Review mode moves context:
-    - **Apply** (dialog `Apply`, bottom-bar `Apply`) — stages on the
-      selection: the labels preview, **no DB write, no regrouping**;
-      Undo/Esc revert it (§4.24) and the context never moves.
+30. **Review mode flow: accept** ⇒
+    one commit level (v27.0, #396 — the staged preview is gone), and only
+    Review mode moves context:
     - **Accept** (dialog `Accept`, bottom-bar `Accept`, `A`, global
       `Enter` — keys and the bar **never open a dialog**) —
-      stage-then-commit: the DB is written, the screen reorganises,
+      direct commit: the DB is written, the screen reorganises,
       **and in Review the context advances**: a partial accept keeps the
       acted-on section's remaining faces as the selection, a fully
       accepted section hands over to the next section (all of its
@@ -1534,24 +1500,22 @@ global filter). The
       the review path for its selection (the §4.30 section rules) but
       the split's lifecycle is unchanged (§4.15) — a verdict there
       closes nothing and focuses nothing.
-    - **Bottom bar**: `Apply · Accept · Undo° · Edit… ·
-      Reject · clear` — every action scoped to the selection with no
-      confirmation dialog; selection actions grey out at N = 0 and
-      `Undo` greys out without a preview. `Edit…` opens the
-      shared Edit dialog with scope preset to Selection.
-    - **Key/bar Accept with a live pending set commits the staged ops
-      first, then accepts the DISPLAYED scope** — the dialog's
+    - **Bottom bar**: `Edit… · Accept · Reject · Delete · Revert ·
+      clear` — every action scoped to the selection with no
+      confirmation dialog; selection actions grey out at N = 0.
+      `Edit…` opens the shared Edit dialog with scope preset to
+      Selection; `Delete` is the permanent discard (§4.58); `Revert`
+      restores the provisional link (§4.59).
+    - **Key/bar Accept acts on the DISPLAYED scope** — the dialog's
       Accept takes its chosen scope, the bar's Accept and `A`/`Enter`
-      take the selection (cursor-as-target when empty, §4.25); the staged
-      set supplies the edits, never the acceptance scope (an empty scope
-      falls back to the staged ids). Without a set they act on the
-      selection. Global `Enter` accepts **in Review only** (`A` works in
+      take the selection (cursor-as-target when empty, §4.25).
+      Global `Enter` accepts **in Review only** (`A` works in
       every view); the advance plan anchors at
       the **last-selected card**, else the hovered card, else the first
       accepted id. The rewrite runs **only on success**: a
       failed accept surfaces its error toast and leaves the selection —
-      nothing about the selection, the staged set or the advance plan
-      changes on failure.
+      nothing about the selection or the advance plan changes on
+      failure.
     - **No person-exhausted fall-through** (v26.0, rule 57): the
       drain hand-over, the exhaust marks and the advance-target
       prefetch are **gone** — a verdict that drains a person (or a
@@ -1576,15 +1540,15 @@ global filter). The
       lists.
     - Accept never touches rejected faces (claiming is an assignment,
       §4.35; §4.2 plain accept never un-rejects). Esc closes layers in
-      order: dropdown → menus and dialogs → preview-undo → cancel field
+      order: dropdown → menus and dialogs → cancel field
       edit → split. The dispatcher and the Esc stack live in the
       **`useAppKeys` hook** (v5.9, #258 — `src/appKeys.ts`, co-tested):
       App binds it once where every input is in scope; the volatile
       render values ride the one `input` object (the former
       twice-written keyRef literal is gone), and every guard — the
-      typing/focus bail, `data-owns-keys` (#255), the #138
-      overlay-count bail, the #187 stale-window context-confirm bail —
-      is preserved exactly. **Every owning modal installs its own
+      typing/focus bail, `data-owns-keys` (#255) and the #138
+      overlay-count bail — is preserved exactly. **Every owning modal
+      installs its own
       window-level Escape handler** (v5.5, #248): the field-level
       `onEscape` covers only its input, so a dialog without the listener
       leaves Esc dead once focus leaves the fields — ConfirmDialog,
@@ -1629,8 +1593,8 @@ global filter). The
       snapshot/view/person/focus inputs), never per render.
     - **A selection change re-renders only the sections it touches**:
       each section is a memo carrying its own selection
-      signature (which of its face ids are selected) and a
-      staged-fields key — a card toggle re-renders the one or two
+      signature (which of its face ids are selected) — a card toggle
+      re-renders the one or two
       touched sections, not all ~1200. Measured on the 4116-face DB
       (gui-mock R2): a toggle's interactive cost is tens of ms
       (~16–50 ms), not a full-tree re-render.
@@ -1854,13 +1818,13 @@ global filter). The
       valid target (highlighted `desc-target`); dropping copies that card's
       description onto the **whole dragged payload** (the target card
       included — re-applying its own description is a no-op). The copy
-      source is what the card **shows** — a live staged value when one is
-      staged on the card, else the committed one. A card with an **empty
+      source is what the card **shows** — the committed value (there is
+      no staged overlay, v27.0). A card with an **empty
       description is not a target** (no-drop cursor, drop ignored): a drag
       onto it must never clear the payload's descriptions — text is never
       dropped silently. Execution is the existing per-face description
-      setter, batched over the payload inside one `mutate` (the §4.30
-      stage-commit loop); `link_status` is untouched — a description write
+      setter, batched over the payload inside one `mutate`;
+      `link_status` is untouched — a description write
       is a text edit, like every other description path in the app, and
       needs no confirmation.
     - No other drop targets (no branch, no image area, no section header)
@@ -1894,10 +1858,15 @@ global filter). The
     - **Status seats**: `New`, `Accepted`, `Rejected` are ordinary group
       paths, but **system-written only** — no typed path, dialog, merge or
       drop may produce them (§4.16 reserved segments: `Ungrouped`, the
-      three seats, and `Unknown`). Their branches are system
-      furniture (no branch menu, no drops, no rename) while the persons
-      inside them are ordinary rows. Every person is grouped, so the
-      tree is real branches plus the three seats — the renderer keeps the
+      three seats, and `Unknown`). The **`Deleted`** branch is not a
+      group path at all: it is derived from `persons.state='deleted'`
+      (§4.60), so no person_group row can ever spell it. All four are
+      system furniture (no branch menu, no drops, no rename) while the
+      persons inside the first three are ordinary rows; a deleted
+      person's row is read-only in the tree apart from the planned
+      Undelete/Remove menu. Every person is grouped, so the
+      tree is real branches plus the three seats and the derived
+      `Deleted` branch — the renderer keeps the
       bucket names only as a **lazily-created, fail-visible fallback**
       (only an invariant breach could populate one, so a healthy tree
       never shows them and no writer can produce one).
@@ -1906,14 +1875,18 @@ global filter). The
       tree list as system branches) no surface shows them. The person
       group lists (§4.38 — details pane and Edit dialog) list **real
       memberships only**: a seated person's list is simply empty, and
-      the staged preview drops the seat the moment a real group is
-      staged (filing replaces the seat, above — the preview matches
-      the committed result). The group-path suggestions (§4.21) never
+      filing replaces the seat on commit (above — there is no staged
+      preview, v27.0). The group-path suggestions (§4.21) never
       offer a seat, the Edit dialog's group prefill (§4.24) never
       prefills one, and every other group display (face-card label,
       name-suggestion and merge hints/tooltips) shows the real groups
       only. A seated person therefore reads as *ungrouped* everywhere
       except where the tree/sections place them by status.
+    - **Deleted persons leave the seat system**: `persons.state='deleted'`
+      short-circuits the tree (`Deleted` branch, §4.60) and every working
+      query (the snapshot hides their faces). Their `person_groups` rows
+      stay untouched for an undelete; the seat derivation is not run for
+      them while deleted.
     - **The group invariant**: every person has **≥ 1 group row** — the
       “no group” state does not exist. Everything that would leave a
       person groupless **seats** them instead: an empty assign or
@@ -2263,8 +2236,8 @@ global filter). The
      can never drift; no status-seat row, §4.35/#233). The dialog's
      add-row **Enter stages just that add** (‘add new group’, #233 —
      the pane's add-row Enter commits the staged set, above); the
-     list edits stage **locally in the dialog**; **Apply** leaves them staged (they preview in the list
-     itself — an informed note says they commit with Accept), **Accept**
+     list edits stay **local in the dialog** (they preview in the list
+     itself — an informed note says they commit with Accept); **Accept**
      commits them **after the name lands** — the membership ops replay
      in order against the **surviving person** (the merge target when
      the name was taken; re-derived from the fresh snapshot, so an
@@ -2316,7 +2289,7 @@ global filter). The
      - double-click opens the **image detail** (centre swaps to the
        annotated overlay + face grid, *← rolls* returns to the
        hierarchy with the branch selection intact) — a view-context
-       change (incl. the §4.24 staged-set confirm).
+       change (immediate, v27.0).
      - **while an image is open the right pane shows the person
        detail** again (the §4.37 anchoring — the editing pane for the
        face work); the thumbnails hold the pane only while the user
@@ -2363,14 +2336,14 @@ global filter). The
 40. **Review mode: sticky mode, kept scroll place** ⇒ (v26.0/#391:
    the **Review lock is retired** — the padlock indicator and the Show
    pinning are gone; the status filter is tree-local (§4.10) and
-   Review is the pending set by its own definition (§4.30). The mode's
+   Review is the provisional set by its own definition (§4.30). The mode's
    behavioural contract remains, minus the lock):
    - **The mode selector is the only mode surface**: no padlock, no
      disabled control — `mode === "review"` drives the centre panel
      and nothing else.
    - **Exit is a mode switch**: the user selects **Rolls** or
-     **Person** — the ordinary confirm switch (the §4.24 staged-set
-     confirm); nothing else fires on exit (the right pane keeps its
+     **Person** — the ordinary immediate switch (v27.0); nothing else
+     fires on exit (the right pane keeps its
      anchored person, rule 57, or shows the status Overview).
    - **Review is sticky**: neither stepping (‹ › / ← → — the anchor
      advances to the next reviewable person, the mode does not), a
@@ -2433,8 +2406,8 @@ global filter). The
 42. **Accept/reject icon shortcuts** ⇒ one visual language for
    verdicts everywhere:
    - **Card tick**: the face card's action row gains **✓** beside ✗ —
-     accept the card **as is**, with the bar's Accept semantics (live
-     stages commit first, then accept; the §4.30 advance in Review)
+     accept the card **as is**, with the bar's Accept semantics
+     (the §4.30 advance in Review)
      under the §4.14 effective-action-scope rule (the selection
      when the card is part of it, else the card). It renders for every
      face the accept can address: **provisional** accepts; **rejected**
@@ -2444,8 +2417,7 @@ global filter). The
      re-reject.
    - **Cluster header**: every section header carries **✓ and ✗**
      beside *Edit…* — the verdict over the **whole group** (all its
-     faceIds — select-all parity; stages commit first on accept,
-     §4.14 scope = the group).
+     faceIds — select-all parity; §4.14 scope = the group).
    - **Bottom bar**: the selection shortcuts gain the icons —
      **✓ Accept** and **✗ Reject** (semantics unchanged, §4.30).
    - No other behaviour moves: the A/R shortcuts, the dialogs and the
@@ -2603,8 +2575,8 @@ branch — the position reads
 `–/m` and both buttons are disabled. While **browsing** (no image
 open) the centre renders no toolbar at all, as before (#163).
 
-A step is a view-context change — it goes through the same staged-set
-drop-or-accept confirm as opening a thumbnail (§4.24/#123), and
+A step is a view-context change — immediate like opening a thumbnail
+(v27.0), and
 explicit navigation ends focus mode: a step closes an open focus
 split (§4.15) and opens the neighbouring image. The step keeps the
 mode Rolls (no yank to Person), leaves the right pane's person anchor
@@ -2746,8 +2718,7 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   person anchor; the Rolls detail's open image (cleared when its path
   does not sit under the restored branch — the rule 46 `–/m` miss is
   a live state, not a boot state); the focus split (restoring it
-  reopens the view; at boot the staged set is empty, so the §4.24
-  confirm cannot fire); the Rolls root, branch selection, open-set
+  reopens the view); the Rolls root, branch selection, open-set
   and recursive toggles (the §4.39 re-validation rules apply
   unchanged); the import pane's directory; the tree's text filter;
   the person tree's collapsed set (lifted to App — the component
@@ -2757,8 +2728,7 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   restores so the place is reachable; the window is a window, not a
   prefix — rule 31); the pane widths and the Rolls browse centre.
 - **Not persisted**: the selections (`sel`, `imgSel`, `selPersons`),
-  the staged set (unapplied edits are the §4.24 dialog's subject,
-  not scenery — they never outlive a crash), dialogs/menus/hover,
+  dialogs/menus/hover,
   the reveal/one-shot states, the cluster/refcrop caches
   (re-derived per person signature).
 - **The contract**: ONE versioned blob under one key
@@ -2972,9 +2942,8 @@ the image's person) or the full-image focus mode.
   person's faces** (the view is already there).
 - **The navigation**: the entry opens the **person view** — the exact
   view a tree click on the person produces (§4.9 sections, the same
-  grid; no new view type) — and it is a view-context change like any
-  other: it honours the #123 drop-or-accept dialog when a staged set
-  is live (`confirmContext`). The right pane does not move (it already
+  grid; no new view type) — and it is an immediate view-context change
+  like any other (v27.0). The right pane does not move (it already
   shows the person).
 - **The back button**: while the saved view is live, the centre
   toolbar's left cluster gains a **← back** button (first, before the
@@ -3073,6 +3042,95 @@ paragraph and above the action row.
      (§3). The tree's status filter is likewise session state — it
      prunes the tree's list only and can never hide, drop or re-anchor
      anything (§4.10).
+
+58. **Delete — discard a face permanently** (v27.0, #397) ⇒ the `Delete`
+    action sets `faces.state='discarded'` **and**
+    `link_status='rejected'` for the selected faces, in one transaction.
+    The reject half runs the ordinary reject path (§4.2/§4.35): the face
+    is re-homed onto its `RejectedN` cluster person, so the "every
+    rejected face lives on a `RejectedN`" invariant still holds. The
+    discard half is the lifecycle axis: a `discarded` face is **garbage**
+    and is excluded from every view, count, primary/refcrop eligibility,
+    clustering, corpus, export and annotation pass. (= Reject is the
+    recoverable bin; Delete is permanent.) It is the first writer of the
+    `discarded` state — the state had existed in the CHECK and the read
+    filters since v1.9 — so a **discarded-filter audit** is part of the
+    rule: every face-selecting query filters `state != 'discarded'`.
+    - **Permanent for this pass**: no un-discard action, and both
+      importers keep their current behaviour — a discarded face consumes
+      its re-detection and is never duplicated or resurrected
+      (`import_roll.py --reimport`), and `import_harvested.py` never
+      claims it. A future un-discard companion may revisit this.
+    - **Scope and entry points**: the selection (rule bar **Delete**,
+      card/context-menu Delete, and the Edit dialog's scope where it
+      applies); keys/bar never open a dialog. Deleting a face that is
+      already rejected simply flips its `state` to `discarded` (the
+      reject path is a no-op re-home).
+    - **Not the same as person removal** (§4.13): deleting a face never
+      deletes a person; deleting a person never discards faces.
+    - **gui-mock/tests** pin that a deleted face disappears from grids,
+      counts, Review and image rectangles, and stays gone across a
+      re-import.
+
+59. **Revert — restore the provisional (new) link** (v27.0, #399) ⇒ the
+    `Revert` action restores a face to its import-time state:
+    `person_id = provisional_person_id` and
+    `link_status = 'provisional'`, in one transaction. It is the DB-based
+    undo that replaces the retired GUI staging (#396), and it is
+    **single-level** (no command stack): the column stores the one
+    import-time person, set when the face is created and **never
+    overwritten by `assign_person`** (a reassignment only changes
+    `person_id`/`link_status`).
+    - **Derived state re-derives**: both the old owner and the target are
+      recomputed (names/seq in the target's description groups, primaries,
+      refcrops, status seats — §4.4/§4.5/§4.6/§4.35), like any person
+      move.
+    - **Missing/deleted provisional person**: if
+      `provisional_person_id` is `NULL` (a face that was never
+      provisionally assigned) the action is an informed no-op; if the
+      stored person row no longer exists (or is soft-deleted, §4.60), a
+      fresh `UnknownN` is minted (importer numbering is max-based and
+      safe) and the face moves there.
+    - **Scope**: the selection (rule bar **Revert**, card/context menu).
+      A face already on its provisional person with
+      `link_status='provisional'` is a no-op for the whole scope (an
+      informed toast, never an error).
+    - **Not for discarded faces**: Delete is permanent (§4.58); discarded
+      faces are out of view and cannot be selected for Revert.
+    - **Rejected faces are revertible**: Revert is an explicit action
+      that un-rejects (like a claim, §4.35), moving the face back to its
+      provisional person — it is not a plain Accept (§4.3).
+
+60. **Person soft-delete — `persons.state='deleted'`** (v27.0, #400) ⇒
+    person deletion is **soft**: `remove_persons` marks the rows
+    `state='deleted'` (§4.13) instead of deleting them. The state is
+    added to the `persons.state` CHECK (`imported`,`created`,`deleted`);
+    the DDL adds an exclusion view **`v_persons_active`** (all persons
+    with `state != 'deleted'`) used by the normal person queries.
+    - **Faces stay linked**: nothing re-homes, rejects or discards a
+      deleted person's faces. The snapshot hides those faces
+      (`person_id` on an active person) so they leave every working
+      view/count/corpus; an undelete brings them back unchanged. The
+      `Deleted` tree seat (§4.35/§4.10) lists the deleted persons
+      themselves, with zero visible faces.
+    - **Deleted persons are out of sight everywhere else**: merge
+      candidates, person stepping, the Edit dialog's name suggestions,
+      the tree's normal branches and all working queries. Their
+      `person_groups`/`person_refcrops` rows survive.
+    - **Deliberate resurrection**: an explicit assignment/rename to the
+      name of a deleted person (`assign_person`, the rename-merge helper)
+      flips it back to `created` and merges — reusing the reserved name
+      is a deliberate user act, like the claim rule. A `RejectedN`
+      system person still cannot be removed.
+    - **Follow-up (not this pass)**: a `Deleted`-person context menu with
+      **Undelete** (`state='created'`, groups and faces return) and
+      **Remove** (the old hard delete: reject-and-rehome every face to
+      its `RejectedN`, then delete the row). No code is added for those
+      two entries now.
+    - **gui-mock/tests** pin: delete → the person appears under
+      `Deleted`, its faces vanish from grids/counts/Review, the
+      `v_persons_active` view excludes it, and assigning its name
+      restores it.
 
 ## 5. Related documents
 
