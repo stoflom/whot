@@ -11,6 +11,7 @@ ALL COMMUNICATION, COMMENTS AND DOCUMENTATION MUST BE ENGLISH
     4. Update tests and commit to `dev`.
     5. Loop [test, fix bugs, commit] until all tests pass.
 - `main` is **pushed to `origin`** only when the user gives the go-ahead.
+- **Large refactoring** is handled on a separate `refactor-main` branch: `dev` is merged into `refactor-main`, which is pushed instead of `main`. `main` retains the working code; refactoring work lands in `refactor-main` for upstream validation/review before final merge.
 
 ## Design Documents
 
