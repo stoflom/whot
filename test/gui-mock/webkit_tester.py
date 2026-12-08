@@ -19,6 +19,7 @@
 # — headless boxes need Xvfb (README § Tests).
 
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -124,6 +125,10 @@ class WebKitTester:
             ["WebKitWebDriver", f"--port={self._port}"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            # own session/group leader, so stop() can sweep the whole
+            # family (driver + MiniBrowser + WebProcess helpers) with one
+            # killpg — a bare terminate()/kill() orphans the children
+            start_new_session=True,
         )
         for _ in range(50):
             if _status_ready(self._port):
@@ -169,6 +174,14 @@ class WebKitTester:
                 self._proc.wait(timeout=5)
             except Exception:
                 self._proc.kill()
+            # the driver's death does not reap its children: MiniBrowser
+            # and the WebProcess/NetworkProcess helpers orphan and pile up
+            # across runs. The driver is its own group leader, so one
+            # killpg sweeps the whole family — whatever survived above.
+            try:
+                os.killpg(self._proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
             self._proc = None
 
     # ── navigation ─────────────────────────────────────────────────

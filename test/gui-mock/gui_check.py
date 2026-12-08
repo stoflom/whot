@@ -235,6 +235,7 @@ Exit code 0 iff all C-checks and the R1 layout rule pass.
 """
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -9093,6 +9094,13 @@ def main():
         try:
             proc.kill()
         except Exception:
+            pass
+        # the driver is its own process-group leader (start_new_session)
+        # — sweep the whole family (MiniBrowser + WebProcess/NetworkProcess
+        # helpers); a bare kill() orphans them and they pile up across runs
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
             pass
     subprocess.run(["pkill", "-f", "MiniBrows[e]r"], capture_output=True)
 
