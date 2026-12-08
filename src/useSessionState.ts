@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #297 (gui-design rule 50, v15.0) — the thin persistence hook: the ONE
-// restore effect (ids validated against the first snapshot; the #176
-// boot-guard suppression) and the throttled saves. App keeps only
+// restore effect (ids validated against the first snapshot) and the
+// throttled saves. App keeps only
 // setter bindings (rule 50: no App growth). Identity per #98: restore
 // is setters only; saves read through the latest render's values in a
 // debounced effect — no callback churn.
@@ -76,10 +76,6 @@ export interface SessionPersistenceDeps {
   setPersonId: (id: number | null) => void;
   setImageId: (id: number | null) => void;
   setSplitImageId: (id: number | null) => void;
-  /** #176: the sticky-person guard's once-per-pair key — pre-seeded on
-      the boot restore so the guard dialogs do not fire on it */
-  noFacesKeyRef: RefObject<string>;
-  faceFilter: string;
 }
 
 export function useSessionPersistence(deps: SessionPersistenceDeps) {
@@ -102,22 +98,14 @@ export function useSessionPersistence(deps: SessionPersistenceDeps) {
     setPersonId,
     setImageId,
     setSplitImageId,
-    noFacesKeyRef,
-    faceFilter,
   } = deps;
 
   // the restore: ids validated against the snapshot that lands (re-run
   // on every snapshot — a dangling id is cleared the way a live one
-  // would be). The #176 guard key is pre-seeded on the FIRST restore
-  // only, so the boot pair does not open the guard dialogs
-  const restoredRef = useRef(false);
+  // would be)
   useEffect(() => {
     const snap = snapRef.current;
     if (snap == null) return;
-    if (!restoredRef.current) {
-      restoredRef.current = true;
-      noFacesKeyRef.current = `${personId ?? ""}|${faceFilter}`;
-    }
     const v = validateIdsFor(snap, { personId, imageId, splitImageId, rollBranch });
     if (v.personId !== personId) setPersonId(v.personId);
     if (v.imageId !== imageId) setImageId(v.imageId);
@@ -128,8 +116,6 @@ export function useSessionPersistence(deps: SessionPersistenceDeps) {
     imageId,
     splitImageId,
     rollBranch,
-    faceFilter,
-    noFacesKeyRef,
     setPersonId,
     setImageId,
     setSplitImageId,

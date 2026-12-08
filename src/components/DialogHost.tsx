@@ -19,7 +19,6 @@ import type {
   Settings,
   Snapshot,
 } from "../api";
-import type { FaceFilter } from "../viewFilters";
 import type { Mode } from "../sections";
 import {
   addTokens,
@@ -46,7 +45,6 @@ import AboutDialog from "./AboutDialog";
 import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ContextConfirmDialog from "./ContextConfirmDialog";
-import { PickPersonDialog, NoFacesDialog } from "./guards";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
 import ContextMenu from "./ContextMenu";
 import { ErrorToast, InfoToast } from "./ErrorNotice";
@@ -79,8 +77,6 @@ interface Props {
   error: string | null;
   info: string | null;
   contextConfirm: { fn: () => void } | null;
-  pickPersonDialog: boolean;
-  noFacesDialog: boolean;
   confirmRemove: number[] | null;
   menu: MenuState | null;
   // rule bar's staged set + selection context (the Edit dialog's scopes)
@@ -91,7 +87,6 @@ interface Props {
   /** the live staged set at event time */
   pendingRef: { readonly current: Stage[] };
   personId: number | null;
-  faceFilter: FaceFilter;
   // derived lookups + the option lists
   personsById: Map<number, Person>;
   facesById: Map<number, Face>;
@@ -112,7 +107,6 @@ interface Props {
   doReject: (ids: number[]) => void;
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
   refresh: () => Promise<unknown>;
-  changeFaceFilter: (f: FaceFilter) => void;
   closeMenu: () => void;
   // the setters (stable useState functions)
   setMergeInto: Dispatch<SetStateAction<{ sourceIds: number[]; targetId?: number } | null>>;
@@ -125,8 +119,6 @@ interface Props {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setContextConfirm: Dispatch<SetStateAction<{ fn: () => void } | null>>;
-  setPickPersonDialog: Dispatch<SetStateAction<boolean>>;
-  setNoFacesDialog: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
   setSelPersons: Dispatch<SetStateAction<Set<number>>>;
   setPersonId: Dispatch<SetStateAction<number | null>>;
@@ -140,15 +132,15 @@ export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb, contextConfirm,
-    pickPersonDialog, noFacesDialog, confirmRemove, menu, pending, sel,
-    selRef, pendingRef, personId, faceFilter, personsById, facesById,
+    confirmRemove, menu, pending, sel,
+    selRef, pendingRef, personId, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
     confirmMerge, confirmFaceMerge, addPersonsToGroup,
-    commitPending, doReject, mutate, refresh, changeFaceFilter,
+    commitPending, doReject, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
-    setPickPersonDialog, setNoFacesDialog, setConfirmRemove, setSelPersons,
+    setConfirmRemove, setSelPersons,
     setPersonId, setMode, setPending, setInfo, setError,
   } = p;
   return (
@@ -374,22 +366,6 @@ export default function DialogHost(p: Props) {
             setContextConfirm(null);
             void commitPending(all).then(act);
           }}
-        />
-      )}
-      {/* #176 (§4.41): the Person-mode guard dialogs — the no-anchor
-          pointer (single Close) and the sticky-person guard
-          (components/guards.tsx, §4.44 stage 4) */}
-      {pickPersonDialog && (
-        <PickPersonDialog onClose={() => setPickPersonDialog(false)} />
-      )}
-      {noFacesDialog && (
-        <NoFacesDialog
-          faceFilter={faceFilter}
-          onShowAll={() => {
-            setNoFacesDialog(false);
-            changeFaceFilter("all");
-          }}
-          onClose={() => setNoFacesDialog(false)}
         />
       )}
       {confirmRemove && (

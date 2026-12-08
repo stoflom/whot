@@ -27,10 +27,11 @@ interface DialogProps {
   label: string;
   /** extra overlay classes ("modeless", "settings-overlay", …) */
   className?: string;
-  /** #176/§4.41 modeless — the click-through pointer (guards.tsx):
-      the background stays interactive, so NO aria-modal, NO initial
-      focus move, NO trap (the #138 keyboard registration is kept —
-      the modeless pointer still owns the keyboard while mounted) */
+  /** modeless — the click-through pointer: the background stays
+      interactive, so NO aria-modal, NO initial focus move, NO trap (the
+      #138 keyboard registration is kept — the modeless pointer still
+      owns the keyboard while mounted). The #176/§4.41 guard dialogs
+      were its only consumer — they retired with #390 */
   modeless?: boolean;
   /** the backdrop mousedown (the click-outside-to-close behaviour) */
   onBackdrop?: () => void;

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #297 (gui-design rule 50, v15.0) — the thin persistence hook: the ONE
-// restore effect (ids reconciled against the snapshot; the #176 boot-guard
-// key pre-seeded) and the throttled save. Run: npm test (vitest run)
+// restore effect (ids reconciled against the snapshot) and the throttled
+// save. Run: npm test (vitest run)
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
@@ -102,27 +102,20 @@ describe("useSessionPersistence (restore + save)", () => {
     person: [] as Array<number | null>,
     image: [] as Array<number | null>,
   };
-  // the harness stashes its guard-key ref here (read after `act`)
-  let guardKey: { current: string } | null = null;
-
   // fully controlled: the setters only RECORD — the test drives the ids
   function Harness({
     snap,
     personId,
     imageId,
     branch = "/",
-    filter = "all",
   }: {
     snap: Snapshot | null;
     personId: number | null;
     imageId: number | null;
     branch?: string;
-    filter?: string;
   }) {
     const snapRef = useRef<Snapshot | null>(null);
     snapRef.current = snap;
-    const guardKeyRef = useRef("");
-    guardKey = guardKeyRef;
     useSessionPersistence({
       snapRef,
       mode: "person",
@@ -142,8 +135,6 @@ describe("useSessionPersistence (restore + save)", () => {
       setPersonId: (v) => calls.person.push(v),
       setImageId: (v) => calls.image.push(v),
       setSplitImageId: () => {},
-      noFacesKeyRef: guardKeyRef,
-      faceFilter: filter,
     });
     return null;
   }
@@ -162,7 +153,7 @@ describe("useSessionPersistence (restore + save)", () => {
     expect(calls.person).toEqual([null]);
   });
 
-  it("a valid id survives, and the #176 guard key is pre-seeded", () => {
+  it("a valid id survives", () => {
     calls.person.length = 0;
     calls.image.length = 0;
     act(() => {
@@ -176,8 +167,6 @@ describe("useSessionPersistence (restore + save)", () => {
     });
     expect(calls.person).toEqual([]);
     expect(calls.image).toEqual([]);
-    // guard key: `${personId}|${faceFilter}` — the boot pair is silent
-    expect(guardKey!.current).toBe("1|all");
   });
 
   it("an image outside the restored branch is cleared (rule 46)", () => {

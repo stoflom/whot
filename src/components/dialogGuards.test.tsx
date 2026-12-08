@@ -5,13 +5,13 @@
 // copy + button contracts, co-located per component. Pins the rule 43
 // string rule (product language — no §-sections, no #issues in the
 // user-visible copy) and the button semantics (accept vs discard,
-// Show All vs Close, singular vs plural removal).
+// singular vs plural removal). The #176 Person-mode guard dialogs
+// (PickPersonDialog / NoFacesDialog) retired with #390.
 // Run: npm test (vitest run; jsdom pragma — mounted components)
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import ContextConfirmDialog from "./ContextConfirmDialog";
-import { PickPersonDialog, NoFacesDialog } from "./guards";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
 import type { Stage } from "../stage";
 
@@ -51,41 +51,6 @@ describe("ContextConfirmDialog (#123 guard surface)", () => {
     expect(onAccept).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "discard" }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("PickPersonDialog (#176 no-anchor pointer)", () => {
-  it("single modeless Close — no secondary button, no reference strings", () => {
-    const onClose = vi.fn();
-    render(<PickPersonDialog onClose={onClose} />);
-    const buttons = screen.getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["Close"]);
-    expect(NO_REFS.test(document.querySelector(".dialog")!.textContent ?? "")).toBe(false);
-    fireEvent.click(buttons[0]);
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("NoFacesDialog (#176 sticky-person guard)", () => {
-  it("names the current Show filter; Show All routes to the filter switch", () => {
-    const onShowAll = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <NoFacesDialog faceFilter="confirmed" onShowAll={onShowAll} onClose={onClose} />
-    );
-    expect(screen.getByText("No accepted faces")).toBeDefined();
-    expect(screen.getByText(/Show → Accepted/)).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Show All" }));
-    expect(onShowAll).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(NO_REFS.test(document.querySelector(".dialog")!.textContent ?? "")).toBe(false);
-  });
-
-  it("Show → All keeps the bare 'no faces' title", () => {
-    render(<NoFacesDialog faceFilter="all" onShowAll={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByText("No faces to show")).toBeDefined();
   });
 });
 

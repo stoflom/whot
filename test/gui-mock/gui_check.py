@@ -139,11 +139,11 @@ Checks (contract refs: docs/gui-design.md):
       mode selector is the only mode surface; a verdict in PERSON view
       with focus open never advances the context and never closes the
       focus split, and the anchor never moves (#388, rule 57)
-  C37 Person mode stickiness + status colours (#176, §4.41 → #389,
-      v26.0): the Person tab is clickable without an anchor → the
-      single-Close 'Please select a person in the tree on the left'
-      dialog (the 'No new faces' guard phase is retired — dead code
-      until #390); the top bar carries the DB-wide status totals
+  C37 Person mode stickiness + status colours (#176, §4.41 → #389/#390,
+      v26.0): the Person tab is clickable without an anchor → a PLAIN
+      mode switch (the #176 picker dialog retired with #390 — the right
+      pane shows the status Overview, rule 57); the top bar carries the
+      DB-wide status totals
       (#179 — ★ new, ✓ accepted, ✗ rejected); and the status scheme is
       one colour everywhere it renders — the top-bar count chips and
       the tree status branches resolve to the same rgb (New = orange,
@@ -997,8 +997,9 @@ _VIS_JS = (
 def go_person_mode(t):
     """§4.40 Review is sticky — a tree click only re-anchors, so the
        drag checks leave Review through the Person tab (third nav
-       button). The caller must anchor a person first: without one the
-       tab opens the pick-person dialog instead. Idempotent."""
+       button). The caller anchors a person first; without one the tab
+       is still a plain mode switch (#390 — the picker dialog is gone,
+       the right pane shows the status Overview). Idempotent."""
     js(t, "[...document.querySelectorAll('.topbar nav button')][2].click();")
 
 
@@ -3794,21 +3795,19 @@ def chip_texts(total):
 
 
 def c37_person_sticky_colors(t):
-    """#176 (§4.41) → #389 (v26.0, §3/§4.10/§4.41): the Person tab is
-    clickable without an anchor — the single-Close picker dialog still
-    stands (the #176 guard machinery retires with #390) and the tree
-    lands on All; the top bar shows the DB-WIDE status totals (#179 —
-    anchored or not they read the whole database, never just the
-    person); and the status colour scheme is ONE colour everywhere it
-    renders — the count chips and the tree status branches resolve to
-    the same rgb per status (New orange, Accepted green, Rejected gray;
-    #202/#365). The retired legs are the global filter's: the select's
-    closed value + options' colours and the 'No new faces' guard (the
-    tree-local filter hides no face — the guard is dead code until
-    #390 removes it). The status seats are DISCOVERY-based (#380): a
-    seat the corpus does not occupy has no rows to render, so its
-    branch leg is skipped as a noted caveat — an OCCUPIED seat with no
-    rendered branch still fails."""
+    """#176 (§4.41) → #389/#390 (v26.0, §3/§4.10/§4.41): the Person tab
+    is clickable without an anchor and is a PLAIN mode switch — the
+    #176 picker dialog and the 'No new faces' guard both retired with
+    #390 (the right pane shows the status Overview, rule 57); the top
+    bar shows the DB-WIDE status totals (#179 — anchored or not they
+    read the whole database, never just the person); and the status
+    colour scheme is ONE colour everywhere it renders — the count chips
+    and the tree status branches resolve to the same rgb per status
+    (New orange, Accepted green, Rejected gray; #202/#365). The status
+    seats are DISCOVERY-based (#380): a seat the corpus does not
+    occupy has no rows to render, so its branch leg is skipped as a
+    noted caveat — an OCCUPIED seat with no rendered branch still
+    fails."""
     fresh(t)
 
     def dialog():
@@ -3825,9 +3824,10 @@ def c37_person_sticky_colors(t):
     def tab_active():
         return js(t, r"return (document.querySelector('.topbar nav button.active')?.textContent ?? '').trim().split(/\s+/)[0] ?? '';")
 
-    # ── phase 1: the Person tab without an anchor — the picker dialog
-    #    still stands (#176; it retires with #390) and the tree lands
-    #    on All ────────────────────────────────────────────────────────
+    # ── phase 1: the Person tab without an anchor is a PLAIN mode
+    #    switch (#390, #391 decision 9 — the #176 picker dialog is
+    #    gone): no dialog, the tree filter is untouched, and the right
+    #    pane shows the status Overview (rule 57) ────────────────────
     person_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
                   if "Person" in b.text][0]
     not_disabled = js(t, """
@@ -3837,14 +3837,12 @@ def c37_person_sticky_colors(t):
     """)
     person_btn.click()
     time.sleep(1.0)
-    d1 = dialog()
-    p1 = {"filter": seg_filter(), "tab": tab_active()}
-    close1 = [b for b in t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button")
-              if b.text.strip() == "Close"]
-    if close1:
-        close1[0].click()
-        time.sleep(0.6)
-    d1_gone = dialog() is None
+    d1 = dialog()  # must stay None — the picker dialog is retired (#390)
+    p1 = {"filter": seg_filter(), "tab": tab_active(),
+          "overview": js(t, r"""
+            const h = document.querySelector('.dp-summary h3');
+            return h ? h.textContent.trim() : null;
+          """)}
 
     # ── phase 2: the top-bar totals are DB-wide (#179) even with no
     #    anchor — they must read the whole database ───────────────────
@@ -3917,14 +3915,13 @@ def c37_person_sticky_colors(t):
                  and len({d["chip"] for d in scheme_rgbs.values()}) == 3)  # distinct
 
     ok = (not_disabled
-          and d1 is not None and "Please select a person" in d1["title"]
-          and d1["buttons"] == ["Close"]                       # single Close button
+          and d1 is None                                       # no picker dialog (#390)
           and p1["filter"] == "all" and p1["tab"].startswith("Person")
-          and d1_gone
+          and p1["overview"] == "Overview"                     # status Overview (rule 57)
           and counts_ok and colors_ok)
-    record("C37 Person stickiness + status colours (#176/§4.41, #389): no-anchor dialog, top-bar DB totals (#179), one colour scheme",
+    record("C37 Person stickiness + status colours (#176/§4.41, #389/#390): plain no-anchor switch, top-bar DB totals (#179), one colour scheme",
            ok,
-           f"tab enabled={not_disabled}; dialog1={d1} filter={p1['filter']} tab={p1['tab']!r} closed={d1_gone}; "
+           f"tab enabled={not_disabled}; dialog1={d1} (None = retired) filter={p1['filter']} tab={p1['tab']!r} overview={p1['overview']!r}; "
            f"counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✗ {want['rejected']}); "
            f"rgb={scheme_rgbs} seats_occupied={seats_occupied} caveats={seat_caveats}")
 
@@ -5331,7 +5328,7 @@ def c48_branch_rename_clash_merges(t):
         return typed and submitted
 
     # a person whose ONLY group is a root-level real branch, with a face
-    # visible under Show All (so their row renders)
+    # visible at the All baseline (so their row renders)
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       for (const p of snap.persons) {
@@ -5473,15 +5470,15 @@ def c49_step_from_empty_state(t):
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['id']}']").click()
     time.sleep(1.0)
-    # switch to the Person tab (the anchor holds a new face — no guard;
-    # the #176 guard is dead code under the tree-local filter until #390)
+    # switch to the Person tab (the anchor holds a new face — the #176
+    # guard dialogs retired with #390; a plain mode switch)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Person" in b.text][0].click()
     time.sleep(1.0)
     # filter → Accepted: the tree prunes the anchor (it holds no
     # confirmed face) — but the centre is NOT empty (#389: the
-    # tree-local filter never hides a face, and the old §4.41 guard is
-    # dead code), so no empty-state hint renders
+    # tree-local filter never hides a face; the old §4.41 guard retired
+    # with #390), so no empty-state hint renders
     set_show_filter(t, "confirmed")
     time.sleep(1.4)
     hint_a = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
@@ -5542,8 +5539,8 @@ def c49_step_from_empty_state(t):
           window.__C49 = !!b;
         """)
         time.sleep(2.2)
-        # #389: no guard dialog any more (the §4.41 sticky-person guard
-        # is dead code) and no empty state — the drain prunes the anchor
+        # #389/#390: no guard dialog (the §4.41 sticky-person guard
+        # retired) and no empty state — the drain prunes the anchor
         # from the step list (the filter is New; the drained person holds
         # no provisional face any more) while the centre KEEPS rendering
         # the anchor's now-confirmed face
@@ -5562,7 +5559,7 @@ def c49_step_from_empty_state(t):
         detail_b = (f"drained {pick2['id']} (idx {pick2['idx']}) → pruned={pruned_b} "
                     f"faces={faces_b}; › landed {landed_b} want {want_b} (list {len(newlist_b)})")
 
-    # ── C: a faceless shell's own hint (the §4.41 guard never fires) ──
+    # ── C: a faceless shell's own hint (the §4.41 guard is retired) ──
     fresh(t)
     set_show_filter(t, "all")
     shell = js(t, r"""

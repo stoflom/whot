@@ -64,7 +64,7 @@ import {
 import { acceptAdvancePlan } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
-  emptyStateHint,
+  FACELESS_SHELL_HINT,
   personTreeMembers,
   type ClusterGroup,
   type FaceFilter,
@@ -186,19 +186,7 @@ export default function App() {
   // snapshot — the ids are reconciled by useSessionPersistence below)
   const sessionInitial = useSessionInitial();
   const [mode, setMode] = useState<Mode>(() => sessionInitial.mode);
-  // #176 (§4.41): the Person-mode guard dialogs — the no-anchor picker
-  // pointer (modeless — the tree under it stays clickable) and the
-  // sticky-person guard (once per person+filter pair)
-  const [pickPersonDialog, setPickPersonDialog] = useState(false);
-  const [noFacesDialog, setNoFacesDialog] = useState(false);
-  const noFacesKeyRef = useRef("");
   const [personId, setPersonId] = useState<number | null>(() => sessionInitial.personId);
-  // the pointer dialog follows its purpose: it closes as soon as a
-  // person is anchored or the user leaves Person mode
-  useEffect(() => {
-    if (pickPersonDialog && (personId != null || mode !== "person"))
-      setPickPersonDialog(false);
-  }, [pickPersonDialog, personId, mode]);
   // #191 — the WebKitGTK right-click/left-click synthetic pair guard
   // (the rule and its wiring live in clickPair.ts, §4.44 co-tested)
   useClickPairGuard();
@@ -585,8 +573,6 @@ export default function App() {
     setPersonId,
     setImageId,
     setSplitImageId,
-    noFacesKeyRef,
-    faceFilter,
   });
   const clusterGroup = snap?.settings.cluster_group ?? "accuracy";
   const clusterThreshold = snap?.settings.cluster_threshold ?? 0.4;
@@ -2380,41 +2366,6 @@ export default function App() {
   // (the person view simply shows fewer/no matching faces; the tree
   // badges tell the story). No mark, no advance, no navigation.
 
-  // #176 (§4.41) — the sticky person: the guard's premise was the
-  // global filter hiding EVERY face of the anchored person. #389
-  // (v26.0 §4.10) made the filter tree-local — no face is hidden
-  // anywhere, so the raw "holds no face at all" check below can no
-  // longer fire for a person with faces; the dialog is dead code until
-  // #390 removes the machinery. Faceless shells (total 0) are their own
-  // state and never triggered it either
-  useEffect(() => {
-    if (mode !== "person" || personId == null || !snap) return;
-    const p = personsById.get(personId);
-    if (!p || p.counts.total === 0) return;
-    const visible = snap.faces.some((f) => f.person_id === personId);
-    if (visible) return;
-    const key = `${personId}|${faceFilter}`;
-    if (noFacesKeyRef.current === key) return;
-    noFacesKeyRef.current = key;
-    setNoFacesDialog(true);
-  }, [mode, personId, snap, personsById, faceFilter]);
-  // …and the guard closes as soon as the pair becomes workable again
-  // (Show All, a filter change, another anchor, another mode)
-  useEffect(() => {
-    if (!noFacesDialog) return;
-    if (mode !== "person" || personId == null || !snap) {
-      setNoFacesDialog(false);
-      return;
-    }
-    const p = personsById.get(personId);
-    if (
-      !p ||
-      p.counts.total === 0 ||
-      snap.faces.some((f) => f.person_id === personId)
-    )
-      setNoFacesDialog(false);
-  }, [noFacesDialog, mode, personId, snap, personsById, faceFilter]);
-
   // #101 (§4.24) — stage/commit engine: Apply stages (no DB — the labels
   // preview), Accept commits the stage ops through the shared
   // accept-and-advance path; Esc/Undo revert (F1) and a selection change
@@ -2618,16 +2569,15 @@ export default function App() {
     },
     [stepIdx, stepIds, splitImageId, confirmContext, mode]
   );
-  // #194 (§4.41) — the empty state says what to do next. #389 (v26.0
-  // §4.10): with the filter tree-local the anchored person's grid only
-  // empties for a faceless shell — the hint's filter-named variants are
-  // unreachable and #390 simplifies the helper to the shell case.
-  // Person context only (Person mode + anchored person); everywhere
-  // else the bare message stays (the grid falls back when the hint is
-  // undefined).
+  // #194 (§4.41), #390 — the empty state says what to do next. #389 made
+  // the filter tree-local, so the only empty state a person view can
+  // still show is the faceless shell (total 0): an anchored person with
+  // faces always renders them. Person context only (Person mode +
+  // anchored + shell); everywhere else the bare message stays (the grid
+  // falls back when the hint is undefined — #388 rule 57 no-anchor).
   const emptyHint =
-    mode === "person" && selectedPerson
-      ? emptyStateHint(selectedPerson.counts.total, faceFilter)
+    mode === "person" && selectedPerson && selectedPerson.counts.total === 0
+      ? FACELESS_SHELL_HINT
       : undefined;
   // #74 — section under the mouse cursor: Ctrl-G must work with the
   // cursor anywhere inside a group, without a prior click/hover on one
@@ -2901,8 +2851,6 @@ export default function App() {
         setMode={setMode}
         setImageId={setImageId}
         setSplitImageId={setSplitImageId}
-        setPickPersonDialog={setPickPersonDialog}
-        changeFaceFilter={changeFaceFilter}
         refresh={refresh}
         setError={setError}
         setHelpOpen={setHelpOpen}
@@ -3330,8 +3278,6 @@ export default function App() {
         envOpen={envOpen}
         noDb={noDb}
         contextConfirm={contextConfirm}
-        pickPersonDialog={pickPersonDialog}
-        noFacesDialog={noFacesDialog}
         confirmRemove={confirmRemove}
         menu={menu}
         pending={pending}
@@ -3339,7 +3285,6 @@ export default function App() {
         selRef={selRef}
         pendingRef={pendingRef}
         personId={personId}
-        faceFilter={faceFilter}
         personsById={personsById}
         facesById={facesById}
         personOptions={personOptions}
@@ -3359,7 +3304,6 @@ export default function App() {
         doReject={doReject}
         mutate={mutate}
         refresh={refresh}
-        changeFaceFilter={changeFaceFilter}
         closeMenu={closeMenu}
         setMergeInto={setMergeInto}
         setFaceMerge={setFaceMerge}
@@ -3371,8 +3315,6 @@ export default function App() {
         setSettingsOpen={setSettingsOpen}
         setEnvOpen={setEnvOpen}
         setContextConfirm={setContextConfirm}
-        setPickPersonDialog={setPickPersonDialog}
-        setNoFacesDialog={setNoFacesDialog}
         setConfirmRemove={setConfirmRemove}
         setSelPersons={setSelPersons}
         setPersonId={setPersonId}

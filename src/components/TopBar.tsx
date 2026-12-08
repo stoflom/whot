@@ -3,13 +3,12 @@
 
 // #331 — the top bar subtree, extracted verbatim from App.tsx's render
 // (the header element: the mark, the three mode tabs, the busy roller,
-// the Review-lock indicator, the DB-wide status totals and the
-// ↻ / ? / ⚙ / About buttons). #389 (v26.0, §3): the global Show filter
+// the DB-wide status totals and the ↻ / ? / ⚙ / About buttons).
+// #389 (v26.0, §3): the global Show filter
 // is GONE from the top bar — the status filter lives in the Person
 // Tree's pinned header as the tree's own filter (§4.10). App stays the
 // state owner — the props ARE the existing values and callbacks,
 // relocated. The contract suite (C1–C74) pins the surface.
-import type { FaceFilter } from "../viewFilters";
 import type { Mode } from "../sections";
 
 export interface StatusTotals {
@@ -29,12 +28,6 @@ interface Props {
   setMode: (m: Mode) => void;
   setImageId: (id: number | null) => void;
   setSplitImageId: (id: number | null) => void;
-  /** #176 (§4.41): the Person tab with no anchor opens the picker */
-  setPickPersonDialog: (v: boolean) => void;
-  /** #389: still the tree's status filter setter — the Person tab's
-      no-anchor path lands the tree on All (#176; the dialog and this
-      nudge both retire with #390) */
-  changeFaceFilter: (f: FaceFilter) => void;
   refresh: () => Promise<unknown>;
   setError: (e: string | null) => void;
   setHelpOpen: (v: boolean) => void;
@@ -52,8 +45,6 @@ export default function TopBar({
   setMode,
   setImageId,
   setSplitImageId,
-  setPickPersonDialog,
-  changeFaceFilter,
   refresh,
   setError,
   setHelpOpen,
@@ -97,13 +88,9 @@ export default function TopBar({
               setMode("person");
               setImageId(null);
               setSplitImageId(null); // #55 (§4.19)
-              // #176 (§4.41): no anchor yet — land in Person mode with
-              // the tree filter at All (every status is listed) and
-              // point at the tree
-              if (personId == null) {
-                changeFaceFilter("all");
-                setPickPersonDialog(true);
-              }
+              // #390 (#391 decision 9): no anchor → a PLAIN mode switch;
+              // the right pane shows the status Overview (rule 57). The
+              // picker dialog and the filter nudge are retired.
             })
           }
           title={
