@@ -54,10 +54,9 @@ Reviewing means deciding, face by face, one of three things: **accept**
 **assign** ("this belongs to that person").
 
 Click **Review** in the top bar. WhoT shows the pending faces grouped by
-their `Unknown…` groups, each with a select-all box and its face count. The
-padlock 🔒 beside the `Show` filter reminds you that Review is focused on
-the **New** faces; the way out of Review is choosing **Rolls** or **Person**
-in the top bar.
+their `Unknown…` groups, each with a select-all box and its face count.
+Review always shows the **New** (pending) faces — that is what Review is.
+The way out of Review is choosing **Rolls** or **Person** in the top bar.
 
 **Naming a group** (the normal flow — this accepts and names in one step):
 
@@ -74,21 +73,22 @@ rule bar (or press `A`). They stay with their `Unknown…` group but count as
 reviewed. Faces you have already rejected are skipped by plain accept.
 
 **Rejecting**: select faces and click **✗ Reject** (or press `R`). Rejected
-faces move to the **Rejected bin** and are visible only under
-`Show → Rejected` (plus the `✗` total in the top bar). Rejecting is safe —
-it deletes nothing.
+faces move to the **Rejected bin**; the tree lists those `Rejected…`
+persons under **All** or the **Rejected** filter, and the `✗` total in the
+top bar counts them. Rejecting is safe — it deletes nothing.
 
 **The way back from the bin is an assignment.** Plain accept never
-un-rejects; set `Show → Rejected`, select the faces, and use **Edit…** to
-give them a person. That claim moves them out of the bin.
+un-rejects; set the tree's status filter to **Rejected**, select the faces,
+and use **Edit…** to give them a person. That claim moves them out of the
+bin.
 
 **Good to know**
 
 - Accepting a whole group by naming it is the same as reviewing each face
   by hand — only much faster.
-- `Show` decides which faces exist anywhere: `All | New | Accepted |
-  Rejected`. Switching it also trims the person list on the left. Set it
-  back to `All` to see everyone again.
+- The tree's status filter (`All | New | Accepted | Rejected`) only
+  narrows the person list on the left — it never hides a face anywhere
+  else. Set it back to `All` to list everyone again.
 - WhoT marks the moment your changes become visible on screen before the
   record is written; if a change fails, it is rolled back and an error
   toast appears.

@@ -16,11 +16,6 @@ matching Ch. 0.3's tour.*
   on one person from the list.
 - **`★ N` · `✓ N` · `✗ N`** — the database's live face totals: new,
   accepted, rejected. Always whole-database, whatever you have selected.
-- **`Show [All | New | Accepted | Rejected]`** — which faces exist anywhere
-  (Ch. 1.2). Switching it also trims the person list and the rolls tree;
-  the totals and the list badges always show true counts regardless.
-- **🔒 padlock** — an indicator, not a button: locked exactly while Review
-  is active (Review pins `Show` to New).
 - **`↻`** — re-read everything now. Normally WhoT keeps itself up to date
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
@@ -36,6 +31,11 @@ matching Ch. 0.3's tour.*
 ## 5.2 Left pane — the person list
 
 - **Filter box** — finds a person by name or group; ✕ clears it.
+- **`All | New | Accepted | Rejected`** — the tree's status filter, a
+  control in the pane's header: it narrows the list to persons holding a
+  face of that status (Ch. 1.2). It only ever narrows this list — every
+  face stays visible in the other views, and the count badges always show
+  true totals.
 - **`⌃` / `⌄`** — roll every group up / down.
 - **`⧉`** — merge similar persons (Ch. 1.4): lists sets of
   near-identical names with the evidence, then merge / rename / regroup in

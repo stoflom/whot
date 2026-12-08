@@ -35,10 +35,13 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
 
 1. **Top bar** — switch between the three views (**Review**, **Rolls**,
    **Person**), see the database-wide face totals (`★` new, `✓` accepted,
-   `✗` rejected), choose what the `Show` filter displays, refresh, open the
-   keyboard help (`?`) and the settings (⚙).
+   `✗` rejected), refresh, open the keyboard help (`?`) and the settings
+   (⚙).
 2. **Left pane** — the list of persons and groups, arranged like folders.
-   Type in its filter box to find a person fast.
+   Type in its filter box to find a person fast. The **All | New |
+   Accepted | Rejected** control in its header narrows the list to the
+   persons holding a face of that status — it only ever narrows this list,
+   never hides a face anywhere else.
 3. **Centre pane** — the faces or pictures you are currently working on.
    What it shows depends on the view chosen in the top bar.
 4. **Right pane** — everything about the one person you have selected:
@@ -76,6 +79,6 @@ inside WhoT at any time (Ch. 1.5).
   deleted.
 - **film roll** — a folder of photographs brought into WhoT at one time.
 - **the Rejected bin** — where every rejected face goes. It looks like a
-  person called `Rejected…` in the list, is only visible under
-  `Show → Rejected`, and the only way to take a face out is to assign it to
-  a person (Ch. 1.2).
+  person called `Rejected…` in the list; the tree's **Rejected** filter
+  (or **All**) lists them, and the only way to take a face out is to
+  assign it to a person (Ch. 1.2).

@@ -59,8 +59,8 @@ here too — a rehearsal that writes nothing.
 
 ## 2.4 Checking the result
 
-1. The newly re-linked pending faces appear under `Show → New` — review
-   them as usual (Ch. 1.2).
+1. The newly re-linked pending faces turn up in **Review** (the pending
+   set) — review them as usual (Ch. 1.2).
 2. Read the run's summary in the import pane: it names how many pictures
    were reworked and how their faces fared.
 3. Anything unexpected? Your accepted faces were never in the re-import's
