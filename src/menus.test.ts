@@ -66,7 +66,7 @@ const section = (faceIds: number[]): Section => ({
 
 /** flat label lookup over all groups/entries */
 function item(
-  groups: { title?: string; items: { label: string; disabled?: boolean; hint?: string; onClick: () => void }[] }[],
+  groups: { title?: string; items: { label: string; disabled?: boolean; hint?: string; danger?: boolean; onClick: () => void }[] }[],
   label: string,
 ) {
   return groups.flatMap((g) => g.items).find((i) => i.label === label);
@@ -82,6 +82,7 @@ const faceCb = {
   doAccept: noOp,
   doReject: noOp,
   doDelete: noOp,
+  doRevert: noOp,
   doPrimary: noOp,
   doRefcrop: noOp,
   rotateFace: noOp,
@@ -196,6 +197,43 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
     });
     expect(item(g1, "Delete")).toBeTruthy();
     expect(item(g1, "Delete (1 selected)")).toBeFalsy();
+  });
+
+  it("offers Revert over the whole scope, never disabled, not danger (§4.59/#399)", () => {
+    const calls: number[][] = [];
+    const g = faceMenuGroups({
+      ...faceCb,
+      doRevert: (ids: number[]) => calls.push(ids),
+      id: 1,
+      face: face({ id: 1 }),
+      sel: new Set<number>(),
+      section: null,
+      actionScope: () => [1, 2],
+      facesById: new Map<number, Face>([
+        [1, face({ id: 1 })],
+        [2, face({ id: 2 })],
+      ]),
+    });
+    const rev = item(g, "Revert (2 selected)");
+    expect(rev).toBeTruthy();
+    // never disabled: a scope already on its provisional link is an
+    // informed no-op (§4.59 — "never an error"), so the entry always fires
+    expect(rev!.disabled).toBeFalsy();
+    // Revert restores — it is not a destructive action (no danger styling)
+    expect(rev!.danger).toBeFalsy();
+    rev!.onClick();
+    expect(calls).toEqual([[1, 2]]);
+    // a single-face scope keeps the plain label
+    const g1 = faceMenuGroups({
+      ...faceCb,
+      id: 1,
+      face: face({ id: 1 }),
+      sel: new Set<number>(),
+      section: null,
+      facesById: new Map<number, Face>(),
+    });
+    expect(item(g1, "Revert")).toBeTruthy();
+    expect(item(g1, "Revert (1 selected)")).toBeFalsy();
   });
 
   it("greys the one-face-only entries for a multi-scope (#182/§4.14)", () => {

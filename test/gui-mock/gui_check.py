@@ -9131,6 +9131,117 @@ def c86_enter_accepts_but_stays_open(t):
            f"group list re-based={groups_field} Accept closed={closed}")
 
 
+def c87_revert_restores_provisional(t):
+    """§4.59 (#399): the rule bar's Revert and the face menu's Revert
+    restore a face to its import-time provisional link — person_id →
+    provisional_person_id, link_status → 'provisional' — the DB-based undo
+    that replaces the retired GUI staging (#396). No confirmation dialog
+    (§4.30: the bar/menu act on the selection directly). The setup points
+    a mounted face's provisional_person_id at ANOTHER existing person (the
+    state a past reassignment leaves: person_id ≠ provisional_person_id),
+    so the revert is a real move-back; the mock re-derives names/seqs and
+    the delta lands. The backend edge cases (NULL prov = informed no-op,
+    vanished prov = fresh UnknownN, already-provisional = no-op, never an
+    error) are pinned in src-tauri/tests/workflow.rs."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def mounted_revertible():
+        """The first MOUNTED card with an owner — prefer confirmed/rejected
+        so the revert visibly flips the status too — whose import-time
+        person (provisional_person_id) is re-pointed at another existing,
+        non-system person. Returns the face id, its current person and the
+        new provisional target (id + name), or null."""
+        return js(t, r"""
+          const S = window.__MOCK_SNAP;
+          const cards = [...document.querySelectorAll('.face-card')];
+          const pick = (want) => {
+            for (const card of cards) {
+              const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
+              if (f && f.state !== 'discarded' && f.person_id != null
+                  && (want == null || f.link_status === want)) return f;
+            }
+          };
+          const f = pick('confirmed') || pick('rejected') || pick(null);
+          if (!f) return null;
+          const cur = f.person_id;
+          const p0 = S.persons.find(p => p.id !== cur && p.name !== 'Rejected');
+          if (!p0) return null;
+          f.provisional_person_id = p0.id; // simulate a past reassignment
+          return {fid: f.id, cur, p0: p0.id, p0name: p0.name, status: f.link_status};
+        """)
+
+    def raw_status(fid):
+        return js(t, r"""
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+          const p = f && f.person_id != null
+            ? window.__MOCK_SNAP.persons.find(x => x.id === f.person_id) : null;
+          return f ? {person: p ? p.name : null, status: f.link_status,
+                      prov: f.provisional_person_id} : null;
+        """, fid)
+
+    def revert_buttons():
+        return [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
+                if b.text.strip() == "Revert"]
+
+    # ── phase A: the bar's Revert over a single-card selection ─────────
+    mv = mounted_revertible()
+    if mv is None:
+        record("C87 Revert restores the provisional link (§4.59/#399)", True,
+               "no mounted revertible face — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{mv['fid']}']")
+    card.click()
+    time.sleep(0.3)
+    sel = js(t, "return [...document.querySelectorAll('.face-card.selected')].length")
+    btns = revert_buttons()
+    if len(btns) != 1:
+        record("C87 Revert restores the provisional link (§4.59/#399)", False,
+               f"the rule bar carries {len(btns)} Revert buttons (sel={sel})")
+        return
+    btns[0].click()
+    time.sleep(1.5)
+    # §4.30/§4.59: no confirmation dialog — the revert is the click
+    dialog = js(t, "return !!document.querySelector('.dialog')")
+    st = raw_status(mv["fid"])
+    moved = st is not None and st["person"] == mv["p0name"] and st["prov"] == mv["p0"]
+    ok = sel == 1 and moved and st["status"] == "provisional" and not dialog
+    record("C87 Revert restores the provisional link (§4.59/#399)", ok,
+           f"sel={sel} face {mv['fid']} person {mv['cur']} -> {st and st['person']}"
+           f" (prov {mv['p0']}) status {mv['status']} -> {st and st['status']}"
+           f" dialog={dialog}")
+
+    # ── phase B: the face menu carries the same action ────────────────
+    fresh(t)
+    set_show_filter(t, "all")
+    mv = mounted_revertible()
+    if mv is None:
+        record("C87b menu Revert restores (§4.59/#399)", True,
+               "no mounted revertible face — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{mv['fid']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    ctxclick(t, card)
+    time.sleep(0.6)
+    menu_item = js(t, r"""
+      const el = [...document.querySelectorAll('.ctx-item')]
+        .find(x => x.textContent.trim().startsWith('Revert'));
+      if (!el) return null;
+      const danger = el.classList.contains('danger');
+      el.click();
+      return {danger};
+    """)
+    time.sleep(1.5)
+    st = raw_status(mv["fid"])
+    moved_b = st is not None and st["person"] == mv["p0name"] and st["prov"] == mv["p0"]
+    ok_b = (menu_item is not None and not menu_item["danger"]
+            and moved_b and st["status"] == "provisional")
+    record("C87b menu Revert restores (§4.59/#399)", ok_b,
+           f"menu item={menu_item} face {mv['fid']} -> {st and st['person']}"
+           f" status {mv['status']} -> {st and st['status']}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9148,7 +9259,8 @@ def main():
       c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
       c84_about_screen, c85_delete_discards_selection,
-      c86_enter_accepts_but_stays_open, r3_tree_commit_ms):
+      c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
+      r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

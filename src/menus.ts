@@ -39,6 +39,9 @@ export interface FaceMenuInput {
   /** §4.58 (#397): the permanent discard — one command over the scope,
       no confirmation dialog (§4.30: the bar/menus act on the selection) */
   doDelete: (ids: number[]) => void;
+  /** §4.59 (#399): the DB-based undo — restore the scope's import-time
+      provisional link; no confirmation dialog, a no-op scope is informed */
+  doRevert: (ids: number[]) => void;
   doPrimary: (id: number) => void;
   doRefcrop: (id: number) => void;
   /** #122: crop display rotation — per face, independent of the image */
@@ -109,6 +112,15 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           label: label("Delete"),
           onClick: () => inp.doDelete(scope),
           danger: true,
+        },
+        {
+          // §4.59 (#399): Revert is the DB-based undo — the face returns
+          // to its import-time provisional link. Rejected faces are
+          // revertible (an explicit un-reject, like a claim); a scope
+          // already on its provisional link is an informed no-op, never
+          // an error — so the entry is never disabled
+          label: label("Revert"),
+          onClick: () => inp.doRevert(scope),
         },
         {
           label: "Set as primary",

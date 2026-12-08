@@ -317,6 +317,46 @@
         }
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
     },
+    revert_faces: ({ faceIds }) => {
+      // §4.59 (#399): Revert restores the import-time link —
+      // person_id → provisional_person_id, link_status → 'provisional',
+      // single-level (the seed is never overwritten by a move). A NULL
+      // provisional person is an informed no-op; a vanished/soft-deleted
+      // provisional person mints a fresh UnknownN (max-based numbering,
+      // backend create_unknown_person parity); a face already on its
+      // provisional person with link_status='provisional' is skipped.
+      // Both owners re-derive (names/seq/counts/primaries/seats) —
+      // rederiveNames() reassigns the contiguous seqs, like a move.
+      const scope = new Set(faceIds);
+      const replacements = new Map(); // vanished prov → minted UnknownN
+      const makeUnknown = () => {
+        let maxN = 0;
+        for (const p of SNAP.persons) {
+          const m = /^Unknown(\d+)$/.exec(p.name);
+          if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+        }
+        return makePerson(`Unknown${maxN + 1}`, "New");
+      };
+      for (const f of SNAP.faces) {
+        if (!scope.has(f.id) || f.state === "discarded") continue;
+        const prov = f.provisional_person_id;
+        if (prov == null) continue; // never provisionally assigned — no-op
+        let target = prov;
+        const p = SNAP.persons.find((x) => x.id === prov);
+        if (!p || p.state === "deleted") {
+          if (replacements.has(prov)) target = replacements.get(prov);
+          else {
+            target = makeUnknown().id;
+            replacements.set(prov, target);
+          }
+        }
+        if (f.person_id === target && f.link_status === "provisional")
+          continue; // already there — no-op
+        f.person_id = target;
+        f.link_status = "provisional";
+      }
+      rederiveNames(); recount(); fixPrimaries(); reseatAll();
+    },
     set_face_description: ({ faceId, description }) => {
       const f = SNAP.faces.find((x) => x.id === faceId);
       if (!f) throw new Error("no face");
@@ -627,7 +667,7 @@
     "set_face_descriptions", "set_primary_face", "set_person_name",
     "set_person_group", "set_person_note", "move_persons_to_group",
     "move_persons_between_groups", "rename_group", "delete_group",
-    "remove_persons", "discard_faces", "add_refcrop", "remove_refcrop",
+    "remove_persons", "discard_faces", "revert_faces", "add_refcrop", "remove_refcrop",
     "rotate_image", "rotate_images", "rotate_face",
   ]) {
     const orig = cmd[name];
@@ -673,6 +713,15 @@
     })
     .then((s) => {
       SNAP = s;
+      // v2.0 (#395/#399): provisional_person_id is an internal backend
+      // column (the import-time link, never serialized to the frontend).
+      // The mock seeds it from the fixture's person_id — the face's
+      // current owner IS its import-time owner until a move rewrites
+      // person_id. assign/reject/discard only touch person_id, so the
+      // seed survives (backend: "never overwritten by assign_person").
+      for (const f of SNAP.faces)
+        if (f.provisional_person_id == null)
+          f.provisional_person_id = f.person_id;
       nextPersonId = Math.max(0, ...SNAP.persons.map((p) => p.id)) + 1;
       window.__MOCK_SNAP = SNAP;
       window.__MOCK_READY__ = true;

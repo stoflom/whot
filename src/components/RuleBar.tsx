@@ -7,8 +7,8 @@
 // N = 0. v27.0 (#396): the staged-preview level is gone, so there is no
 // Apply (the dialog commits directly) and no Undo (a committed edit is
 // undone by Revert, §4.59). The bar is `Edit… · Accept · Reject ·
-// Delete · clear` — Delete (§4.58, #397) is the permanent discard; Revert
-// (§4.59, #399) joins this bar with its own issue.
+// Delete · Revert · clear` — Delete (§4.58, #397) is the permanent
+// discard; Revert (§4.59, #399) restores the import-time provisional link.
 
 interface Props {
   count: number;
@@ -22,6 +22,9 @@ interface Props {
   onReject: () => void;
   /** §4.58 (#397): permanently discard the selection — no dialog */
   onDelete: () => void;
+  /** §4.59 (#399): restore the selection's import-time provisional link
+      — the DB-based undo; no dialog */
+  onRevert: () => void;
   onClear: () => void;
 }
 
@@ -32,6 +35,7 @@ export default function RuleBar({
   onAccept,
   onReject,
   onDelete,
+  onRevert,
   onClear,
 }: Props) {
   const none = count === 0;
@@ -79,6 +83,13 @@ export default function RuleBar({
         title={`Delete the ${count} selected face(s) — permanently discards them; they leave every view, count and corpus for good`}
       >
         Delete
+      </button>
+      <button
+        disabled={none}
+        onClick={onRevert}
+        title={`Restore the ${count} selected face(s) to their provisional (import-time) state — undoes a reassignment; a face already provisional is left untouched`}
+      >
+        Revert
       </button>
       <button className="secondary" disabled={none} onClick={onClear} title="Clear the selection">
         clear

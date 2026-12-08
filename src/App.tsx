@@ -854,6 +854,22 @@ export default function App() {
         : Promise.resolve(false),
     [mutate]
   );
+  // §4.59 (#399): Revert is the DB-based undo that replaces the retired
+  // GUI staging — one command restores the selection's import-time link
+  // (person_id → provisional_person_id, link_status → provisional, one
+  // transaction; both the old owner and the target re-derive). No
+  // confirmation dialog (§4.30). The selection is KEPT — unlike Delete's
+  // permanent discard the faces stay (provisional), so there is nothing
+  // to clear. A scope already on its provisional link is an informed
+  // no-op (the empty delta applies cleanly — never an error). #98:
+  // `mutate` is stable, so doRevert's identity never churns.
+  const doRevert = useCallback(
+    (ids: number[]) =>
+      ids.length > 0
+        ? mutate(() => api.revertFaces(ids), false)
+        : Promise.resolve(false),
+    [mutate]
+  );
   // #58 (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
   // selection; applied sequentially because each call re-assigns seq
@@ -1624,6 +1640,7 @@ export default function App() {
       doAccept,
       doReject,
       doDelete,
+      doRevert,
       doPrimary,
       doRefcrop,
       rotateFace,
@@ -1637,7 +1654,7 @@ export default function App() {
       addFaceGroup: (ids) => setFaceAddGroup({ ids }),
       splitImageId,
     }));
-  }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete,
+  }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete, doRevert,
       doPrimary, doRefcrop, splitImageId, openMenu, openEdit, changeSel,
       confirmContext, rotateFace,
       // #334: the refs are stable (useSelectionState members)
@@ -3219,6 +3236,7 @@ export default function App() {
         onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}
         onDelete={() => doDelete([...selRef.current])} // §4.58 (#397)
+        onRevert={() => doRevert([...selRef.current])} // §4.59 (#399)
         onClear={() => changeSel(new Set())}
       />
 
