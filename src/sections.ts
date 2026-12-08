@@ -15,7 +15,6 @@
 
 import type { AppearanceGroup, Face, Person, Snapshot } from "./api";
 import { groupByDescription, type ClusterGroup } from "./viewFilters";
-import type { StagedEntry } from "./stage";
 import { renameGroupFor } from "./groupList";
 import { isRejectedBin } from "./personNames";
 import type { Section } from "./components/FaceGrid";
@@ -39,10 +38,6 @@ export interface SectionInputs {
   clusters: AppearanceGroup[] | null;
   facesById: Map<number, Face>;
   clusterGroup: ClusterGroup;
-  /** §4.24/#155: the staged set drives the Description-mode grouping
-      too — indexed per face (#224); App passes it only where the
-      grouping reads it (null elsewhere — the identity is irrelevant) */
-  stagedIdx: Map<number, StagedEntry> | null;
   /** the §4.24 grouping (same module, below) as a callback so the
       branches share one identity (App memoises it per snapshot) */
   sectionsForImage: (imgId: number) => Section[];
@@ -97,7 +92,7 @@ export function sectionsForImage(
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
   const { snap, mode, imageId, personId, selectedPerson, clusters,
-          facesById, clusterGroup, stagedIdx,
+          facesById, clusterGroup,
           sectionsForImage } = inp;
   if (!snap) return [];
   if (imageId != null) {
@@ -113,11 +108,9 @@ export function buildSections(inp: SectionInputs): Section[] {
     if (clusterGroup === "description") {
       // #99 Description mode: one section per distinct description over
       // the visible faces — no similarity split, no clusters IPC.
-      // #155: the §4.24 staged preview drives the grouping too — a face
-      // with a staged description is grouped under the description it
-      // will land in on Accept (Apply = screen preview), instead of
-      // showing the staged label under the old committed section (#224:
-      // the staged desc is an O(1) index read now)
+      // v27.0 (#396): the grouping reads the COMMITTED descriptions —
+      // the staged preview is gone, and a direct commit regroups the
+      // grid on the fresh snapshot
       const visible = snap.faces.filter(
         (f) =>
           f.person_id === personId &&
@@ -127,12 +120,7 @@ export function buildSections(inp: SectionInputs): Section[] {
       groupByDescription(
         visible.map((f) => ({
           id: f.id,
-          // F2 keeps rejected-touching ops out of the pending set, and
-          // rejected faces never reach this branch
-          description:
-            stagedIdx?.get(f.id)?.desc ??
-            f.description ??
-            ""
+          description: f.description ?? ""
         }))
       ).forEach((g) => {
         out.push({
@@ -232,8 +220,8 @@ export function buildSections(inp: SectionInputs): Section[] {
 // the state, this owns the list rule.
 
 /** The ordered "available for editing" face list of a person: Person
-    mode reuses the person grid's sections (Description/Accuracy and
-    the staged descriptions applied upstream in buildSections); Review
+    mode reuses the person grid's sections (Description/Accuracy — the
+    committed descriptions the grouping in buildSections reads); Review
     takes the person's PENDING faces in snapshot order — the review
     branch's own within-person order (#389, v26.0 §4.30: Review is
     always the pending set). A NULL person (an unassigned face opened

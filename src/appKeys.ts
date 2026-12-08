@@ -11,20 +11,20 @@
 // listener reads it at event time.
 //
 // Only the volatile render values ride `input`. The refs that live
-// across events (the Q4 context-confirm bail signal, the live pending
-// stage, the cursor/hover anchors) stay in App — the hook receives
-// them plus the two state transitions the Esc stack needs.
+// across events (the cursor/hover anchors) stay in App — the hook
+// receives them plus the state transition the Esc stack needs.
 //
 // The guards are preserved EXACTLY (this is a relocation, not a
 // rewrite): the #96/#53/#68 typing+focus bail, the #255 data-owns-keys
 // bail, the Q8 overlay-count bail (#138 — ONE registry count covers
-// every overlay layer), the #187 stale-window context-confirm bail
-// (both stacks), then the #53/#68/#75/~§4.30/#96/#235/#95 shortcuts.
+// every overlay layer), then the #53/#68/#75/~§4.30/#96/#235/#95
+// shortcuts. v27.0 (#396): the staged preview is gone — the live-stage
+// branches (A/Enter stage-then-commit, Esc preview-undo, the #187
+// context-confirm bail) are retired with it.
 
 import { useEffect, useRef, type RefObject } from "react";
 import type { Mode } from "./sections";
 import type { Section } from "./components/FaceGrid";
-import type { Stage } from "./stage";
 
 export interface AppKeysInput {
   overlayCount: number;
@@ -38,7 +38,6 @@ export interface AppKeysInput {
   toggle: (id: number) => void;
   toggleMany: (ids: number[], on: boolean) => void;
   changeSel: (next: Set<number>) => void;
-  commitPending: (all: Stage[], acceptIds?: number[]) => unknown;
   acceptAndNext: (ids: number[], claimed?: boolean) => unknown;
   doReject: (ids: number[]) => void;
   stepPerson: (dir: 1 | -1) => void;
@@ -49,12 +48,8 @@ export interface AppKeysInput {
 }
 
 export interface AppKeysInternals {
-  contextConfirmRef: RefObject<{ fn: () => void } | null>;
-  pendingRef: RefObject<Stage[]>;
   hoverRef: RefObject<number | null>;
   lastSelRef: RefObject<number | null>;
-  /** #123: Esc on a live stage = Undo — the whole set drops */
-  clearPending: () => void;
   /** #25: Esc closes the double-click image split */
   closeSplit: () => void;
 }
@@ -77,10 +72,10 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         overlayCount, sections, sectionsForImage, sectionUnderCursor,
         sel, splitImageId, imageId,
         mode,
-        toggle, toggleMany, changeSel, commitPending, acceptAndNext, doReject,
+        toggle, toggleMany, changeSel, acceptAndNext, doReject,
         stepPerson, stepImage, stepSplitFace,
       } = inputRef.current;
-      const { contextConfirmRef, pendingRef, hoverRef, lastSelRef } = xRef.current;
+      const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
       if (
         tgt &&
@@ -100,9 +95,6 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       // dialog, tree menus/group dialog and the settings popover slip
       // through)
       if (overlayCount > 0) return;
-      // #187: same stale-count window as the Esc stack — never act
-      // (select-all, Accept, reject, step …) behind a queued/open Q4 dialog
-      if (contextConfirmRef.current != null && pendingRef.current.length > 0) return;
       // #53 (§4.17): Ctrl-G toggles the whole section — the one under
       // the mouse cursor first (#74), else the hovered card's, else the
       // most recently selected card's; preventDefault so webkit cannot
@@ -139,18 +131,9 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           e.preventDefault();
           toggle(targetId);
         } else if (e.key === "a" || e.key === "A") {
-          // §4.30/#166: Accept is stage-then-commit — with a live pending
-          // set the keys do what the bottom-bar Accept does: commit the
-          // staged ops, then accept the DISPLAYED scope (selection, else
-          // the hovered card — cursor-as-target §4.25) with the review
-          // advance
-          if (pendingRef.current.length > 0) {
-            e.preventDefault();
-            const ids =
-              sel.size > 0 ? [...sel] : hoverRef.current != null ? [hoverRef.current] : [];
-            void commitPending(pendingRef.current, ids);
-            return;
-          }
+          // §4.30 (v27.0/#396): one commit level — the keys accept the
+          // DISPLAYED scope directly (selection, else the hovered card —
+          // cursor-as-target §4.25) with the review advance
           // #75: cursor-as-target — the hovered card stands in for the
           // selection when there is none
           const ids =
@@ -162,15 +145,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         } else if (e.key === "Enter" && mode === "review") {
           // #96 (§4.30): Enter with no field focused = Accept & next —
           // in-field Enter keeps its commit meaning (the guard above
-          // already keeps inputs out of this handler) — #166: a live
-          // pending set commits its ops, then accepts the displayed scope
-          if (pendingRef.current.length > 0) {
-            e.preventDefault();
-            const ids =
-              sel.size > 0 ? [...sel] : hoverRef.current != null ? [hoverRef.current] : [];
-            void commitPending(pendingRef.current, ids);
-            return;
-          }
+          // already keeps inputs out of this handler)
           const ids =
             sel.size > 0 ? [...sel] : hoverRef.current != null ? [hoverRef.current] : [];
           if (ids.length > 0) {
@@ -213,12 +188,11 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // ── the Esc stack (#25/#47/#101/#123/#187; §4.19 + the Q8 stack) ──
-  // dialogs/menus/popovers own Esc first, then a live stage's
-  // preview-undo (F1), then the split — while typing, Esc always
-  // cancels the field itself. The #123 context-change dialog is one of
-  // those dialogs: dropping the set under it both violates the stack
-  // and unmounts the dialog mid-dispatch
+  // ── the Esc stack (#25; §4.19 + the Q8 stack) ──
+  // dialogs/menus/popovers own Esc first, then the split — while
+  // typing, Esc always cancels the field itself. v27.0 (#396): the
+  // live-stage preview-undo (#123/#187) is gone with the staged
+  // preview — the stack's only App-level rung is the image split.
   // #25 — Esc closes the double-click image split
   // #138: which overlays are open is ONE registry count, not a list of
   // states — the ladder state list has drifted before (face-merge, tree
@@ -234,17 +208,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           tgt.tagName === "TEXTAREA" ||
           tgt.tagName === "SELECT" ||
           tgt.isContentEditable);
-      // #187: a queued/open Q4 dialog owns Esc even before the
-      // overlayCount chain catches up — preview-undo here would drop the
-      // set behind it and unmount the dialog mid-dispatch
-      if (xRef.current.contextConfirmRef.current != null && xRef.current.pendingRef.current.length > 0) return;
-      if (xRef.current.pendingRef.current.length > 0) {
-        if (!typing) {
-          xRef.current.clearPending(); // #123: Undo = Cancel — the whole set drops
-          e.preventDefault();
-        }
-        return;
-      }
+      if (typing) return;
       if (input.splitImageId != null) xRef.current.closeSplit();
     };
     window.addEventListener("keydown", onKey);

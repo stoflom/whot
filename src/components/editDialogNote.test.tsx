@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #307 (v19.0, §4.24) — the Edit dialog's Note field and the blur-proof
-// commit: the note stages raw (Apply) / commits (Accept) like every
-// field, the mixed placeholder applies, a touched note survives a scope
-// switch (#197), and the buttons never lose typed text — the commit
-// reads each field's LIVE DOM value (an engine-lost input event counts
-// as touched), and the action buttons' mousedown keeps the focus.
+// commit: the note commits raw through Accept like every field
+// (v27.0/#396: the staged preview is gone — Accept is the one commit),
+// the mixed placeholder applies, a touched note survives a scope switch
+// (#197), and the buttons never lose typed text — the commit reads each
+// field's LIVE DOM value (an engine-lost input event counts as touched),
+// and the action buttons' mousedown keeps the focus.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -61,7 +62,7 @@ const scopeBtn = (label: string): HTMLElement => {
 };
 
 describe("Edit dialog Note field (#307, §4.24)", () => {
-  it("the Note field exists below Description and stages its value raw — Apply/Accept carry values.note + touched.note", () => {
+  it("the Note field exists below Description and commits its value raw — Accept carries values.note + touched.note", () => {
     const onDone = vi.fn();
     renderDialog({ onDone });
     fireEvent.change(noteBox(), { target: { value: "intro" } });
@@ -70,9 +71,9 @@ describe("Edit dialog Note field (#307, §4.24)", () => {
     const r = onDone.mock.calls[0][0] as EditResult;
     expect(r.values.note).toBe("intro");
     expect(r.touched.note).toBe(true);
-    // the add marker rides the stage raw — the expansion happens at commit
+    // the add marker rides the result raw — the expansion happens at commit
     fireEvent.change(noteBox(), { target: { value: "|extra" } });
-    fireEvent.click(actionBtn("Apply"));
+    fireEvent.click(actionBtn("Accept"));
     const r2 = onDone.mock.calls[1][0] as EditResult;
     expect(r2.values.note).toBe("|extra");
     expect(r2.touched.note).toBe(true);
@@ -154,14 +155,12 @@ describe("the blur-proof commit (#307 — clicking Accept acts as Enter first)",
     expect(r.touched.note).toBe(true); // the divergence counts as a touch
   });
 
-  it("the Apply/Accept buttons' mousedown never takes the focus from a field (preventDefault)", () => {
+  it("the Accept/Reject buttons' mousedown never takes the focus from a field (preventDefault)", () => {
     renderDialog({});
     const buttons = [...document.querySelectorAll(".edit-dialog .dialog-actions button")];
-    const apply = buttons.find((b) => b.textContent === "Apply")!;
     const accept = buttons.find((b) => b.textContent === "Accept")!;
     const warn = buttons.find((b) => b.textContent === "Reject")!;
     // fireEvent returns the event's defaultPrevented
-    expect(fireEvent.mouseDown(apply)).toBe(false);
     expect(fireEvent.mouseDown(accept)).toBe(false);
     expect(fireEvent.mouseDown(warn)).toBe(false);
   });

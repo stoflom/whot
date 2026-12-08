@@ -18,7 +18,6 @@ import { useCallback, useRef } from "react";
 import * as api from "./api";
 import type { Face } from "./api";
 import type { Verdict } from "./verdictFlip";
-import { dropStagesForFaces, type Stage } from "./stage";
 
 /** everything the verdict callbacks read from App */
 export interface ReviewVerdictInputs {
@@ -32,11 +31,10 @@ export interface ReviewVerdictInputs {
     clearSel?: boolean
   ) => Promise<boolean>;
   setInfo: (info: string | null) => void;
-  setPending: (update: (p: Stage[]) => Stage[]) => void;
 }
 
 export function useReviewVerdicts(inp: ReviewVerdictInputs) {
-  const { verdictMutate, setInfo, setPending } = inp;
+  const { verdictMutate, setInfo } = inp;
   // #282 (N1): facesById is read through its own ref, so a verdict delta
   // (a fresh map) churns no identity either: doAccept/doReject stay put
   // and memo(FaceCard) skips every untouched card on every verdict.
@@ -63,12 +61,8 @@ export function useReviewVerdicts(inp: ReviewVerdictInputs) {
   );
   const doReject = useCallback(
     (ids: number[]) => {
-      // #141 (F2): ops touching the newly-rejected faces are moot (the
-      // commit skips rejected faces anyway) — drop them from the staged
-      // set, however the rejection was committed (bar ✗, keyboard, card
-      // ✗, Edit dialog — the dialog previously handled this itself and
-      // the other paths never did)
-      setPending((p) => dropStagesForFaces(p, ids));
+      // v27.0 (#396): the staged-preview drop (#141/F2) is gone with
+      // the pending set — a rejection just flips the verdict
       return verdictMutate(
         () => api.rejectFaces(ids),
         ids,
@@ -76,7 +70,7 @@ export function useReviewVerdicts(inp: ReviewVerdictInputs) {
         true
       );
     },
-    [verdictMutate, setPending]
+    [verdictMutate]
   );
   return { doAccept, doReject };
 }

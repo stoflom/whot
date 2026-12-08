@@ -4,11 +4,13 @@
 // #331 — the dialog host subtree, extracted verbatim from App.tsx's
 // render: every overlay the app opens — the merge cluster (similar /
 // into / face-level / add-group), the annotated-export dialog, the
-// shared Edit dialog, the chrome dialogs (help / settings / env / about), the
-// #295 context-confirm guard, the Person-mode guard dialogs, the
-// remove confirmation, the context menu and the two toasts. App stays
-// the state owner — the props ARE the existing values and callbacks,
-// relocated; no behaviour change. The contract suite (C1–C74) pins the
+// shared Edit dialog, the chrome dialogs (help / settings / env / about),
+// the Person-mode guard dialogs, the remove confirmation, the context
+// menu and the two toasts. App stays the state owner — the props ARE the
+// existing values and callbacks, relocated. v27.0 (#396): the #295
+// context-confirm guard is gone with the staged preview (there is no
+// live set left to drop-or-accept); the Edit dialog's onDone is the
+// direct commit (§4.24). The contract suite (C1–C74) pins the
 // surface.
 import type { Dispatch, SetStateAction } from "react";
 import * as api from "../api";
@@ -24,8 +26,6 @@ import {
   addTokens,
   buildStage,
   expandAddStage,
-  stagedFieldsForCard,
-  upsertStage,
   type Prefill,
   type Stage,
   type StageScope,
@@ -44,7 +44,6 @@ import HelpDialog from "./HelpDialog";
 import AboutDialog from "./AboutDialog";
 import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
-import ContextConfirmDialog from "./ContextConfirmDialog";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
 import ContextMenu from "./ContextMenu";
 import { ErrorToast, InfoToast } from "./ErrorNotice";
@@ -76,16 +75,12 @@ interface Props {
   // the toasts
   error: string | null;
   info: string | null;
-  contextConfirm: { fn: () => void } | null;
   confirmRemove: number[] | null;
   menu: MenuState | null;
-  // rule bar's staged set + selection context (the Edit dialog's scopes)
-  pending: Stage[];
+  // selection context (the Edit dialog's scopes)
   sel: Set<number>;
   /** the live selection at event time (#228 F-L4) */
   selRef: { readonly current: Set<number> };
-  /** the live staged set at event time */
-  pendingRef: { readonly current: Stage[] };
   personId: number | null;
   // derived lookups + the option lists
   personsById: Map<number, Person>;
@@ -103,7 +98,10 @@ interface Props {
   confirmFaceMerge: () => Promise<unknown>;
   addPersonsToGroup: (ids: number[], path: string) => void;
   // the commit chain + verdicts (§4.44)
-  commitPending: (all: Stage[], acceptIds?: number[], groupOps?: GroupOp[]) => Promise<void>;
+  /** v27.0 (#396): the direct commit — the dialog's field stages write
+      the DB, the group-list edits ride along, then the scope is
+      accepted (the §4.30 advance in Review) */
+  commitEdit: (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => Promise<void>;
   doReject: (ids: number[]) => void;
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
   refresh: () => Promise<unknown>;
@@ -118,12 +116,10 @@ interface Props {
   setAboutOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
-  setContextConfirm: Dispatch<SetStateAction<{ fn: () => void } | null>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
   setSelPersons: Dispatch<SetStateAction<Set<number>>>;
   setPersonId: Dispatch<SetStateAction<number | null>>;
   setMode: Dispatch<SetStateAction<Mode>>;
-  setPending: Dispatch<SetStateAction<Stage[]>>;
   setInfo: Dispatch<SetStateAction<string | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
 }
@@ -131,17 +127,17 @@ interface Props {
 export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
-    exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb, contextConfirm,
-    confirmRemove, menu, pending, sel,
-    selRef, pendingRef, personId, personsById, facesById,
+    exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
+    confirmRemove, menu, sel,
+    selRef, personId, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
     confirmMerge, confirmFaceMerge, addPersonsToGroup,
-    commitPending, doReject, mutate, refresh,
+    commitEdit, doReject, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
-    setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen, setContextConfirm,
+    setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
     setConfirmRemove, setSelPersons,
-    setPersonId, setMode, setPending, setInfo, setError,
+    setPersonId, setMode, setInfo, setError,
   } = p;
   return (
     <>
@@ -243,52 +239,27 @@ export default function DialogHost(p: Props) {
                   ? edit.group
                   : [...selRef.current];
             setEdit(null);
-            // #231/#263 (§4.24): a `|` add-mode description expands per face
-            // against its displayed value (staged overlay over
-            // committed); faces the add leaves unchanged drop out
+            // #231/#263 (§4.24): a `|` add-mode description expands per
+            // face against its COMMITTED value (v27.0/#396: there is no
+            // staged overlay anymore); faces the add leaves unchanged
+            // drop out
             const st = buildStage(ids, r.values, r.touched);
             const stages =
               st?.desc != null && addTokens(st.desc).length > 0
-                ? expandAddStage(st, (id) =>
-                    stagedFieldsForCard(pendingRef.current, id).desc ??
-                    facesById.get(id)?.description ??
-                    "")
+                ? expandAddStage(st, (id) => facesById.get(id)?.description ?? "")
                 : st
                   ? [st]
                   : null;
-            if (!stages) {
-              if (r.kind === "accept") {
-                // nothing field-staged — Accept still accepts the scope
-                // (§4.30); #181: a list-only Accept commits the group
-                // ops through the same chain (no stage, just the ops)
-                if (ids.length > 0) void commitPending([], ids, r.groupOps);
-                return;
-              }
-              if (r.groupOps.length > 0) {
-                // Apply leaves the list edits LOCAL — they preview in
-                // the list itself and commit with Accept (#181)
-                setInfo("group changes commit with Accept");
-                return;
-              }
-              // #103: a no-op Apply says so — reference-free (§4.43)
+            // v27.0 (#396) §4.24: direct commit — the touched fields
+            // write the DB, #181's list edits ride along (name first,
+            // memberships against the surviving person), then the
+            // chosen scope is accepted (§4.30: Accept with no changes
+            // STILL accepts the scope; #103: a commit with no changed
+            // field and nothing else says so — reference-free §4.43)
+            if (!stages && r.groupOps.length === 0)
               setInfo("nothing to apply — change a field first");
-              return;
-            }
-            if (r.kind === "apply") {
-              // #123: extend the set (#231: an add-mode submit can be
-              // several concrete stages)
-              setPending((p) => stages.reduce((acc, s) => upsertStage(acc, s), p));
-              return;
-            }
-            // #166: the staged ops commit first, then this dialog's
-            // chosen scope is accepted (the set edits, never the scope);
-            // #181: the list edits ride along (name first, memberships
-            // against the surviving person)
-            void commitPending(
-              stages.reduce((acc, s) => upsertStage(acc, s), pendingRef.current),
-              ids,
-              r.groupOps,
-            );
+            if (ids.length > 0)
+              void commitEdit(stages ?? [], ids, r.groupOps);
           }}
           onReject={(scope) => {
             // #124: a verdict, not a field edit — commits immediately.
@@ -302,7 +273,6 @@ export default function DialogHost(p: Props) {
                   ? edit.group
                   : [...selRef.current];
             setEdit(null);
-            // F2: doReject drops the newly-moot stages itself (#141)
             void doReject(ids);
           }}
           rejected={{
@@ -346,25 +316,6 @@ export default function DialogHost(p: Props) {
             await api.setSettings(s);
             await refresh();
             setInfo("environment saved — path changes take effect after a restart");
-          }}
-        />
-      )}
-      {contextConfirm && pending.length > 0 && (
-        // §4.44 round 2 stage 4 (#295): the guard surface is the
-        // component; the accept/discard actions stay App-side
-        <ContextConfirmDialog
-          pending={pending}
-          onDiscard={() => {
-            const act = contextConfirm.fn;
-            setContextConfirm(null);
-            setPending([]);
-            act();
-          }}
-          onAccept={() => {
-            const all = pending;
-            const act = contextConfirm.fn;
-            setContextConfirm(null);
-            void commitPending(all).then(act);
           }}
         />
       )}

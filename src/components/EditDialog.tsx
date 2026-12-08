@@ -15,24 +15,24 @@ import type { Prefill, StageScope } from "../stage";
 
 // #101 (§4.24) — THE edit dialog: the four value fields (name, group,
 // description, note #307) with type-ahead on the first three, plus the
-// Card | Group | Selection scope selector. #123: Apply extends the
-// pending set (screen only), Accept commits the whole set (Enter =
-// Accept, Esc = Cancel — discard). #124: Reject decides the scope
-// immediately (a verdict, not a field edit). #307 (v19.0): the buttons
-// are blur-proof — clicking Apply/Accept acts as if Enter had been
-// pressed in the focused field first (preventDefault keeps the focus,
-// and the commit reads each field's LIVE DOM value as the last word, so
-// an engine-lost input event can never drop typed text). Cards and
-// headers never host inputs — they show labels and this button.
+// Card | Group | Selection scope selector. v27.0 (#396): the dialog
+// commits DIRECTLY to the DB — there is no Apply/staged-preview level
+// anymore; Accept writes the touched fields and accepts the chosen
+// scope (Enter = Accept, Esc = Cancel — discard). #124: Reject decides
+// the scope immediately (a verdict, not a field edit). #307 (v19.0):
+// the buttons are blur-proof — clicking Accept acts as if Enter had
+// been pressed in the focused field first (preventDefault keeps the
+// focus, and the commit reads each field's LIVE DOM value as the last
+// word, so an engine-lost input event can never drop typed text). Cards
+// and headers never host inputs — they show labels and this button.
 
 export interface EditResult {
-  kind: "apply" | "accept";
   scope: StageScope;
   values: { name: string; group: string; desc: string; note: string };
   touched: { name: boolean; group: boolean; desc: boolean; note: boolean };
-  /** #181 (§4.38): the group-LIST edits — staged locally, committed by
-      Accept (the name first, then the memberships on the surviving
-      person); Apply leaves them local */
+  /** #181 (§4.38): the group-LIST edits — kept local to the dialog and
+      committed by Accept with it (the name first, then the memberships
+      on the surviving person) */
   groupOps: GroupOp[];
 }
 
@@ -158,7 +158,7 @@ export default function EditDialog({
   // the blur-proof buttons never blur it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
 
-  const done = (kind: EditResult["kind"]) => {
+  const done = () => {
     const live = (
       el: HTMLInputElement | HTMLTextAreaElement | null,
       v: string,
@@ -174,7 +174,6 @@ export default function EditDialog({
     // pending) — the flushed set is what Accept commits
     const flushed = groupFlush.current?.() ?? groupOps;
     onDone({
-      kind,
       scope,
       values: { name: n.value, group: g.value, desc: d.value, note: nt.value },
       touched: {
@@ -192,9 +191,9 @@ export default function EditDialog({
       <div className="dialog edit-dialog">
         <h3>Edit</h3>
         <p className="dim">
-          applies to {counts[scope]} face(s) — <b>Apply</b> stages it (preview,
-          nothing is written yet), <b>Accept</b> writes the whole pending set
-          (and advances in Review), <b>Reject</b> decides the scope now
+          applies to {counts[scope]} face(s) — <b>Accept</b> writes the touched
+          fields to the DB and accepts the scope (and advances in Review),
+          <b>Reject</b> decides the scope now
         </p>
         {/* #131 (§4.33): the action row sits ABOVE the fields — the
             typeahead suggestions open downward and would obscure a bottom
@@ -224,15 +223,9 @@ export default function EditDialog({
             Reject
           </button>
           <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => done("apply")}
-          >
-            Apply
-          </button>
-          <button
             className="ok"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => done("accept")}
+            onClick={done}
           >
             Accept
           </button>
@@ -265,7 +258,7 @@ export default function EditDialog({
             placeholder={ph("name")}
             title="Person name — an existing person is the merge target; empty keeps the current name"
             onPick={() => setTouched((t) => ({ ...t, name: true }))}
-            onSubmit={() => done("accept")}
+            onSubmit={done}
             onEscape={onCancel}
           />
         </label>
@@ -297,7 +290,7 @@ export default function EditDialog({
               options={pathOptions}
               placeholder={ph("group") ?? "ungrouped (empty)"}
               title="Group path — '|' separated; empty files the faces as ungrouped"
-              onSubmit={() => done("accept")}
+              onSubmit={done}
               onEscape={onCancel}
             />
           </label>
@@ -328,7 +321,7 @@ export default function EditDialog({
             // would see onChange's already-updated state and lose the
             // typed prefix); descApplyPick swaps only the current token
             onPick={(o) => setDesc(descApplyPick(desc, o.value))}
-            onSubmit={() => done("accept")}
+            onSubmit={done}
             onEscape={onCancel}
           />
         </label>

@@ -12,7 +12,6 @@
 import { describe, expect, it } from "vitest";
 import { sectionPropsEqual } from "./FaceGrid";
 import type { Face, Person } from "../api";
-import type { StagedEntry } from "../stage";
 
 const noop = () => {};
 /** the comparator's own props type (SectionViewProps & GridShared) */
@@ -20,7 +19,6 @@ type SectionProps = Parameters<typeof sectionPropsEqual>[0];
 const shared: Omit<SectionProps, keyof SectionViewOnly> = {
   faces: new Map<number, Face>(),
   persons: new Map<number, Person>([[1, { id: 1 } as Person]]),
-  stageIdx: new Map<number, StagedEntry>(),
   primaryFaceId: null,
   onOpen: noop,
   onContextMenu: noop,
@@ -48,7 +46,6 @@ interface SectionViewOnly {
   selSig: string;
   selSize?: number;
   inFlightSig: string;
-  stagedKey: string;
   descTargetId?: number;
 }
 const section = {
@@ -61,7 +58,6 @@ const props = (): SectionProps => ({
   selSig: "1",
   selSize: 1,
   inFlightSig: "",
-  stagedKey: "",
   descTargetId: undefined,
   ...shared,
 });
@@ -89,7 +85,6 @@ describe("sectionPropsEqual (#283 N8 — the SectionView memo comparator)", () =
     expect(churn({ selSize: 2 })).toBe(false);
     expect(churn({ selSize: undefined })).toBe(false);
     expect(churn({ inFlightSig: "1" })).toBe(false);
-    expect(churn({ stagedKey: '{"name":"x"}' })).toBe(false);
     expect(churn({ faces: new Map() })).toBe(false); // the id maps are data too
     expect(churn({ persons: new Map() })).toBe(false);
     expect(churn({ primaryFaceId: 5 })).toBe(false);

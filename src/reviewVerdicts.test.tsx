@@ -17,7 +17,6 @@ import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useReviewVerdicts, type ReviewVerdictInputs } from "./reviewVerdicts";
 import type { Face } from "./api";
-import type { Stage } from "./stage";
 import type { Verdict } from "./verdictFlip";
 
 function faceOf(
@@ -51,7 +50,6 @@ function makeInputs(faces?: Face[]): ReviewVerdictInputs {
     ),
     verdictMutate: async () => true,
     setInfo: () => {},
-    setPending: () => {},
   };
 }
 
@@ -137,22 +135,21 @@ describe("useReviewVerdicts — the verdict contracts", () => {
     expect(args).toEqual(["accept", [1, 2], "confirmed", true]);
   });
 
-  it("a reject drops the staged ops touching the rejected faces (#141/F2)", async () => {
+  it("a reject is a plain verdict flip (v27.0/#396: no staged set to drop)", async () => {
     const base = makeInputs();
-    let applied: Stage[] | null = null;
-    base.setPending = (up) => {
-      applied = up([
-        { faceIds: [1], name: "X" },
-        { faceIds: [2], desc: "y" },
-      ]);
-      return applied;
+    const args: unknown[] = [];
+    base.verdictMutate = async (...a: unknown[]) => {
+      args.push(...a);
+      return true;
     };
     const { result } = renderHook(
       (p: ReviewVerdictInputs) => useReviewVerdicts(p),
       { initialProps: base }
     );
-    await result.current.doReject([1]);
-    expect(applied).toEqual([{ faceIds: [2], desc: "y" }]);
+    expect(await result.current.doReject([1])).toBe(true);
+    expect(args[1]).toEqual([1]);
+    expect(args[2]).toBe("rejected");
+    expect(args[3]).toBe(true);
   });
 
   it("#388 (rule 57): a verdict never navigates — the mutate result passes through, nothing else moves", async () => {

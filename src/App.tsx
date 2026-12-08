@@ -32,10 +32,9 @@ import { personDataSig } from "./personSig";
 import { useFaceDrag } from "./useFaceDrag";
 import {
   ownersForGroupOps,
-  planCommit,
+  planEditCommit,
   planNoteOps,
   planStageOps,
-  remainingAfterFailure,
   reviewScope,
   routeAccept,
 } from "./commit";
@@ -75,9 +74,7 @@ import { descTagOptions } from "./descTags";
 import { useScrollPlace } from "./scrollPlace";
 import { scheduleTick, nudgeWindowPoll } from "./windowScheduler";
 import {
-  indexStagedSet,
   objectInsideSelection,
-  stageSummarySet,
   prefillForFaces,
   type Prefill,
   type Stage,
@@ -394,40 +391,15 @@ export default function App() {
   // the invoked image's row (its faces are the §4.10 visible pass,
   // computed beside the dialog's render)
   const [exportImage, setExportImage] = useState<ImageRow | null>(null);
-  // #101 (§4.24): grid editing lives in one dialog; #123: Apply extends
-  // the pending SET (screen only, nothing commits), Accept commits it all
+  // #101 (§4.24): grid editing lives in one dialog; v27.0 (#396): the
+  // dialog commits DIRECTLY to the DB — there is no pending set, no
+  // staged preview and no context-change guard to feed
   const [edit, setEdit] = useState<{
     defaultScope: StageScope;
     card: number[];
     group: number[];
     prefills: Record<StageScope, Prefill>;
   } | null>(null);
-  const [pending, setPending] = useState<Stage[]>([]);
-  const pendingRef = useRef<Stage[]>([]);
-  pendingRef.current = pending;
-  // #224 (F-M3): the pending set indexed once per set change — every
-  // staged lookup (card labels, section keys, drag sources) becomes a
-  // map read instead of a scan of the ops per face. The array stays the
-  // engine of the stage/commit model (upsert/drop/commit); the index is
-  // its preview.
-  const stagedIdx = useMemo(() => indexStagedSet(pending), [pending]);
-  const stagedIdxRef = useRef(stagedIdx);
-  stagedIdxRef.current = stagedIdx;
-  /** #123: a CONTEXT change (person / view / focus) with a live set asks
-      drop-or-accept — the stored action runs after the choice. The action is
-      wrapped in an object: a bare function passed to a useState setter is
-      read as a function-form updater and executed immediately (storing its
-      return value) instead of being stored — which silently disabled the
-      context-change dialog (#123, found via gui-mock C5) */
-  const [contextConfirm, setContextConfirm] = useState<{ fn: () => void } | null>(null);
-  // #187: the Q4 dialog's open is set SYNCHRONOUSLY with the click that
-  // queues it — unlike the #138 registry count (a passive-effect chain
-  // measured at >1 s under load), so BOTH keyboard guards read this
-  // render-time ref (the pendingRef pattern) and never act behind the
-  // dialog: dropping the set there unmounts it mid-dispatch and its own
-  // Esc listener never runs the stored context switch (#123)
-  const contextConfirmRef = useRef<{ fn: () => void } | null>(null);
-  contextConfirmRef.current = contextConfirm;
 
   const [error, setError] = useState<string | null>(null);
   // #132 (§4.26): guidance/info — expected no-ops, quiet toast, no Copy,
@@ -750,25 +722,12 @@ export default function App() {
     [mutate]
   );
 
-  // #123: a selection change INSIDE the context never asks — the
-  // Apply → change → Apply loop is dialog-free by design. (`changeSel`
+  // v27.0 (#396): the #123 drop-or-accept guard is GONE with the staged
+  // preview — nothing survives a context change any more (every edit is
+  // already in the DB), so a context change just runs. The seam stays
+  // (13 call sites) so a future guard has one place to land. (`changeSel`
   // itself is useSelectionState's, #293.)
-
-  // #123: only a complete context change (another person, a view switch,
-  // focus open/close) asks drop-or-accept while the set is live — the
-  // stored action runs after the choice, on BOTH branches
-  const confirmContext = useCallback((action: () => void) => {
-    if (pendingRef.current.length > 0) setContextConfirm({ fn: action });
-    else action();
-  }, []);
-  // #187: the set can empty through a path that bypasses the dialog's
-  // own handlers (an Enter-commit behind it inside the stale-count
-  // window, a filter drop) — the dialog unmounts on
-  // `pending.length === 0`, so drop the guard signal with it or the
-  // keyboard stays owned by a dialog that is no longer there
-  useEffect(() => {
-    if (contextConfirm != null && pending.length === 0) setContextConfirm(null);
-  }, [contextConfirm, pending]);
+  const confirmContext = useCallback((action: () => void) => action(), []);
 
   // ------------------------------------------------------------ mutations
 
@@ -873,7 +832,6 @@ export default function App() {
     facesById,
     verdictMutate,
     setInfo,
-    setPending,
   });
   // #58 (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
@@ -1052,8 +1010,9 @@ export default function App() {
   // #382 (rule 54): the right pane's Open-faces route — save the view
   // being left for the back button, then open the person view (the exact
   // view a tree click produces; no new view type). A view-context change
-  // like any other — the #123 drop-or-accept dialog when a staged set is
-  // live. Reads at event time through refs so the identity stays stable.
+  // like any other — confirmContext is the direct-run seam (v27.0/#396:
+  // the #123 drop-or-accept dialog retired with the staged preview).
+  // Reads at event time through refs so the identity stays stable.
   const paneOpenFaces = useCallback(
     (id: number) => {
       confirmContext(() => {
@@ -1480,22 +1439,6 @@ export default function App() {
     }
     setRevealFace(null);
   }, [revealFace, win, applyWindow]);
-  // #358/#155: a staged description regroups the grid live (§4.24) —
-  // the scroll place is stale post-regroup (the staged faces land in
-  // the section they were staged under), so the first staged face is
-  // revealed: the window mounts its section and the view scrolls to
-  // it, the same grow-then-scroll contract as the accept/refcrop
-  // reveals. Gated to the surface where the staged set drives the
-  // grouping (person Description mode) — a staged set in Review is a
-  // no-op for the grid and reveals nothing.
-  const lastStagedPending = useRef<typeof pending | null>(null);
-  useLayoutEffect(() => {
-    if (mode !== "person" || clusterGroup !== "description") return;
-    if (pending.length === 0 || pending === lastStagedPending.current) return;
-    lastStagedPending.current = pending;
-    const first = pending.flatMap((s) => s.faceIds)[0];
-    if (first != null) setRevealFace(first);
-  }, [pending, mode, clusterGroup]);
   // v14.0 (#288): the refcrop *Select in grid* scroll — the same
   // grow-then-scroll as above, but it WAITS while the face is absent
   // (the Show-filter switch refetches the grid a beat later) and drops
@@ -1566,8 +1509,9 @@ export default function App() {
   // memoised grid handlers / faceMenu below — see facesByIdRef)
   const prefillFor = useCallback(
     (ids: number[]): Prefill =>
-      // #199 (§4.24): the prefill is what the card SHOWS — the staged
-      // overlay (later ops win) over the committed value
+      // #199 (§4.24): the prefill is what the card SHOWS — v27.0
+      // (#396): the cards show the COMMITTED values, so the prefill IS
+      // the committed value (no staged overlay)
       prefillForFaces(
         ids,
         (id) => {
@@ -1588,7 +1532,6 @@ export default function App() {
             note: p?.note ?? "",
           };
         },
-        pendingRef.current,
       ),
     []
   );
@@ -1599,8 +1542,7 @@ export default function App() {
   const openEdit = useCallback(
     (
       defaultScope: StageScope,
-      target?: { card?: number; group?: number[] },
-      selectionOverride?: number[]
+      target?: { card?: number; group?: number[] }
     ) => {
       if (!snapRef.current) return;
       const card = target?.card != null ? [target.card] : [];
@@ -1614,7 +1556,7 @@ export default function App() {
         objIds.length > 0 && !objectInsideSelection(objIds, selRef.current);
       // selection rules: inside keeps the selection, outside becomes the object
       if (reselect) changeSel(new Set(objIds));
-      const selIds = selectionOverride ?? (reselect ? objIds : [...selRef.current]);
+      const selIds = reselect ? objIds : [...selRef.current];
       // #147: never open the shared dialog without a concrete target —
       // every scope would read "0 face(s)" and all its actions be no-ops
       if (selIds.length === 0) return;
@@ -1993,7 +1935,7 @@ export default function App() {
     onFaceDragLeave,
     onFaceDropOnCard,
     clearFaceDrag,
-  } = useFaceDrag(selRef, stagedIdxRef, facesByIdRef, mutate);
+  } = useFaceDrag(selRef, facesByIdRef, mutate);
 
   // #177 (§4.42): the accept path behind the ✓ — bound through a ref
   // so this early memo (#98 identity rule) keeps a stable callback
@@ -2069,14 +2011,12 @@ export default function App() {
   // sectionsPersonKey — in Review the derivations never read the anchor,
   // so the memo keys on null there and a verdict advance / tree select
   // rebuilds nothing (section objects survive referentially, the
-  // O(total faces) regroup stays out of the verdict path). The staged
-  // index (#224) is fed only where the grouping reads it (person
-  // Description mode, #155) — a Review Apply regroups nothing.
+  // O(total faces) regroup stays out of the verdict path). v27.0
+  // (#396): the grouping reads the COMMITTED descriptions — a direct
+  // commit regroups on the fresh snapshot.
   const sectionsPerson = sectionsPersonKey(mode, personId);
   const sectionsPersonObj =
     sectionsPerson != null ? personsById.get(sectionsPerson) ?? null : null;
-  const sectionsStagedIdx =
-    mode === "person" && clusterGroup === "description" ? stagedIdx : null;
   const sections: Section[] = useMemo(
     () =>
       buildSections({
@@ -2088,11 +2028,10 @@ export default function App() {
         clusters,
         facesById,
         clusterGroup,
-        stagedIdx: sectionsStagedIdx,
         sectionsForImage,
       }),
     [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, facesById,
-     clusterGroup, sectionsStagedIdx, sectionsForImage] // #155/#224: the staged (§4.24) descriptions drive the regroup, gated to where it is read
+     clusterGroup, sectionsForImage]
   );
   sectionsRef.current = sections;
   // #358: the measured-height prefix — shared with FaceGrid (the spacer
@@ -2304,8 +2243,8 @@ export default function App() {
         sections
       );
       // #165/§4.35: plain accept never un-rejects — a rejected-only scope
-      // is inert with guidance (commitPending passes claimed=true after a
-      // staged NAME assignment has already done the claiming)
+      // is inert with guidance (commitEdit passes claimed=true after a
+      // NAME assignment stage has already done the claiming)
       if (route.kind === "inert") {
         setInfo("assign a person to bring it back");
         return;
@@ -2327,8 +2266,8 @@ export default function App() {
       // unconditionally — a failed accept (error toast from mutate) wiped
       // the selection and pointed the cursor at a plan built from
       // pre-failure state. Everything below runs only on success.
-      // (#139: commitPending runs the staged ops before calling this —
-      // each op its own mutate so a mid-set failure can be re-staged.)
+      // (v27.0/#396: commitEdit runs the field writes before calling
+      // this — each its own mutate; a mid-run failure just toasts.)
       const ok = await verdictMutate(
         () => api.acceptFaces(ids),
         ids,
@@ -2366,13 +2305,10 @@ export default function App() {
   // (the person view simply shows fewer/no matching faces; the tree
   // badges tell the story). No mark, no advance, no navigation.
 
-  // #101 (§4.24) — stage/commit engine: Apply stages (no DB — the labels
-  // preview), Accept commits the stage ops through the shared
-  // accept-and-advance path; Esc/Undo revert (F1) and a selection change
-  // while staged asks escape-or-accept (Q4). The dialog-opening half
-  // (prefillFor/openEdit) lives above faceMenu, which needs it too.
-  // #259: the routing is the PURE plan (stage.ts-styled commit.ts,
-  // co-tested); App binds it to the IPC in plan order.
+  // #101 (§4.24) — v27.0 (#396): the direct-commit engine. The dialog
+  // opening half (prefillFor/openEdit) lives above faceMenu, which needs
+  // it too. #259: the routing is the PURE plan (commit.ts, co-tested);
+  // App binds it to the IPC in plan order.
   const stageOps = useCallback(
     async (st: Stage): Promise<Delta[]> => {
       const deltas: Delta[] = [];
@@ -2397,62 +2333,55 @@ export default function App() {
     [facesById, personsById]
   );
 
-  /** #123/#166 — commit the WHOLE pending set: the ops in order through
-      the #77 routing, then accept over the caller's DISPLAYED scope (bar/
-      keys: selection or cursor-as-target, dialog: its chosen scope) — the
-      staged set supplies the edits only; an empty scope falls back to the
-      staged ids. The review advance anchors as before — last-selected,
-      hovered, first id). #259: the plan (what runs at all, the claimed
-      flag, the scope, the resume-after-failure list) is the pure
-      commit.ts core; App binds the sequencing. */
-  const commitPending = useCallback(
-    async (all: Stage[], acceptIds?: number[], groupOps?: GroupOp[]) => {
-      const plan = planCommit(all, acceptIds, groupOps);
-      if (!plan) return;
-      const { opsLive, claimed, acceptScope } = plan;
-      // #219: collect the staged ops' deltas — they carry the fresh
+  /** v27.0 (#396) §4.24 — the DIRECT commit: the dialog's field stages
+      write the DB through the #77 routing, #307's note ops and #181's
+      group-list edits ride along, then the chosen scope is accepted (the
+      §4.30 advance in Review; bar/keys: selection or cursor-as-target).
+      There is no pending set any more: a failed field write surfaces its
+      error toast, lands the deltas that did apply and leaves the rest
+      to the user (the field writes are idempotent — reopening the dialog
+      and Accepting again retries them). #259: the plan (the claimed flag,
+      the scope) is the pure commit.ts core; App binds the sequencing. */
+  const commitEdit = useCallback(
+    async (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => {
+      const { claimed, acceptScope } = planEditCommit(stages, acceptIds);
+      // #219: collect the commit's deltas — they carry the fresh
       // face→owner mapping (the claim/merge moves faces between persons),
       // so the group ops below need no full snapshot re-fetch.
       const deltas: Delta[] = [];
       // #281: the plan's deltas apply in order against the live stamp
       // (`applyDeltas` — a drifted/base-stale delta is one full refresh)
       const flush = () => applyDeltas(deltas);
-      let done = 0;
       try {
-        for (; done < all.length; done++) {
-          deltas.push(...(await stageOps(all[done])));
+        for (const st of stages) {
+          deltas.push(...(await stageOps(st)));
         }
       } catch (e) {
-        // the applied prefix (ops 1..done−1) is in; the failed op and
-        // everything after it stays staged and retryable — Accept again
-        // re-runs the idempotent field writes and continues from here
-        setError(`Accept stopped at op ${done + 1}/${all.length}: ${e}`);
-        setPending(remainingAfterFailure(all, done));
+        // the applied prefix is in and lands; the error toast carries
+        // the failure — there is no staged remainder to re-run (v27.0)
+        setError(`Edit commit failed: ${e}`);
         await flush(); // #219: land the deltas that did apply
         return;
       }
       // #307 (v19.0): the person-note ops — per DISTINCT owner, resolved
       // AFTER the field writes (the deltas above carry the fresh
-      // face→owner mapping, so a same-Accept assignment lands the note
+      // face→owner mapping, so a same-commit assignment lands the note
       // on the surviving/created person). A failed write surfaces but
       // does not abort the rest (the groupOps pattern, #209).
-      for (const op of planNoteOps(all, deltas, facesById, personsById)) {
+      for (const op of planNoteOps(stages, deltas, facesById, personsById)) {
         try {
           deltas.push(await api.setPersonNote(op.personId, op.note));
         } catch (e) {
           setError(String(e));
         }
       }
-      // #166: acceptance runs over the caller's displayed scope — the
-      // staged set only staged the edits (empty scope ⇒ the staged ids)
-      const ids = acceptScope;
       // #181 (§4.38): the dialog's group-LIST edits — the name has
       // landed, so the scope's faces now name the SURVIVING person (the
       // merge target when the name was taken, the renamed/created one
-      // otherwise); the owner comes from the staged deltas (fresh) or the
-      // pre-existing snap for untouched faces
-      if (opsLive) {
-        const owners = ownersForGroupOps(ids, deltas, facesById);
+      // otherwise); the owner comes from the commit's deltas (fresh) or
+      // the pre-existing snap for untouched faces
+      if (groupOps.length > 0) {
+        const owners = ownersForGroupOps(acceptScope, deltas, facesById);
         // #209: ONE call per op over ALL owners (the command is
         // per-person independent) — no refresh per call; the accept
         // below lands exactly one delta for the whole action. A failed
@@ -2460,7 +2389,7 @@ export default function App() {
         // old per-mutate swallow-and-continue). A merge may have deleted
         // some owners — one existing owner still applies the op for all
         // (the old per-owner calls toasted on each deleted one).
-        for (const op of groupOps!) {
+        for (const op of groupOps) {
           try {
             deltas.push(await api.movePersonsBetweenGroups(owners, op.from, op.to));
           } catch (e) {
@@ -2468,41 +2397,37 @@ export default function App() {
           }
         }
       }
-      // #219: land the staged + group-op deltas locally, then the accept
+      // #219: land the field + group-op deltas locally, then the accept
       // delta lands through acceptAndNext's mutate. A drifted delta falls
       // back to one full refresh.
       await flush();
-      await acceptAndNext(ids, claimed);
-      setPending([]);
+      // #358/#155 (v27.0 port, #396): a committed description REGROUPS
+      // the Description grid on the fresh snapshot — the scroll place is
+      // stale post-regroup (the face lands in its new section), so the
+      // first committed face is revealed: the window mounts its section
+      // and the view scrolls to it — the same grow-then-scroll contract
+      // the staged regroup's reveal used (the staged set is gone, the
+      // commit IS the regroup). Gated to the surface where the
+      // description drives the grouping (person Description mode) —
+      // elsewhere the commit cannot move the card.
+      if (mode === "person" && clusterGroup === "description") {
+        const st = stages.find((s) => s.desc !== undefined);
+        if (st != null && st.faceIds[0] != null) setRevealFace(st.faceIds[0]);
+      }
+      await acceptAndNext(acceptScope, claimed);
     },
     // #334: refresh removed — the body only lands deltas locally (flush)
     // and through acceptAndNext's mutate
-    [acceptAndNext, stageOps, applyDeltas, facesById, personsById]
+    [acceptAndNext, stageOps, applyDeltas, facesById, personsById,
+     mode, clusterGroup]
   );
 
   // #177 (§4.42) — accept a scope EXACTLY like the bar accepts the
-  // selection: live stages commit first (#166), then the accept (+
-  // the §4.30 advance in Review). Re-bound every render so the callers
-  // through acceptFlowRef always see the current pending set.
-  acceptFlowRef.current = (ids: number[]) =>
-    pending.length > 0 ? void commitPending(pending, ids) : acceptAndNext(ids);
+  // selection: the accept (+ the §4.30 advance in Review). v27.0
+  // (#396): no pending set to commit first — the ref just bridges the
+  // definition order (faceMenu above, acceptAndNext below).
+  acceptFlowRef.current = (ids: number[]) => void acceptAndNext(ids);
 
-  /** bottom-bar Apply (Q2/Q9, #123): opens the dialog on the selection —
-      the Apply loop extends the set; it never re-scopes or commits.
-      #147: with a live stage but an empty selection (staged ops survive
-      selection changes by design) the dialog scopes onto the staged
-      set's faces instead of opening dead at every scope = 0 */
-  const barApply = () => {
-    if (!snap) return;
-    if (selRef.current.size === 0) {
-      const staged = [...new Set(pendingRef.current.flatMap((o) => o.faceIds))];
-      if (staged.length === 0) return; // undoable only in theory; RuleBar
-                                       // disables Apply here anyway
-      openEdit("selection", undefined, staged);
-      return;
-    }
-    openEdit("selection");
-  };
   // #234 (rule 45): the bar's verdicts disable while any selected face
   // is in flight (its optimistic flip / delta is pending)
   const barInFlight = useMemo(
@@ -2655,7 +2580,6 @@ export default function App() {
       toggle,
       toggleMany,
       changeSel,
-      commitPending,
       acceptAndNext,
       doReject,
       stepPerson,
@@ -2663,11 +2587,8 @@ export default function App() {
       stepSplitFace: (d) => stepSplitFaceRef.current(d),
     },
     {
-      contextConfirmRef,
-      pendingRef,
       hoverRef,
       lastSelRef,
-      clearPending: () => setPending([]),
       closeSplit: () => setSplitImageId(null),
     }
   );
@@ -3003,7 +2924,6 @@ export default function App() {
                     sections={splitSections} // #215: memoised per split image
                     sel={sel}
                     inFlight={inFlight} // #234 (rule 45)
-                    stageIdx={stagedIdx}
                     faceDropTarget={faceDropTarget}
                     // #225/#373: the film roll windows too — in its OWN
                     // pane (an image with many persons' faces), off its
@@ -3034,8 +2954,9 @@ export default function App() {
               openSet={rollOpenSet}
               onToggle={toggleRollBranch}
               // #142: opening an image from the path filter is a full
-              // view-context change and must honour the #123 drop-or-
-              // accept dialog when a staged set is live
+              // view-context change — it runs through confirmContext
+              // (the direct-run seam; v27.0/#396 retired the #123
+              // drop-or-accept dialog with the staged preview)
               onOpenImage={openThumb}
               // #167 (§4.36): a not-yet-imported directory opens the
               // import pane in the right pane — the path-filter route is
@@ -3095,7 +3016,7 @@ export default function App() {
                 />
               </div>
               <FaceGrid sections={sections} sel={sel} inFlight={inFlight}
-                stageIdx={stagedIdx} faceDropTarget={faceDropTarget}
+                faceDropTarget={faceDropTarget}
                 // #225: the image-detail grid windows like the rest
                 win={win}
                 prefix={sectionPrefix}
@@ -3107,7 +3028,6 @@ export default function App() {
               sections={sections}
               sel={sel}
               inFlight={inFlight} // #234 (rule 45)
-              stageIdx={stagedIdx}
               faceDropTarget={faceDropTarget}
               emptyHint={emptyHint} // #194: guidance instead of bare "nothing to show"
               // #358: windowed on every centre surface — the
@@ -3245,16 +3165,8 @@ export default function App() {
       <RuleBar
         count={sel.size}
         verdictInFlight={barInFlight} // #234 (rule 45)
-        stageLive={pending.length > 0}
-        stageText={pending.length > 0 ? stageSummarySet(pending) : undefined}
-        onApply={barApply}
-        onAccept={() =>
-          pending.length > 0
-            ? void commitPending(pending, [...selRef.current]) // #166: ops, then the selection
-            : acceptAndNext([...selRef.current])
-        }
-        onUndo={() => setPending([])} // #123: Undo = Cancel — the whole set
         onAssign={() => openEdit("selection")}
+        onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}
         onClear={() => changeSel(new Set())}
       />
@@ -3277,13 +3189,10 @@ export default function App() {
         settingsOpen={settingsOpen}
         envOpen={envOpen}
         noDb={noDb}
-        contextConfirm={contextConfirm}
         confirmRemove={confirmRemove}
         menu={menu}
-        pending={pending}
         sel={sel}
         selRef={selRef}
-        pendingRef={pendingRef}
         personId={personId}
         personsById={personsById}
         facesById={facesById}
@@ -3300,7 +3209,7 @@ export default function App() {
         confirmMerge={confirmMerge}
         confirmFaceMerge={confirmFaceMerge}
         addPersonsToGroup={addPersonsToGroup}
-        commitPending={commitPending}
+        commitEdit={commitEdit}
         doReject={doReject}
         mutate={mutate}
         refresh={refresh}
@@ -3314,12 +3223,10 @@ export default function App() {
         setAboutOpen={setAboutOpen}
         setSettingsOpen={setSettingsOpen}
         setEnvOpen={setEnvOpen}
-        setContextConfirm={setContextConfirm}
         setConfirmRemove={setConfirmRemove}
         setSelPersons={setSelPersons}
         setPersonId={setPersonId}
         setMode={setMode}
-        setPending={setPending}
         setInfo={setInfo}
         setError={setError}
       />    </div>

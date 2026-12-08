@@ -22,17 +22,18 @@ in-memory mock state is clean per check. Interaction uses trusted input
 window key listeners.
 
 Checks (contract refs: docs/gui-design.md):
-  C1  Enter with a live stage stages-then-commits (§4.30, #101)
-  C2  'a' with a live stage stages-then-commits (§4.30, #101)
-  C3  bar Accept commits the stage (§4.30 — reference path)
-  C4  no-op Apply shows feedback (#103)
-  C5  #123 stage model: in-context selection change is dialog-free;
-      a complete context change asks discard-or-accept either way
-  C6  Esc ordering: dialog closes first, stage survives, then clears (Q8)
+  C1  the Edit dialog's Accept commits DIRECTLY to the DB (§4.24,
+      v27.0/#396 — the staged preview is gone: no Apply, no stage strip)
+  C2  'a' accepts the selection directly — one commit level (§4.30)
+  C3  bar Accept commits the selection (§4.30 — reference path)
+  C4  no-op Accept shows feedback (#103)
+  C5  context switches are dialog-free — there is no live set left to
+      protect (v27.0/#396 retires the #123 stage model)
+  C6  Esc closes the Edit dialog (the stage level is gone, Q8)
   C7  one-face section keeps its select-all interaction (#120)
   C8  tree badge counts ignore the face-status filter (#129)
   C9  dialog action rows sit above the typeahead fields (#131)
-  C10 no-op Apply is an info toast: no buttons, auto-clears on next action (#132)
+  C10 no-op Accept is an info toast: no buttons, auto-clears on next action (#132)
   C11 post-merge focus: the centre pane opens the merged target (#133)
   C12 face drag onto a person row: confirmed merge into that person (#135)
   C13 face drag onto a face card: copies the shown description onto the
@@ -43,9 +44,8 @@ Checks (contract refs: docs/gui-design.md):
       §4.10 — #389: tree-local; sees C8 updated accordingly)
   C18 Rolls pane mirrors the filesystem path hierarchy; the tree's
       status filter prunes NOTHING here (#161, v3.60, #389)
-  C19 staged dialog-Apply (§4.24) regroups the Description-mode sections
-      live (#155, v3.55): Undo returns the committed grouping; bar Accept
-      commits the description
+  C19 a committed description edit (§4.24, v27.0/#396: the dialog's
+      Accept writes the DB) regroups the Description-mode sections (#155)
   C20 a person with SEVERAL group rows renders under EVERY path
       (§4.16, #156, v3.56 — stepped once; branch bulk-ops dedupe)
   C21 the status filter is a TREE-LOCAL control and lives in the Person
@@ -87,10 +87,9 @@ Checks (contract refs: docs/gui-design.md):
       (`RejectedN` family) and its branch list under All while it holds
       faces (as well as under Rejected), and the tree seg's tooltip
       spells the tree-local contract out (#165, §4.10, #305, #389)
-  C30 with a live staged set, bar Accept commits the staged ops and
-      accepts the DISPLAYED selection — not just the staged face ids
-      (#166, §4.30/§4.24: stage on a few Description-mode faces, select
-      every section, Accept → all confirmed)
+  C30 the dialog's Accept commits the field edits AND accepts the
+      scope's faces — the whole selection, not just one card (#166,
+      §4.30/§4.24, v27.0/#396)
   C31 the Rolls import pane (#167, §4.36): committing a real,
       not-yet-imported directory (typed or via browse…) opens the pane in
       the RIGHT pane (DetailPane gone, rolls tree still interactive) with
@@ -175,8 +174,8 @@ Checks (contract refs: docs/gui-design.md):
       survives Card → Selection, the untouched name re-bases, and the
       desc placeholder becomes the mixed-scope hint
   C52 the Edit prefill is what the card shows (#199, §4.24): a
-      description staged via Apply prefills the reopened dialog (the
-      append loop) instead of the committed value
+      description committed via the dialog's Accept prefills the
+      reopened dialog (v27.0/#396: the card shows the committed value)
   C53 the top bar shows the whot mark (public/whot.svg, loaded) beside
       the title, and the page declares the same svg as the favicon
       (#198, §4.9)
@@ -673,18 +672,6 @@ def committed(t, fid, wanted):
     )
 
 
-def strip_text(t):
-    return js(t, "const s=document.querySelector('.stage-strip');return s?s.textContent.trim():'no strip'")
-
-
-def q4_dialog(t):
-    return js(t, """
-      const d = [...document.querySelectorAll('.overlay .dialog')]
-        .find(x => x.querySelector('h3')?.textContent === 'Unapplied changes');
-      return !!d;
-    """)
-
-
 def dialog_open(t):
     return js(t, """
       return !![...document.querySelectorAll('.overlay .dialog')]
@@ -692,8 +679,10 @@ def dialog_open(t):
     """)
 
 
-def edit_and_apply(t, name):
-    """open the first card's Edit dialog, set the name, Apply (stages)."""
+def edit_and_accept(t, name):
+    """open the first card's Edit dialog, set the name, Accept — the
+    direct commit (v27.0/#396: Accept writes the DB, there is no Apply
+    stage level anymore)."""
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
     if name:
@@ -702,9 +691,9 @@ def edit_and_apply(t, name):
         inp.clear()
         inp.send_keys(name)
         time.sleep(0.2)
-    apply_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-                 if b.text.strip() == "Apply"][0]
-    apply_btn.click()
+    accept_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
+                  if b.text.strip() == "Accept"][0]
+    accept_btn.click()
     time.sleep(0.8)
 
 
@@ -715,138 +704,133 @@ def blur(t):
 
 # ---------------------------------------------------------------- checks
 
-def c1_enter_stages_then_commits(t):
+def c1_edit_accept_commits_directly(t):
+    """v27.0 (#396, §4.24): the Edit dialog's Accept commits DIRECTLY —
+    the name write lands in the mock the moment the dialog closes, and
+    there is no Apply, no stage strip, nothing pending. Accept also
+    accepts the chosen scope (§4.30): the face comes out confirmed."""
     fresh(t)
     fid = first_card_id(t)
     pre = face_by_id(t, fid)
-    edit_and_apply(t, "GuiCheck Enter")
-    assert "GuiCheck Enter" in strip_text(t), "stage strip missing after Apply"
-    assert not dialog_open(t), "dialog should close on Apply"
-    mid = face_by_id(t, fid)
-    # #165: whatever the face is (provisional on its cluster, or a
-    # rejected face on the system person) — Apply must not write
-    assert mid["person"] == pre["person"] and mid["status"] == pre["status"], (
-        f"Apply must not write (was {pre['status']}/{pre['person']}, "
-        f"now {mid['status']}/{mid['person']})")
-    blur(t)
-    AC(t.driver).send_keys(Keys.ENTER).perform()
-    time.sleep(1.5)
-    strip = strip_text(t)
+    edit_and_accept(t, "GuiCheck Enter")
+    assert not dialog_open(t), "dialog should close on Accept"
+    strip = js(t, "return !!document.querySelector('.stage-strip')")
     f = face_by_id(t, fid)
-    ok = strip == "no strip" and committed(t, fid, "GuiCheck Enter")
-    record("C1 Enter stage-then-commit", ok,
-           f"strip={strip!r} face {fid} -> {f and (f['status'], f['person'])}")
+    ok = (not strip and committed(t, fid, "GuiCheck Enter"))
+    record("C1 dialog Accept commits directly (v27.0/#396)", ok,
+           f"strip={strip} face {fid} -> {f and (f['status'], f['person'])} "
+           f"(was {pre['status']}/{pre['person']})")
 
 
-def c2_a_key_stages_then_commits(t):
+def c2_a_key_accepts_directly(t):
+    """v27.0 (#396, §4.30): 'a' accepts the selection in ONE step —
+    there is no stage level between the key and the commit."""
     fresh(t)
     fid = first_card_id(t)
-    edit_and_apply(t, "GuiCheck AKey")
+    t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']").click()
+    time.sleep(0.4)
     blur(t)
     AC(t.driver).send_keys("a").perform()
     time.sleep(1.5)
-    strip = strip_text(t)
     f = face_by_id(t, fid)
-    ok = strip == "no strip" and committed(t, fid, "GuiCheck AKey")
-    record("C2 'a' stage-then-commit", ok,
-           f"strip={strip!r} face {fid} -> {f and (f['status'], f['person'])}")
+    ok = f is not None and f["status"] == "confirmed"
+    record("C2 'a' accepts the selection directly", ok,
+           f"face {fid} -> {f and (f['status'], f['person'])}")
 
 
-def c3_bar_accept_commits(t):
+def c3_bar_accept_commits_selection(t):
+    """§4.30: the bottom bar's Accept commits the SELECTION — the
+    reference path (no dialog, no stage: v27.0/#396)."""
     fresh(t)
     fid = first_card_id(t)
-    edit_and_apply(t, "GuiCheck Accept")  # stages; dialog closed by Apply
-    # bottom-bar Accept with a live stage = stage-then-commit (§4.30)
+    t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']").click()
+    time.sleep(0.4)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
      if "Accept" in b.text][0].click()
     time.sleep(1.5)
-    strip = strip_text(t)
     f = face_by_id(t, fid)
-    ok = strip == "no strip" and committed(t, fid, "GuiCheck Accept")
-    record("C3 bar Accept commits", ok,
-           f"strip={strip!r} face {fid} -> {f and (f['status'], f['person'])}")
+    ok = f is not None and f["status"] == "confirmed"
+    record("C3 bar Accept commits the selection", ok,
+           f"face {fid} -> {f and (f['status'], f['person'])}")
 
 
-def c4_noop_apply_feedback(t):
+def c4_noop_accept_feedback(t):
+    """#103 (v27.0/#396, §4.24): Accept with no changed field raises
+    the 'nothing to apply' toast (the scope is still accepted —
+    §4.30: Accept with no changes still accepts the scope)."""
     fresh(t)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Apply"][0].click()
+     if b.text.strip() == "Accept"][0].click()
     time.sleep(0.8)
     toast = js(t, "const e=document.querySelector('.toast .toast-text');return e?e.textContent.trim():'none'")
     ok = "nothing to apply" in toast
-    record("C4 no-op Apply feedback", ok, f"toast={toast!r}")
+    record("C4 no-op Accept feedback", ok, f"toast={toast!r}")
 
 
-def c5_q4_stage_model(t):
-    """#123 stage model: a selection change INSIDE the context never asks
-       (the Apply → change → Apply loop is dialog-free); only a complete
-       context change (another person) asks discard-or-accept — and the
-       choice runs the stored action either way."""
+def c5_context_switch_dialog_free(t):
+    """v27.0 (#396): the #123 stage model is retired with the staged
+    preview — there is no live set left to drop-or-accept, so a context
+    change (another person in the tree) NEVER asks; the switch simply
+    happens."""
     fresh(t)
     cards = t.find_elements(By.CSS_SELECTOR, ".face-card")
     idA = cards[0].get_attribute("data-face-id")
     idB = cards[1].get_attribute("data-face-id")
     cards[0].click()  # plain click sets the range anchor (#69) and selects A
     time.sleep(0.5)
-    edit_and_apply(t, "GuiCheck Q4")
-    # in-context selection change: NO dialog, stage survives, sel applies
+    # in-context selection change: silent, the selection extends
     modclick(t, Keys.SHIFT, cards[1])
     time.sleep(1.0)
     mid = {
-        "dialog": q4_dialog(t), "strip": strip_text(t),
         "sel": js(t, "return [...document.querySelectorAll('.face-card.selected')].map(c => c.getAttribute('data-face-id'))"),
     }
-    sel_ok = (not mid["dialog"]) and mid["strip"] != "no strip" \
-        and sorted(mid["sel"]) == sorted([idA, idB])
+    sel_ok = sorted(mid["sel"]) == sorted([idA, idB])
     if not sel_ok:
-        record("C5 #123 stage model", False, f"selection change asked/lost the stage: {mid}")
+        record("C5 context switch dialog-free (v27.0/#396)", False,
+               f"selection change broke: {mid}")
         return
-    # complete context change: open another person — discard-or-accept
+    # complete context change: open another person — NO discard-or-accept
     anchor = js(t, "return document.querySelector('.tree-person.selected .tree-name')?.textContent.trim() ?? null")
     nodes = t.find_elements(By.CSS_SELECTOR, ".tree-person")
     other = next((n for n in nodes
                   if n.find_element(By.CSS_SELECTOR, ".tree-name").text.strip() != anchor), None)
     if other is None:
-        record("C5 #123 stage model", False, "no second person node to switch to")
+        record("C5 context switch dialog-free (v27.0/#396)", False, "no second person node to switch to")
         return
     other_name = other.find_element(By.CSS_SELECTOR, ".tree-name").text.strip()
     other.click()
     time.sleep(1.0)
-    seen = q4_dialog(t)
-    if not seen:
-        record("C5 #123 stage model", False,
-               f"context change with live set did not ask; strip={strip_text(t)!r}")
-        return
-    # Esc = discard: pending dropped, the context switch still happens
-    AC(t.driver).send_keys(Keys.ESCAPE).perform()
-    time.sleep(1.0)
     after = {
-        "dialog": q4_dialog(t), "strip": strip_text(t),
+        "ask": js(t, """
+          const d = [...document.querySelectorAll('.overlay .dialog')]
+            .find(x => x.querySelector('h3')?.textContent === 'Unapplied changes');
+          return !!d;
+        """),
+        "strip": js(t, "return !!document.querySelector('.stage-strip')"),
         "selected": js(t, "return document.querySelector('.tree-person.selected .tree-name')?.textContent.trim() ?? null"),
     }
-    ok = (not after["dialog"]) and after["strip"] == "no strip" \
+    ok = (not after["ask"]) and (not after["strip"]) \
          and after["selected"] == other_name
-    record("C5 #123 stage model", ok,
-           f"in-context silent (sel={mid['sel']}), context ask -> discard: {after}")
+    record("C5 context switch dialog-free (v27.0/#396)", ok,
+           f"in-context silent (sel={mid['sel']}), context switch -> {after}")
 
 
-def c6_esc_ordering(t):
+def c6_esc_closes_edit_dialog(t):
+    """Q8 (v27.0/#396): Esc closes the Edit dialog — the stage level is
+    gone, so there is no second 'clear the stage' step anymore."""
     fresh(t)
-    edit_and_apply(t, "GuiCheck Esc")
-    # reopen the dialog on the same card (selection unchanged: no Q4 prompt)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
-    AC(t.driver).send_keys(Keys.ESCAPE).perform()  # closes dialog only
+    AC(t.driver).send_keys(Keys.ESCAPE).perform()  # closes the dialog
     time.sleep(0.6)
-    mid = {"dialog": dialog_open(t), "q4": q4_dialog(t), "strip": strip_text(t)}
-    AC(t.driver).send_keys(Keys.ESCAPE).perform()  # clears the stage
-    time.sleep(0.6)
-    after = {"strip": strip_text(t)}
-    ok = (not mid["dialog"]) and not mid["q4"] and mid["strip"] != "no strip" \
-         and after["strip"] == "no strip"
-    record("C6 Esc ordering (dialog, then stage)", ok, f"mid={mid} after={after}")
+    mid = {"dialog": dialog_open(t)}
+    # and the card is untouched — a cancelled dialog writes nothing
+    fid = first_card_id(t)
+    f = face_by_id(t, fid)
+    ok = (not mid["dialog"]) and f is not None
+    record("C6 Esc closes the Edit dialog", ok, f"mid={mid} face {fid} -> {f and (f['status'], f['person'])}")
 
 
 def r1_layout(t):
@@ -1266,12 +1250,11 @@ def c29_show_rejected_bin_165(t):
                f"snap rejected faces={all_state['snapRejected']}")
 
 
-def c30_bar_accept_selection_over_stage(t):
-    """#166: with a live staged set, bar Accept commits the staged ops AND
-    accepts the CURRENT selection — not only the staged face ids. Repro
-    (§4.30/§4.24): stage a description on a few Description-mode section
-    faces (Apply), then select every section and bar-Accept → all selected
-    faces are confirmed and the staged ones carry the description."""
+def c30_dialog_accept_takes_selection(t):
+    """#166 (→ v27.0/#396): the dialog's Accept commits the field edits
+    over the WHOLE scope and accepts the scope's faces — select two
+    cards, edit with scope Selection: both carry the description and
+    both come out confirmed (§4.30/§4.24)."""
     fresh(t)
     pick = js(t, r"""
       const vis = f => f.person_id != null && (f.state ?? '') !== 'discarded'
@@ -1289,7 +1272,7 @@ def c30_bar_accept_selection_over_stage(t):
       return cands[0] ?? null;
     """)
     if not pick:
-        record("C30 bar Accept takes the selection over the staged set (#166)", True,
+        record("C30 dialog Accept takes the selection (#166)", True,
                "no person with 3+ visible faces in the dump — vacuous")
         return
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
@@ -1308,7 +1291,7 @@ def c30_bar_accept_selection_over_stage(t):
     """)
     time.sleep(0.8)
 
-    # two cards selected → dialog scope Selection → stage the description
+    # two cards selected → dialog scope Selection → commit the description
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['a']}']").click()
     time.sleep(0.4)
     modclick(t, Keys.CONTROL,
@@ -1320,7 +1303,7 @@ def c30_bar_accept_selection_over_stage(t):
     sel_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog .scope-seg button")
                if b.text.strip().startswith("Selection")]
     if not sel_btn:
-        record("C30 bar Accept takes the selection over the staged set (#166)", False,
+        record("C30 dialog Accept takes the selection (#166)", False,
                "dialog has no 'Selection' scope button")
         return
     sel_btn[0].click()
@@ -1330,13 +1313,17 @@ def c30_bar_accept_selection_over_stage(t):
     inp.clear()
     inp.send_keys("side")
     [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Apply"][0].click()
-    time.sleep(0.8)
-    sections = js(t, "return document.querySelectorAll('.face-section').length")
-    # the mock reflects a STAGED desc only in the live DOM grouping (the
-    # snap faces keep the committed value until Accept — C19's contract,
-    # "Apply stages it, preview, nothing is written yet")
-    staged_ok = js(t, r"""
+     if b.text.strip() == "Accept"][0].click()
+    time.sleep(1.6)
+    after = js(t, r"""
+      const ids = [Number(arguments[0]), Number(arguments[1])];
+      const fs = window.__MOCK_SNAP.faces.filter(f => ids.includes(f.id));
+      return {total: fs.length,
+              confirmed: fs.filter(f => f.link_status === 'confirmed').length,
+              side: fs.filter(f => (f.description ?? '') === 'side').length};
+    """, pick["a"], pick["b"])
+    # the committed desc regroups the Description-mode sections (C19)
+    grouped = js(t, r"""
       const secs = [...document.querySelectorAll('.face-section')];
       const hit = secs.find(s =>
         [...s.querySelectorAll('.face-card')]
@@ -1346,30 +1333,11 @@ def c30_bar_accept_selection_over_stage(t):
         ? (hit.querySelector('.face-section-title')?.textContent?.trim() ?? '')
         : null;
     """, pick["pid"], pick["a"], pick["b"])
-    if sections < 2 or not staged_ok or "side" not in staged_ok:
-        record("C30 bar Accept takes the selection over the staged set (#166)", False,
-               f"stage/regroup failed: sections={sections}, staged-title={staged_ok!r}")
-        return
-
-    # select EVERY rendered card (both resulting sections) in one gesture
-    AC(t.driver).key_down(Keys.CONTROL).send_keys("a").key_up(Keys.CONTROL).perform()
-    time.sleep(0.5)
-    count = js(t, "const b = document.querySelector('.rulebar b'); "
-                  "return b ? Number(b.textContent) : -1")
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if "Accept" in b.text][0].click()
-    time.sleep(1.6)
-    after = js(t, r"""
-      const fs = window.__MOCK_SNAP.faces.filter(f => f.person_id === Number(arguments[0]));
-      return {total: fs.length,
-              confirmed: fs.filter(f => f.link_status === 'confirmed').length,
-              side: fs.filter(f => (f.description ?? '') === 'side').length};
-    """, pick["pid"])
-    ok = (count == pick["total"] and after["confirmed"] == pick["total"]
-          and after["side"] >= 2)
-    record("C30 bar Accept takes the selection over the staged set (#166)", ok,
-           f"selected={count}/{pick['total']}, sections={sections}, "
-           f"confirmed={after['confirmed']}/{after['total']}, side-desc={after['side']}")
+    ok = (after["total"] == 2 and after["confirmed"] == 2
+          and after["side"] == 2 and grouped is not None and "side" in grouped)
+    record("C30 dialog Accept takes the selection (#166)", ok,
+           f"confirmed={after['confirmed']}/{after['total']}, "
+           f"side-desc={after['side']}, section-title={grouped!r}")
 
 
 def c18_rolls_path_tree(t):
@@ -1450,11 +1418,11 @@ def c18_rolls_path_tree(t):
            f"exact={prune_ok}")
 
 
-def c19_staged_desc_regroups(t):
-    """#155 (v3.55): in Description mode (cluster-group toggle), a staged
-    description edit (dialog Apply, §4.24) regroups the sections LIVE —
-    the face moves under the description it will land in on Accept;
-    Undo returns the committed grouping; Accept commits it."""
+def c19_committed_desc_regroups(t):
+    """#155 (v3.55 → v27.0/#396): in Description mode (cluster-group
+    toggle), a committed description edit (the dialog's Accept writes
+    the DB, §4.24) regroups the sections — the face moves under its new
+    description in the mock and in the grid at once."""
     fresh(t)
     # a person with >= 2 visible faces — target face `a` gets the staged
     # desc, face `b` must stay put
@@ -1470,7 +1438,7 @@ def c19_staged_desc_regroups(t):
       return null;
     """)
     if not pick:
-        record("C19 staged Apply regroups Description sections (#155)", True,
+        record("C19 committed desc regroups Description sections (#155)", True,
                f"no person with 2+ visible faces in the dump — vacuous")
         return
     set_show_filter(t, "all")  # the §4.10 pruning must not hide the target
@@ -1510,12 +1478,13 @@ def c19_staged_desc_regroups(t):
       };
     """, pick["a"])
     if not before["aCard"]:
-        record("C19 staged Apply regroups Description sections (#155)", True,
+        record("C19 committed desc regroups Description sections (#155)", True,
                f"target card {pick['a']} not rendered — vacuous")
         return
     old_a = header_for(pick["a"])
 
-    # stage the desc change on the card scope
+    # commit the desc change on the card scope — the dialog's Accept
+    # writes the DB directly (v27.0/#396) and accepts the card (§4.30)
     t.find_element(By.CSS_SELECTOR,
                    f".face-card[data-face-id='{pick['a']}'] .card-edit").click()
     time.sleep(0.6)
@@ -1524,49 +1493,28 @@ def c19_staged_desc_regroups(t):
     inp.clear()
     inp.send_keys("gui19hat")
     [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Apply"][0].click()
-    time.sleep(0.8)
-    staged_a = header_for(pick["a"])
-
-    # Undo (discard) restores the committed grouping
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if b.text.strip().startswith("Undo")][0].click()
-    time.sleep(0.8)
-    undone_a = header_for(pick["a"])
-
-    # re-stage and commit through bar Accept — desc write + accept
-    t.find_element(By.CSS_SELECTOR,
-                   f".face-card[data-face-id='{pick['a']}'] .card-edit").click()
-    time.sleep(0.6)
-    inp = t.find_element(By.CSS_SELECTOR, ".edit-dialog .input-desc")
-    inp.click()
-    inp.clear()
-    inp.send_keys("gui19hat")
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Apply"][0].click()
-    time.sleep(0.5)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if "Accept" in b.text][0].click()
+     if b.text.strip() == "Accept"][0].click()
     time.sleep(1.5)
     committed_a = header_for(pick["a"])
     mock_desc = js(t, """
       return window.__MOCK_SNAP.faces.find(x => x.id === arguments[0])
         ?.description ?? null;
     """, pick["a"])
+    mock_status = js(t, """
+      return window.__MOCK_SNAP.faces.find(x => x.id === arguments[0])
+        ?.link_status ?? null;
+    """, pick["a"])
 
     changed = (
-        old_a is not None and staged_a is not None
-        and "gui19hat" in (staged_a or "")
+        old_a is not None and committed_a is not None
+        and "gui19hat" in (committed_a or "")
         and (old_a or "") not in ("gui19hat",)
-        and undone_a == old_a
     )
-    final = committed_a is not None and "gui19hat" in (committed_a or "") \
-        and mock_desc == "gui19hat"
-    ok = changed and final
-    record("C19 staged Apply regroups Description sections (#155)", ok,
+    ok = changed and mock_desc == "gui19hat" and mock_status == "confirmed"
+    record("C19 committed desc regroups Description sections (#155)", ok,
            f"mode switch: {seg!r}→Description; person={pick['pid']} "
-           f"description {old_a!r} -> {staged_a!r} (staged) -> "
-           f"{undone_a!r} (Undo) -> {committed_a!r} (Accept, mock desc={mock_desc!r})")
+           f"description {old_a!r} -> {committed_a!r} (Accept; mock "
+           f"desc={mock_desc!r}, status={mock_status!r})")
 
 
 def c20_multi_group_renders_everywhere(t):
@@ -1654,12 +1602,12 @@ def c9_actions_above_typeahead(t):
            f"edit={edit_ok} group={group_ok}")
 
 
-def c10_noop_apply_is_info(t):
+def c10_noop_accept_is_info(t):
     fresh(t)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Apply"][0].click()
+     if b.text.strip() == "Accept"][0].click()
     time.sleep(0.8)
     rep = js(t, """
       const info = document.querySelector('.toast.info');
@@ -1678,7 +1626,7 @@ def c10_noop_apply_is_info(t):
     time.sleep(0.8)
     gone = js(t, "return !document.querySelector('.toast.info')")
     ok = ok and gone
-    record("C10 no-op Apply is an info toast (#132)", ok, f"{rep} cleared-on-next-action={gone}")
+    record("C10 no-op Accept is an info toast (#132)", ok, f"{rep} cleared-on-next-action={gone}")
 
 
 def c11_merge_focuses_target(t):
@@ -5842,11 +5790,11 @@ def c51_scope_switch_keeps_typed_fields(t):
            f"card={st2['cardActive']} sel={st2['selActive']}")
 
 
-def c52_staged_desc_prefills_reopened_dialog(t):
-    """#199 (§4.24): the prefill is what the card SHOWS — the staged
-    overlay over the committed value. Stage a description via Apply,
-    reopen the Edit dialog on the same card: the field opens with the
-    STAGED value (the append loop), not the committed one."""
+def c52_committed_desc_prefills_reopened_dialog(t):
+    """#199 (§4.24 → v27.0/#396): the prefill is what the card SHOWS —
+    the committed value (there is no staged overlay anymore). Commit a
+    description via the dialog's Accept, reopen the Edit dialog on the
+    same card: the field opens with the COMMITTED value."""
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -5863,13 +5811,13 @@ def c52_staged_desc_prefills_reopened_dialog(t):
       return null;
     """)
     if pick is None:
-        record("C52 staged desc prefills the reopened dialog (#199)", True,
+        record("C52 committed desc prefills the reopened dialog (#199)", True,
                "need a provisional face of a filed person — vacuous")
         return
     row = next((e for e in t.find_elements(By.CSS_SELECTOR, ".tree-person")
                 if e.find_element(By.CSS_SELECTOR, ".tree-name").text.strip() == pick["name"]), None)
     if row is None:
-        record("C52 staged desc prefills the reopened dialog (#199)", False, "person row not in the tree")
+        record("C52 committed desc prefills the reopened dialog (#199)", False, "person row not in the tree")
         return
     row.click()
     time.sleep(0.8)
@@ -5899,34 +5847,34 @@ def c52_staged_desc_prefills_reopened_dialog(t):
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid']}']").click()
     time.sleep(0.5)
     if not open_dialog(pick["fid"]):
-        record("C52 staged desc prefills the reopened dialog (#199)", False, "dialog did not open")
+        record("C52 committed desc prefills the reopened dialog (#199)", False, "dialog did not open")
         return
     time.sleep(0.6)
     d0 = js(t, "return document.querySelector('.edit-dialog .input-desc')?.value ?? null")
-    set_desc("zz-staged")
-    applied = js(t, r"""
+    set_desc("zz-committed")
+    accepted = js(t, r"""
       const b = [...document.querySelectorAll('.edit-dialog .dialog-actions button')]
-        .find(x => x.textContent.trim() === 'Apply');
+        .find(x => x.textContent.trim() === 'Accept');
       if (!b) return false;
       b.click();
       return true;
     """)
-    time.sleep(0.8)
+    time.sleep(1.2)
     closed = not js(t, "return !!document.querySelector('.edit-dialog')")
-    if not (applied and closed):
-        record("C52 staged desc prefills the reopened dialog (#199)", False,
-               f"Apply failed (applied={applied} closed={closed})")
+    if not (accepted and closed):
+        record("C52 committed desc prefills the reopened dialog (#199)", False,
+               f"Accept failed (accepted={accepted} closed={closed})")
         return
     if not open_dialog(pick["fid"]):
-        record("C52 staged desc prefills the reopened dialog (#199)", False, "reopen failed")
+        record("C52 committed desc prefills the reopened dialog (#199)", False, "reopen failed")
         return
     time.sleep(0.6)
     d1 = js(t, "return document.querySelector('.edit-dialog .input-desc')?.value ?? null")
-    ok = (d0 == pick["d1"] and d1 == "zz-staged")
+    ok = (d0 == pick["d1"] and d1 == "zz-committed")
     AC(t.driver).send_keys(Keys.ESCAPE).perform()
     time.sleep(0.4)
-    record("C52 staged desc prefills the reopened dialog (#199)", ok,
-           f"first open desc={d0!r} (committed {pick['d1']!r}); reopened desc={d1!r} (want 'zz-staged')")
+    record("C52 committed desc prefills the reopened dialog (#199)", ok,
+           f"first open desc={d0!r} (committed {pick['d1']!r}); reopened desc={d1!r} (want 'zz-committed')")
 
 
 def c53_header_logo_and_favicon(t):
@@ -6060,16 +6008,16 @@ def c54_no_refs_in_ui_strings(t):
         scan("merge-similar dialog")
         close_overlay()
 
-    # the Edit dialog, then a no-op toast from its Apply
+    # the Edit dialog, then a no-op toast from its Accept
     edits = t.find_elements(By.CSS_SELECTOR, ".face-card .card-edit")
     if edits:
         edits[0].click()
         time.sleep(0.6)
         scan("edit dialog")
-        applies = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-                   if b.text.strip() == "Apply"]
-        if applies:
-            applies[0].click()
+        accepts = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
+                   if b.text.strip() == "Accept"]
+        if accepts:
+            accepts[0].click()
             time.sleep(0.8)
             scan("no-op toast")
         close_overlay()
@@ -7738,12 +7686,11 @@ def c72_edit_accept_typed_text(t):
     [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
      if b.text.strip() == "Accept"][0].click()
     time.sleep(1.2)
-    strip = strip_text(t)
     f = face_by_id(t, fid)
     dlg = dialog_open(t)
-    ok = (strip == "no strip" and committed(t, fid, "C72 Accept") and not dlg)
+    ok = (committed(t, fid, "C72 Accept") and not dlg)
     record("C72 Edit Accept commits typed text (#307)", ok,
-           f"strip={strip!r} dlg_open={dlg} face {fid} -> "
+           f"dlg_open={dlg} face {fid} -> "
            f"{f and (f['status'], f['person'])}")
 
 
@@ -8994,7 +8941,7 @@ def main():
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
-    for fn in (r1_layout, r2_toggle_perf, c1_enter_stages_then_commits, c2_a_key_stages_then_commits, c3_bar_accept_commits, c4_noop_apply_feedback, c5_q4_stage_model, c6_esc_ordering, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_apply_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_staged_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_bar_accept_selection_over_stage, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_step_from_empty_state, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_staged_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
+    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_step_from_empty_state, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
       c63_rolls_image_stepping, c64_roll_branch_reimport_recursive, c65_person_pane_merge_similar,
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,

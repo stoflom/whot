@@ -2,20 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #259 — the commit engine's pure core (commit.ts), co-tested like
-// stage.ts / reviewFlow.ts: the #77 op routing (what one staged op
+// stage.ts / reviewFlow.ts: the #77 op routing (what one field stage
 // becomes, in call order — including the batch grouping: one distinct
-// owner per group-only stage, one value per description command),
-// the whole-run plan (F5 gap-proof resume), the group-op owners, and
-// the accept routing / advance scope.
+// owner per group-only stage, one value per description command), the
+// direct-commit plan (v27.0/#396 — the claimed flag + the accept
+// scope), the group-op owners, and the accept routing / advance scope.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Face, Person } from "./api";
 import {
   ownersForGroupOps,
-  planCommit,
+  planEditCommit,
   planNoteOps,
   planStageOps,
-  remainingAfterFailure,
   reviewScope,
   routeAccept,
 } from "./commit";
@@ -132,52 +131,33 @@ describe("planStageOps (#259) — the #77 routing, in call order", () => {
   });
 });
 
-describe("planCommit (#259) — the whole-run plan", () => {
+describe("planEditCommit (#259, v27.0/#396) — the direct-commit plan", () => {
   const A = { faceIds: [1, 2] };
   const B = { faceIds: [2, 3], desc: "x" };
 
-  it("no staged ops and no group edits = no run at all", () => {
-    expect(planCommit([], undefined, undefined)).toBeNull();
-    expect(planCommit([], [], [])).toBeNull();
+  it("no field stages: the run still accepts its scope (§4.30)", () => {
+    const plan = planEditCommit([], [5]);
+    expect(plan.union).toEqual([]);
+    expect(plan.acceptScope).toEqual([5]);
+    expect(plan.claimed).toBe(false);
   });
 
-  it("#181: a list-only Accept (group edits only) still runs", () => {
-    const plan = planCommit([], undefined, [{ from: "a", to: "b" }]);
-    expect(plan).not.toBeNull();
-    expect(plan!.opsLive).toBe(true);
-    expect(plan!.union).toEqual([]);
-  });
-
-  it("the staged union dedups ops that overlap faces", () => {
-    const plan = planCommit([A, B], undefined, undefined);
-    expect(plan!.union).toEqual([1, 2, 3]);
-    expect(plan!.acceptScope).toEqual([1, 2, 3]); // empty acceptIds ⇒ the union
+  it("the staged union dedups stages that overlap faces", () => {
+    const plan = planEditCommit([A, B], undefined);
+    expect(plan.union).toEqual([1, 2, 3]);
+    expect(plan.acceptScope).toEqual([1, 2, 3]); // empty acceptIds ⇒ the union
   });
 
   it("the caller's displayed scope wins when non-empty (#166)", () => {
-    expect(planCommit([A], [5], undefined)!.acceptScope).toEqual([5]);
-    expect(planCommit([A], [], undefined)!.acceptScope).toEqual([1, 2]); // empty ⇒ fallback
+    expect(planEditCommit([A], [5]).acceptScope).toEqual([5]);
+    expect(planEditCommit([A], []).acceptScope).toEqual([1, 2]); // empty ⇒ fallback
   });
 
-  it("claimed = some staged op carries a NAME (rejected faces are already claimed, §4.35)", () => {
-    expect(planCommit([B], undefined, undefined)!.claimed).toBe(false);
-    expect(planCommit([{ ...B, name: " Alice " }], undefined, undefined)!.claimed).toBe(true);
+  it("claimed = some stage carries a NAME (rejected faces are already claimed, §4.35)", () => {
+    expect(planEditCommit([B], undefined).claimed).toBe(false);
+    expect(planEditCommit([{ ...B, name: " Alice " }], undefined).claimed).toBe(true);
     // whitespace-only name claims nothing
-    expect(planCommit([{ ...B, name: "  " }], undefined, undefined)!.claimed).toBe(false);
-  });
-});
-
-describe("remainingAfterFailure (#259) — the F5 gap-proof resume", () => {
-  const all = [{ faceIds: [1] }, { faceIds: [2] }, { faceIds: [3] }];
-  it("the failed op AND everything after stays staged and retryable", () => {
-    expect(remainingAfterFailure(all, 1)).toEqual([
-      { faceIds: [2] },
-      { faceIds: [3] },
-    ]);
-    // nothing applied yet ⇒ the whole set stays
-    expect(remainingAfterFailure(all, 0)).toEqual(all);
-    // all ops applied ⇒ nothing stays staged
-    expect(remainingAfterFailure(all, 3)).toEqual([]);
+    expect(planEditCommit([{ ...B, name: "  " }], undefined).claimed).toBe(false);
   });
 });
 

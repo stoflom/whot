@@ -17,7 +17,6 @@ import { useCallback, useRef, useState } from "react";
 import * as api from "./api";
 import type { Face } from "./api";
 import { faceDragPayload } from "./faceDrop";
-import type { StagedEntry } from "./stage";
 
 export interface FaceDrag {
   /** the live payload (state view — drives the grid + tree highlight) */
@@ -38,7 +37,6 @@ export interface FaceDrag {
 
 export function useFaceDrag(
   selRef: { readonly current: Set<number> },
-  stagedIdxRef: { readonly current: Map<number, StagedEntry> },
   /** #282: the id map BY REF — read at event time, never a dependency */
   facesByIdRef: { readonly current: Map<number, Face> },
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>,
@@ -74,11 +72,9 @@ export function useFaceDrag(
   const onFaceDragOver = useCallback(
     (id: number, e: React.DragEvent) => {
       if (!faceDragRef.current) return;
-      // #136: the copy source is what the card SHOWS — a live staged
-      // value when one is staged on it, else the committed one (#224:
-      // an O(1) index read)
-      const staged = stagedIdxRef.current.get(id);
-      const desc = (staged?.desc ?? facesByIdRef.current.get(id)?.description ?? "").trim();
+      // #136: the copy source is what the card SHOWS — v27.0 (#396):
+      // the committed description (there is no staged overlay)
+      const desc = (facesByIdRef.current.get(id)?.description ?? "").trim();
       if (!desc) return; // nothing to copy — not a target (Q3)
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
@@ -87,7 +83,7 @@ export function useFaceDrag(
         setFaceDropTarget(id);
       }
     },
-    [stagedIdxRef, facesByIdRef]
+    [facesByIdRef]
   );
 
   const onFaceDragLeave = useCallback(
@@ -107,8 +103,7 @@ export function useFaceDrag(
       const payload = faceDragRef.current;
       clearFaceDrag();
       if (!payload) return;
-      const staged = stagedIdxRef.current.get(id); // #224: O(1) lookup
-      const desc = (staged?.desc ?? facesByIdRef.current.get(id)?.description ?? "").trim();
+      const desc = (facesByIdRef.current.get(id)?.description ?? "").trim();
       if (!desc) return; // double guard — the browser would not have dropped
       const ids = payload.filter((x) => x !== id); // its own desc is a no-op
       if (ids.length === 0) return;
@@ -116,7 +111,7 @@ export function useFaceDrag(
       // #209: one batched command instead of one call per dragged face
       void mutate(() => api.setFaceDescriptions(ids, desc));
     },
-    [stagedIdxRef, facesByIdRef, mutate, clearFaceDrag]
+    [facesByIdRef, mutate, clearFaceDrag]
   );
 
   return {

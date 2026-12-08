@@ -14,7 +14,6 @@ import { render, cleanup, act } from "@testing-library/react";
 import { useFaceDrag, type FaceDrag } from "./useFaceDrag";
 import * as api from "./api";
 import type { Face } from "./api";
-import type { StagedEntry } from "./stage";
 
 vi.mock("./api", async (importOriginal) => {
   const mod = (await importOriginal()) as typeof api;
@@ -74,16 +73,14 @@ let live: FaceDrag | null = null;
 
 function Probe({
   selRef,
-  stagedIdxRef,
   facesByIdRef,
   mutate,
 }: {
   selRef: { current: Set<number> };
-  stagedIdxRef: { current: Map<number, StagedEntry> };
   facesByIdRef: { current: Map<number, Face> };
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
 }) {
-  live = useFaceDrag(selRef, stagedIdxRef, facesByIdRef, mutate);
+  live = useFaceDrag(selRef, facesByIdRef, mutate);
   return (
     <div
       data-testid="probe"
@@ -95,22 +92,15 @@ function Probe({
 
 const mount = (over?: {
   sel?: number[];
-  staged?: Map<number, StagedEntry>;
   facesById?: Map<number, Face>;
 }) => {
   const selRef = { current: new Set(over?.sel ?? []) };
-  const stagedIdxRef = { current: over?.staged ?? new Map<number, StagedEntry>() };
   const facesByIdRef = { current: over?.facesById ?? FACES };
   const mutate = vi.fn(async (_fn: () => Promise<unknown>, _clearSel?: boolean) => true);
   const utils = render(
-    <Probe
-      selRef={selRef}
-      stagedIdxRef={stagedIdxRef}
-      facesByIdRef={facesByIdRef}
-      mutate={mutate}
-    />
+    <Probe selRef={selRef} facesByIdRef={facesByIdRef} mutate={mutate} />
   );
-  return { utils, selRef, stagedIdxRef, facesByIdRef, mutate, m: () => live! };
+  return { utils, selRef, facesByIdRef, mutate, m: () => live! };
 };
 
 describe("useFaceDrag (#260) — the payload (rule 34)", () => {
@@ -156,7 +146,7 @@ describe("useFaceDrag (#260) — the drop-target highlight (#136)", () => {
     expect(utils.getByTestId("probe").getAttribute("data-target")).toBe("");
   });
 
-  it("over a card with no (staged or committed) description is NOT a target (Q3)", () => {
+  it("over a card with no committed description is NOT a target (Q3)", () => {
     const { utils, m } = mount({ sel: [1] });
     act(() => m().onFaceDragStart(1, makeDragEvent()));
     const e = makeDragEvent();
@@ -166,17 +156,14 @@ describe("useFaceDrag (#260) — the drop-target highlight (#136)", () => {
     expect(utils.getByTestId("probe").getAttribute("data-target")).toBe("");
   });
 
-  it("a staged description is the copy source (what the card SHOWS, #224)", () => {
-    const { utils, m, stagedIdxRef } = mount({ sel: [1] });
-    stagedIdxRef.current = new Map<number, StagedEntry>([
-      [2, { desc: "staged", src: {} }],
-    ]);
-    act(() => m().onFaceDragStart(1, makeDragEvent()));
+  it("a committed description is the copy source (what the card SHOWS, #224)", () => {
+    const { utils, m } = mount({ sel: [2] });
+    act(() => m().onFaceDragStart(2, makeDragEvent()));
     const e = makeDragEvent();
-    act(() => m().onFaceDragOver(2, e));
+    act(() => m().onFaceDragOver(1, e)); // card 1 SHOWS "committed desc"
     expect(e.preventDefault).toHaveBeenCalledTimes(1);
     expect(e.dataTransfer.dropEffect).toBe("move");
-    expect(utils.getByTestId("probe").getAttribute("data-target")).toBe("2");
+    expect(utils.getByTestId("probe").getAttribute("data-target")).toBe("1");
   });
 
   it("over the SAME target does not churn state", () => {

@@ -12,7 +12,6 @@ import type { Face, Person } from "../api";
 import type { GridWindow } from "../gridMount";
 import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
-import { stagedFieldsForSectionIndex, type StagedEntry } from "../stage";
 
 export interface Section {
   key: string;
@@ -32,9 +31,6 @@ export interface Section {
 interface GridShared {
   faces: Map<number, Face>;
   persons: Map<number, Person>;
-  /** #101/#123 + #224: the live pending set indexed per face — the
-      staged fields previewing on cards/labels are map reads, not scans */
-  stageIdx: Map<number, StagedEntry>;
   primaryFaceId: number | null;
   onOpen: (id: number) => void;
   /** right-click menu on face tiles (#32) */
@@ -92,17 +88,6 @@ interface GridProps extends GridShared {
   onMeasure?: (key: string, px: number) => void;
 }
 
-/** #109 + #224: a stable identity for "which staged fields preview on
-    this section" — "" while no live pending set overlaps it, so only the
-    sections a set newly covers (or stops covering) change when it does.
-    The merge runs over the per-face index (one pass over the section's
-    ids) instead of scanning every op's face list per section. */
-function stagedKeyFor(idx: Map<number, StagedEntry>, ids: number[]): string {
-  if (idx.size === 0) return "";
-  const f = stagedFieldsForSectionIndex(idx, ids);
-  return Object.keys(f).length ? JSON.stringify(f) : "";
-}
-
 /** #283 (N8): the comparator's own props type — exported so the
     `sectionPropsEqual` contract is unit-testable at the component level
     (the #98/#222/#282 rules it encodes: a verdict delta that keeps every
@@ -121,8 +106,6 @@ export interface SectionViewProps {
       identical while its own in-flight set is unchanged, so memo()
       skips the whole section on an O(1) compare ("" = none) */
   inFlightSig: string;
-  /** #109: the staged fields previewing here ("" when none) */
-  stagedKey: string;
   /** #136 (rule 34): this section's hovered description-drop target —
       set only on the one section a drag hovers, stable `undefined`
       elsewhere, so a hover move re-renders one or two sections */
@@ -135,10 +118,8 @@ const SectionView = memo(
     selSig,
     inFlightSig,
     selSize,
-    stagedKey,
     faces,
     persons,
-    stageIdx,
     primaryFaceId,
     onOpen,
     onContextMenu,
@@ -179,19 +160,12 @@ const SectionView = memo(
       return s;
     }, [inFlightSig]);
     const groupInFlight = inFlightSig !== "";
-    // #101 (§4.24): labels, not inputs — a staged change previews on them.
-    // #109: decoded from the very key the memo compared — the data the
-    // comparator saw and the data the body renders are one and the same
-    const staged = useMemo(
-      () =>
-        stagedKey
-          ? (JSON.parse(stagedKey) as ReturnType<typeof stagedFieldsForSectionIndex>)
-          : ({} as ReturnType<typeof stagedFieldsForSectionIndex>),
-      [stagedKey]
-    );
-    const nameVal = staged.name ?? section.ruleDefaultName ?? "";
-    const groupVal = staged.group ?? section.ruleDefaultGroup ?? "";
-    const descVal = staged.desc ?? section.description ?? "";
+    // #101 (§4.24): labels, not inputs — v27.0 (#396): they show the
+    // COMMITTED values; a direct commit re-renders the section from the
+    // fresh snapshot
+    const nameVal = section.ruleDefaultName ?? "";
+    const groupVal = section.ruleDefaultGroup ?? "";
+    const descVal = section.description ?? "";
     // #120: the heading always sits on its own row above the card(s) —
     // the #108 compact one-row layout was withdrawn (a heading beside a
     // single card left a tall black column and read as broken).
@@ -213,35 +187,35 @@ const SectionView = memo(
             <span className="face-section-sub">{section.subtitle}</span>
           )}
           <span className="rule">
-            {/* #101 (§4.24): the heading edits via one dialog — the labels
-                show the current values (staged ones underlined) */}
+            {/* #101 (§4.24): the heading edits via one dialog — the
+                labels show the committed values (v27.0/#396: no staged
+                overlay) */}
             <span
-              className={`rule-label${staged.name != null ? " staged" : ""}${nameVal ? "" : " is-empty"}`}
+              className={`rule-label${nameVal ? "" : " is-empty"}`}
               title="Person name"
             >
               {nameVal || "–"}
             </span>
             <span
-              className={`rule-label${staged.group != null ? " staged" : ""}${groupVal ? "" : " is-empty"}`}
+              className={`rule-label${groupVal ? "" : " is-empty"}`}
               title="Group — set via Edit… (scope Group)"
             >
               {groupVal || "Friends|School"}
             </span>
             <span
-              className={`rule-label${staged.desc != null ? " staged" : ""}${descVal ? "" : " is-empty"}`}
+              className={`rule-label${descVal ? "" : " is-empty"}`}
               title="Description — set via Edit… (scope Group)"
             >
               {descVal || "description"}
             </span>
-            {/* #177/§4.42: accept/reject the whole group — stages
-                commit first on accept; titles stay reference-free
-                (§4.43). #101/§4.24: Edit… opens the dialog at scope
-                Group */}
+            {/* #177/§4.42: accept/reject the whole group; titles stay
+                reference-free (§4.43). #101/§4.24: Edit… opens the
+                dialog at scope Group */}
             <button
               className={`sec-accept${groupInFlight ? " in-flight" : ""}`}
               disabled={groupInFlight} // #234 (rule 45)
               onClick={() => onAcceptGroup(section.faceIds)}
-              title={`Accept all ${section.faceIds.length} face(s) of this group as-is — stages commit first`}
+              title={`Accept all ${section.faceIds.length} face(s) of this group as-is`}
             >
               ✓
             </button>
@@ -267,10 +241,6 @@ const SectionView = memo(
             const face = faces.get(id);
             if (!face) return null;
             const selected = sel.has(id);
-            // #224: this card's staged fields — one map read; passed as
-            // stable primitives so memo(FaceCard) holds for the cards an
-            // Apply does not touch
-            const staged = stageIdx.get(id);
             // #233 (§4.35 display rule): the card's group label shows the
             // person's REAL groups only — a status seat is never a real
             // group, so a seated person gets the empty hint
@@ -283,9 +253,6 @@ const SectionView = memo(
               <FaceCard
                 key={id}
                 face={face}
-                stagedName={staged?.name}
-                stagedGroup={staged?.group}
-                stagedDesc={staged?.desc}
                 selected={selected}
                 inFlight={inFlight.has(id)} // #234 (rule 45)
                 isPrimary={primaryFaceId === id}
@@ -320,11 +287,7 @@ const SectionView = memo(
   },
   // #109: identity-compare every prop — a card toggle re-renders only the
   // section whose selSig changed (plus the sections holding a selection
-  // when the count moves). `stageIdx` deliberately NOT compared: a
-  // stage's effect on a section is fully captured by its stagedKey (and
-  // the per-card primitives flow through the sections that re-render),
-  // so sections a stage does not cover keep their (equivalent) previous
-  // index prop
+  // when the count moves).
   // #283 (N8): exported for the component-level unit test (the verdict
   // delta rule — #222/#282 keep every handler identity stable, so an
   // untouched section's compare must hold across a delta)
@@ -341,7 +304,6 @@ export function sectionPropsEqual(
     a.section === b.section &&
     a.selSig === b.selSig &&
     a.inFlightSig === b.inFlightSig &&
-    a.stagedKey === b.stagedKey &&
     a.selSize === b.selSize &&
     a.faces === b.faces &&
     a.persons === b.persons &&
@@ -437,7 +399,6 @@ function FaceGrid({
                 selSig={selSig}
                 inFlightSig={inFlightSig}
                 selSize={selSig ? sel.size : undefined}
-                stagedKey={stagedKeyFor(shared.stageIdx, s.faceIds)}
                 descTargetId={descTargetId}
                 {...shared}
               />

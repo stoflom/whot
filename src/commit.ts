@@ -2,20 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // #101 (§4.24) + #259 — the commit engine's PURE core, co-tested like
-// stage.ts / reviewFlow.ts: what each staged op turns into (the #77
-// routing), what a whole commit run does at each step (plan, batch
-// grouping, the F5 mid-failure resume), and where an accept leaves the
-// context (the rejected-only gate + mode routing + the review advance).
+// stage.ts / reviewFlow.ts: what a commit's field ops turn into (the
+// #77 routing), the note/list-op resolution, and where an accept leaves
+// the context (the rejected-only gate + mode routing + the review
+// advance). v27.0 (#396): the staged preview is GONE — a commit run is
+// ONE dialog's direct write (planEditCommit), so the F5 mid-failure
+// resume is retired (there is no pending set to resume into; a failed
+// write surfaces its error toast and the user retries from the dialog).
 // The IPC execution (awaiting the api calls in plan order), the delta
 // flushing/applyDelta and the state transitions stay in App — this
 // module only decides; App does.
 
 import type { Delta, Face, Person } from "./api";
 import type { Stage } from "./stage";
-import type { GroupOp } from "./groupList";
 import type { Mode } from "./sections";
 
-/** one IPC action a staged op resolves to, in call order. `info` is
+/** one IPC action a field stage resolves to, in call order. `info` is
     the #165 defensive "nothing to group" branch — the executor
     surfaces it through the info toast and CONTINUES (the op's other
     fields still commit, exactly like the inline original). */
@@ -33,7 +35,7 @@ export interface NoteOp {
   note: string;
 }
 
-/** #77/#165 — the routing ONE staged op runs through:
+/** #77/#165 — the routing ONE field stage runs through:
     - a NAME stage always leads with assign_person (its group argument
       carries create / UnknownN-rename; an existing target person's
       group is never touched by assign_person, so an explicit group
@@ -89,46 +91,37 @@ export function planStageOps(
   return out;
 }
 
-/** #123/#166/#181 — what a WHOLE commit run does: null when there is
-    nothing to run at all (no staged ops, no group-LIST edits — the
-    #181 list-only Accept still runs: the membership edits commit even
-    when every field is untouched). `claimed` says a staged NAME
-    assignment already claimed rejected faces (§4.35 — the advance must
-    not trip the rejected-only guard on stale state); `acceptScope` is
-    the caller's DISPLAYED scope (bar/keys: selection or cursor-as-
-    target, dialog: its chosen scope) — the staged set supplies only the
-    edits; an empty scope falls back to the staged ids' union. */
-export interface CommitPlan {
-  opsLive: boolean;
+/** v27.0 (#396) — what ONE direct commit run accepts over: `claimed`
+    says a field stage already claimed rejected faces with a NAME
+    assignment (§4.35 — the advance must not trip the rejected-only
+    guard on stale state); `acceptScope` is the caller's DISPLAYED scope
+    (bar/keys: selection or cursor-as-target, dialog: its chosen scope)
+    — the field stages supply only the edits; an empty scope falls back
+    to the staged ids' union. A run with no field stages at all still
+    accepts its scope (§4.30 — "Accept with no changes still accepts
+    the scope"), and the caller raises the "nothing to apply" toast. */
+export interface EditCommitPlan {
   union: number[];
   claimed: boolean;
   acceptScope: number[];
 }
 
-export function planCommit(
-  all: Stage[],
+export function planEditCommit(
+  stages: Stage[],
   acceptIds: number[] | undefined,
-  groupOps: GroupOp[] | undefined,
-): CommitPlan | null {
-  const opsLive = (groupOps ?? []).length > 0;
-  if (all.length === 0 && !opsLive) return null;
-  // #139: the whole set stays staged until the commit lands — the old
-  // code wiped it before the first write, so a mid-commit failure
-  // silently discarded every not-yet-applied op (§4.24 'Accept commits
-  // every op'; Q3 text is never dropped silently)
-  const union = [...new Set(all.flatMap((o) => o.faceIds))];
+): EditCommitPlan {
+  const union = [...new Set(stages.flatMap((s) => s.faceIds))];
   return {
-    opsLive,
     union,
-    claimed: all.some((o) => (o.name ?? "").trim().length > 0),
+    claimed: stages.some((s) => (s.name ?? "").trim().length > 0),
     acceptScope: acceptIds && acceptIds.length > 0 ? acceptIds : union,
   };
 }
 
-/** #307 (v19.0) — the note ops of a commit run: the staged `note`
-    values resolved to per-person writes. Runs AFTER the field writes
-    (the same point the §4.38 group-list edits resolve their owners):
-    the staged deltas carry the fresh face→owner mapping, so a name
+/** #307 (v19.0) — the note ops of a commit run: the field stages'
+    `note` values resolved to per-person writes. Runs AFTER the field
+    writes (the same point the §4.38 group-list edits resolve their
+    owners): the commit deltas carry the fresh face→owner mapping, so a name
     assignment in the same run lands the note on the surviving/created
     person. Later stages win per person (the labels' later-ops-wins
     merge); the add-mode expansion is per person:
@@ -180,17 +173,8 @@ export function planNoteOps(
   });
 }
 
-/** F5 — the gap-proof mid-set failure: the applied prefix (ops
-    1..done−1) is in; the failed op AND everything after it stays
-    staged and retryable (Accept again re-runs the idempotent field
-    writes and continues from here). Pure so the exact resume list is
-    pinned by a test. */
-export function remainingAfterFailure(all: Stage[], done: number): Stage[] {
-  return all.slice(done);
-}
-
 /** #181 — the owners for the dialog's group-LIST edits: from the
-    staged deltas FIRST (fresh, the #219 face→owner mapping carried
+    commit deltas FIRST (fresh, the #219 face→owner mapping carried
     through the claim/merge moves), falling back to the pre-existing
     snapshot for untouched faces. One owner per DISTINCT person; the
     per-person-independent commands then run once per op over them all

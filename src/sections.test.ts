@@ -9,16 +9,16 @@
 //   §4.9   the person view in both cluster-group modes (all of the
 //          person's faces; the Rejected section always renders)
 //   §4.35  the rejected section + the system person's empty rule default
-//   #155   the staged (§4.24) description drives the Description regroup
 // #389 (v26.0, §4.10): the status filter is TREE-LOCAL — no derivation
 // here takes a filter any more; the cases that pinned the global
 // filter's variants are retired or re-pinned to the new contract.
+// v27.0 (#396): the staged (§4.24) description preview is GONE — the
+// Description regroup reads the COMMITTED descriptions only.
 import { describe, expect, it } from "vitest";
 import { buildSections, personFaceList, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
 import type { AppearanceGroup, Face, ImageRow, Person, Snapshot } from "./api";
-import { indexStagedSet } from "./stage";
 
 let nextId = 100;
 
@@ -121,7 +121,6 @@ function build(over: Partial<SectionInputs> = {}) {
     selectedPerson: null,
     clusters: null,
     clusterGroup: "accuracy",
-    stagedIdx: new Map(),
     snap: snap(personsFixture, facesFixture),
     facesById: new Map(facesFixture.map((f) => [f.id, f])),
     // the §4.24 branch only matters inside this suite when imageId is set;
@@ -362,8 +361,8 @@ describe("person view — accuracy mode (§4.9)", () => {
   });
 });
 
-describe("person view — description mode (§4.9, #155)", () => {
-  it("one section per distinct description; faces group under the STAGED description when one is live", () => {
+describe("person view — description mode (§4.9)", () => {
+  it("one section per distinct COMMITTED description (v27.0/#396: no staged overlay)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 }, ["Friends"])],
       [
@@ -373,29 +372,20 @@ describe("person view — description mode (§4.9, #155)", () => {
         face({ id: 14, person: 1, status: "provisional", desc: null, state: "discarded" }),
       ],
     );
-    // a live stage moves face 12 into "hat" (Apply = screen preview, §4.24)
     const out = build({
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
       clusterGroup: "description",
-      stagedIdx: indexStagedSet([{ faceIds: [12], desc: "hat" }]),
     });
     expect(out.map((x) => [x.title, x.faceIds])).toEqual([
-      ["hat", [11, 12]],
+      ["hat", [11]],
       ["beard|glasses", [13]],
+      ["(no description)", [12]],
     ]);
     // rule defaults carry the person + their real group path (#153)
     expect(out[0].ruleDefaultName).toBe("Anna");
     expect(out[0].ruleDefaultGroup).toBe("Friends");
-    // no pending stage: 12 is its own "(no description)" section
-    const bare = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusterGroup: "description",
-    });
-    expect(bare.map((x) => x.title)).toEqual(["hat", "beard|glasses", "(no description)"]);
   });
 
   it("rejected and discarded faces never reach the Description grouping (the Rejected section ALWAYS carries them — #389, decision 6)", () => {

@@ -13,7 +13,6 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { fireEvent, render, cleanup } from "@testing-library/react";
 import { useAppKeys, type AppKeysInput, type AppKeysInternals } from "./appKeys";
 import type { Section } from "./components/FaceGrid";
-import type { Stage } from "./stage";
 
 const SECTION: Section = { key: "k1", title: "t", faceIds: [1, 2, 3] };
 
@@ -29,7 +28,6 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   toggle: vi.fn(),
   toggleMany: vi.fn(),
   changeSel: vi.fn(),
-  commitPending: vi.fn(),
   acceptAndNext: vi.fn(),
   doReject: vi.fn(),
   stepPerson: vi.fn(),
@@ -41,11 +39,8 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
 const makeInternals = (
   over: Partial<AppKeysInternals> = {}
 ): AppKeysInternals => ({
-  contextConfirmRef: { current: null },
-  pendingRef: { current: [] as Stage[] },
   hoverRef: { current: null },
   lastSelRef: { current: null },
-  clearPending: vi.fn(),
   closeSplit: vi.fn(),
   ...over,
 });
@@ -106,21 +101,6 @@ describe("useAppKeys (#258) — the guard bails", () => {
     expect(input.toggle).not.toHaveBeenCalled();
     expect(input.stepPerson).not.toHaveBeenCalled();
   });
-
-  it("bails behind a queued/open Q4 dialog (#187 — the stale-count window)", () => {
-    const { input } = mount({
-      internals: {
-        contextConfirmRef: { current: { fn: () => {} } },
-        pendingRef: { current: [{ stage: true } as unknown as Stage] },
-      },
-    });
-    key(document.body, "a");
-    key(document.body, "r");
-    key(document.body, "ArrowRight");
-    expect(input.acceptAndNext).not.toHaveBeenCalled();
-    expect(input.doReject).not.toHaveBeenCalled();
-    expect(input.stepPerson).not.toHaveBeenCalled();
-  });
 });
 
 describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
@@ -171,20 +151,10 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     expect(internals.hoverRef.current).toBe(7);
   });
 
-  it("'a' accepts the selection through acceptAndNext (no pending set)", () => {
+  it("'a' accepts the selection through acceptAndNext (v27.0/#396: one commit level)", () => {
     const { input } = mount();
     key(document.body, "a");
     expect(input.acceptAndNext).toHaveBeenCalledWith([5]);
-    expect(input.commitPending).not.toHaveBeenCalled();
-  });
-
-  it("'a' with a live pending set commits the stage, then accepts the scope (#166)", () => {
-    const { input } = mount({
-      internals: { pendingRef: { current: [{ stage: true } as unknown as Stage] } },
-    });
-    key(document.body, "a");
-    expect(input.commitPending).toHaveBeenCalledTimes(1);
-    expect(input.acceptAndNext).not.toHaveBeenCalled();
   });
 
   it("Enter in review mode accepts & next (#96); outside review it is inert", () => {
@@ -237,38 +207,7 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
 describe("useAppKeys (#258) — the Esc stack (Q8)", () => {
   afterEach(cleanup);
 
-  it("a live pending stage undoes (the whole set drops, #123) — not while typing", () => {
-    const clearPending = vi.fn();
-    const { internals } = mount({
-      internals: {
-        pendingRef: { current: [{ stage: true } as unknown as Stage] },
-        clearPending,
-      },
-    });
-    key(document.body, "Escape");
-    expect(clearPending).toHaveBeenCalledTimes(1);
-    clearPending.mockClear();
-    const field = document.createElement("input");
-    document.body.appendChild(field);
-    key(field, "Escape");
-    expect(clearPending).not.toHaveBeenCalled(); // Esc cancels the field itself
-    expect(internals.contextConfirmRef.current).toBeNull();
-  });
-
-  it("a queued Q4 dialog owns Esc first (#187)", () => {
-    const clearPending = vi.fn();
-    mount({
-      internals: {
-        pendingRef: { current: [{ stage: true } as unknown as Stage] },
-        contextConfirmRef: { current: { fn: () => {} } },
-        clearPending,
-      },
-    });
-    key(document.body, "Escape");
-    expect(clearPending).not.toHaveBeenCalled();
-  });
-
-  it("with no pending stage, Esc closes the image split (#25)", () => {
+  it("Esc closes the image split (#25)", () => {
     const closeSplit = vi.fn();
     mount({
       input: { splitImageId: 3 },
@@ -276,6 +215,18 @@ describe("useAppKeys (#258) — the Esc stack (Q8)", () => {
     });
     key(document.body, "Escape");
     expect(closeSplit).toHaveBeenCalledTimes(1);
+  });
+
+  it("while typing, Esc cancels the field itself — never the split (v27.0/#396)", () => {
+    const closeSplit = vi.fn();
+    mount({
+      input: { splitImageId: 3 },
+      internals: { closeSplit },
+    });
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    key(field, "Escape");
+    expect(closeSplit).not.toHaveBeenCalled();
   });
 
   it("behind an overlay the Esc stack resigns (the dialog owns Esc)", () => {
