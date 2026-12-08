@@ -145,6 +145,43 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(len(data["pins"]), 1)
         self.assertEqual(data["pins"][0]["group"], "glasses")
 
+    def test_export_excludes_discarded_faces_397(self):
+        """#397/§4.58 — Delete is permanent: a discarded face (and any
+        pin on it) must never reach the export, so export → recreate →
+        restore cannot resurrect it. Without the state filter the face
+        slips through (discarded faces are `rejected`, so the
+        decision filter keeps it) and comes back as an ordinary face.
+        """
+        con = sqlite3.connect(self.old)
+        con.execute("INSERT INTO persons(id, name, state, created_at) "
+                    "VALUES (10, 'Rejected10', 'created', ?)", (NOW,))
+        con.execute("INSERT INTO person_groups(person_id, path) VALUES (10, 'Rejected')")
+        # the Delete action's shape: re-home onto RejectedN, then discard
+        con.execute("UPDATE faces SET person_id = 10, state = 'discarded' "
+                    "WHERE id = 3")
+        con.execute("INSERT INTO person_refcrops(person_id, face_id, description, "
+                    "pinned, seq) VALUES (10, 3, 'gone', 1, 1)")
+        con.commit()
+        con.close()
+
+        data = ansi.do_export(self.old)
+        rects = {(f["x"], f["y"]) for f in data["faces"]}
+        self.assertNotIn((80, 5), rects, "the discarded face must not export")
+        self.assertEqual(len(data["faces"]), 3, "faces 1, 2 and 4 keep their decisions")
+        self.assertNotIn((80, 5), {(p["x"], p["y"]) for p in data["pins"]},
+                         "a pin on a discarded face must not export")
+        self.assertEqual(len(data["pins"]), 1, "the Alice pin survives")
+
+        # the full round trip: the discarded verdict is never re-applied,
+        # and the position stays whatever the re-import left there
+        stats = ansi.do_restore(data, self.new)
+        self.assertEqual(stats["unmatched_faces"], 0)
+        con = sqlite3.connect(self.new)
+        row = con.execute("SELECT link_status, state FROM faces WHERE x = 80 AND y = 5").fetchone()
+        con.close()
+        self.assertEqual(row, ("provisional", "detected"),
+                         "the discarded face is not resurrected as a verdict")
+
     def test_restore_reapplies_everything(self):
         stats = ansi.do_restore(ansi.do_export(self.old), self.new)
         self.assertEqual(stats["unmatched_faces"], 0)

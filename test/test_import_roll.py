@@ -240,7 +240,7 @@ class SchemaCheckTest(unittest.TestCase):
 CORPUS_DDL = """
 CREATE TABLE persons (id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INT, link_status TEXT,
-                    description TEXT);
+                    description TEXT, state TEXT DEFAULT 'detected');
 CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
                               created_at TEXT);
 """
@@ -249,8 +249,8 @@ CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
 def _seed_corpus(con: sqlite3.Connection) -> None:
     """Alice: face 1 = 'beard' vectors, face 2 = no-description vectors."""
     con.execute("INSERT INTO persons VALUES (1, 'Alice')")
-    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard')")
-    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL)")
+    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard', 'detected')")
+    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL, 'detected')")
     for fid, v in ((1, vec(1.0, 0.0, 0.0, 0.0)), (2, vec(0.0, 1.0, 0.0, 0.0))):
         con.execute(
             "INSERT INTO face_embeddings VALUES (?, ?, 4, ?, ?)",
@@ -277,6 +277,21 @@ class AppearanceCorpusTest(unittest.TestCase):
         self.assertEqual((got.person_id, got.description), (1, "beard"))
         got = ir.associate([det(vec(0.1, 1.0, 0.0, 0.0))], corpus, [], 0.4)[0][1]
         self.assertEqual((got.person_id, got.description), (1, ""))
+
+    def test_discarded_faces_never_teach_397(self):
+        """#397/§4.58 — a discarded (Deleted) face is garbage: its vector
+        must not enter the matching corpus, even though it is confirmed.
+        The filter is explicit in the query, not just implied by the
+        discarded-implies-rejected invariant."""
+        con = self._con()
+        # a discarded face in its own appearance group ('hats') — if it
+        # leaked into the corpus it would add a third stub
+        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'hats', 'discarded')")
+        con.execute("INSERT INTO face_embeddings VALUES (3, ?, 4, ?, 't')",
+                    (ir.MODEL_TAG, vec(2.0, 0.0, 0.0, 0.0).astype("<f4").tobytes()))
+        stubs = ir.load_known_corpus(con)
+        self.assertEqual(len(stubs), 2, "the discarded face adds no stub")
+        self.assertNotIn("hats", {s.description for s in stubs})
 
     def test_store_image_inherits_seq_and_label(self):
         """End-to-end: matched face is inserted with the inherited

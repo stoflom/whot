@@ -448,6 +448,7 @@ def load_known_corpus(con: sqlite3.Connection) -> list[PersonStub]:
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE f.link_status = 'confirmed' AND p.name NOT LIKE 'Unknown%'
+           AND f.state != 'discarded'   -- §4.58: garbage never teaches (#397)
          ORDER BY f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}
@@ -470,6 +471,7 @@ def load_unknown_corpus(con: sqlite3.Connection) -> list[PersonStub]:
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE p.name LIKE 'Unknown%' AND f.link_status != 'rejected'
+           AND f.state != 'discarded'   -- §4.58: explicit, not just implied by rejected (#397)
          ORDER BY f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}

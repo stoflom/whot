@@ -223,12 +223,17 @@ def do_export(db: Path) -> dict:
             "primary_pinned": prim_pinned,
         })
 
-    # every face with a user decision (defaults are reproduced by re-import)
+    # every face with a user decision (defaults are reproduced by re-import).
+    # #397/§4.58: discarded faces NEVER export — Delete is permanent, so
+    # export → recreate → restore must not resurrect them (a discarded
+    # face is `rejected`, so the decision filter alone would let it slip
+    # through and come back as an ordinary detected face).
     faces = []
     for h, x, y, w, hh, pname, status, desc, seq in con.execute(
         "SELECT i.content_hash, f.x, f.y, f.w, f.h, p.name, f.link_status, "
         "       f.description, f.seq FROM faces f "
-        "JOIN images i ON i.id = f.image_id LEFT JOIN persons p ON p.id = f.person_id"
+        "JOIN images i ON i.id = f.image_id LEFT JOIN persons p ON p.id = f.person_id "
+        "WHERE f.state != 'discarded'"
     ):
         if status != "provisional" or desc is not None or is_known(pname):
             faces.append({"hash": h, "x": x, "y": y, "w": w, "h": hh,
@@ -244,14 +249,14 @@ def do_export(db: Path) -> dict:
             "SELECT i.content_hash, f.x, f.y, f.w, f.h, p.name, pr.description "
             "FROM person_refcrops pr JOIN faces f ON f.id = pr.face_id "
             "JOIN images i ON i.id = f.image_id JOIN persons p ON p.id = pr.person_id "
-            "WHERE pr.pinned = 1").fetchall()
+            "WHERE pr.pinned = 1 AND f.state != 'discarded'").fetchall()  # §4.58
         strip_prefix = False
     else:
         pin_rows = con.execute(
             "SELECT i.content_hash, f.x, f.y, f.w, f.h, p.name, pr.description "
             "FROM person_refcrops pr JOIN faces f ON f.id = pr.face_id "
             "JOIN images i ON i.id = f.image_id JOIN persons p ON p.id = pr.person_id "
-            "WHERE pr.description LIKE 'pin:%'").fetchall()
+            "WHERE pr.description LIKE 'pin:%' AND f.state != 'discarded'").fetchall()  # §4.58
         strip_prefix = True
     for h, x, y, w, hh, pname, group in pin_rows:
         if not is_known(pname):
