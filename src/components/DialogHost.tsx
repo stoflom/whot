@@ -238,7 +238,10 @@ export default function DialogHost(p: Props) {
                 : r.scope === "group"
                   ? edit.group
                   : [...selRef.current];
-            setEdit(null);
+            // #398 (§4.24): a field's {Enter} commits and KEEPS the
+            // dialog open (the prefills rebase once the commit's deltas
+            // render — commitEdit signals it); the Accept button closes
+            if (!r.stay) setEdit(null);
             // #231/#263 (§4.24): a `|` add-mode description expands per
             // face against its COMMITTED value (v27.0/#396: there is no
             // staged overlay anymore); faces the add leaves unchanged

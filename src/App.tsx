@@ -402,6 +402,13 @@ export default function App() {
   } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
+  // #398 (§4.24): the accept-but-stay-open rebase — {Enter} in an edit
+  // dialog field commits and KEEPS the dialog open; the tick signals
+  // the effect below to re-base the dialog's prefills on the committed
+  // state once the commit's deltas have rendered (the refs are fresh
+  // by the time effects run). The Accept button closes the dialog, so
+  // the rebase is a no-op there (edit is null)
+  const [rebaseTick, setRebaseTick] = useState(0);
   // #132 (§4.26): guidance/info — expected no-ops, quiet toast, no Copy,
   // auto-goes-away on the next user action (any click or keystroke)
   const [info, setInfo] = useState<string | null>(null);
@@ -2430,12 +2437,40 @@ export default function App() {
         if (st != null && st.faceIds[0] != null) setRevealFace(st.faceIds[0]);
       }
       await acceptAndNext(acceptScope, claimed);
+      // #398 (§4.24): signal the stay-open rebase — the effect below
+      // recomputes the (still-mounted) dialog's prefills from the fresh
+      // snapshot; a no-op when the dialog closed (the Accept button)
+      setRebaseTick((t) => t + 1);
     },
     // #334: refresh removed — the body only lands deltas locally (flush)
     // and through acceptAndNext's mutate
     [acceptAndNext, stageOps, applyDeltas, facesById, personsById,
      mode, clusterGroup]
   );
+
+  // #398 (§4.24): the accept-but-stay-open rebase. Runs after the render
+  // that landed the commit's deltas, so prefillFor reads the fresh
+  // faces/persons — the group prefill (and through it the group list)
+  // then reflects the person the scope just landed on. The dialog's own
+  // re-base effect (#197) picks the new prefills up and flows them into
+  // every field (the dialog reset its touched flags on the stay commit)
+  useEffect(() => {
+    if (rebaseTick === 0) return;
+    setEdit((prev) =>
+      prev == null
+        ? prev
+        : {
+            ...prev,
+            prefills: {
+              card: prefillFor(prev.card),
+              group: prefillFor(prev.group),
+              selection: prefillFor([...selRef.current]),
+            },
+          }
+    );
+    // #334: prefillFor/selRef are stable (useCallback [] / latest-value
+    // ref) — the tick is the only trigger
+  }, [rebaseTick, prefillFor, selRef]);
 
   // #177 (§4.42) — accept a scope EXACTLY like the bar accepts the
   // selection: the accept (+ the §4.30 advance in Review). v27.0

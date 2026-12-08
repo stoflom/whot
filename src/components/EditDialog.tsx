@@ -18,7 +18,10 @@ import type { Prefill, StageScope } from "../stage";
 // Card | Group | Selection scope selector. v27.0 (#396): the dialog
 // commits DIRECTLY to the DB — there is no Apply/staged-preview level
 // anymore; Accept writes the touched fields and accepts the chosen
-// scope (Enter = Accept, Esc = Cancel — discard). #124: Reject decides
+// scope. v27.0 (#398): {Enter} in a field is ACCEPT-BUT-STAY-OPEN —
+// it commits like Accept but keeps the dialog open and rebases the
+// prefills on the committed state (the power-user loop); the Accept
+// button still closes (Esc = Cancel — discard). #124: Reject decides
 // the scope immediately (a verdict, not a field edit). #307 (v19.0):
 // the buttons are blur-proof — clicking Accept acts as if Enter had
 // been pressed in the focused field first (preventDefault keeps the
@@ -34,6 +37,11 @@ export interface EditResult {
       committed by Accept with it (the name first, then the memberships
       on the surviving person) */
   groupOps: GroupOp[];
+  /** #398 (§4.24): true when the commit came from a field's {Enter}
+      (accept-but-stay-open — the dialog stays mounted and the prefills
+      rebase on the committed state); false for the Accept button,
+      which closes the dialog */
+  stay: boolean;
 }
 
 interface Props {
@@ -158,7 +166,11 @@ export default function EditDialog({
   // the blur-proof buttons never blur it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
 
-  const done = () => {
+  // #398 (§4.24): `stay` marks the accept-but-stay-open path (a field's
+  // {Enter}) — the dialog keeps its mounted fields and goes back to
+  // prefill-driven, so App's post-commit prefill rebase lands in every
+  // field; the Accept button commits with `stay=false` and closes
+  const done = (stay = false) => {
     const live = (
       el: HTMLInputElement | HTMLTextAreaElement | null,
       v: string,
@@ -183,7 +195,16 @@ export default function EditDialog({
         note: touched.note || nt.touched,
       },
       groupOps: flushed,
+      stay,
     });
+    if (stay) {
+      // the fields are committed — back to prefill-driven state so the
+      // rebased prefills (App refreshes them once the commit's deltas
+      // have rendered) flow into every field; the group list's staging
+      // is per name and starts over
+      setTouched({ name: false, group: false, desc: false, note: false });
+      setGroupOps([]);
+    }
   };
 
   return (
@@ -225,7 +246,7 @@ export default function EditDialog({
           <button
             className="ok"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={done}
+            onClick={() => done(false)}
           >
             Accept
           </button>
@@ -258,7 +279,7 @@ export default function EditDialog({
             placeholder={ph("name")}
             title="Person name — an existing person is the merge target; empty keeps the current name"
             onPick={() => setTouched((t) => ({ ...t, name: true }))}
-            onSubmit={done}
+            onSubmit={() => done(true)}
             onEscape={onCancel}
           />
         </label>
@@ -290,7 +311,7 @@ export default function EditDialog({
               options={pathOptions}
               placeholder={ph("group") ?? "ungrouped (empty)"}
               title="Group path — '|' separated; empty files the faces as ungrouped"
-              onSubmit={done}
+              onSubmit={() => done(true)}
               onEscape={onCancel}
             />
           </label>
@@ -321,7 +342,7 @@ export default function EditDialog({
             // would see onChange's already-updated state and lose the
             // typed prefix); descApplyPick swaps only the current token
             onPick={(o) => setDesc(descApplyPick(desc, o.value))}
-            onSubmit={done}
+            onSubmit={() => done(true)}
             onEscape={onCancel}
           />
         </label>

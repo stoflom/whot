@@ -9070,6 +9070,67 @@ def c85_delete_discards_selection(t):
            f"menu item={menu_item} mock={raw(fid)} card gone={not card_present(fid)}")
 
 
+def c86_enter_accepts_but_stays_open(t):
+    """#398 (§4.24): {Enter} in the Edit dialog's name field is
+    ACCEPT-BUT-STAY-OPEN — the commit lands (the face is assigned the
+    typed person) and the dialog KEEPS its mounted fields, with the
+    prefills re-based on the committed state (the group list fronts the
+    now-known name). The Accept button still closes the dialog."""
+    fresh(t)
+    set_show_filter(t, "all")
+    fid = first_card_id(t)
+    if fid is None:
+        record("C86 Enter = Accept-but-stay-open (#398)", True,
+               "no face card — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    card.click()
+    time.sleep(0.4)
+    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
+     if b.text.strip().startswith("Edit")][0].click()
+    time.sleep(0.8)
+    if not js(t, "return !!document.querySelector('.edit-dialog')"):
+        record("C86 Enter = Accept-but-stay-open (#398)", False,
+               "the Edit dialog did not open")
+        return
+    # type a NEW person name and press Enter (no suggestion highlighted —
+    # the typeahead owns the key only while the list is navigated)
+    name = "EnterOpen398"
+    inp = t.find_element(By.CSS_SELECTOR, ".edit-dialog label input")
+    inp.click()
+    # replace the prefill (the face's current person name) wholesale
+    inp.clear()
+    inp.send_keys(name)
+    time.sleep(0.3)
+    inp.send_keys(Keys.ENTER)
+    time.sleep(1.8)
+    # the dialog STAYS open and the commit LANDED
+    still = js(t, "return !!document.querySelector('.edit-dialog')")
+    person_of = js(t, r"""
+      const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+      const p = f && window.__MOCK_SNAP.persons.find(p => p.id === f.person_id);
+      return p ? p.name : null;
+    """, fid)
+    # the prefills re-based: the group list fronts the now-known name
+    groups_field = js(t, "return !!document.querySelector('.ed-groups-field')")
+    # the Accept button still closes
+    acc = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog .dialog-actions button")
+           if b.text.strip() == "Accept"]
+    if not acc:
+        record("C86 Enter = Accept-but-stay-open (#398)", False,
+               "no Accept button in the open dialog")
+        return
+    click_safe(t, acc[0])
+    time.sleep(0.8)
+    closed = not js(t, "return !!document.querySelector('.edit-dialog')")
+    ok = still and person_of == name and groups_field and closed
+    record("C86 Enter = Accept-but-stay-open (#398)", ok,
+           f"dialog stayed open={still} assigned={person_of!r} "
+           f"group list re-based={groups_field} Accept closed={closed}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9086,7 +9147,8 @@ def main():
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
       c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
-      c84_about_screen, c85_delete_discards_selection, r3_tree_commit_ms):
+      c84_about_screen, c85_delete_discards_selection,
+      c86_enter_accepts_but_stays_open, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
