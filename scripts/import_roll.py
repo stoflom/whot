@@ -610,11 +610,12 @@ def store_faces(con: sqlite3.Connection, image_id: int, pairs, unknowns, import_
         seq = assign_seq(con, person_id, stub.description)
         name = f"{stub.name}-{desc}-{seq}" if desc else f"{stub.name}-{seq}"
         cur = con.execute("""
-            INSERT INTO faces(image_id, x, y, w, h, person_id, link_status, state, origin,
+            INSERT INTO faces(image_id, x, y, w, h, person_id, provisional_person_id,
+                              link_status, state, origin,
                               description, name, seq, confidence, preview, detected_in_import_id, created_at,
                               description_key)
-            VALUES (?,?,?,?,?,?, 'provisional', 'detected', 'insightface', ?,?,?,?,?,?, ?, ?)
-        """, (image_id, *det.box, person_id, desc, name, seq, det.det_score,
+            VALUES (?,?,?,?,?,?,?, 'provisional', 'detected', 'insightface', ?,?,?,?,?,?, ?, ?)
+        """, (image_id, *det.box, person_id, person_id, desc, name, seq, det.det_score,
                det.crop_jpeg, import_id, now, desc or ""))  # description_key: v1.9 (#220)
         con.execute("INSERT INTO face_embeddings(face_id, model, dim, vector, created_at) "
                     "VALUES (?,?,?,?,?)",

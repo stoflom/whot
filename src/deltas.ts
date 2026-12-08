@@ -41,9 +41,10 @@ export function applyDeltaToSnapshot(s: Snapshot, d: Delta): Snapshot {
     for (const id of d.removed) byId.delete(id);
     next.persons = [...byId.values()];
   }
-  if (d.faces != null) {
+  if (d.faces != null || (d.removedFaces?.length ?? 0) > 0) {
     const byId = new Map(next.faces.map((f) => [f.id, f]));
-    for (const f of d.faces) byId.set(f.id, f);
+    for (const f of d.faces ?? []) byId.set(f.id, f);
+    for (const id of d.removedFaces ?? []) byId.delete(id);
     next.faces = [...byId.values()];
   }
   if (d.images != null) {

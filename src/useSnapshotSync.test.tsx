@@ -69,6 +69,7 @@ const delta = (version: number, base: number, faces?: Face[]) => ({
   drifted: false,
   faces,
   removed: [],
+  removedFaces: [],
 });
 
 const flush = () => act(async () => {});

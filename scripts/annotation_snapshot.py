@@ -426,7 +426,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             elif pname in restored:
                 con.execute(
                     "UPDATE faces SET person_id = ?, seq = ?, link_status = ?, "
-                    "description = ?, description_key = ?, reassigned = 1, name = ? WHERE id = ?",
+                    "description = ?, description_key = ?, name = ? WHERE id = ?",
                     (restored[pname], f["seq"], f["link_status"], f["description"],
                      f["description"] or "",   # description_key: v1.9 (#220)
                      derive_name(pname, f["description"], f["seq"]), fid))

@@ -114,8 +114,12 @@ export interface Delta {
   faces?: Face[] | null;
   /** touched image rows; null = none */
   images?: ImageRow[] | null;
-  /** removed person ids (faces are never deleted — they are re-homed) */
+  /** removed person ids (faces are never physically deleted — they are
+      re-homed, discarded or hidden behind a soft-deleted person) */
   removed: number[];
+  /** v2.0 (#397/#400) — face ids that left the visible snapshot (Delete
+      or a person soft-delete); the GUI drops these rows */
+  removedFaces: number[];
 }
 export interface Refcrop {
   face_id: number;
@@ -145,6 +149,12 @@ export const acceptFaces = (faceIds: number[]) =>
   invoke<Delta>("accept_faces", { faceIds });
 export const rejectFaces = (faceIds: number[]) =>
   invoke<Delta>("reject_faces", { faceIds });
+/** v2.0 (#397) — Delete: discard + reject, permanent (§4.58). */
+export const discardFaces = (faceIds: number[]) =>
+  invoke<Delta>("discard_faces", { faceIds });
+/** v2.0 (#399) — Revert to the provisional/import-time link (§4.59). */
+export const revertFaces = (faceIds: number[]) =>
+  invoke<Delta>("revert_faces", { faceIds });
 /** #122: rotate the full image ±90° (server state) */
 export const rotateImage = (imageId: number, delta: number) =>
   invoke<Delta>("rotate_image", { imageId, delta });

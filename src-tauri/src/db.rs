@@ -21,7 +21,7 @@ pub const MODEL_TAG: &str = "insightface:buffalo_l";
 /// with recreate instructions instead of failing on the first query.
 /// #337: the Python scripts take their copy from scripts/dbutil.py (the
 /// Python reference); SQL/Rust cannot import Python — the comments link.
-pub const SCHEMA_VERSION: &str = "1.9";
+pub const SCHEMA_VERSION: &str = "2.0";
 const DEFAULT_THRESHOLD: f64 = 0.40;
 const DEFAULT_REFCROP_N: i64 = 5;
 /// #301 — the packaged default config, embedded at compile time so every
@@ -441,16 +441,14 @@ fn check_schema(con: &Connection, db: &Path) -> Result<()> {
         })?;
     if v != SCHEMA_VERSION {
         let remedy = if v == "1.6" {
-            // #324 — the script only LANDS v1.7; the remedy must say so
-            // and name what remains (the v1.7→v1.8→v1.9 in-place steps
-            // in the schema.sql header), not promise the upgrade is done
+            // #324 — the fix script only LANDS v1.7; v2.0 has no in-place
+            // path, so the honest remedy is the annotation-preserving
+            // recreate (the script step is optional, for its data repair)
             format!(
-                "upgrade it in place (backup first). The fix script only \
-reaches v1.7 — after it, apply the v1.7 -> v1.8 and v1.8 -> v1.9 \
-in-place steps from the database/schema.sql header:\n  1. python3 \
-scripts/fix_status_groups.py {}\n  2. the schema.sql header steps (v1.7 \
--> v1.8 -> v1.9, backup each step)\n  — or preserve the annotations \
-instead:\n  scripts/annotation_snapshot.py export, then\n  sqlite3 {} \
+                "v2.0 has no in-place path. The v1.6 fix script only reaches \
+v1.7 (data repair; optional):\n  1. python3 scripts/fix_status_groups.py {}\n\
+then preserve the annotations and recreate:\n  \
+scripts/annotation_snapshot.py export, then\n  sqlite3 {} \
 < database/schema.sql, then\n  scripts/annotation_snapshot.py restore",
                 db.display(),
                 db.display()
@@ -789,7 +787,10 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
                     COALESCE(SUM(link_status = 'provisional'), 0),
                     COALESCE(SUM(link_status = 'confirmed'), 0),
                     COALESCE(SUM(link_status = 'rejected'), 0)
-               FROM faces WHERE person_id IS NOT NULL GROUP BY person_id",
+               FROM faces f JOIN persons p ON p.id = f.person_id
+              WHERE f.person_id IS NOT NULL AND p.state != 'deleted'
+                AND f.state != 'discarded'
+              GROUP BY f.person_id",
         )?;
         for row in st.query_map([], |r| {
             Ok((
@@ -851,7 +852,10 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
         let mut st = con.prepare(
             "SELECT id, image_id, person_id, x, y, w, h, name, seq, description,
                     confidence, link_status, state, rotation, detected_in_import_id, created_at
-               FROM faces ORDER BY id",
+               FROM faces
+              WHERE state != 'discarded'
+                AND person_id IN (SELECT id FROM v_persons_active)
+              ORDER BY id",
         )?;
         st.query_map([], |r| {
             Ok(Face {
@@ -936,8 +940,12 @@ pub struct Delta {
     pub faces: Option<Vec<Face>>,
     /// touched image rows; `None` = none.
     pub images: Option<Vec<ImageRow>>,
-    /// removed person ids (faces are never deleted — they are re-homed).
+    /// removed person ids (faces are never physically deleted — they are
+    /// re-homed, discarded or hidden behind a soft-deleted person).
     pub removed: Vec<i64>,
+    /// face ids that left the visible snapshot (a face Delete or a person
+    /// soft-delete); the GUI drops these rows. v2.0 (#397/#400).
+    pub removed_faces: Vec<i64>,
 }
 
 /// Person rows (with counts + groups) for the given ids, shaped exactly
@@ -953,9 +961,11 @@ fn person_rows(con: &Connection, ids: &[i64]) -> Result<Vec<Person>> {
             "SELECT person_id, COUNT(*),
                     COALESCE(SUM(link_status = 'provisional'), 0),
                     COALESCE(SUM(link_status = 'confirmed'), 0),
-                    COALESCE(SUM(link_status = 'rejected'), 0)
-               FROM faces WHERE person_id IS NOT NULL AND person_id IN ({list})
-               GROUP BY person_id"
+                    COALESCE(SUM(f.link_status = 'rejected'), 0)
+               FROM faces f JOIN persons p ON p.id = f.person_id
+              WHERE f.person_id IS NOT NULL AND f.person_id IN ({list})
+                AND p.state != 'deleted' AND f.state != 'discarded'
+              GROUP BY f.person_id"
         ))?;
         for row in st.query_map([], |r| {
             Ok((
@@ -1071,7 +1081,8 @@ pub fn delta_after(
     let mut all_face_ids: Vec<i64> = face_ids.to_vec();
     if !person_face_ids.is_empty() {
         let mut st = con.prepare(&format!(
-            "SELECT id FROM faces WHERE person_id IN ({}) ORDER BY id",
+            "SELECT id FROM faces WHERE person_id IN ({})
+              AND state != 'discarded' ORDER BY id",
             ids_list(person_face_ids)
         ))?;
         for row in st.query_map([], |r| r.get::<_, i64>(0))? {
@@ -1095,7 +1106,16 @@ pub fn delta_after(
     } else {
         Some(image_rows(con, image_ids)?)
     };
-    Ok(Delta { version: v2, base: v1, drifted, persons, faces, images, removed })
+    Ok(Delta {
+        version: v2,
+        base: v1,
+        drifted,
+        persons,
+        faces,
+        images,
+        removed,
+        removed_faces: Vec::new(),
+    })
 }
 
 // ---------------------------------------------------------------- images
@@ -1391,10 +1411,12 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
-/// §4.5 — machine primary: highest-confidence non-discarded, non-rejected face;
-/// unpin & clear stale/ineligible primaries first (a rejected face must not
-/// stay primary — F3). Mirrors import_roll.assign_missing_primaries.
-fn backfill_primary(con: &Connection, person_id: i64) -> Result<()> {
+/// §4.5 — clear a person's primary when the pointer is stale or ineligible
+/// (it names a face that moved away, was discarded or rejected). Split out
+/// so a multi-person move can clear EVERY old owner before any target
+/// claims a face: `persons.primary_face_id` is UNIQUE, so claiming before
+/// releasing is a constraint violation.
+fn clear_stale_primary(con: &Connection, person_id: i64) -> Result<()> {
     con.execute(
         "UPDATE persons SET primary_face_id = NULL, primary_pinned = 0
           WHERE id = ? AND primary_face_id IS NOT NULL
@@ -1404,6 +1426,14 @@ fn backfill_primary(con: &Connection, person_id: i64) -> Result<()> {
                                AND f.link_status != 'rejected')",
         params![person_id, person_id],
     )?;
+    Ok(())
+}
+
+/// §4.5 — machine primary: highest-confidence non-discarded, non-rejected face;
+/// unpin & clear stale/ineligible primaries first (a rejected face must not
+/// stay primary — F3). Mirrors import_roll.assign_missing_primaries.
+fn backfill_primary(con: &Connection, person_id: i64) -> Result<()> {
+    clear_stale_primary(con, person_id)?;
     con.execute(
         "UPDATE persons SET primary_face_id = (
                SELECT f.id FROM faces f
@@ -1737,6 +1767,43 @@ fn create_rejected_person(tx: &Connection) -> Result<i64> {
     Ok(id)
 }
 
+/// v2.0 (#399) — the next collision-free `UnknownN` number, mirroring the
+/// importer rule (max numeric `UnknownN` + 1; non-numeric `Unknown…`
+/// names are ignored, #46).
+fn next_unknown_number(tx: &Connection) -> Result<i64> {
+    let mut st = tx.prepare("SELECT name FROM persons WHERE name GLOB 'Unknown[0-9]*'")?;
+    let rows: Vec<String> = st
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut max_n = 0i64;
+    for n in &rows {
+        if let Some(d) = n.strip_prefix("Unknown")
+            && let Ok(v) = d.parse::<i64>()
+        {
+            max_n = max_n.max(v);
+        }
+    }
+    Ok(max_n + 1)
+}
+
+/// v2.0 (#399) — a fresh `UnknownN` cluster person for Revert when the
+/// stored provisional person is gone or soft-deleted. Seeded with the
+/// `New` seat, like the importer's clusters (§4.35).
+fn create_unknown_person(tx: &Connection) -> Result<i64> {
+    let n = next_unknown_number(tx)?;
+    tx.execute(
+        "INSERT INTO persons (name, state, created_at)
+         VALUES (?1, 'created', datetime('now'))",
+        params![format!("Unknown{n}")],
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO person_groups (person_id, path) VALUES (?1, 'New')",
+        params![id],
+    )?;
+    Ok(id)
+}
+
 /// #266 — resolve each face's `RejectedN` target: single-linkage greedy
 /// matching (cosine ≥ threshold — the importer's and the §4.9
 /// grouping's same parameter) against the faces of the existing
@@ -1988,6 +2055,7 @@ fn reject_and_rehome(
     let pending: Vec<i64> = {
         let mut st = tx.prepare(&format!(
             "SELECT id FROM faces WHERE id IN ({list})
+              AND state != 'discarded'
               AND NOT (link_status = 'rejected' AND person_id IN
                        (SELECT id FROM persons WHERE name GLOB 'Rejected[0-9]*'))"
         ))?;
@@ -2085,7 +2153,15 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
         .query_row("SELECT id FROM persons WHERE name = ?", params![name], |r| r.get(0))
         .optional()?
     {
-        Some(id) => (id, false),
+        Some(id) => {
+            // v2.0 (#400/§4.60): an explicit assignment to a soft-deleted
+            // person's name resurrects it (a deliberate act, like a claim).
+            tx.execute(
+                "UPDATE persons SET state = 'created' WHERE id = ? AND state = 'deleted'",
+                params![id],
+            )?;
+            (id, false)
+        }
         None => {
             let single_unknown = if old_persons.len() == 1 {
                 let pid = *old_persons.iter().next().unwrap();
@@ -2181,7 +2257,6 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
                  UPDATE faces SET
                    person_id = {target},
                    link_status = 'confirmed',
-                   reassigned = 1,
                    seq = base.m + n.rn
                  FROM n, base WHERE faces.id = n.id",
             ),
@@ -2297,7 +2372,8 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
         tx.execute(
             &format!(
                 "UPDATE faces SET link_status = 'confirmed'
-                  WHERE id IN ({}) AND link_status != 'rejected'",
+                  WHERE id IN ({}) AND link_status != 'rejected'
+                    AND state != 'discarded'",
                 ids_list(face_ids)
             ),
             [],
@@ -2321,6 +2397,197 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
     let mut all_faces: Vec<i64> = face_ids.to_vec();
     all_faces.extend(extra_faces);
     delta_after(paths, &con, v1, &affected, &[], &all_faces, &[], removed)
+}
+
+/// v2.0 (#397, gui-design §4.58) — Delete: the reject half (re-home onto
+/// the face's `RejectedN`, so the §4.35 invariant holds) plus the
+/// permanent `state='discarded'` flag. Discarded faces are excluded from
+/// every read path and are never un-discarded; re-import consumes their
+/// detection instead of resurrecting them.
+pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
+    if face_ids.is_empty() {
+        bail!("no faces selected");
+    }
+    let mut ids: Vec<i64> = face_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    // #219 — the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let settings = get_settings(paths)?;
+    let tx = con.transaction()?;
+    let present: i64 = tx.query_row(
+        &format!("SELECT COUNT(*) FROM faces WHERE id IN ({})", ids_list(&ids)),
+        [],
+        |r| r.get(0),
+    )?;
+    if present != ids.len() as i64 {
+        bail!("some selected faces no longer exist");
+    }
+    // the reject half first (idempotent on already-rejected/discarded rows),
+    // then the lifecycle flag — one transaction for the whole batch.
+    let (affected, removed, extra_faces) =
+        reject_and_rehome(&tx, &ids, settings.cluster_threshold)?;
+    tx.execute(
+        &format!(
+            "UPDATE faces SET state = 'discarded', link_status = 'rejected'
+              WHERE id IN ({})",
+            ids_list(&ids)
+        ),
+        [],
+    )?;
+    // release stale primaries for every touched person before any claims a
+    // face (UNIQUE `persons.primary_face_id`)
+    for pid in &affected {
+        clear_stale_primary(&tx, *pid)?;
+    }
+    for pid in &affected {
+        recompute_person(&tx, *pid, &settings)?;
+        reseat(&tx, *pid)?;
+    }
+    tx.commit()?;
+    let mut delta = delta_after(paths, &con, v1, &affected, &[], &extra_faces, &[], removed)?;
+    // the discarded rows leave the visible snapshot; the GUI drops them
+    delta.removed_faces = ids;
+    Ok(delta)
+}
+
+/// v2.0 (#399, gui-design §4.59) — Revert: restore
+/// `person_id = provisional_person_id` and `link_status = 'provisional'`.
+/// Single-level; `provisional_person_id` is never rewritten. A NULL
+/// provisional is an informed no-op; a provisional person that vanished
+/// or is soft-deleted is replaced by a fresh `UnknownN`.
+pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
+    if face_ids.is_empty() {
+        bail!("no faces selected");
+    }
+    let mut ids: Vec<i64> = face_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    // #219 — the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let settings = get_settings(paths)?;
+    let tx = con.transaction()?;
+    let selected: Vec<(i64, Option<i64>, String, Option<i64>, String)> = {
+        let mut st = tx.prepare(&format!(
+            "SELECT id, person_id, link_status, provisional_person_id, description_key
+               FROM faces WHERE id IN ({}) AND state != 'discarded'",
+            ids_list(&ids)
+        ))?;
+        st.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, Option<i64>>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    if selected.len() != ids.len() {
+        bail!("some selected faces no longer exist");
+    }
+    let mut affected: HashSet<i64> = HashSet::new();
+    let mut targets: HashSet<i64> = HashSet::new();
+    let mut changed: Vec<i64> = Vec::new();
+    // same-person status-only reversions
+    let mut restatus: Vec<i64> = Vec::new();
+    // faces that must move, grouped by (target, description_key)
+    let mut moves: BTreeMap<(i64, String), Vec<i64>> = BTreeMap::new();
+    // one fresh UnknownN per vanished/deleted provisional person
+    let mut replacements: HashMap<i64, i64> = HashMap::new();
+    for (fid, cur, status, prov, key) in selected {
+        let Some(prov) = prov else {
+            continue; // never provisionally assigned — informed no-op
+        };
+        let pstate: Option<String> = tx
+            .query_row("SELECT state FROM persons WHERE id = ?", params![prov], |r| r.get(0))
+            .optional()?;
+        let target = match pstate {
+            Some(st) if st != "deleted" => prov,
+            _ => {
+                if let Some(t) = replacements.get(&prov) {
+                    *t
+                } else {
+                    let t = create_unknown_person(&tx)?;
+                    replacements.insert(prov, t);
+                    t
+                }
+            }
+        };
+        if cur == Some(target) && status == "provisional" {
+            continue; // already there — no-op
+        }
+        if let Some(c) = cur {
+            affected.insert(c);
+        }
+        affected.insert(target);
+        targets.insert(target);
+        changed.push(fid);
+        if cur == Some(target) {
+            restatus.push(fid);
+        } else {
+            moves.entry((target, key)).or_default().push(fid);
+        }
+    }
+    if !changed.is_empty() {
+        // §4.7 seq: gap-proof base + ROW_NUMBER, like assign_person
+        for ((target, key), fids) in &moves {
+            tx.execute(
+                &format!(
+                    "WITH base AS (
+                         SELECT COALESCE(MAX(seq), 0) AS m FROM faces
+                           WHERE person_id = {target} AND description_key = ?1),
+                      n AS (
+                         SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS rn
+                           FROM faces WHERE id IN ({}))
+                     UPDATE faces SET
+                       person_id = {target},
+                       link_status = 'provisional',
+                       seq = base.m + n.rn
+                     FROM n, base WHERE faces.id = n.id",
+                    ids_list(fids)
+                ),
+                params![key],
+            )?;
+            refresh_person_names(&tx, *target)?;
+        }
+        if !restatus.is_empty() {
+            tx.execute(
+                &format!(
+                    "UPDATE faces SET link_status = 'provisional'
+                      WHERE id IN ({})",
+                    ids_list(&restatus)
+                ),
+                [],
+            )?;
+        }
+        let affected_list: Vec<i64> = affected.iter().copied().collect();
+        // release stale primaries for every touched person before any
+        // claims a face (UNIQUE `persons.primary_face_id`)
+        for pid in &affected_list {
+            clear_stale_primary(&tx, *pid)?;
+        }
+        for pid in &affected_list {
+            recompute_person(&tx, *pid, &settings)?;
+            reseat(&tx, *pid)?;
+        }
+    }
+    tx.commit()?;
+    let affected_vec: Vec<i64> = affected.into_iter().collect();
+    let targets_vec: Vec<i64> = targets.into_iter().collect();
+    delta_after(
+        paths,
+        &con,
+        v1,
+        &affected_vec,
+        &targets_vec,
+        &changed,
+        &[],
+        Vec::new(),
+    )
 }
 
 /// #122/#183 — image display rotation, set-based (#283 N4): the images
@@ -2972,13 +3239,13 @@ pub fn set_person_note(paths: &Paths, person_id: i64, note: &str) -> Result<Delt
     delta_after(paths, &con, v1, &[person_id], &[], &[], &[], Vec::new())
 }
 
-/// §4.13 (#35/#165/#266) — remove unwanted persons: every face becomes
-/// `rejected` and JOINS a `RejectedN` cluster person (§4.2/§4.35 — no
-/// writer ever detaches a face anymore), stale foreign primary pointers
-/// are cleared, then the person row is deleted (its groups/refcrops go
-/// with it — the group invariant governs living persons only). Faces are
-/// never deleted. Writer-owned persons (`Rejected`/`RejectedN`) can
-/// never be removed. One transaction for the whole batch; no undo.
+/// v2.0 (#400, gui-design §4.13/§4.60) — remove unwanted persons SOFTLY:
+/// each row becomes `persons.state='deleted'`; its faces stay linked (not
+/// re-homed, rejected or discarded) and its `person_groups`/`person_refcrops`
+/// rows survive for an undelete. The snapshot hides the person's faces and
+/// the tree lists the person under the derived `Deleted` seat. Writer-owned
+/// persons (`Rejected`/`RejectedN`) can never be removed. One transaction
+/// for the whole batch. (The hard Remove / Undelete menu is a follow-up.)
 pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     let ids: HashSet<i64> = person_ids.iter().copied().collect();
     if ids.is_empty() {
@@ -2987,11 +3254,7 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     // #219 — the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
-    let settings = get_settings(paths)?;
     let tx = con.transaction()?;
-    // #220 — one IN-cluster fetch replaces the per-pid
-    // guard/SELECT/UPDATE/DELETE loop (B-M3/B-M4); the re-home is
-    // reject_and_rehome's set-based writer.
     let id_list: Vec<i64> = ids.iter().copied().collect();
     let p_list = ids_list(&id_list);
     let present: Vec<(i64, String)> = {
@@ -3007,59 +3270,24 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     if present.is_empty() {
         bail!("none of the selected persons exist any more");
     }
-    // defensive: no OTHER person may keep pointing at these faces
+    // the faces that leave the visible snapshot with their owner
+    let hidden_faces: Vec<i64> = {
+        let mut st = tx.prepare(&format!(
+            "SELECT id FROM faces WHERE person_id IN ({p_list}) AND state != 'discarded'"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
     tx.execute(
-        &format!("UPDATE persons SET primary_face_id = NULL, primary_pinned = 0
-                  WHERE primary_face_id IN
-                      (SELECT id FROM faces WHERE person_id IN ({p_list}) )"),
+        &format!("UPDATE persons SET state = 'deleted' WHERE id IN ({p_list})"),
         [],
     )?;
-    // §4.2/§4.35: rejection re-homes — the faces join `Rejected`
-    let rehomed_faces: Vec<i64> = {
-        let mut st = tx.prepare(&format!("SELECT id FROM faces WHERE person_id IN ({p_list})"))?;
-        let rows = st.query_map([], |r| r.get::<_, i64>(0))?;
-        rows.collect::<std::result::Result<Vec<_>, _>>()?
-    };
-    let mut touched: HashSet<i64> = HashSet::new();
-    // #281: a removed person's faces re-home onto `RejectedN` clusters
-    // (the targets join the touched persons); retiring the legacy
-    // `Rejected` bin mid-batch reports its deleted id and moved faces
-    // the same way
-    let mut removed_extra: Vec<i64> = Vec::new();
-    let mut extra_faces: Vec<i64> = Vec::new();
-    if !rehomed_faces.is_empty() {
-        let (aff, rem, faces) = reject_and_rehome(&tx, &rehomed_faces, settings.cluster_threshold)?;
-        touched.extend(aff);
-        removed_extra.extend(rem);
-        extra_faces.extend(faces);
-    }
-    // #46: delete dependents explicitly instead of trusting the FK
-    // cascade — a connection opened without foreign_keys=ON would
-    // otherwise orphan these rows (the person dies, so no seat is
-    // written for it — §4.35 governs living persons)
-    tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({p_list})"), [])?;
-    tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({p_list})"), [])?;
-    tx.execute(&format!("DELETE FROM persons WHERE id IN ({p_list})"), [])?;
-    let removed: Vec<i64> = present.iter().map(|(id, _)| *id).collect();
-    for pid in &removed {
-        touched.remove(pid);
-    }
-    let touched: Vec<i64> = touched.into_iter().collect();
-    for pid in &touched { // the RejectedN bins, in practice
-        recompute_person(&tx, *pid, &settings)?;
-        reseat(&tx, *pid)?;
-    }
     tx.commit()?;
-    // #219 — removed = deleted person ids (plus the legacy bin the
-    // #266/#281 split retired); rehomed_faces = their faces (plus the
-    // faces the split moved); touched = recomputed persons (e.g. a
-    // `RejectedN` target's primary). Names are set per-face by
-    // reject_and_rehome, so no person's full face set is re-fetched.
-    let mut all_removed: Vec<i64> = removed;
-    all_removed.extend(removed_extra);
-    let mut all_faces: Vec<i64> = rehomed_faces.clone();
-    all_faces.extend(extra_faces);
-    delta_after(paths, &con, v1, &touched, &[], &all_faces, &[], all_removed)
+    // the person rows ride the delta (state changed, counts now zero); the
+    // hidden faces are dropped client-side via removed_faces.
+    let mut delta = delta_after(paths, &con, v1, &id_list, &[], &[], &[], Vec::new())?;
+    delta.removed_faces = hidden_faces;
+    Ok(delta)
 }
 
 /// §4.6 — manually promote a confirmed face into refcrops (survives rebuilds).

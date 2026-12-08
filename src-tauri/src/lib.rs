@@ -385,6 +385,21 @@ async fn reject_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<
     .await
 }
 
+/// v2.0 (#397) — Delete: discard (`state='discarded'`) + reject, permanent.
+#[tauri::command]
+async fn discard_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<Delta, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::discard_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
+}
+
+/// v2.0 (#399) — Revert: `person_id = provisional_person_id`,
+/// `link_status = 'provisional'`.
+#[tauri::command]
+async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<Delta, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::revert_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
+}
+
 /// #122 — rotate the full image ±90° (server state; refresh follows).
 #[tauri::command]
 async fn rotate_image(state: State<'_, AppState>, image_id: i64, delta: i64) -> Result<Delta, String> {
@@ -641,6 +656,8 @@ pub fn run() {
             assign_person,
             accept_faces,
             reject_faces,
+            discard_faces,
+            revert_faces,
             rotate_image,
             rotate_images,
             rotate_face,

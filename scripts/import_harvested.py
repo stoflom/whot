@@ -21,9 +21,8 @@ or faces, never adds detections.  Invariants:
       receive a person — unless --overwrite, which makes every face
       eligible (the user's prior link is assumed invalid).  No user entity
       is ever deleted.
-  J5  a face the script assigns gets link_status='provisional',
-      reassigned=0: the harvested link is a suggestion the user confirms
-      in the GUI.
+  J5  a face the script assigns gets link_status='provisional': the
+      harvested link is a suggestion the user confirms in the GUI.
 
 Matching (§9.3): harvested rectangles are converted into the canonical
 decode space (§9.2) and matched per whot face by the per-face claim
@@ -55,7 +54,7 @@ import pathmap      # legacy path-map file (scripts-design §8.6, #85)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 STAGING_SCHEMA_VERSION = "1.2"     # §8.2, exact-match (J3)
-FACES_SCHEMA_VERSION = "1.9"       # database/schema.sql, exact-match
+FACES_SCHEMA_VERSION = "2.0"       # database/schema.sql, exact-match
 # #165/§4.35: system status seats — not user filings, never matched as
 # group identity on either side of the §9.4 group-set equality
 STATUS_SEATS = {"new", "accepted", "rejected"}
@@ -684,10 +683,14 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
             " AND description_key=?",   # v1.9 composite index key (#220)
             (pid, desc)).fetchone()[0] + 1
         name = f"{person_name}-{desc}-{seq}" if desc else f"{person_name}-{seq}"
+        # v2.0 (#395): record the first import-time link as the Revert
+        # target; never overwrite an existing provisional (single-level).
         dbcon.execute(
             "UPDATE faces SET person_id=?, seq=?, name=?,"
-            " link_status='provisional', reassigned=0 WHERE id=?",
-            (pid, seq, name, face_id))
+            " link_status='provisional',"
+            " provisional_person_id=COALESCE(provisional_person_id, ?)"
+            " WHERE id=?",
+            (pid, seq, name, pid, face_id))
 
     # #128: faceless shells were linked by name — append the harvested
     # groups so the shell lands under them (additive; its own groups stay)

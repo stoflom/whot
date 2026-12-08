@@ -505,16 +505,12 @@ fn schema_gate_v16_remedy_names_remaining_steps() {
         "the script's ceiling must be stated: {msg}"
     );
     assert!(
-        msg.contains("v1.7 -> v1.8"),
-        "the next step must be named: {msg}"
+        msg.contains("no in-place path"),
+        "the v2.0 recreate requirement must be stated: {msg}"
     );
     assert!(
-        msg.contains("v1.8 -> v1.9"),
-        "the final step must be named: {msg}"
-    );
-    assert!(
-        msg.contains("database/schema.sql header"),
-        "the steps' location must be pointed to: {msg}"
+        msg.contains("database/schema.sql"),
+        "the recreate command must be pointed to: {msg}"
     );
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
@@ -703,46 +699,139 @@ fn clusters_tolerate_null_primary() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// §4.13/#35/#165/#266 — remove_persons: faces rejected AND re-homed
-/// into RejectedN cluster persons (no writer detaches a face anymore),
-/// person and its groups/refcrops deleted, other persons untouched; a
-/// later assignment claims the faces back.
+/// v2.0 (#400, §4.13/§4.60) — remove_persons is a SOFT delete: the person
+/// row stays with `state='deleted'`, its faces keep their links but leave
+/// the visible snapshot, its groups/refcrops survive for an undelete, and
+/// other persons are untouched. Writer-owned bins are still refused.
 #[test]
-fn remove_persons_rejects_and_rehomes() {
+fn remove_persons_soft_deletes_400() {
     let p = fixture_paths("remove");
     db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // person 1
-    db::add_refcrop(&p, 1, 2).unwrap();                        // pin → must go with the person
+    db::add_refcrop(&p, 1, 2).unwrap();                        // pin → survives for undelete
     db::set_link_status(&p, &[4, 5], "confirmed").unwrap();    // person 3 keeps its own
-    db::remove_persons(&p, &[1]).unwrap();
+    let d = db::remove_persons(&p, &[1]).unwrap();
     let s = db::snapshot(&p).unwrap();
-    assert!(s.persons.iter().all(|x| x.id != 1), "person 1 must be gone");
+    let p1 = s.persons.iter().find(|x| x.id == 1).expect("person 1 row stays");
+    assert_eq!(p1.state, "deleted", "soft-deleted");
+    assert_eq!(p1.counts.total, 0, "a deleted person exposes no counts");
+    // its faces are hidden from every working view but keep their links
+    assert!(s.faces.iter().all(|f| ![1, 2, 6].contains(&f.id)), "deleted person's faces are hidden");
     assert!(s.persons.iter().any(|x| x.id == 3), "other persons untouched");
-    // faces 1/2/6 are mutually similar (cos .9/.8 ≥ 0.4) ⇒ one cluster bin
-    let rej = s.persons.iter().find(|x| x.name == "Rejected1")
-        .expect("the cluster person exists");
-    for f in s.faces.iter().filter(|f| [1, 2, 6].contains(&f.id)) {
-        assert_eq!(f.link_status, "rejected", "face {} must be rejected", f.id);
-        assert_eq!(f.person_id, Some(rej.id), "face {} homes on Rejected1 (#266)", f.id);
-    }
-    // refcrops went with the person
-    assert!(db::get_refcrops(&p, 1).unwrap().is_empty());
-    // claim: an assignment un-rejects and moves (§4.35)
-    db::assign_person(&p, &[6], "Rescued", "").unwrap();
-    let s = db::snapshot(&p).unwrap();
-    let rescued = s.persons.iter().find(|x| x.name == "Rescued").unwrap().id;
-    let f6 = s.faces.iter().find(|f| f.id == 6).unwrap();
-    assert_eq!(f6.person_id, Some(rescued));
-    assert_eq!(f6.link_status, "confirmed", "assignment claims (#165)");
-    // …while plain accept can never un-reject
-    db::set_link_status(&p, &[1], "rejected").unwrap();
-    db::set_link_status(&p, &[1], "confirmed").unwrap();
-    let s = db::snapshot(&p).unwrap();
-    assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().link_status, "rejected");
-    // removing an unknown id errors, batch of several works
+    // the person row is kept (the tree's Deleted seat); its faces drop
+    assert!(d.removed.is_empty(), "the person row is not dropped");
+    let mut rf = d.removed_faces.clone();
+    rf.sort_unstable();
+    assert_eq!(rf, vec![1, 2, 6], "the hidden faces ride the delta");
+    // refcrops survive (undelete is a follow-up, not a hard delete)
+    assert!(!db::get_refcrops(&p, 1).unwrap().is_empty());
+    // removing an empty selection errors; a batch marks every id deleted
     assert!(db::remove_persons(&p, &[]).is_err());
     db::remove_persons(&p, &[2, 3]).unwrap();
     let s = db::snapshot(&p).unwrap();
-    assert!(s.persons.iter().all(|x| x.id != 2 && x.id != 3));
+    assert_eq!(s.persons.iter().find(|x| x.id == 2).unwrap().state, "deleted");
+    assert_eq!(s.persons.iter().find(|x| x.id == 3).unwrap().state, "deleted");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// v2.0 (#397, §4.58) — Delete discards permanently: the face is re-homed
+/// onto its `RejectedN` cluster (the §4.35 invariant) with
+/// `state='discarded'`, leaves the snapshot, and never comes back on accept.
+#[test]
+fn discard_faces_permanent_and_hidden_397() {
+    let p = fixture_paths("discard397");
+    db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap();
+    let d = db::discard_faces(&p, &[1, 2]).unwrap();
+    let mut rf = d.removed_faces.clone();
+    rf.sort_unstable();
+    assert_eq!(rf, vec![1, 2], "the discarded faces ride the delta");
+    let s = db::snapshot(&p).unwrap();
+    assert!(s.faces.iter().all(|f| f.id != 1 && f.id != 2), "discarded faces leave the view");
+    assert!(s.faces.iter().any(|f| f.id == 6), "untouched face stays");
+    {
+        let con = db::connect(&p).unwrap();
+        for fid in [1, 2] {
+            let (state, status, person): (String, String, Option<i64>) = con
+                .query_row(
+                    "SELECT state, link_status, person_id FROM faces WHERE id = ?",
+                    params![fid],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .unwrap();
+            assert_eq!(state, "discarded");
+            assert_eq!(status, "rejected");
+            let pname: String = con
+                .query_row(
+                    "SELECT name FROM persons WHERE id = ?",
+                    params![person.expect("every face is homed")],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(
+                pname.trim_start_matches("Rejected").parse::<i64>().is_ok(),
+                "re-homed onto a RejectedN cluster, got {pname}"
+            );
+        }
+    }
+    // accept can never resurrect a discarded face
+    db::set_link_status(&p, &[1], "confirmed").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    assert!(s.faces.iter().all(|f| f.id != 1), "still gone after accept");
+    // an empty selection errors
+    assert!(db::discard_faces(&p, &[]).is_err());
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// v2.0 (#399, §4.59) — Revert restores `person_id=provisional_person_id`
+/// and `link_status='provisional'` (single-level; the provisional is never
+/// overwritten by a reassignment); a NULL is a no-op; a missing/deleted
+/// provisional person mints a fresh `UnknownN`.
+#[test]
+fn revert_restores_provisional_link_399() {
+    let p = fixture_paths("revert399");
+    // face 1's import-time person is Unknown1 (id 1)
+    {
+        let con = db::connect(&p).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = 1 WHERE id = 1", []).unwrap();
+    }
+    // reassign faces 1 + 3 to Alice → a real move (two owners ⇒ no
+    // in-place Unknown rename), confirmed; the provisional stays
+    db::assign_person(&p, &[1, 3], "Alice", "").unwrap();
+    {
+        let con = db::connect(&p).unwrap();
+        let (pid, prov): (i64, Option<i64>) = con
+            .query_row(
+                "SELECT person_id, provisional_person_id FROM faces WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(prov, Some(1), "assign_person never overwrites the provisional");
+        assert_ne!(pid, 1, "the face moved to Alice");
+    }
+    let d = db::revert_faces(&p, &[1]).unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let f1 = s.faces.iter().find(|f| f.id == 1).unwrap();
+    assert_eq!(f1.person_id, Some(1), "back on the import-time person");
+    assert_eq!(f1.link_status, "provisional");
+    assert!(d.faces.as_ref().is_some_and(|f| f.iter().any(|x| x.id == 1)));
+    // NULL provisional → informed no-op (stamp unchanged, no faces)
+    let d = db::revert_faces(&p, &[2]).unwrap();
+    assert_eq!(d.version, d.base, "a no-op keeps the stamp");
+    assert!(d.faces.is_none());
+    // deleted provisional person → a fresh UnknownN
+    {
+        let con = db::connect(&p).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = 3 WHERE id = 3", []).unwrap();
+        con.execute("UPDATE persons SET state = 'deleted' WHERE id = 3", []).unwrap();
+    }
+    db::revert_faces(&p, &[3]).unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let f3 = s.faces.iter().find(|f| f.id == 3).unwrap();
+    let target = f3.person_id.unwrap();
+    assert_ne!(target, 3, "the deleted provisional person is replaced");
+    let newp = s.persons.iter().find(|x| x.id == target).unwrap();
+    assert!(newp.name.starts_with("Unknown"), "minted UnknownN, got {}", newp.name);
+    assert_eq!(f3.link_status, "provisional");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1808,23 +1897,27 @@ fn delta_carries_only_touched_rows_219() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #219 — `remove_persons` reports the dropped ids in `removed` and
-/// carries the re-homed faces + the `Rejected` person in the delta.
+/// v2.0 (#400) — `remove_persons` soft-deletes: the person row rides the
+/// delta with `state='deleted'` (it is not in `removed`) and its faces
+/// leave the visible snapshot via `removed_faces`.
 #[test]
-fn delta_remove_persons_reports_removed_219() {
+fn delta_remove_persons_soft_delete_400() {
     let p = fixture_paths("delta219rm");
-    // remove person 2 (face 3 re-homes onto `Rejected`)
+    // person 2 owns face 3
     let d = db::remove_persons(&p, &[2]).unwrap();
     assert!(!d.drifted);
     assert_eq!(d.version, db::data_version(&p).unwrap());
-    assert_eq!(d.removed, vec![2], "the deleted person id is reported");
-    // the re-homed face is in the delta (now rejected, on `Rejected1`)
-    let faces = d.faces.as_ref().unwrap();
-    let f3 = faces.iter().find(|f| f.id == 3).unwrap();
-    assert_eq!(f3.link_status, "rejected");
-    // the `Rejected1` person row is present (the re-home target)
-    let persons = d.persons.as_ref().unwrap();
-    assert!(persons.iter().any(|x| x.name == "Rejected1"), "Rejected1 in the delta");
+    assert!(d.removed.is_empty(), "the person row is not dropped");
+    let p2 = d
+        .persons
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|x| x.id == 2)
+        .expect("the deleted person rides the delta");
+    assert_eq!(p2.state, "deleted");
+    assert_eq!(p2.counts.total, 0);
+    assert_eq!(d.removed_faces, vec![3], "the hidden face is reported");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 

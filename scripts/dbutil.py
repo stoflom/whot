@@ -26,7 +26,7 @@ from pathlib import Path
 # SCHEMA_VERSION (those two cannot import Python; their comments point
 # here). A missed bump would silently break the snapshot/restore and
 # import gates.
-SCHEMA_VERSION = "1.9"
+SCHEMA_VERSION = "2.0"
 
 # ---------------------------------------------------------------------- .env
 

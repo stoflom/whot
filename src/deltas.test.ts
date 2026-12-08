@@ -76,6 +76,7 @@ const delta = (over: Partial<Delta>): Delta => ({
   base: 7,
   drifted: false,
   removed: [],
+  removedFaces: [],
   ...over,
 });
 
