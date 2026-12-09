@@ -126,6 +126,7 @@ describe("stageAdd (#172, §4.38)", () => {
     expect(stageAdd([], ["A"], "Family|Rejected")).toBeNull();
     expect(stageAdd([], ["A"], "Ungrouped")).toBeNull();
     expect(stageAdd([], ["A"], "Unknown")).toBeNull();
+    expect(stageAdd([], ["A"], "Deleted")).toBeNull(); // #404 (§4.60)
   });
 
   it("appends after existing staged ops (commit order preserved)", () => {
@@ -203,5 +204,7 @@ describe("validPath (#165 parity)", () => {
     expect(validPath("")).toBe(false);
     expect(validPath("Rejected")).toBe(false);
     expect(validPath("a|Unknown|b")).toBe(false);
+    expect(validPath("Deleted")).toBe(false); // #404 (§4.60)
+    expect(validPath("a|Deleted|b")).toBe(false);
   });
 });

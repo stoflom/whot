@@ -54,6 +54,25 @@ describe("personTreeMembers (#152, rewritten by #165)", () => {
     expect(personTreeMembers(persons, [], "rejected")).toEqual([]);
     expect(personTreeMembers(persons, [], "all").map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
+
+  it("retains soft-deleted persons under every filter (#403, §4.10/§4.60)", () => {
+    // a deleted person's faces are hidden from the snapshot, so no
+    // status can match them — the derived Deleted seat must still get
+    // the person under New/Accepted/Rejected
+    const withGhost = [
+      ...persons,
+      { id: 8, name: "Ghost", state: "deleted" },
+    ];
+    for (const filter of ["provisional", "confirmed", "rejected"] as const) {
+      expect(
+        personTreeMembers(withGhost, faces, filter).some((p) => p.id === 8),
+        filter,
+      ).toBe(true);
+    }
+    expect(personTreeMembers(withGhost, faces, "all")).toContainEqual(
+      expect.objectContaining({ id: 8 }),
+    );
+  });
 });
 
 describe("matchesStatusFilter (#165)", () => {

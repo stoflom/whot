@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.0** (#393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 27.1** (#401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -731,7 +731,8 @@ global filter). The
       active person lists — the faceless shells and the `RejectedN` cluster
       persons included (§4.35). **Deleted** persons (§4.60) are never
       listed in the normal branches: they appear only under the
-      `Deleted` seat, which remains visible while it holds anyone so a
+      `Deleted` seat, which remains visible while it holds anyone — under
+      every status filter (v27.1/#403) — so a
       soft-deleted person stays recoverable. The badges of the listed persons carry
       their **raw totals**: the filter changes who is listed, never any
       counter. When the filter matches nobody, the tree's scroll area
@@ -861,10 +862,11 @@ global filter). The
       any
       selection, wherever the persons live (incl. the status branches).
     All three normalise the path and reject the **reserved
-    segments** `Ungrouped`, `New`, `Accepted`, `Rejected` and
-    `Unknown` (§4.35: status seats are system-written — no typed path,
+    segments** `Ungrouped`, `New`, `Accepted`, `Rejected`, `Unknown` and
+    `Deleted` (§4.35: status seats are system-written — no typed path,
     dialog or drop may produce them; `Ungrouped` is not a state — every
-    person always has a group row).
+    person always has a group row; `Deleted` is the derived §4.60 seat,
+    so no group row may spell it — v27.1/#404).
     **The status branches carry no branch menu and are not drop
     targets** (they are system furniture);
     the persons *inside* them are ordinary rows (select, drag out,
@@ -1361,7 +1363,10 @@ global filter). The
     `move_persons_to_group` (§4.16); bulk rename is the rename-merge
     helper (§4.1) — identical resulting names merge. Self-merge is a
     no-op; `UnknownN` targets are refused (server-side and pre-validated
-    in the UI, including on drop).
+    in the UI, including on drop). Soft-deleted persons (§4.60) are out
+    of sight and therefore never offered as merge targets: the
+    typeahead, the drop targets and the context menu all exclude them
+    (v27.1/#405).
 
     **Pane UX**: the dialog is **viewport-capped** — the member
     list scrolls, while the title/intro and the action row (`apply
@@ -1858,9 +1863,10 @@ global filter). The
     - **Status seats**: `New`, `Accepted`, `Rejected` are ordinary group
       paths, but **system-written only** — no typed path, dialog, merge or
       drop may produce them (§4.16 reserved segments: `Ungrouped`, the
-      three seats, and `Unknown`). The **`Deleted`** branch is not a
-      group path at all: it is derived from `persons.state='deleted'`
-      (§4.60), so no person_group row can ever spell it. All four are
+      three seats, `Unknown`, and `Deleted`). The **`Deleted`** branch is
+      not a group path at all: it is derived from `persons.state='deleted'`
+      (§4.60), and its name is reserved (§4.16) so no person_group row can
+      ever spell it. All four are
       system furniture (no branch menu, no drops, no rename) while the
       persons inside the first three are ordinary rows; a deleted
       person's row is read-only in the tree apart from the planned

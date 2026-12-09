@@ -17,10 +17,11 @@ export interface GroupOp {
   to: string;
 }
 
-// #165/§4.35: five segments are reserved — the three status seats and
-// the two retired pseudo-segments; the backend refuses any path
+// #165/§4.35: six segments are reserved — the three status seats, the
+// two retired pseudo-segments, and (v27.1/#404) the derived `Deleted`
+// seat (§4.60: not a group path); the backend refuses any path
 // containing one, so the pane refuses them before staging
-const RESERVED = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown"];
+const RESERVED = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown", "Deleted"];
 
 /** the status seats (§4.35 system furniture — rows never staged) */
 export const SEATS = ["New", "Accepted", "Rejected"];

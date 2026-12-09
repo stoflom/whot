@@ -302,9 +302,12 @@ function PersonRow({
       draggable={!renaming && !system}
       onDragStart={(e) => onDragStart(person.id, groupPath, e)}
       onDragEnd={onDragEnd}
-      onDragOver={(e) => onDragOver(person.id, e)}
+      // #405 (§4.60): a soft-deleted row is read-only — it is not a
+      // merge target either, so neither a person drag nor a face drag
+      // may land on it
+      onDragOver={(e) => !deleted && onDragOver(person.id, e)}
       onDragLeave={() => onDragLeave(person.id)}
-      onDrop={(e) => onDrop(person.id, e)}
+      onDrop={(e) => !deleted && onDrop(person.id, e)}
       title={title}
     >
       {inner}

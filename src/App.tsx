@@ -564,7 +564,8 @@ export default function App() {
   // face of that status; the listed badges stay raw totals (#129's
   // badge rule — unchanged, only presence moved). #389 (rule 10): the
   // pruning touches NOTHING else — the anchored person survives it
-  // (rule 57) and no selection member is ever dropped by a switch
+  // (rule 57) and no selection member is ever dropped by a switch;
+  // #403: the derived Deleted seat stays visible under every filter
   const treePersons = useMemo(
     () => (snap ? personTreeMembers(snap.persons, snap.faces, faceFilter) : []),
     [snap, faceFilter],

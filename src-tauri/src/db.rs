@@ -854,7 +854,8 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
                     confidence, link_status, state, rotation, detected_in_import_id, created_at
                FROM faces
               WHERE state != 'discarded'
-                AND person_id IN (SELECT id FROM v_persons_active)
+                AND (person_id IS NULL
+                     OR person_id IN (SELECT id FROM v_persons_active))
               ORDER BY id",
         )?;
         st.query_map([], |r| {
@@ -945,6 +946,9 @@ pub struct Delta {
     pub removed: Vec<i64>,
     /// face ids that left the visible snapshot (a face Delete or a person
     /// soft-delete); the GUI drops these rows. v2.0 (#397/#400).
+    // #401: the TS client reads `removedFaces` — every other Delta field
+    // is a single word, so only this one needs the explicit wire key
+    #[serde(rename = "removedFaces")]
     pub removed_faces: Vec<i64>,
 }
 
@@ -2904,13 +2908,18 @@ pub fn set_person_group(paths: &Paths, person_id: i64, path: &str) -> Result<Del
     delta_after(paths, &con, v1, &[person_id], &[], &[], &[], Vec::new())
 }
 
-/// §4.16 (#50/#165) — group paths are normalised (#42) and five segments
+/// §4.16 (#50/#165) — group paths are normalised (#42) and six segments
 /// are RESERVED: `Ungrouped` (the retired pseudo-group), `Unknown` (the
-/// retired group value) and the three status seats `New`, `Accepted`,
+/// retired group value), the three status seats `New`, `Accepted`,
 /// `Rejected` (§4.35: system-written — no typed path, dialog or drop may
-/// produce them; their branches carry no menu and accept no drops).
+/// produce them; their branches carry no menu and accept no drops) and
+/// `Deleted` (#404: the derived §4.60 seat, which is not a group path).
 fn validate_group_path(path: &str) -> Result<()> {
-    const RESERVED: [&str; 5] = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown"];
+    // #404 (§4.35/§4.60): `Deleted` is a reserved segment too — the
+    // derived seat is not a group path, so no person_group row may
+    // spell it.
+    const RESERVED: [&str; 6] =
+        ["Ungrouped", "New", "Accepted", "Rejected", "Unknown", "Deleted"];
     if let Some(seg) = path.split('|').find(|s| RESERVED.contains(s)) {
         bail!("'{seg}' is a reserved group name (#165: status seats and retired segments)");
     }

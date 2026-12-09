@@ -16,13 +16,25 @@ import Dialog from "./Dialog";
 
 const UNKNOWN_RE = /^unknown/i;
 
+/** #405 (§4.60): the merge-target candidates. `UnknownN` clusters and
+    the reject-bin family are excluded (§4.28/§4.35/#266), and so are
+    soft-deleted persons — they are out of sight everywhere else, so
+    offering one here would resurrect it by accident. Pure so the rule
+    is co-tested. */
+export const mergeCandidates = <P extends Person>(persons: P[]): P[] =>
+  persons.filter(
+    (p) =>
+      !UNKNOWN_RE.test(p.name) && !isRejectedBin(p.name) && p.state !== "deleted",
+  );
+
 interface Props {
   /** persons being merged away (may include the target itself) */
   sources: Person[];
   /** pre-filled target — the DnD drop person; user may still change it */
   defaultTarget?: Person | null;
-  /** all persons — typeahead suggestions (UnknownN clusters and the
-      reject-bin family RejectedN excluded here — §4.28/§4.35, #266) */
+  /** all persons — typeahead suggestions (UnknownN clusters, the
+      reject-bin family RejectedN and soft-deleted persons excluded here
+      — §4.28/§4.35, #266, §4.60/#405) */
   persons: Person[];
   onConfirm: (target: Person) => void;
   onCancel: () => void;
@@ -32,10 +44,9 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
 
   // #266/§4.28: the reject-bin persons are refused as merge targets in
   // the backend too (validate_person_name reserves the family) — the
-  // dialog mirrors that so the typeahead never offers them
-  const candidates = persons.filter(
-    (p) => !UNKNOWN_RE.test(p.name) && !isRejectedBin(p.name),
-  );
+  // dialog mirrors that so the typeahead never offers them. #405: a
+  // soft-deleted person is no candidate either (§4.60).
+  const candidates = useMemo(() => mergeCandidates(persons), [persons]);
   const [name, setName] = useState(defaultTarget?.name ?? "");
   useEffect(() => {
     if (defaultTarget) setName(defaultTarget.name);

@@ -44,8 +44,13 @@ export const FACELESS_SHELL_HINT =
     while the badges of those that stay carry raw totals (#129).
     #389 (rule 10): pruning the tree never touches any other view —
     the anchored person survives the pruning (rule 57) and the
-    selection is never dropped by a filter switch. */
-export function personTreeMembers<P extends { id: number; name?: string }>(
+    selection is never dropped by a filter switch.
+    #403 (§4.10/§4.60): soft-deleted persons are ALWAYS retained — the
+    snapshot hides their faces, so no status can match them, yet the
+    derived `Deleted` seat must remain visible under every filter. */
+export function personTreeMembers<
+  P extends { id: number; name?: string; state?: string },
+>(
   persons: P[],
   faces: { person_id: number | null; link_status: string }[],
   filter: FaceFilter,
@@ -55,7 +60,7 @@ export function personTreeMembers<P extends { id: number; name?: string }>(
   for (const f of faces)
     if (f.person_id != null && matchesStatusFilter(f.link_status, filter))
       visible.add(f.person_id);
-  return persons.filter((p) => visible.has(p.id));
+  return persons.filter((p) => visible.has(p.id) || p.state === "deleted");
 }
 
 /** Description mode (#99): one cluster per distinct description over the

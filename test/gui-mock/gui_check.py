@@ -4649,6 +4649,12 @@ def c43_single_only_menu_items(t):
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Review" in b.text][0].click()
     time.sleep(1.0)
+    # #406: the provisional status filter lists ONLY persons holding a
+    # pending face, so the first mounted rows are ALWAYS valid picks —
+    # the picker can no longer run vacuous on the confirmed-heavy first
+    # window (#61 biggest-cluster-first put no provisional-bearing
+    # person in the mount window at scrollTop 0)
+    set_show_filter(t, "provisional")
     pids = js(t, r"""
       return [...document.querySelectorAll('.tree-person')]
         .map(x => Number(x.dataset.personId))
@@ -4707,6 +4713,7 @@ def c43_single_only_menu_items(t):
                     f"sel={c_sel} (ok={c_ok})")
     else:
         c_ok = True  # vacuous sub-phase
+    set_show_filter(t, "all")  # restore — the persisted filter must not tilt later checks
 
     ok = a_ok and (b_ok is not False) and c_ok
     record("C43 one-item-only menu entries disable for a multi-scope (#182/§4.14): face/thumbnail/tree menus",

@@ -1921,6 +1921,71 @@ fn delta_remove_persons_soft_delete_400() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #401 — the wire shape the GUI reads is `removedFaces` (camelCase), not
+/// the Rust field's snake_case. Pins the serde rename that the struct-only
+/// assertions above can never see.
+#[test]
+fn delta_removed_faces_is_camel_case_on_the_wire_401() {
+    let p = fixture_paths("delta401wire");
+    let d = db::discard_faces(&p, &[1]).unwrap();
+    let json = serde_json::to_value(&d).unwrap();
+    assert_eq!(
+        json.get("removedFaces"),
+        Some(&serde_json::json!([1])),
+        "the GUI reads removedFaces"
+    );
+    assert!(
+        json.get("removed_faces").is_none(),
+        "the snake_case key must never ship"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #402 — the snapshot keeps legacy NULL-owner faces (the schema keeps
+/// `faces.person_id` nullable) while still hiding a deleted person's faces.
+#[test]
+fn snapshot_keeps_null_person_faces_402() {
+    let p = fixture_paths("snap402null");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "INSERT INTO faces(id, image_id, x, y, w, h, person_id, name, seq,
+                               confidence, detected_in_import_id, created_at)
+             VALUES (7, 1, 90, 0, 10, 10, NULL, 'legacy-1', 4, 0.5, 1, ?)",
+            params![NOW],
+        )
+        .unwrap();
+    }
+    let s = db::snapshot(&p).unwrap();
+    assert!(
+        s.faces.iter().any(|f| f.id == 7 && f.person_id.is_none()),
+        "legacy unowned faces stay readable"
+    );
+    db::remove_persons(&p, &[1]).unwrap();
+    let s = db::snapshot(&p).unwrap();
+    assert!(
+        s.faces.iter().any(|f| f.id == 7),
+        "the unowned face survives a soft-delete elsewhere"
+    );
+    assert!(
+        s.faces.iter().all(|f| f.person_id != Some(1)),
+        "a deleted person's faces stay hidden"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #404 (§4.35/§4.60) — `Deleted` is reserved: the derived seat is not a
+/// group path, so every group writer refuses it.
+#[test]
+fn group_paths_reject_deleted_seat_404() {
+    let p = fixture_paths("reserved404");
+    let err = db::assign_person(&p, &[1], "Dave", "Deleted").unwrap_err();
+    assert!(err.to_string().contains("reserved group name"), "{err}");
+    let err = db::set_person_group(&p, 1, "a|Deleted|b").unwrap_err();
+    assert!(err.to_string().contains("reserved group name"), "{err}");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// #219 — `assign_person` re-derives the target's face names (all their
 /// faces re-fetched via person_face_ids) and reports no removals when a
 /// cluster is renamed in place.

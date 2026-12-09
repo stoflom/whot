@@ -181,7 +181,9 @@
 
   // ---- #165/§4.35: status seats, reserved paths, the system person ----
   const SEATS = ["New", "Accepted", "Rejected"];
-  const RESERVED = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown"];
+  // #404 (§4.16/§4.60): `Deleted` is reserved too — the derived seat is
+  // not a group path, so the mock refuses it exactly like the backend.
+  const RESERVED = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown", "Deleted"];
   // seat derivation: any provisional face ⇒ New, else Accepted
   const seatFor = (pid) =>
     SNAP.faces.some((f) => f.person_id === pid && f.link_status === "provisional")
