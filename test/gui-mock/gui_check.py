@@ -1212,10 +1212,14 @@ def c29_show_rejected_bin_165(t):
     # #266: the legacy single bin `Rejected` is retired (one-shot split);
     # the cluster family `RejectedN` is the reject bin now — the check
     # discovers a real cluster person from the (sanitized) dump
+    # #408: the discovery counts VISIBLE rejected faces only — a bin
+    # whose rejected faces are all discarded is invisible to the tree
+    # (and the app is right to prune it), so it can never pass this check
     cluster = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const p = snap.persons.find(p => /^Rejected\d+$/.test(p.name)
-        && snap.faces.some(f => f.person_id === p.id && f.link_status === 'rejected'));
+        && snap.faces.some(f => f.person_id === p.id && f.link_status === 'rejected'
+          && f.state !== 'discarded'));
       return p ? p.name : null;
     """)
     if cluster is None:
@@ -1239,8 +1243,11 @@ def c29_show_rejected_bin_165(t):
             ? document.querySelectorAll(`.tree-person[data-person-id='${rej.id}']`).length
             : 0;
           return {branch: branchNode, rows: rows, rejRows: rejRows,
+                  // #408: visible rejected faces only (discarded rows
+                  // are hidden from every read path)
                   snapRejected: window.__MOCK_SNAP.faces
-                    .filter(f => f.link_status === 'rejected').length};
+                    .filter(f => f.link_status === 'rejected'
+                      && f.state !== 'discarded').length};
         """, cluster)
 
     set_show_filter(t, "all")
@@ -3733,10 +3740,20 @@ def c36_review_lock(t):
 
 def status_totals(t):
     """ground truth: DB-wide status totals over the whole mock snapshot
-       (#179 — what the top bar's chips must read)"""
+       (#179 — what the top bar's chips must read).
+       #408: the count runs through the SNAPSHOT VISIBILITY rule — the
+       same one the backend/mock apply on every read path (visibleFaces
+       in mock.js, the snapshot queries in db.rs): discarded faces and
+       the faces of soft-deleted persons are hidden, so they never
+       reach the top bar."""
     return js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const deleted = new Set(
+        snap.persons.filter(p => p.state === 'deleted').map(p => p.id));
       const out = {provisional: 0, confirmed: 0, rejected: 0};
-      for (const f of window.__MOCK_SNAP.faces) {
+      for (const f of snap.faces) {
+        if (f.state === 'discarded') continue;
+        if (f.person_id != null && deleted.has(f.person_id)) continue;
         if (f.link_status in out) out[f.link_status]++;
       }
       return out;
@@ -9289,8 +9306,13 @@ def c88_person_soft_delete(t):
     # small, fast delta whose row the name filter can always re-mount
     pick = js(t, """
       const sys = (n) => /^(rejected|unknown)/i.test(String(n).trim());
+      // #408: the full visibility rule — discarded rows AND the faces
+      // of soft-deleted persons are hidden from every read path
+      const del = new Set(window.__MOCK_SNAP.persons
+        .filter(p => p.state === 'deleted').map(p => p.id));
       const vis = window.__MOCK_SNAP.faces
-        .filter(f => f.state !== 'discarded' && f.person_id != null);
+        .filter(f => f.state !== 'discarded' && f.person_id != null
+          && !del.has(f.person_id));
       const counts = {};
       for (const f of vis) counts[f.person_id] = (counts[f.person_id] || 0) + 1;
       let best = null;

@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.1** (#401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 27.2** (#407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -1276,7 +1276,8 @@ global filter). The
       operations, backend exceptions) keep the copyable red toast with ✕
       — the copyability rule above applies to them only.
 27. **Stale-shell sweep** ⇒ every **writer that can empty a person** —
-    the §4.1 assign/merge and the §4.2/§4.35 reject-move — deletes
+    the §4.1 assign/merge, the §4.2/§4.35 reject-move and the v2.0
+    §4.58 Delete / §4.59 Revert (v27.2/#407) — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
     (`^Rejected\d+$`) with **zero faces** in its transaction (leftovers
     from pre-v1.9 runs and external writers are swept by the next such

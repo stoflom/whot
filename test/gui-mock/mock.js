@@ -71,6 +71,20 @@
     );
   };
   const snapText = () => JSON.stringify({ ...SNAP, faces: visibleFaces() });
+
+  // #407 (§4.27 rule 27) parity: the writer-owned family matcher and the
+  // stale-shell sweep — db.rs sweep_stale_shells deletes UnknownN /
+  // RejectedN persons with zero face rows (discarded rows COUNT: the
+  // NOT EXISTS does not filter by state), and the sweep rides every
+  // writer that can empty a person — including Delete (§4.58) and
+  // Revert (§4.59).
+  const isFamilyPerson = (p) =>
+    /^unknown/i.test(p.name) || /^Rejected\d+$/i.test(p.name);
+  const sweepShells = () => {
+    SNAP.persons = SNAP.persons.filter(
+      (p) => !isFamilyPerson(p) || SNAP.faces.some((f) => f.person_id === p.id),
+    );
+  };
   // #167: the import slot (mirrors importer.rs: one child at a time,
   // append-only line buffer, killed/exit markers)
   const imp = { running: false, killed: false, exit: null, lines: [], started: 0, opts: null, timers: [] };
@@ -342,6 +356,7 @@
           f.state = "discarded";
         }
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
+      sweepShells(); // #407: discarding a shell's last face sweeps it
     },
     revert_faces: ({ faceIds }) => {
       // §4.59 (#399): Revert restores the import-time link —
@@ -382,6 +397,7 @@
         f.link_status = "provisional";
       }
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
+      sweepShells(); // #407: reverting a shell's last face away sweeps it
     },
     set_face_description: ({ faceId, description }) => {
       const f = SNAP.faces.find((x) => x.id === faceId);
@@ -721,7 +737,17 @@
                 .map((f) => f.id)
             : [];
       const base = stampOf(snapText()); // #281: pre-write stamp
+      // #407 (§4.27): Delete/Revert sweep emptied family shells in the
+      // same write — the swept ids ride `removed` so the GUI drops the
+      // rows instead of keeping stale shells until a full refresh
+      const preFam =
+        name === "discard_faces" || name === "revert_faces"
+          ? new Set(SNAP.persons.filter(isFamilyPerson).map((p) => p.id))
+          : null;
       orig(args);
+      if (preFam)
+        for (const id of preFam)
+          if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
       return delta(removed, base, removedFaces);
     };
   }

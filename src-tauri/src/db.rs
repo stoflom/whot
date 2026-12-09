@@ -2457,7 +2457,7 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     }
     // the reject half first (idempotent on already-rejected/discarded rows),
     // then the lifecycle flag — one transaction for the whole batch.
-    let (affected, removed, extra_faces) =
+    let (affected, mut removed, extra_faces) =
         reject_and_rehome(&tx, &ids, settings.cluster_threshold)?;
     tx.execute(
         &format!(
@@ -2476,6 +2476,12 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
         recompute_person(&tx, *pid, &settings)?;
         reseat(&tx, *pid)?;
     }
+    // #407 (§4.27 rule 27): the sweep rides EVERY writer that can empty a
+    // person — discarding a shell's last face leaves an UnknownN/RejectedN
+    // behind otherwise, swept only by the next assign/reject write
+    removed.extend(sweep_stale_shells(&tx)?);
+    removed.sort_unstable();
+    removed.dedup();
     tx.commit()?;
     let mut delta = delta_after(paths, &con, v1, &affected, &[], &extra_faces, &[], removed)?;
     // the discarded rows leave the visible snapshot; the GUI drops them
@@ -2606,6 +2612,11 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
             reseat(&tx, *pid)?;
         }
     }
+    // #407 (§4.27 rule 27): the sweep rides EVERY writer that can empty a
+    // person — a revert moving a shell's last face away leaves the
+    // UnknownN/RejectedN behind otherwise. Idempotent and cheap; runs
+    // even on an all-no-op revert (the sweep catches pre-#407 leftovers).
+    let swept = sweep_stale_shells(&tx)?;
     tx.commit()?;
     let affected_vec: Vec<i64> = affected.into_iter().collect();
     let targets_vec: Vec<i64> = targets.into_iter().collect();
@@ -2617,7 +2628,7 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
         &targets_vec,
         &changed,
         &[],
-        Vec::new(),
+        swept,
     )
 }
 

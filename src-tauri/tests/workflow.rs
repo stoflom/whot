@@ -1144,6 +1144,61 @@ fn stale_empty_persons_are_deleted() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #407 (§4.27 rule 27) — the sweep rides EVERY writer that can empty a
+/// person: Delete (§4.58) discarding a shell's last face and Revert
+/// (§4.59) moving one away must sweep the emptied UnknownN in the same
+/// transaction and report it on the delta.
+#[test]
+fn delete_revert_ride_the_sweep_407() {
+    let p = fixture_paths("sweep407");
+    // discarding Unknown2's (id 2) ONLY face empties the shell
+    let d = db::discard_faces(&p, &[3]).unwrap();
+    assert!(
+        d.removed.contains(&2),
+        "the emptied shell rides the delta: {:?}",
+        d.removed
+    );
+    let s = db::snapshot(&p).unwrap();
+    assert!(
+        s.persons.iter().all(|x| x.id != 2),
+        "the Delete writer swept the shell"
+    );
+    assert!(
+        s.faces.iter().all(|f| f.id != 3),
+        "the discarded face left the snapshot"
+    );
+    // reverting Unknown3's (id 3) only faces back to their provisional
+    // person (Unknown1) empties that shell too
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "UPDATE faces SET provisional_person_id = 1 WHERE id IN (4, 5)",
+            [],
+        )
+        .unwrap();
+    }
+    let d = db::revert_faces(&p, &[4, 5]).unwrap();
+    assert!(
+        d.removed.contains(&3),
+        "the emptied shell rides the delta: {:?}",
+        d.removed
+    );
+    let s = db::snapshot(&p).unwrap();
+    assert!(
+        s.persons.iter().all(|x| x.id != 3),
+        "the Revert writer swept the shell"
+    );
+    let moved: Vec<_> = s.faces.iter().filter(|f| f.id == 4 || f.id == 5).collect();
+    assert_eq!(moved.len(), 2);
+    assert!(
+        moved
+            .iter()
+            .all(|f| f.person_id == Some(1) && f.link_status == "provisional"),
+        "the faces rest on their provisional link"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// #409 — schema v2.0's `faces.provisional_person_id` FK is NO ACTION:
 /// a person delete that leaves a face naming it as its Revert target
 /// must release the reference first, or the sweeping writer aborts the
