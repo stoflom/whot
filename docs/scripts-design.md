@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.1** (#302) (major.minor per `AGENTS.md`; major = new feature,
+**Version: 7.2** (#410) (major.minor per `AGENTS.md`; major = new feature,
 minor = change/correction)
 
 This document describes the **current state only** — no change
@@ -29,6 +29,16 @@ Not covered here (see their own documents):
   `source_schema`; restore targets the current schema — refcrop rows
   are metadata since v1.8, crops/filenames derive from the face, #210);
   usage in `README.md`.
+- `scripts/compare_rebuild.py` — rebuild verification (#410): compares
+  a rebuilt `faces.db` against the pre-rebuild baseline (counts, image
+  overlap by content hash with an on-disk check, per-import breakdown)
+  and, with `--ann`, every exported person/face against the annotation
+  export (link_status, person, description, groups, notes, primaries,
+  pins), plus the v2.0 invariants (schema version, CHECK-legal
+  state/link_status, `provisional_person_id` on imported faces #395/#409,
+  orphan-free links). Read-only, stdlib-only (+ `dbutil.open_ro`);
+  `faces.seq` drift and `person: null` export faces are documented
+  divergence classes, counted but not failed; exit 0 only with no FAIL.
 - `scripts/fix_status_groups.py` — data fix: upgrades a
   v1.6 `faces.db` in place to the status-group layout (spec:
   gui-design §4.35, gate: schema-design §5). Historical: it lands at
