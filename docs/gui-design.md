@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.2** (#407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 27.3** (#411; v27.2 #407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -186,7 +186,8 @@ global filter). The
     are `provisional` (i.e. still to be
     decided on), **grouped by their importer person** (`UnknownN` clusters).
     Each group section has: select-all checkbox, face count, the current
-    `UnknownN` name, and **name / group / description labels** with one
+    `UnknownN` name, the verdict/delete buttons **✓ / ✗ / Delete**
+    (§4.42/§4.58 — the whole group) and one
     **Edit…** button — the shared dialog, scope Group (§4.24). The heading
     always sits on its own row above the card(s) — beside the card it left
     a tall black column next to a single card and rendered inconsistently
@@ -547,7 +548,9 @@ global filter). The
   the image, **group** and **description** as full-width label rows
   (descriptions are `|`-separated tags), **accuracy + Edit…**, then the
   action row — star (set as primary), status badge
-  (provisional/confirmed/rejected), reject button.
+  (provisional/confirmed/rejected), ✓ accept, ✗ reject and **Delete**
+  (§4.58 — the permanent discard, under the §4.14 effective scope: the
+  selection when the card is part of one, else the card).
   An **empty** group or description label shows a **dimmed hint** instead of
   a bare dash — group: e.g. `Friends|School`, description: the neutral word
   **`description`** — so the row reads as “where this may go / what may be
@@ -1069,7 +1072,7 @@ global filter). The
       tag colour. Card order top to bottom: the **name
       strip inside the image frame at the top**, the image, **group**
       and **description** as full-width rows, then **accuracy + Edit…**
-      (and the ★/◈/✗ action row). Labels are display only: the dialog
+      (and the ★/◈/✓/✗/Delete action row). Labels are display only: the dialog
       commits **directly to the DB** (v27.0, #396 — staged preview is
       gone), so a successful commit re-renders the affected cards from
       the fresh snapshot; there is no pending overlay and no bottom-bar
@@ -1162,7 +1165,10 @@ global filter). The
       the pane shows it).
     - **Buttons**: `Accept` = commit the touched fields, then accept the
       chosen scope (the shortcut — “Accept is what makes my changes
-      permanent”), `Reject` = the scope’s verdict,
+      permanent”), `Reject` = the scope’s verdict, `Delete` = the
+      scope's permanent discard (§4.58 — the same `doDelete` command as
+      every other Delete entry point: **no confirmation dialog**, the
+      dialog closes with the discard and the selection clears),
       `Cancel`/Esc = discard the dialog. **Enter = Accept-but-stay-open**
       (commits the fields, keeps the dialog open and rebases the group
       prefill; the Accept button still closes), **Esc = Cancel** —
@@ -2423,7 +2429,8 @@ global filter). The
      shows no tick (its status badge already reads ✓) and keeps ✗ for
      re-reject.
    - **Cluster header**: every section header carries **✓ and ✗**
-     beside *Edit…* — the verdict over the **whole group** (all its
+     (and **Delete**, §4.58) beside *Edit…* — the verdict over the
+     **whole group** (all its
      faceIds — select-all parity; §4.14 scope = the group).
    - **Bottom bar**: the selection shortcuts gain the icons —
      **✓ Accept** and **✗ Reject** (semantics unchanged, §4.30).
@@ -3050,8 +3057,9 @@ paragraph and above the action row.
      prunes the tree's list only and can never hide, drop or re-anchor
      anything (§4.10).
 
-58. **Delete — discard a face permanently** (v27.0, #397) ⇒ the `Delete`
-    action sets `faces.state='discarded'` **and**
+58. **Delete — discard a face permanently** (v27.0, #397; v27.3, #411 —
+    the entry-point set completed and the Reject wording corrected) ⇒
+    the `Delete` action sets `faces.state='discarded'` **and**
     `link_status='rejected'` for the selected faces, in one transaction.
     The reject half runs the ordinary reject path (§4.2/§4.35): the face
     is re-homed onto its `RejectedN` cluster person, so the "every
@@ -3068,16 +3076,31 @@ paragraph and above the action row.
       its re-detection and is never duplicated or resurrected
       (`import_roll.py --reimport`), and `import_harvested.py` never
       claims it. A future un-discard companion may revisit this.
-    - **Scope and entry points**: the selection (rule bar **Delete**,
-      card/context-menu Delete, and the Edit dialog's scope where it
-      applies); keys/bar never open a dialog. Deleting a face that is
+    - **Scope and entry points**: `Delete` is reachable from **every
+      face-action surface** — the rule bar (the selection), the
+      **cluster header** (the whole group, ✓/✗ parity), the **face
+      card's action row** (the §4.14 effective scope: the selection
+      when the card is part of one, else the card), the **face
+      context menu** (the same effective scope) and the **Edit
+      dialog** (its current scope); every surface runs the one
+      `doDelete(ids)` command with **no confirmation dialog**
+      (§4.30 — the actions act on the selection directly), and the
+      selection clears with the discard. Deleting a face that is
       already rejected simply flips its `state` to `discarded` (the
       reject path is a no-op re-home).
     - **Not the same as person removal** (§4.13): deleting a face never
       deletes a person; deleting a person never discards faces.
+    - **Reject wording (v27.3, #411)**: Reject re-homes the face's
+      **link** onto a `RejectedN` cluster person — the face itself is
+      never "rejected" (that is Delete's discard half). Every Reject
+      affordance's tooltip says so: the rule bar, the card's ✗, the
+      cluster header's ✗ and the Edit dialog all state that the link
+      to the person is what gets rejected, in product language
+      (§4.43 — reference-free).
     - **gui-mock/tests** pin that a deleted face disappears from grids,
       counts, Review and image rectangles, and stays gone across a
-      re-import.
+      re-import; the card/header/dialog entry points are pinned
+      alongside the bar and the menu.
 
 59. **Revert — restore the provisional (new) link** (v27.0, #399) ⇒ the
     `Revert` action restores a face to its import-time state:
