@@ -395,12 +395,14 @@ export default function MergeSimilarDialog({
             Merge into…
           </button>
           {/* #160: the dismiss was Esc/overlay-click only — invisible */}
+          {/* §4.61 (#412): the cancel is the ⊘ glyph, tooltip-named */}
           <button
-            className="secondary"
+            className="secondary cancel"
             onClick={() => onClose()}
-            title="Close without doing anything (same as Esc)"
+            title="cancel — close without doing anything (same as Esc)"
+            aria-label="cancel"
           >
-            cancel
+            ⊘
           </button>
         </div>
       </div>

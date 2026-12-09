@@ -41,6 +41,9 @@ set -u
 cd "$(dirname "$0")"
 
 MOCK_PORT=8123
+# the GUI suite's full output is teed here — a FAIL summary alone does
+# not say WHICH check broke, so the log is the debugging artefact
+GUI_LOG="${TMPDIR:-/tmp}/whot-gui-check.log"
 DO_FRONTEND=0; DO_BACKEND=0; DO_PYTHON=0; DO_HEAVY=0; DO_GUI=0
 KILL_PORT=0; KILL_BROWSERS=0; DRY_RUN=0
 WANT_ALL=1   # flipped to 0 as soon as one suite is named explicitly
@@ -264,8 +267,13 @@ if [ "$DO_GUI" -eq 1 ]; then
         info "mock server failed to start — the GUI suite did NOT run"
         RESULTS+=("gui|SKIP (mock server did not start)|-")
       else
-        run_suite "gui (gui_check)" python3 test/gui-mock/gui_check.py "$MOCK_PORT" \
+        # tee the suite's output to $GUI_LOG (the exit code stays the
+        # suite's own — PIPESTATUS[0]), so failures stay inspectable
+        run_suite "gui (gui_check)" bash -c \
+          'python3 test/gui-mock/gui_check.py "$1" 2>&1 | tee "$2"; exit "${PIPESTATUS[0]}"' \
+          _ "$MOCK_PORT" "$GUI_LOG" \
           || RESULTS+=("gui|FAIL|-")
+        [ -f "$GUI_LOG" ] && info "gui_check log: $GUI_LOG"
       fi
     fi
   else

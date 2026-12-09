@@ -41,7 +41,7 @@ export interface FullImageBarProps {
   /** #298 (rule 51): the annotated-image export dialog — the
       context-menu twin */
   onExport: () => void;
-  /** the surface's close/back control (✕/Esc on the split,
+  /** the surface's close/back control (×/Esc on the split,
       *← rolls* on the detail) */
   close: ReactNode;
 }

@@ -41,7 +41,9 @@ export default function ConfirmDialog({ title, body, confirmLabel, cancelLabel, 
         <p className="dim">{body}</p>
         <div className="dialog-actions">
           {!onlyConfirm && (
-            <button className="secondary" onClick={onCancel}>{cancelLabel ?? "cancel"}</button>
+            <button className="secondary cancel" onClick={onCancel} title={cancelLabel ?? "cancel"} aria-label={cancelLabel ?? "cancel"}>
+              ⊘
+            </button>
           )}
           <button className={danger ? "bad" : "ok"} onClick={onConfirm}>
             {confirmLabel}

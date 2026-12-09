@@ -101,7 +101,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
               environment…
             </button>
           )}
-          <button className="secondary" onClick={onClose}>cancel</button>
+          <button className="secondary cancel" onClick={onClose} title="cancel" aria-label="cancel">⊘</button>
           <button onClick={() => onSave({ ...settings, ...clamped, image_viewer: imageViewer, directory_viewer: directoryViewer })}>save</button>
         </div>
       </div>

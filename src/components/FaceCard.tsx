@@ -13,7 +13,7 @@ import { rotStyle } from "../rotation";
 interface Props {
   face: Face;
   selected: boolean;
-  /** #234 (rule 45): this card's verdict is in flight — the ✓/✗ dim
+  /** #234 (rule 45): this card's verdict is in flight — the ✓/✕ dim
       and disable until the delta lands (or the flip rolls back) */
   inFlight?: boolean;
   isPrimary: boolean;
@@ -141,7 +141,7 @@ function FaceCard({
       // unaffected
       onClick={(e) => {
         // clicks inside the card's own controls — checkbox, Edit and the
-        // ★/◈/✗ buttons — are theirs, never a re-selection: a
+        // ★/◈/✕ buttons — are theirs, never a re-selection: a
         // multi-selection must survive acting on one card (#70)
         if (
           (e.target as HTMLElement).closest(
@@ -196,7 +196,7 @@ function FaceCard({
             ? "new"
             : face.link_status === "confirmed"
               ? "✓"
-              : "✗"}
+              : "✕"}
         </span>
       </div>
       {/* #102: group and description as full-width rows, then accuracy +
@@ -227,11 +227,11 @@ function FaceCard({
         {/* #101/§4.24: the card's Edit opens the shared dialog at scope
             Card — the title stays reference-free (§4.43) */}
         <button
-          className="ghost card-edit"
+          className="ghost card-edit edit"
           onClick={() => onEdit(face.id)}
           title="Edit name/group/description — dialog, scope Card"
         >
-          Edit…
+          ✎
         </button>
       </div>
       <div className="face-actions">
@@ -295,7 +295,7 @@ function FaceCard({
             }
             onClick={() => onReject(face.id)}
           >
-            ✗
+            ✕
           </button>
         )}
         {/* §4.58 (#397/#411): Delete is PERMANENT — the card's own
@@ -312,7 +312,7 @@ function FaceCard({
           }
           onClick={() => onDelete(face.id)}
         >
-          Delete
+          🗑
         </button>
       </div>
     </div>

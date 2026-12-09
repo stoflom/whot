@@ -331,7 +331,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   }, [faceDragIds]);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: number } | null>(null);
-  // #261: the filter input's context menu — a *Clear* entry beside the ✕
+  // #261: the filter input's context menu — a *Clear* entry beside the ×
   // button (gui-design 6.0)
   const [clearMenu, setClearMenu] = useState<MenuState | null>(null);
   const [branchMenu, setBranchMenu] = useState<{
@@ -895,13 +895,13 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   return (
     <div className="person-tree">
       {/* gui-design 6.1 / #261 / #389 (v26.0, §3): the left-pane top
-          bar — three rows: the search input (flex) + Clear (✕) on top,
+          bar — three rows: the search input (flex) + Clear (×) on top,
           then the TREE-LOCAL status filter seg, then the roll controls +
           Merge Similar. The old *Review — N pending* button is gone: the
           top bar's status totals (§4.41) show the pending count. */}
       <div className="tree-header">
         <div className="tree-tools">
-          {/* gui-design 6.1: row 1 — search input + Clear (✕) */}
+          {/* gui-design 6.1: row 1 — search input + Clear (×) */}
           <div className="tree-filter-row">
             <input
               className="tree-filter"
@@ -929,12 +929,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
             }}
             />
             <button
-              className="ghost"
+              className="ghost dismiss"
               onClick={() => onFilter("")}
               disabled={filter === ""}
               title="Clear the search filter"
             >
-              ✕
+              ×
             </button>
           </div>
           {/* #389 (v26.0, §4.10): row 2 — the tree-local status filter:

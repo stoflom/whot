@@ -123,7 +123,7 @@ export default function TopBar({
         <span className="status-counts" title="totals in the database">
           <span className="c-prov" title="new faces">★ {statusTotals.provisional}</span>
           <span className="c-conf" title="accepted faces">✓ {statusTotals.confirmed}</span>
-          <span className="c-rej" title="rejected faces">✗ {statusTotals.rejected}</span>
+          <span className="c-rej" title="rejected faces">✕ {statusTotals.rejected}</span>
         </span>
         <button
           className="ghost"

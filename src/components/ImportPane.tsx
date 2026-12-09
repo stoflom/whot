@@ -203,8 +203,8 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
     <div className="import-pane">
       <header className="import-head">
         <h3>import roll</h3>
-        <button className="ghost" onClick={onClose} title="close the import pane (a running import keeps going)">
-          ✕
+        <button className="ghost dismiss" onClick={onClose} title="close the import pane (a running import keeps going)">
+          ×
         </button>
       </header>
 

@@ -2022,7 +2022,7 @@ export default function App() {
     // confirmation dialog (§4.30)
     onDelete: (id: number) => doDelete(actionScope(id)),
     // #177 (§4.42): ✓ on the card (bar semantics under the §4.14
-    // scope) and ✓/✗ on the cluster header (the whole group)
+    // scope) and ✓/✕ on the cluster header (the whole group)
     onAccept: (id: number) => acceptFlowRef.current(actionScope(id)),
     onAcceptGroup: (ids: number[]) => acceptFlowRef.current(ids),
     onRejectGroup: (ids: number[]) => doReject(ids),
@@ -2953,7 +2953,7 @@ export default function App() {
               // #55 (§4.19) — full-image focus mode: the annotated image
               // takes the pane's full width, a film roll below shows only
               // this image's faces; the regular grid returns when the mode
-              // ends (✕/Esc, §4.15 selection move, explicit navigation)
+              // ends (×/Esc, §4.15 selection move, explicit navigation)
               <div className="focus-pane">
                 {/* #275: the ONE full-image bar (focus surface) — the
                     person stepper keeps its #76/#194 fallback rules;
@@ -2973,13 +2973,13 @@ export default function App() {
                   onExport={() => openExport(splitRow.id)} // #298
                   close={
                     <button
-                      className="ghost"
+                      className="ghost dismiss"
                       onClick={() =>
                         confirmContext(() => setSplitImageId(null)) // #123
                       }
                       title="close (Esc)"
                     >
-                      ✕
+                      ×
                     </button>
                   }
                 />
@@ -3154,7 +3154,7 @@ export default function App() {
         >
           {/* v21.1 (#357): the import pane occupies the right pane while
               OPEN — hidden (display:none, still mounted + polling) by a
-              branch click; the chip reveals it again. ✕ = the explicit
+              branch click; the chip reveals it again. × = the explicit
               unmount semantics (poll chain stops, facility gone) */}
           {importDir != null ? (
             <div className={importPaneHidden ? "import-pane-host hidden" : "import-pane-host"}>

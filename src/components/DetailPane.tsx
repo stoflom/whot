@@ -316,7 +316,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         </div>
       ) : (
         // #172 (§4.38) — the group LIST replaces the single field: every
-        // REAL membership with an ✕ that stages its removal — the status
+        // REAL membership with an × that stages its removal — the status
         // seat is never a row (a seated person's list is empty, §4.35/
         // #233 display rule); rows are editable inline (re-home that one
         // membership); Add group stages a new membership; the staged set
@@ -349,7 +349,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         <span>{person.counts.total} faces</span>
         <span className="c-prov">{person.counts.provisional} new</span>
         <span className="c-conf">{person.counts.confirmed} ✓</span>
-        <span className="c-rej">{person.counts.rejected} ✗</span>
+        <span className="c-rej">{person.counts.rejected} ✕</span>
       </div>
       {/* #173 (§4.38) — Update person, directly above Remove person and
           styled like it: commits the pending name (rename-merge), the
@@ -384,7 +384,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         disabled={system}
         onClick={() => onRemovePerson?.(person.id)}
       >
-        ✗ Remove person
+        🗑 Remove person
       </button>
       {/* v13.0 (#287) / v13.1 (#289): the anchored Merge Similar route
           — the same §4.28 triage scoped to THIS person only (its own
@@ -440,7 +440,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
                   {rc.pinned ? "📌 " : ""}#{rc.seq}
                 </span>
                 <button className="refcrop-x" title="Remove reference face" onClick={() => onRemoveRefcrop(rc.face_id)}>
-                  ✕
+                  ×
                 </button>
               </div>
             ))}

@@ -35,7 +35,7 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
 
 1. **Top bar** — switch between the three views (**Review**, **Rolls**,
    **Person**), see the database-wide face totals (`★` new, `✓` accepted,
-   `✗` rejected), refresh, open the keyboard help (`?`) and the settings
+   `✕` rejected), refresh, open the keyboard help (`?`) and the settings
    (⚙).
 2. **Left pane** — the list of persons and groups, arranged like folders.
    Type in its filter box to find a person fast. The **All | New |

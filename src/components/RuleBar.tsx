@@ -6,8 +6,9 @@
 // object-vs-selection disambiguation. Selection actions grey out at
 // N = 0. v27.0 (#396): the staged-preview level is gone, so there is no
 // Apply (the dialog commits directly) and no Undo (a committed edit is
-// undone by Revert, §4.59). The bar is `Edit… · Accept · Reject ·
-// Delete · Revert · clear` — Delete (§4.58, #397) is the permanent
+// undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · Revert ·
+// clear` (§4.61, #412 — the icon-table actions are icon-only buttons,
+// their tooltips carrying the names) — 🗑 (§4.58, #397) is the permanent
 // discard; Revert (§4.59, #399) restores the import-time provisional link.
 
 interface Props {
@@ -54,11 +55,12 @@ export default function RuleBar({
       {/* #101/§4.24 (Edit/scoped edit) + §4.30 (accept flow) — the
           titles stay reference-free (§4.43) */}
       <button
+        className="edit"
         disabled={none}
         onClick={onAssign}
-        title="Open the Edit dialog over the selection — assign a person, set name/group/description; Accept writes it to the DB"
+        title="Edit… — open the Edit dialog over the selection: assign a person, set name/group/description; Accept writes it to the DB"
       >
-        Edit…
+        ✎
       </button>
       <button
         className="ok"
@@ -66,15 +68,15 @@ export default function RuleBar({
         onClick={onAccept}
         title={`Accept the ${count} selected face(s) — advances in Review (shortcut: A)`}
       >
-        ✓ Accept
+        ✓
       </button>
       <button
-        className="bad"
+        className="reject"
         disabled={none || !!verdictInFlight} // #234
         onClick={onReject}
-        title={`Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (Delete discards the faces themselves) (shortcut: R)`}
+        title={`Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (🗑 discards the faces themselves) (shortcut: R)`}
       >
-        ✗ Reject
+        ✕
       </button>
       <button
         className="bad"
@@ -82,7 +84,7 @@ export default function RuleBar({
         onClick={onDelete}
         title={`Delete the ${count} selected face(s) — permanently discards them; they leave every view, count and corpus for good`}
       >
-        Delete
+        🗑
       </button>
       <button
         disabled={none}

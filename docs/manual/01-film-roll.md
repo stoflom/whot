@@ -33,7 +33,7 @@ folder, finds the faces, and groups the ones that look alike.
 **Good to know**
 
 - The import runs alongside the app: you can keep reviewing, close the
-  pane (✕) or even switch views — the import carries on, and one run at a
+  pane (×) or even switch views — the import carries on, and one run at a
   time is the limit. **stop** cancels the run in progress.
 - When the run finishes, the new faces appear in the rolls tree and under
   Review. If it fails, the captured output stays on screen — select and
@@ -61,20 +61,20 @@ The way out of Review is choosing **Rolls** or **Person** in the top bar.
 **Naming a group** (the normal flow — this accepts and names in one step):
 
 1. Tick the group's faces (or use the header's select-all box).
-2. Click **Edit…** in the group header or the rule bar.
+2. Click the **✎** edit button in the group header or the rule bar.
 3. Type the person's name. WhoT suggests names you have used before —
    picking a suggestion sends the faces to that existing person.
 4. Optionally type a **Person group** path, e.g. `family|Smith`.
 5. Click **Accept** (the dialog's Accept commits what you typed and accepts
    the faces).
 
-**Accepting without a name**: select faces and click **✓ Accept** in the
+**Accepting without a name**: select faces and click the **✓** Accept button in the
 rule bar (or press `A`). They stay with their `Unknown…` group but count as
 reviewed. Faces you have already rejected are skipped by plain accept.
 
-**Rejecting**: select faces and click **✗ Reject** (or press `R`). Rejected
+**Rejecting**: select faces and click the **✕** Reject button (or press `R`). Rejected
 faces move to the **Rejected bin**; the tree lists those `Rejected…`
-persons under **All** or the **Rejected** filter, and the `✗` total in the
+persons under **All** or the **Rejected** filter, and the `✕` total in the
 top bar counts them. Rejecting is safe — it deletes nothing.
 
 **The way back from the bin is an assignment.** Plain accept never
@@ -118,7 +118,7 @@ descriptors such as "beard" and "sunglasses":
 > "beard|sunglasses|cap". The `|` is reserved exclusively for this purpose
 > and can therefore not be used as part of a descriptor.
 
-1. Select the face(s) and open **Edit…**.
+1. Select the face(s) and open the **✎** edit button.
 2. In **Face description**, type the tags separated by `|`. WhoT suggests
    tags you have used before and completes them.
 3. **Apply** previews the change on the cards; **Accept** makes it
@@ -166,7 +166,7 @@ and the empty shells disappear — which is why WhoT always asks first.
 **The annotated full-size view**: double-click any face card or thumbnail
 and the full picture opens with a rectangle around every visible face,
 labelled with the person's name. Hover a rectangle to find its card;
-click a rectangle to select that face. Close with **✕** or `Esc`.
+click a rectangle to select that face. Close with **×** or `Esc`.
 
 **Stepping through a roll**: with a full image open, the bar above it
 shows `‹ n/m ›` — the arrows (or the `←`/`→` keys) walk through the

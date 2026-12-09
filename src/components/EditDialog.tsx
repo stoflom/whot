@@ -227,8 +227,13 @@ export default function EditDialog({
             typeahead suggestions open downward and would obscure a bottom
             row while they are showing */}
         <div className="dialog-actions">
-          <button className="secondary" onClick={onCancel}>
-            cancel
+          <button
+            className="secondary cancel"
+            onClick={onCancel}
+            title="cancel — close the dialog without saving (Esc)"
+            aria-label="cancel"
+          >
+            ⊘
           </button>
           {/* #165/§4.35 + §4.2, #266 wording: rejected faces come back
               only via an assignment; Reject moves the scope onto a
@@ -238,21 +243,21 @@ export default function EditDialog({
               person" idiom), so a click acts as if Enter was pressed
               first and typed text can never be lost to the click */}
           <button
-            className="warn"
+            className="reject"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onReject(scope)}
             disabled={rejected[scope]}
             title={
               // #411 (§4.58): Reject rejects the LINKS to the persons —
               // the faces move onto rejected cluster persons and stay
-              // recoverable; nothing is deleted (Delete is). Reference-
-              // free (§4.43).
+              // recoverable; nothing is deleted (🗑 is). Reference-
+              // free (§4.43). §4.61 (#412): icon-only, tooltip-named.
               rejected[scope]
                 ? "already rejected — an assignment is the way back"
-                : "reject the scope now — the links to the persons are rejected (the faces move onto rejected cluster persons and stay recoverable; nothing is deleted)"
+                : "Reject — the links to the persons are rejected: the faces move onto rejected cluster persons and stay recoverable (nothing is deleted)"
             }
           >
-            Reject
+            ✕
           </button>
           {/* §4.58 (#397/#411): Delete is PERMANENT — the scope's
               discard; no confirmation dialog (§4.30 — the actions act
@@ -263,16 +268,17 @@ export default function EditDialog({
             className="bad"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onDelete(scope)}
-            title="delete the scope now — permanently discards the faces; they leave every view, count and corpus for good"
+            title="Delete — permanently discards the scope's faces; they leave every view, count and corpus for good"
           >
-            Delete
+            🗑
           </button>
           <button
             className="ok"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => done(false)}
+            title="Accept — write the pending fields to the DB and accept the scope (and advance in Review)"
           >
-            Accept
+            ✓
           </button>
         </div>
         {/* #101/§4.24: which faces the action covers — the tooltip
@@ -309,7 +315,7 @@ export default function EditDialog({
         </label>
         {known ? (
           // #181 (§4.38): a KNOWN name fronts that person's group LIST —
-          // the shared rows (✕ removal, inline re-home, add), staged
+          // the shared rows (× removal, inline re-home, add), staged
           // locally here; Accept commits them after the name lands
           <div className="ed-groups-field">
             <span>Groups ({applyGroupOps(known.groups, groupOps).length})</span>

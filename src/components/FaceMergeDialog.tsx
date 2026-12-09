@@ -94,8 +94,8 @@ export default function FaceMergeDialog({
           )}
         </div>
         <div className="dialog-actions">
-          <button className="secondary" onClick={onCancel}>
-            cancel
+          <button className="secondary cancel" onClick={onCancel} title="cancel" aria-label="cancel">
+            ⊘
           </button>
           <button
             className="bad"

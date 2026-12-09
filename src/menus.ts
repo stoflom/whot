@@ -438,7 +438,7 @@ export interface RefcropMenuInput {
   /** dbl-click's action: the face selected in the centre grid
       (filter-switched if hidden) and scrolled into view */
   onSelect: () => void;
-  /** the row's ✕ button action (v14.1: × retired) */
+  /** the row's × button action (v14.1 retired ×; v27.4/#412 restores it as the close glyph) */
   onRemove: () => void;
   /** the face's image in full-image focus mode */
   onOpenImage: () => void;

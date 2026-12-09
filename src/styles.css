@@ -9,9 +9,15 @@
   --text: #dce4ee;
   --dim: #8593a6;
   --accent: #4f8cff;
-  --ok: #3fb950;
+  /* #412 (§4.61, docs/icons-colors.md): the action colours — accept /
+     reject / delete(edit-language) / edit / cancel-close. The status-
+     colour scheme (§4.41) rides on --ok/--warn/--dim as before. */
+  --ok: #4ADE80;
   --warn: #d9a53a;
-  --bad: #f0605a;
+  --bad: #D9534F;
+  --reject: #F87171;
+  --edit: #60A5FA;
+  --cancel: #9CA3AF;
   /* input-family tint for face descriptions (#56, §4.20) — clear of the
      status colours above and of --accent */
   --tag: #a78bfa;
@@ -52,6 +58,12 @@ button.ghost { background: transparent; border: none; font-size: 1.1rem; }
 button.ok { background: color-mix(in srgb, var(--ok) 25%, var(--panel2)); border-color: var(--ok); }
 button.warn { background: color-mix(in srgb, var(--warn) 25%, var(--panel2)); border-color: var(--warn); }
 button.bad { background: color-mix(in srgb, var(--bad) 25%, var(--panel2)); border-color: var(--bad); }
+/* #412 (§4.61): Reject wears its own soft-coral tint — never the vivid
+   delete red; Edit wears sky blue; cancel/close/dismiss wear the gray */
+button.reject { background: color-mix(in srgb, var(--reject) 25%, var(--panel2)); border-color: var(--reject); }
+button.edit { color: var(--edit); }
+button.cancel { color: var(--cancel); }
+button.dismiss, .refcrop-x, .dp-group-x { color: var(--cancel); }
 
 input, textarea {
   background: var(--bg);
@@ -333,7 +345,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
   background: transparent;
 }
 .face-actions button.on { color: var(--warn); }
-.face-actions button.reject:hover { border-color: var(--bad); color: var(--bad); }
+.face-actions button.reject:hover { border-color: var(--reject); color: var(--reject); }
 /* #411 (§4.58): the card's Delete — the permanent discard, danger-tinted
    like the bar/menu Delete */
 .face-actions .card-delete { color: var(--bad); }
@@ -363,7 +375,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 /* #176 (§4.41): one status colour scheme — New = red, Accepted =
    green, Rejected = gray, All/default = normal text (status TEXT
    everywhere; the §4.11 overlay palette is a separate mechanism) */
-/* #202 (§4.41): New = orange — red is the reject language (✗) */
+/* #202 (§4.41): New = orange — red is the reject language (✕) */
 .c-prov { color: var(--warn); }
 .c-conf { color: var(--ok); }
 .c-rej { color: var(--dim); }
@@ -631,7 +643,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 /* ---------------------------------------------------------------- toast */
 
 /* §4.26 (#81): errors are copyable — selectable text, wraps instead of
-   clipping, Copy + explicit ✕ buttons; a plain click never dismisses. */
+   clipping, Copy + explicit × buttons; a plain click never dismisses. */
 .toast {
   position: fixed;
   bottom: 58px;
@@ -846,7 +858,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .tree-spacer { position: relative; width: 100%; }
 .tree-window { display: flex; flex-direction: column; }
 /* #261 (gui-design 6.1) / #389 (v26.0, §3): the left-pane top bar —
-   three rows: row 1 the search input (flex) + Clear (✕); row 2 the
+   three rows: row 1 the search input (flex) + Clear (×); row 2 the
    tree-local status filter seg; row 3 the roll controls + Merge
    Similar */
 .tree-tools {
@@ -1021,16 +1033,17 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 }
 .dp-remove { margin: 0.5rem 0 0; }
 
-/* #177 (§4.42): verdict icons — the card tick, the cluster-header ✓/✗ */
+/* #177 (§4.42): verdict icons — the card tick, the cluster-header ✓/✕ */
 .card-accept { color: var(--ok); }
-.card-reject { color: var(--bad); }
+/* #412 (§4.61): reject verdicts wear the soft coral — delete stays vivid */
+.card-reject { color: var(--reject); }
 .sec-accept { color: var(--ok); }
-.sec-reject { color: var(--bad); }
+.sec-reject { color: var(--reject); }
 /* #411 (§4.58): the cluster header's Delete and the card's Delete */
 .sec-delete { color: var(--bad); }
 
-/* #234 (rule 45): a verdict in flight — the acted-upon cards' ✓/✗ and
-   the cluster headers' ✓/✗ dim until the delta lands (or the flip
+/* #234 (rule 45): a verdict in flight — the acted-upon cards' ✓/✕ and
+   the cluster headers' ✓/✕ dim until the delta lands (or the flip
    rolls back) */
 button.in-flight { opacity: 0.45; cursor: progress; }
 

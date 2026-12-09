@@ -142,8 +142,8 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
           </p>
         )}
         <div className="dialog-actions">
-          <button className="secondary" onClick={onCancel}>
-            cancel
+          <button className="secondary cancel" onClick={onCancel} title="cancel" aria-label="cancel">
+            ⊘
           </button>
           <button className="bad" disabled={!canMerge} onClick={confirm} title={canMerge ? "merge (no undo)" : "pick a target with faces to move"}>
             merge

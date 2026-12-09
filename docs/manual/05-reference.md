@@ -14,7 +14,7 @@ matching Ch. 0.3's tour.*
   through the pending faces (Ch. 1.2); **Rolls** shows your picture folders
   as they are on disk and is the import entry (Ch. 1.1); **Person** focuses
   on one person from the list.
-- **`★ N` · `✓ N` · `✗ N`** — the database's live face totals: new,
+- **`★ N` · `✓ N` · `✕ N`** — the database's live face totals: new,
   accepted, rejected. Always whole-database, whatever you have selected.
 - **`↻`** — re-read everything now. Normally WhoT keeps itself up to date
   on its own (including when a window regains focus); use `↻` after a
@@ -30,7 +30,7 @@ matching Ch. 0.3's tour.*
 
 ## 5.2 Left pane — the person list
 
-- **Filter box** — finds a person by name or group; ✕ clears it.
+- **Filter box** — finds a person by name or group; × clears it.
 - **`All | New | Accepted | Rejected`** — the tree's status filter, a
   control in the pane's header: it narrows the list to persons holding a
   face of that status (Ch. 1.2). It only ever narrows this list — every
@@ -60,7 +60,7 @@ matching Ch. 0.3's tour.*
 
 **Review** — pending faces grouped by their `Unknown…` groups. Each group
 header: select-all box, face count, name/group/description labels and one
-**Edit…** button. Accepting/naming a group hands over to the next group
+**✎** edit button. Accepting/naming a group hands over to the next group
 automatically; when nothing is left, WhoT says so.
 
 **Rolls** — your picture folders mirrored as an expandable tree of
@@ -90,7 +90,7 @@ One bar above the picture holds everything:
   or through a person's faces (Person/Review); `←`/`→` do the same;
 - **⟲ / ⟳** — turn the picture (its face rectangles turn with it);
 - **⤓** — export the annotated picture (Ch. 1.5);
-- **✕ / ← back** — return to where you were.
+- **× / ← back** — return to where you were.
 
 A rectangle is drawn around every visible face, colour-coded by status:
 accepted green, pending orange, rejected red and dimmed. Clicking a
@@ -100,10 +100,10 @@ picture sits a strip of that image's face cards.
 ## 5.5 Right pane
 
 - **Person detail** (Review/Person) — the person's name, their **group
-  list** (each row removable ✕, plus an add field; commits with
+  list** (each row removable ×, plus an add field; commits with
   **✓ Update person**), note, representative picture (click it to open the
   picture), reference faces, and the **⧉ Merge similar** and
-  **✗ Remove person** actions. **Right-click** anywhere on it (except a
+  **🗑 Remove person** actions. **Right-click** anywhere on it (except a
   text field or a reference image, which have their own menus) for
   **Open faces in centre panel**: the person's faces open in the centre's
   Person view, and the toolbar's **← back** button returns you to where
@@ -111,16 +111,17 @@ picture sits a strip of that image's face cards.
 - **Rolls thumbnails** — the selected branch's pictures; click to select,
   double-click to open, right-click for actions.
 - **Import pane** — the roll import (Ch. 1.1 / Ch. 2.2). It takes over the
-  right pane while open and survives view switches; ✕ closes it (a running
+  right pane while open and survives view switches; × closes it (a running
   import keeps going).
 
 ## 5.6 Rule bar (bottom)
 
 Appears whenever faces are selected:
-`N selected · [Apply] [Accept] [Undo] [Edit…] [✗ Reject] [clear]`.
-**Apply** previews pending changes, **Accept** commits them (and accepts
-the faces), **Undo** throws the preview away (greyed without one),
-**Edit…** opens the shared Edit dialog on the selection, **clear**
+`N selected · [✎] [✓] [✕] [🗑] [Revert] [clear]` — the action buttons
+are icon-only, their tooltips naming them. **✎** opens the shared Edit
+dialog on the selection, **✓** accepts the faces, **✕** rejects their
+links (recoverable), **🗑** deletes the faces permanently (no undo),
+**Revert** restores a face's import-time provisional link, **clear**
 empties the selection. In Review, `A` and `Enter` accept the selection,
 `R` rejects it.
 
@@ -128,8 +129,7 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
 
 - **Edit** — the one dialog for names, groups, descriptions and notes,
   with a scope selector (`Card | Group | Selection`) and suggestions
-  throughout (Ch. 1.2–1.3). `Apply` stages, `Accept` commits, `Esc`
-  cancels.
+  throughout (Ch. 1.2–1.3). **✓** commits, **⊘** cancels (as does `Esc`).
 - **Export annotated image** — the ⤓ dialog (Ch. 1.5): file type
   (PNG/JPEG/WebP), max dimension, save path, open in the image viewer
   after export, and the numbered-rectangles option with its name legend.
@@ -167,8 +167,11 @@ empties the selection. In Review, `A` and `Enter` accept the selection,
 | Glyph | Meaning |
 | --- | --- |
 | `✓` | accept / commit |
-| `✗` | reject / remove |
-| `✕` | close or clear (never a rejection) |
+| `✕` | reject / failure (the bad verdict) |
+| `×` | close or clear (never a rejection) |
+| `🗑` | delete / discard (permanent) — and remove person |
+| `✎` | edit (name/group/description) |
+| `⊘` | cancel |
 | `★` | set as primary face (and the new-faces total) |
 | `◈` | add as reference face |
 | `⧉` | merge similar |

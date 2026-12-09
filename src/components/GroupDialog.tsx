@@ -55,8 +55,8 @@ export default function GroupDialog({
         {/* #131 (§4.33): action row above the typeahead — its suggestions
             open downward and would obscure a bottom row */}
         <div className="dialog-actions">
-          <button className="secondary" onClick={onCancel}>
-            cancel
+          <button className="secondary cancel" onClick={onCancel} title="cancel" aria-label="cancel">
+            ⊘
           </button>
           <button onClick={submit}>{submitLabel}</button>
         </div>

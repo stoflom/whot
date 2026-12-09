@@ -98,7 +98,7 @@ export default function FirstRun({
           // #185: one flow — creation is on, so dry-run is refused by
           // the pane's existing combo rule
           initial={{ createDb: true }}
-          onClose={() => setFirstRunDir(null)} // ✕ back to the dialog
+          onClose={() => setFirstRunDir(null)} // × back to the dialog
           onImported={() =>
             refresh()
               .then(() => {

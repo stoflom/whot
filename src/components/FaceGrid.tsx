@@ -49,7 +49,7 @@ interface GridShared {
   onDelete: (id: number) => void;
   /** #177 (§4.42): ✓ — accept a card as-is (bar semantics, §4.14 scope) */
   onAccept: (id: number) => void;
-  /** #177 (§4.42): ✓/✗ on the cluster header — the whole group */
+  /** #177 (§4.42): ✓/✕ on the cluster header — the whole group */
   onAcceptGroup: (ids: number[]) => void;
   onRejectGroup: (ids: number[]) => void;
   /** §4.58 (#397/#411): the cluster header's Delete — the whole group's
@@ -70,7 +70,7 @@ interface GridProps extends GridShared {
   sections: Section[];
   sel: Set<number>;
   /** #234 (rule 45): the faces whose verdict is in flight — the acted
-      cards' ✓/✗ and the cluster headers' ✓/✗ dim while their verdict
+      cards' ✓/✕ and the cluster headers' ✓/✕ dim while their verdict
       is pending. A stable identity (App's INFLIGHT_EMPTY) while no
       verdict is pending, so nothing churns in the idle state */
   inFlight: Set<number>;
@@ -239,9 +239,9 @@ const SectionView = memo(
                 `Reject all ${section.faceIds.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
               }
             >
-              ✗
+              ✕
             </button>
-            {/* §4.58 (#397/#411): Delete over the WHOLE group — the ✓/✗
+            {/* §4.58 (#397/#411): Delete over the WHOLE group — the ✓/✕
                 parity (all the section's faceIds); PERMANENT, no
                 confirmation dialog (§4.30) */}
             <button
@@ -249,14 +249,14 @@ const SectionView = memo(
               onClick={() => onDeleteGroup(section.faceIds)}
               title={`Delete all ${section.faceIds.length} face(s) of this group — permanently discards them; they leave every view, count and corpus for good`}
             >
-              Delete
+              🗑
             </button>
             <button
-              className="ghost"
+              className="ghost edit"
               onClick={() => onEditGroup(section.faceIds)}
               title="Edit name/group/description — dialog, scope Group"
             >
-              Edit…
+              ✎
             </button>
           </span>
         </div>

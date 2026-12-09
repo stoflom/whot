@@ -141,7 +141,7 @@ function BranchView({
   const branches = visible.get(node) ?? [];
   // v12.4 (#280): the totals moved out of the header body into the
   // path tooltip — the space carries the two branch actions
-  const counts = `${t.img} img · ${t.pending} new · ${t.done} ✓ · ${t.rejected} ✗`;
+  const counts = `${t.img} img · ${t.pending} new · ${t.done} ✓ · ${t.rejected} ✕`;
   const recursive = recursiveSet.has(absPath);
   return (
     <section className="roll">
