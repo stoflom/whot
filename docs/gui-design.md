@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.3** (#411; v27.2 #407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
+**Version: 27.4** (#412; #411; v27.2 #407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
 change/correction; this document is the primary design document — the app
 version in `package.json` tracks it). The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
@@ -99,13 +99,13 @@ no thumbnail strip and the selection are never filtered by it.
 │ WhoT Face Manager                [Review] [Rolls]      ? help · settings ⚙ │
 ├──────────────┬───────────────────────────────────────────┬───────────────┤
 │ filter       │ group header (select-all ▣ · N faces ·    │ person name   │
-│ ┌──────────┐ │ name · group · desc · Edit…; similarity   │ group path    │
+│ ┌──────────┐ │ name · group · desc · ✎; similarity       │ group path    │
 │ │persons…  │ ├───────────────────────────────────────────┤ note          │
 │ └──────────┘ │  ▣ face card  ▣ face card  ▣ face card    │ primary face  │
 │ counts:      │ (name strip · image · group · desc ·      │ refcrops      │
-│ prov/conf/rej│  accuracy + Edit…)                        │ (scrollable)  │
+│ prov/conf/rej│  accuracy + ✎…)                           │ (scrollable)  │
 ├──────────────┴───────────────────────────────────────────┴───────────────┤
-│ rule bar: N sel · [Edit…][Accept][Reject][Delete][Revert][clear]         │
+│ rule bar: N sel · [✎][✓][✕][🗑][Revert][clear]                          │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -137,7 +137,7 @@ no thumbnail strip and the selection are never filtered by it.
   Leaves = persons (avatar, name, counts: total / provisional / confirmed /
   rejected). The tree's header — the **left pane's top bar** — is
   **three rows**: the **first row is the person filter (search) input
-  filling the row's width, with a Clear (✕) button at its right end**;
+  filling the row's width, with a Clear (×) button at its right end**;
   the **second row is the tree's status filter** — a compact
   `[All | New | Accepted | Rejected]` segmented control (v26.0, §4.10:
   the filter is **tree-local** — it prunes only this pane's person list,
@@ -157,7 +157,7 @@ no thumbnail strip and the selection are never filtered by it.
 global filter). The
   filter matches **person name and/or
   group path** (case-insensitive substring); tree stays hierarchical
-  below the match. **Clearing** the filter is available as the ✕
+  below the match. **Clearing** the filter is available as the ×
   button *and* as a *Clear* entry in the input's context menu.
   Within every branch, persons are ordered by **face count, most first**
   (ties broken by name, then id — deterministic, no sort toggle);
@@ -169,7 +169,7 @@ global filter). The
   The collapsed set
   is display-only: filtering auto-expands matching paths while a filter is
   active without mutating it, and the previous roll-up state applies
-  again when the filter is cleared (✕ button or *Clear* menu entry).
+  again when the filter is cleared (× button or *Clear* menu entry).
   Rolled-up branch counts always include the hidden descendants.
 - **Modes** (the top-bar selector): `Review · Rolls · Person` are
   proper **modes**, not tabs over one layout — the selector is the mode
@@ -186,9 +186,9 @@ global filter). The
     are `provisional` (i.e. still to be
     decided on), **grouped by their importer person** (`UnknownN` clusters).
     Each group section has: select-all checkbox, face count, the current
-    `UnknownN` name, the verdict/delete buttons **✓ / ✗ / Delete**
+    `UnknownN` name, the verdict/delete buttons **✓ / ✕ / 🗑**
     (§4.42/§4.58 — the whole group) and one
-    **Edit…** button — the shared dialog, scope Group (§4.24). The heading
+    **✎** button — the shared Edit dialog, scope Group (§4.24, §4.61). The heading
     always sits on its own row above the card(s) — beside the card it left
     a tall black column next to a single card and rendered inconsistently
     between the review and person views.
@@ -205,7 +205,7 @@ global filter). The
     A branch header shows the segment name, the branch's two icon
     buttons (⇩ re-import, the recursive toggle — §4.39's icon row,
     v12.4/#280) and its totals in the **path tooltip** —
-    `{n} img · {n} new · {n} ✓ · {n} ✗` — counted over **every** image
+    `{n} img · {n} new · {n} ✓ · {n} ✕` — counted over **every** image
     under the branch, filter-independent like the person tree's raw
     badges. Clicking a header expands/collapses **and selects** the
     branch (its direct images land in the right pane, every descendant
@@ -392,7 +392,7 @@ global filter). The
   read. The reference-set
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
-  **icon + text** (v13.1/#289: *Update person* `✓`, *Remove person* `✗`,
+  **icon + text** (v13.1/#289: *Update person* `✓`, *Remove person* `🗑`,
   *Merge similar* `⧉` — consistent with the app's glyph vocabulary; the
   canonical glyph table is being rationalized in #290).
 - **Group management & drag-and-drop** (§4.16): real group branches
@@ -538,17 +538,18 @@ global filter). The
   **once an image is open the pane returns
   to the person detail** for face/person editing (§4.37/§4.39).
 - **Rule bar (bottom)**: always visible when ≥1 face is selected, in any
-  center-pane view: `N selected · [Edit…] [Accept] [Reject] [Delete]
-  [Revert] [clear]` (§4.30) — `Edit…` opens the shared Edit dialog
-  with scope preset to Selection (§4.24), `Delete` discards permanently
+  center-pane view: `N selected · [✎] [✓] [✕] [🗑] [Revert] [clear]`
+  (§4.30, §4.61 — the table actions are icon-only buttons whose
+  tooltip names the action) — `✎` opens the shared Edit dialog
+  with scope preset to Selection (§4.24), `🗑` discards permanently
   (§4.58), `Revert` restores the provisional link (§4.59).
 
 - **Face card**: top to bottom — the **name strip inside the image
-  frame at the top** (label; edited via the card's **Edit…** dialog, §4.24),
-  the image, **group** and **description** as full-width label rows
-  (descriptions are `|`-separated tags), **accuracy + Edit…**, then the
-  action row — star (set as primary), status badge
-  (provisional/confirmed/rejected), ✓ accept, ✗ reject and **Delete**
+  frame at the top** (label; edited via the card's **✎** — the Edit
+  dialog, §4.24), the image, **group** and **description** as full-width
+  label rows (descriptions are `|`-separated tags), **accuracy + ✎**,
+  then the action row — star (set as primary), status badge
+  (provisional/confirmed/rejected), ✓ accept, ✕ reject and 🗑 Delete
   (§4.58 — the permanent discard, under the §4.14 effective scope: the
   selection when the card is part of one, else the card).
   An **empty** group or description label shows a **dimmed hint** instead of
@@ -566,7 +567,7 @@ global filter). The
   action embellishment; acceptance is indicated by the status badge's
   `✓`. Tooltips on both states spell this out. More generally, every
   tooltip is user-facing prose: sentence-style capitalisation, no issue
-  numbers, and cryptic-symbol buttons (`⌃`/`⌄`, `✕`) always name their
+  numbers, and cryptic-symbol buttons (`⌃`/`⌄`, `🗑`, `✎`, `⊘`, `×`) always name their
   action.
 - **Input families** (§4.20): group-path inputs and face-description
   inputs carry different frames and backgrounds everywhere they appear —
@@ -803,7 +804,7 @@ global filter). The
 14. **Selection-scoped face actions** ⇒ every face action has one
     *effective scope*: the active selection when the invoked card is part
     of it (`sel.size > 1`), otherwise just that card. Context-menu entries
-    (*Accept*, *Reject*, *Edit…*) and the card's ✗/undo button
+    (*Accept*, *Reject*, *Edit…*) and the card's ✕/undo button
     all honour this scope — the same ids the rule-bar buttons would act
     on — so "select whole section → reject" rejects the section from any
     entry point. **One-item-only actions are greyed out (disabled)
@@ -1072,7 +1073,7 @@ global filter). The
       tag colour. Card order top to bottom: the **name
       strip inside the image frame at the top**, the image, **group**
       and **description** as full-width rows, then **accuracy + Edit…**
-      (and the ★/◈/✓/✗/Delete action row). Labels are display only: the dialog
+      (and the ★/◈/✓/✕/Delete action row). Labels are display only: the dialog
       commits **directly to the DB** (v27.0, #396 — staged preview is
       gone), so a successful commit re-renders the affected cards from
       the fresh snapshot; there is no pending overlay and no bottom-bar
@@ -1233,10 +1234,13 @@ global filter). The
       scope ambiguity); the grid's cards, cluster headers and rule bar
       carry only labels plus the shared Edit dialog (no inline inputs, no
       per-object apply buttons, no auto-apply on focus).
-    - **ONE label — `Edit…` — for every opener**: the card
-      button, the cluster-header button, the face context menu item
-      (the scope suffix stays: `Edit… (N selected)`) and the rule-bar
-      button all read `Edit…`, and the dialog's title is *Edit* —
+    - **ONE name — `Edit…` — for every opener** (v27.4/#412: the
+      buttons are icon-only `✎`, §4.61; the ONE wording lives in
+      their tooltips — `Edit name/group/description — dialog, scope …`):
+      the card button, the cluster-header button, the face context menu
+      item (the scope suffix stays: `Edit… (N selected)`) and the
+      rule-bar button all carry the `Edit…` name, and the dialog's
+      title is *Edit* —
       “Edit” is the program-wide term for the function (assign a person
       / set name, group, description).
 25. **Cursor-as-target rule** ⇒ with no explicit
@@ -1267,7 +1271,7 @@ global filter). The
       raw error string);
     - the toast does **not** dismiss on a plain click (clicks exist for
       selecting the text): dismissal is an explicit
-      **✕** button, or the toast
+      **×** button, or the toast
       stays until replaced/cleared; selecting text inside it never
       dismisses it.
     - **info vs error**: expected no-ops and guidance — “nothing to
@@ -1277,9 +1281,9 @@ global filter). The
       “no more
       persons to review”, “assign a person to bring it back” (rejected
       scope, §4.35) — are **info, not error**: a quiet toast, **no
-      Copy button, no ✕**, and it **auto-goes-away on the next user
+      Copy button, no ×**, and it **auto-goes-away on the next user
       action** (any click or keystroke that acts). Real errors (failed
-      operations, backend exceptions) keep the copyable red toast with ✕
+      operations, backend exceptions) keep the copyable red toast with ×
       — the copyability rule above applies to them only.
 27. **Stale-shell sweep** ⇒ every **writer that can empty a person** —
     the §4.1 assign/merge, the §4.2/§4.35 reject-move and the v2.0
@@ -1380,8 +1384,9 @@ global filter). The
     group`, `rename to…`, `Merge into…`) stay visible (action row
     pinned at the bottom). The row ends with a visible **cancel**
     button (Esc and an overlay click close the dialog too — a visible
-    escape is still required): same dismiss as Esc, styled like
-    every other dialog's cancel (`secondary`). The intro states the contract: tick the
+    escape is still required): same dismiss as Esc, the `⊘` cancel
+    glyph (§4.61), styled like every other dialog's cancel
+    (`secondary`). The intro states the contract: tick the
     persons to combine — **they may come from different clusters** (a
     neighbour beyond the distance can be the same person) — and
     **everything ticked merges into ONE target person, picked in the
@@ -1512,12 +1517,12 @@ global filter). The
       the review path for its selection (the §4.30 section rules) but
       the split's lifecycle is unchanged (§4.15) — a verdict there
       closes nothing and focuses nothing.
-    - **Bottom bar**: `Edit… · Accept · Reject · Delete · Revert ·
-      clear` — every action scoped to the selection with no
-      confirmation dialog; selection actions grey out at N = 0.
-      `Edit…` opens the shared Edit dialog with scope preset to
-      Selection; `Delete` is the permanent discard (§4.58); `Revert`
-      restores the provisional link (§4.59).
+    - **Bottom bar**: `✎ · ✓ · ✕ · 🗑 · Revert · clear`
+      (§4.61 — icon-only, tooltip-named) — every action scoped to
+      the selection with no confirmation dialog; selection actions
+      grey out at N = 0. `✎` opens the shared Edit dialog with scope
+      preset to Selection; `🗑` is the permanent discard (§4.58);
+      `Revert` restores the provisional link (§4.59).
     - **Key/bar Accept acts on the DISPLAYED scope** — the dialog's
       Accept takes its chosen scope, the bar's Accept and `A`/`Enter`
       take the selection (cursor-as-target when empty, §4.25).
@@ -1969,7 +1974,7 @@ global filter). The
       and moves them to its target — plain **Accept never un-rejects**
       (§4.3). On a rejected-only scope Accept is inert with the info
       toast “assign a person to bring it back”, and the assignment paths
-      (rule bar *Edit…*, context menu, Edit dialog committed with a
+      (rule bar *✎*, context menu, Edit dialog committed with a
       name) are the way back — claiming a rejected face is **always a
       deliberate assignment** (§4.2), never a bulk accept: plain Accept
       skips rejected faces under every filter state.
@@ -2044,7 +2049,7 @@ global filter). The
      window.
    - **The import pane** replaces the **right pane** (DetailPane's slot)
      while open; it is rolls-scoped UI state (session-only, like the
-     Rolls root), closed by its own ✕ button (DetailPane returns), and
+     Rolls root), closed by its own × button (DetailPane returns), and
      survives
      tab switches. It is a **pane, not a modal** — the tree, the rolls
      browser and the rule bar stay interactive; only one import pane can
@@ -2054,7 +2059,7 @@ global filter). The
      its keyboard equivalent (Enter/Space), or the branch menu's
      *Open roll* entry — selects the branch **and hides the import pane**:
      the thumbnails view for the selected branch opens in the right
-     pane. Hiding is **not** the ✕ close: the pane stays mounted and keeps
+     pane. Hiding is **not** the × close: the pane stays mounted and keeps
      its poll chain alive (a clean exit still refreshes the snapshot),
      and a reopen facility — a small **View the import dialog again** chip
      at the top of the thumbnails view — reveals it again on the same
@@ -2062,7 +2067,7 @@ global filter). The
      options) intact. The chip shows only while the pane is hidden in
      Rolls browsing, and never alongside an open image detail. Closing
      the pane never kills a running import (independent child process).
-     *✕* keeps its explicit semantics: the pane unmounts, the poll chain
+     *×* keeps its explicit semantics: the pane unmounts, the poll chain
      stops and the facility disappears.
      Only **one import at a time** (below): while one is running, the
      pane's *Start* stays refused with an error line — branching into
@@ -2119,7 +2124,7 @@ global filter). The
      pre-checked (so `--dry-run` is refused by the existing combo rule)
      — so building the DB and importing the first roll happens in **one
      flow**; a clean exit (0) loads the snapshot and the normal app
-     appears (✕ returns to the dialog, a failed retry falls back to the
+     appears (× returns to the dialog, a failed retry falls back to the
      FatalError screen). Any other load failure keeps FatalError as
      today.
    - **Independent process**: *Start* asks the backend to spawn
@@ -2235,7 +2240,7 @@ global filter). The
    - **Update person**: a button directly above *Remove person*,
      styled like it — the person pane's action buttons all render
      **icon + text** (v13.1/#289: *Update person* `✓`, *Remove person*
-     `✗`, *Merge similar* `⧉`, matching the app's existing glyph
+     `🗑`, *Merge similar* `⧉`, matching the app's glyph
      vocabulary) — it performs the same action as the commit above
      (pending name first, then the staged group ops; with nothing
      staged and no pending name it is an informed no-op, never an
@@ -2286,8 +2291,8 @@ global filter). The
      centre's whole content; the Rolls path filter and
      the import entry (§4.36) apply as in §3.
    - **Branch header icon row (v12.4, #280)**: the header's counts text
-     is gone — its `{img} img · {new} new · {✓} ✓ · {✗} ✗` rollup moves
-     into the roll-path tooltip (`path — N img · N new · N ✓ · N ✗`),
+     is gone — its `{img} img · {new} new · {✓} ✓ · {✕} ✕` rollup moves
+     into the roll-path tooltip (`path — N img · N new · N ✓ · N ✕`),
      and the space carries two icon buttons (neither triggers the
      header's toggle+select click): **⇩** opens the import pane on the
      branch with Re-import pre-checked (§4.36), and the **recursive
@@ -2400,7 +2405,7 @@ global filter). The
      through the whole run of verdicts.
    - **Top-bar status totals**: the top bar **always** shows the
      **database's live face totals** as
-     an overview — `★ N` (New), `✓ N` (Accepted), `✗ N` (Rejected) —
+     an overview — `★ N` (New), `✓ N` (Accepted), `✕ N` (Rejected) —
      **independent of mode and selection** (shown with no
      anchor at all) and re-derived from the refreshed snapshot on every
      mutation (accept, reject, assign/merge, delete). Same chips and
@@ -2408,7 +2413,7 @@ global filter). The
      never one person's faces. A person's own counts stay in the tree
      badges and the right pane.
    - **One status colour scheme**: **New = orange (the reject
-     language is red — ✗ buttons and reject actions), Accepted =
+     language is red — ✕ buttons and reject actions), Accepted =
      green, Rejected = gray, All/default = normal text** — everywhere
      status TEXT appears: the tree's status branches and group branch
      labels, the tree's status filter seg (its options **and** its
@@ -2418,7 +2423,7 @@ global filter). The
 
 42. **Accept/reject icon shortcuts** ⇒ one visual language for
    verdicts everywhere:
-   - **Card tick**: the face card's action row gains **✓** beside ✗ —
+   - **Card tick**: the face card's action row gains **✓** beside ✕ —
      accept the card **as is**, with the bar's Accept semantics
      (the §4.30 advance in Review)
      under the §4.14 effective-action-scope rule (the selection
@@ -2426,14 +2431,15 @@ global filter). The
      face the accept can address: **provisional** accepts; **rejected**
      yields the existing *assign a person to bring it back* guidance
      (§4.2/§4.35 — plain accept never un-rejects); a **confirmed** card
-     shows no tick (its status badge already reads ✓) and keeps ✗ for
+     shows no tick (its status badge already reads ✓) and keeps ✕ for
      re-reject.
-   - **Cluster header**: every section header carries **✓ and ✗**
-     (and **Delete**, §4.58) beside *Edit…* — the verdict over the
+   - **Cluster header**: every section header carries **✓ and ✕**
+     (and **🗑**, §4.58) beside **✎** — the verdict over the
      **whole group** (all its
      faceIds — select-all parity; §4.14 scope = the group).
-   - **Bottom bar**: the selection shortcuts gain the icons —
-     **✓ Accept** and **✗ Reject** (semantics unchanged, §4.30).
+   - **Bottom bar**: the selection shortcuts are the icons —
+     **✓** and **✕** icon-only buttons, tooltip-named (§4.61;
+     semantics unchanged, §4.30).
    - No other behaviour moves: the A/R shortcuts, the dialogs and the
      §4.30 flow stay as they are.
 
@@ -2538,7 +2544,7 @@ global filter). The
 
 **45. (v4.2, #234) Optimistic verdict acknowledgement.**
 
-A verdict (✓/✗ on a card, on a cluster header, from the selection
+A verdict (✓/✕ on a card, on a cluster header, from the selection
 bar) is *optimistic*: the moment the click fires, the acted-upon
 faces' `link_status` flips in the local snapshot — accept flips
 non-rejected faces to `confirmed`, reject flips non-rejected faces to
@@ -2556,7 +2562,7 @@ verdict's outcome or leave the UI disagreeing with the DB until the
 next full refresh.
 
 While a verdict is in flight (click → delta landed, or failure), the
-acted-upon cards' ✓/✗ and the cluster header's ✓/✗ are disabled and
+acted-upon cards' ✓/✕ and the cluster header's ✓/✕ are disabled and
 dimmed, and the selection bar's Accept/Reject are disabled while any
 selected face is in flight. The top-bar `working…` roller (rule 11)
 is unchanged.
@@ -2689,21 +2695,26 @@ Three related changes to the top bar's right corner:
   beyond the existing launch failure path (#144's error toast).
 - **The New totals chip becomes a star**: `?` now opens help, so the
   top-bar status totals' New chip (§4.41) reads **`★ N`** — the glyphs
-  `✓ N` (Accepted) and `✗ N` (Rejected) are untouched. The chip's title
+  `✓ N` (Accepted) and `✕ N` (Rejected) are untouched. The chip's title
   and colour scheme are unchanged.
 
-**49. (v14.1, #290) The glyph vocabulary — one glyph, one meaning.**
+**49. (v14.1, #290; v27.4, #412) The glyph vocabulary — one glyph, one meaning.**
 
 The interface is text-glyph based (no icon font); this table is the
 CANONICAL vocabulary, and every rendered glyph must appear here. A
 glyph that needs a new meaning gets a row first; a meaning with two
-visual near-twins (the old `✗` reject vs `✕`/`×` close) is a defect.
+visual near-twins are a defect — with ONE sanctioned exception
+(v27.4/#412, docs/icons-colors.md): `✕` (reject, red) and `×`
+(close, gray) are distinct glyphs in distinct colours.
 
 | Glyph | Meaning | Where |
 | --- | --- | --- |
-| `✓` | accept / commit | card & cluster verdicts, *✓ Accept*, accepted counters, *✓ Update person* |
-| `✗` | reject / failure (the bad verdict) | card & cluster verdicts, *✗ Reject*, rejected counters, *✗ Remove person*, the toast's *✗ failed* |
-| `✕` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. **`×` is RETIRED as an icon (v14.1)** — it read as the reject mark; every close/clear/drop `×` is now `✕` (the `W×H` dimension separator in image facts stays — math, not an icon) |
+| `✓` | accept / commit | card & cluster verdicts, the bar/dialog **✓**, accepted counters, *✓ Update person* |
+| `✕` | reject / failure (the bad verdict) | card & cluster verdicts, the bar/dialog **✕**, rejected counters, the toast's *✕ failed* |
+| `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. **v27.4/#412 reverses v14.1**: `×` (U+00D7, `&times;`) is the close glyph per docs/icons-colors.md; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
+| `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
+| `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
+| `⊘` | cancel | every dialog's cancel button (§4.61) |
 | `?` | **help only** (the §4.48 shortcuts screen) | the top-bar `?` button. The person pane's no-primary-face avatar placeholder is **`▢`** (an empty image frame) so `?` never means "missing" |
 | `★` | primary face (and the New chip, §4.48) | card badge, *★ set as primary*, `★ N` chip |
 | `◈` | reference face | card action, *◈ add as reference* |
@@ -2715,8 +2726,9 @@ visual near-twins (the old `✗` reject vs `✕`/`×` close) is a defect.
 | `←` | back / return to where you were | the centre toolbar's *← back* (rule 54), *← rolls* on the Rolls image detail (rule 46) |
 | `⤓` | export / save | the full-image bar's *⤓* button (rule 51) |
 
-gui-mock patrols the vocabulary (C67): the retired `×` and a `?`
-avatar placeholder must not render anywhere.
+gui-mock patrols the vocabulary (C67): the retired `✗` (U+2717 —
+retired as the reject glyph in v27.4/#412) and a `?` avatar
+placeholder must not render anywhere.
 
 **50. (v15.0, #297) Session persistence — the place you left is the
 place you find.** The session-state set (§3/§4.39: state that already
@@ -3049,7 +3061,7 @@ paragraph and above the action row.
      drained state is shown, never navigated away from.
    - **No selection → the status Overview**: with no anchored person
      the right pane shows the **Overview** — the raw database totals
-     (persons/named/images/rolls, `★/✓/✗` face counts) and a guidance
+     (persons/named/images/rolls, `★/✓/✕` face counts) and a guidance
      line — the same panel the top-bar chips summarise (§4.41).
    - **Session state**: the anchor is persisted and restored like the
      rest of the session state (rule 50), and survives mode switches
@@ -3078,7 +3090,7 @@ paragraph and above the action row.
       claims it. A future un-discard companion may revisit this.
     - **Scope and entry points**: `Delete` is reachable from **every
       face-action surface** — the rule bar (the selection), the
-      **cluster header** (the whole group, ✓/✗ parity), the **face
+      **cluster header** (the whole group, ✓/✕ parity), the **face
       card's action row** (the §4.14 effective scope: the selection
       when the card is part of one, else the card), the **face
       context menu** (the same effective scope) and the **Edit
@@ -3093,8 +3105,8 @@ paragraph and above the action row.
     - **Reject wording (v27.3, #411)**: Reject re-homes the face's
       **link** onto a `RejectedN` cluster person — the face itself is
       never "rejected" (that is Delete's discard half). Every Reject
-      affordance's tooltip says so: the rule bar, the card's ✗, the
-      cluster header's ✗ and the Edit dialog all state that the link
+      affordance's tooltip says so: the rule bar, the card's ✕, the
+      cluster header's ✕ and the Edit dialog all state that the link
       to the person is what gets rejected, in product language
       (§4.43 — reference-free).
     - **gui-mock/tests** pin that a deleted face disappears from grids,
@@ -3162,6 +3174,43 @@ paragraph and above the action row.
       `v_persons_active` view excludes it, and assigning its name
       restores it.
 
+61. **Icon & colour language** (v27.4, #412) ⇒ `docs/icons-colors.md`
+    is the reference table; the GUI follows it exactly:
+
+    | Action | Icon | Entity | Dark-theme hex |
+    | --- | --- | --- | --- |
+    | Accept | `✓` | `&#10003;` | `#4ADE80` (Soft Emerald Green) |
+    | Reject | `✕` | `&#10005;` | `#F87171` (Soft Coral Red) |
+    | Delete | `🗑` | `&#128465;` | `#EF4444` (Vivid Red, high alert) |
+    | Edit | `✎` | `&#9998;` | `#60A5FA` (Sky Blue) |
+    | Cancel | `⊘` | `&#8856;` | `#9CA3AF` (Neutral Cool Gray) |
+    | Close | `×` | `&times;` | `#9CA3AF` (Neutral Cool Gray) |
+
+    - **One action, one control**: the six table actions render as
+      **icon-only buttons with a descriptive tooltip** (§4.43 wording,
+      reference-free) on EVERY surface — face card, cluster header,
+      rule bar, dialog action rows, close/clear controls. The same
+      action never renders as text on one surface and an icon on
+      another. Context menus are the exception: a menu is a text list,
+      its entries keep their words (*Accept*, *Reject*, *Delete*,
+      *Edit…*).
+    - **Named pane actions keep icon + text** — *✓ Update person* and
+      *🗑 Remove person* (§4.38) are named actions, not table buttons;
+      Remove person wears the 🗑 delete language (it is a removal —
+      soft-deleted and recoverable, §4.60).
+    - **Reject vs Delete colour**: Reject (`#F87171`) is the
+      recoverable-link language; Delete (`#EF4444`) is the permanent
+      discard — the two never share a tint (the old single danger red
+      conflated them).
+    - **CSS tokens** (`src/styles.css`): `--ok: #4ADE80`,
+      `--reject: #F87171`, `--bad: #EF4444` (the delete language),
+      `--edit: #60A5FA`, `--cancel: #9CA3AF` — the action colours ride
+      on these tokens; the status-colour scheme (§4.41) is separate
+      and unchanged.
+    - `✕` (reject) vs `×` (close) are visual near-twins BY DESIGN
+      (§4.49) — distinct code points, distinct colours, distinct
+      positions (verdict actions vs dismissal corners).
+
 ## 5. Related documents
 
 | Document | Contents |
@@ -3170,6 +3219,7 @@ paragraph and above the action row.
 | `docs/scripts-design.md` | Python tooling: **§8** legacy harvest (staging DB), **§9** harvest import (staging → copy of `faces.db`) — section numbers shared with this document's § numbering |
 | `docs/schema-design.md` | `faces.db` DDL design: tables, identities, state-transition model (§7), version gate, drop & recreate |
 | `docs/backend-design.md` | Rust backend architecture: `lib.rs` command surface, `db.rs` data layer, path/env resolution, derived-state maintenance |
+| `docs/icons-colors.md` | the icon/colour reference table (§4.61): Unicode glyphs, HTML entities and dark-theme hex colours for the six action icons |
 | `AGENTS.md` | agent conventions: branching, versioning, testing |
 
 Behaviour rules (§4) are normative for every implementation of them —
