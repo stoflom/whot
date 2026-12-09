@@ -4257,11 +4257,11 @@ def c40_db_status_totals(t):
     time.sleep(0.5)
 
     rej = t.find_element(By.CSS_SELECTOR,
-                         f".face-card[data-face-id='{prov[1]}'] button[title^='Reject face']")
+                         f".face-card[data-face-id='{prov[1]}'] button.card-reject")
     js(t, "arguments[0].scrollIntoView({block:'center'})", rej)
     time.sleep(0.3)
     rej = t.find_element(By.CSS_SELECTOR,
-                         f".face-card[data-face-id='{prov[1]}'] button[title^='Reject face']")
+                         f".face-card[data-face-id='{prov[1]}'] button.card-reject")
     rej.click()
     time.sleep(1.5)
     after_rej = status_totals(t)
@@ -9372,6 +9372,141 @@ def c88_person_soft_delete(t):
            f"count {cnt}->{cnt2} chips {t1}->{t2}")
 
 
+def c89_delete_every_surface(t):
+    """#411 (v27.3, §4.58): Delete is reachable from EVERY face surface
+    — the face card's action row (the §4.14 effective scope: a lone card
+    discards just that card), the cluster header (the WHOLE group —
+    ✓/✗ parity) and the Edit dialog (its current scope). Every surface
+    runs the one doDelete command: mock row ends `state='discarded'` +
+    `link_status='rejected'`, the cards leave the grid, and NO surface
+    opens a confirmation dialog (§4.30). The bar and the face-menu
+    entry points stay pinned in C85."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def raw(fid):
+        return js(t, r"""
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+          return f ? {state: f.state ?? null, status: f.link_status} : null;
+        """, fid)
+
+    def discard_ok(fid):
+        r = raw(fid)
+        return r is not None and r["state"] == "discarded" and r["status"] == "rejected"
+
+    def card_present(fid):
+        return js(t, """
+          return !!document.querySelector(".face-card[data-face-id='" + arguments[0] + "']");
+        """, fid)
+
+    def section_group():
+        """the first section holding ≥ 2 cards as (sectionKey, ids) — the
+        header's Delete needs a group to prove the whole-group scope,
+        and the CLICK must land on THAT section's own header (the first
+        header in the DOM may be a different section)"""
+        return js(t, r"""
+          for (const s of document.querySelectorAll('.face-section')) {
+            const ids = [...s.querySelectorAll('.face-card')]
+              .map(c => Number(c.dataset.faceId));
+            if (ids.length >= 2)
+              return {key: s.dataset.sectionKey, ids};
+          }
+          return null;
+        """)
+
+    def click_text(selector, text):
+        """click the first button under `selector` whose text matches —
+        reports whether it existed"""
+        btns = [b for b in t.find_elements(By.CSS_SELECTOR, selector)
+                if b.text.strip() == text]
+        if not btns:
+            return False
+        click_safe(t, btns[0])
+        return True
+
+    # ── phase A: the face card's own Delete ────────────────────────────
+    fid = first_card_id(t)
+    if fid is None:
+        record("C89 Delete on every face surface (#411)", True,
+               "no face card — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    if not click_text(f".face-card[data-face-id='{fid}'] .face-actions button",
+                      "Delete"):
+        record("C89 Delete on every face surface (#411)", False,
+               "the face card carries no Delete button")
+        return
+    time.sleep(1.5)
+    dialog_a = js(t, "return !!document.querySelector('.dialog')")
+    ok_a = discard_ok(fid) and not card_present(fid) and not dialog_a
+    record("C89a card Delete discards the card (§4.58/#411)", ok_a,
+           f"mock={raw(fid)} card gone={not card_present(fid)} "
+           f"dialog={dialog_a}")
+
+    # ── phase B: the cluster header's Delete — the WHOLE group ────────
+    fresh(t)
+    set_show_filter(t, "all")
+    grp = section_group()
+    if not grp:
+        record("C89b header Delete discards the whole group (#411)", True,
+               "no section with ≥ 2 cards — vacuous")
+    else:
+        ids = grp["ids"]
+        sel = f".face-section[data-section-key='{grp['key']}'] .face-section-header button"
+        btns = [b for b in t.find_elements(By.CSS_SELECTOR, sel)
+                if b.text.strip() == "Delete"]
+        if not btns:
+            record("C89b header Delete discards the whole group (#411)", False,
+                   "the cluster header carries no Delete button")
+        else:
+            click_safe(t, btns[0])
+            time.sleep(1.5)
+            dialog_b = js(t, "return !!document.querySelector('.dialog')")
+            gone = not any(card_present(i) for i in ids)
+            ok_b = gone and all(discard_ok(i) for i in ids) and not dialog_b
+            record("C89b header Delete discards the whole group (#411)", ok_b,
+                   f"group={ids} all discarded+rejected="
+                   f"{all(discard_ok(i) for i in ids)} cards gone={gone} "
+                   f"dialog={dialog_b}")
+
+    # ── phase C: the Edit dialog's Delete — its current scope ─────────
+    fresh(t)
+    set_show_filter(t, "all")
+    fid = first_card_id(t)
+    if fid is None:
+        record("C89c Edit dialog Delete discards the scope (#411)", True,
+               "no face card — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    # open the dialog from the CARD's Edit… (scope defaults to the card)
+    edits = [b for b in card.find_elements(By.CSS_SELECTOR, "button")
+             if b.text.strip().startswith("Edit")]
+    if not edits:
+        record("C89c Edit dialog Delete discards the scope (#411)", False,
+               "the card carries no Edit… button")
+        return
+    click_safe(t, edits[0])
+    time.sleep(0.8)
+    if not js(t, "return !!document.querySelector('.edit-dialog')"):
+        record("C89c Edit dialog Delete discards the scope (#411)", False,
+               "the Edit dialog did not open")
+        return
+    if not click_text(".edit-dialog .dialog-actions button", "Delete"):
+        record("C89c Edit dialog Delete discards the scope (#411)", False,
+               "the Edit dialog carries no Delete button")
+        return
+    time.sleep(1.5)
+    closed = not js(t, "return !!document.querySelector('.edit-dialog')")
+    ok_c = discard_ok(fid) and not card_present(fid) and closed
+    record("C89c Edit dialog Delete discards the scope (#411)", ok_c,
+           f"mock={raw(fid)} card gone={not card_present(fid)} "
+           f"dialog closed={closed}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9390,7 +9525,7 @@ def main():
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
-      c88_person_soft_delete,
+      c88_person_soft_delete, c89_delete_every_surface,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
