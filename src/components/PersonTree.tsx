@@ -201,7 +201,10 @@ function PersonRow({
   onDrop: (id: number, e: React.DragEvent) => void;
 }) {
   const img = useFaceImage(person.primary_face_id);
-  const system = isRejectedBin(person.name); // #165/§4.35, #266 family
+  // §4.60 (#400): a soft-deleted person's row is read-only too (no
+  // rename/drag) — the derived `Deleted` seat is their only placement.
+  const deleted = person.state === "deleted";
+  const system = isRejectedBin(person.name) || deleted; // #165/§4.35, #266 family + #400
   const [name, setName] = useState(person.name);
   useEffect(() => setName(person.name), [person.name, renaming]);
   const commit = () => {
@@ -213,9 +216,11 @@ function PersonRow({
   // #165: a reject-bin person's tooltip (legacy `Rejected` or a
   // `RejectedN` cluster, §4.35/#266) states the way back in product
   // language, reference-free (§4.43)
-  const title = system
+  const title = isRejectedBin(person.name)
     ? `${person.name} — a rejected cluster; assignment is its only way out`
-    : `${person.groups.join(", ") || "(no group)"} — double-click to rename`;
+    : deleted
+      ? `${person.name} — soft-deleted; its faces stay linked but hidden`
+      : `${person.groups.join(", ") || "(no group)"} — double-click to rename`;
   const inner = (
     <>
       <span className="tree-avatar">
@@ -626,8 +631,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
   // #165/§4.35/#266: reject-bin persons offer no rename/move/file/
-  // merge/remove
-  const systemInMenu = menuTargets.some((id) => isRejectedBin(byId.get(id)?.name ?? ""));
+  // merge/remove — and §4.60 (#400): neither does a soft-deleted person
+  const systemInMenu = menuTargets.some((id) => {
+    const p = byId.get(id);
+    return isRejectedBin(p?.name ?? "") || p?.state === "deleted";
+  });
   // #182/§4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
 

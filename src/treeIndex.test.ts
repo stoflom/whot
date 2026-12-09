@@ -194,3 +194,50 @@ describe("orderedVisiblePersonIdsFromTree (#223)", () => {
   });
 });
 
+describe("buildTree — the derived Deleted seat (§4.60/#400)", () => {
+  // a soft-deleted person: state='deleted' while their group rows (and
+  // faces) stay linked — the undelete follow-up restores them unchanged
+  const ghost = { ...person(7, "Ghost", ["Friends"]), state: "deleted" };
+  const persons = [...fixture, ghost];
+
+  const findBranch = (node: TreeNode, name: string): TreeNode | undefined => {
+    for (const c of node.children) {
+      if (c.name === name) return c;
+      const deep = findBranch(c, name);
+      if (deep) return deep;
+    }
+    return undefined;
+  };
+
+  it("files a deleted person only under the derived Deleted branch", () => {
+    const tree = buildTree(persons);
+    const deleted = findBranch(tree, "Deleted");
+    expect(deleted, "the derived Deleted branch should exist").toBeTruthy();
+    expect(deleted!.personIds).toContain(7);
+    // their real group no longer lists them (§4.60: out of the working view)
+    expect(findBranch(tree, "Friends")?.personIds).not.toContain(7);
+  });
+
+  it("trails the Deleted branch after every real one", () => {
+    const tree = buildTree(persons);
+    const names = tree.children.map((c) => c.name);
+    expect(names[names.length - 1]).toBe("Deleted");
+  });
+
+  it("files a group-less deleted person under Deleted, not Ungrouped", () => {
+    const boo = { ...person(8, "Boo", []), state: "deleted" };
+    const tree = buildTree([...fixture, boo]);
+    expect(findBranch(tree, "Ungrouped")?.personIds).not.toContain(8);
+    expect(findBranch(tree, "Deleted")?.personIds).toContain(8);
+  });
+
+  it("steps past deleted persons (orderedVisiblePersonIdsFromTree)", () => {
+    const tree = buildTree(persons);
+    const ids = orderedVisiblePersonIdsFromTree(tree, persons, "");
+    expect(ids).not.toContain(7);
+    // every active fixture person is still stepped (§4.60: only deleted
+    // persons leave the ‹ › stepping)
+    for (const p of fixture) expect(ids).toContain(p.id);
+  });
+});
+

@@ -194,6 +194,20 @@ describe("flattenVisibleRows (#365)", () => {
     expect(unknown.dropTarget).toBe("Unknown"); // groupPath (only Ungrouped is '')
   });
 
+  it("flags the derived Deleted branch as system furniture (§4.60/#400)", () => {
+    const persons = [
+      ...makePersons(),
+      { ...person(7, "Ghost", ["Family"]), state: "deleted" },
+    ];
+    const { rows } = flatten(persons);
+    const deleted = rows.find((r) => r.key === "b:Deleted");
+    expect(deleted, "the derived Deleted branch should render").toBeTruthy();
+    expect(deleted!.system).toBe(true);
+    // a real branch is not system furniture, and the ghost leaves Family
+    expect(rows.find((r) => r.key === "b:Family")!.system).toBe(false);
+    expect(rows.some((r) => r.key === "p:7@Family")).toBe(false);
+  });
+
   it("collapses a branch: hides its persons and sub-branches", () => {
     const { rows } = flatten(makePersons(), { collapsed: new Set(["Family"]) });
     const keys = rows.map((r) => r.key);

@@ -1952,8 +1952,14 @@ export default function App() {
 
   // ------------------------------------------------------------ sections
 
-  // #97/#98: one suggestion source per snapshot — stable identity
-  const personOptions = useMemo(() => snap?.persons ?? [], [snap]);
+  // #97/#98: one suggestion source per snapshot — stable identity.
+  // §4.60 (#400): deleted persons are out of sight — they never surface
+  // as name/group suggestions or merge candidates (the tree's `Deleted`
+  // seat reads the raw snapshot, not this list).
+  const personOptions = useMemo(
+    () => (snap?.persons ?? []).filter((p) => p.state !== "deleted"),
+    [snap],
+  );
   const pathOptions = useMemo(() => groupPathOptions(personOptions), [personOptions]);
   // #262 (§4.21): the description tag vocabulary — distinct tokens of
   // the snapshot's face descriptions (pure, co-tested in descTags.ts)

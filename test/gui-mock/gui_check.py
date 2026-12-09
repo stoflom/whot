@@ -9242,6 +9242,107 @@ def c87_revert_restores_provisional(t):
            f" status {mv['status']} -> {st and st['status']}")
 
 
+def c88_person_soft_delete(t):
+    """v27.0 (#400, §4.60): removing a person SOFT-deletes it —
+    persons.state='deleted'. The person leaves its real groups for the
+    DERIVED `Deleted` seat (never a group path — the person_groups rows
+    survive for an undelete), its faces leave the grids/counts (hidden,
+    not re-homed, not rejected), and an explicit assignment of its name
+    resurrects it (state → 'created', a deliberate act like a claim)."""
+    fresh(t)
+    set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
+
+    def digits(s):
+        return int("".join(ch for ch in (s or "") if ch.isdigit()))
+
+    def chip_total():
+        c = topbar_totals(t)
+        if not c:
+            return None
+        return digits(c["n"]) + digits(c["a"]) + digits(c["r"])
+
+    def path_of(pid_):
+        return js(t, """
+          return document.querySelector(`.tree-person[data-person-id='${arguments[0]}']`)
+            ?.getAttribute('data-group-path') ?? null;
+        """, pid_)
+
+    def count_of(pid_):
+        return js(t, """
+          const r = document.querySelector(`.tree-person[data-person-id='${arguments[0]}']`);
+          return r?.querySelector('.tree-count.total')?.textContent.trim() ?? null;
+        """, pid_)
+
+    def state_of(pid_):
+        return js(t, """
+          return window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.state ?? null;
+        """, pid_)
+
+    # the smallest non-system, non-deleted person with visible faces — a
+    # small, fast delta whose row the name filter can always re-mount
+    pick = js(t, """
+      const sys = (n) => /^(rejected|unknown)/i.test(String(n).trim());
+      const vis = window.__MOCK_SNAP.faces
+        .filter(f => f.state !== 'discarded' && f.person_id != null);
+      const counts = {};
+      for (const f of vis) counts[f.person_id] = (counts[f.person_id] || 0) + 1;
+      let best = null;
+      for (const p of window.__MOCK_SNAP.persons) {
+        if (sys(p.name) || p.state === 'deleted') continue;
+        const k = counts[p.id] || 0;
+        if (k > 0 && (!best || k < best.k)) best = {id: p.id, name: p.name, k: k};
+      }
+      if (!best) return null;
+      best.fid = vis.find(f => f.person_id === best.id).id;
+      return best;
+    """)
+    assert pick, "no non-system person with visible faces in the fixture"
+    pid, pname, k, fid = pick["id"], pick["name"], pick["k"], pick["fid"]
+
+    t0 = chip_total()
+    # mount the row, then remove the person through the real UI
+    assert reveal_tree_person(t, pid), "the person row should mount before the delete"
+    pre_path = path_of(pid)
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
+    ctxclick(t, row)
+    time.sleep(0.5)
+    rem = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+           if b.text.strip().startswith("Remove person")]
+    assert rem, "the person menu should offer Remove person"
+    rem[0].click()
+    time.sleep(0.6)
+    btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+    assert btn, "the confirm-remove dialog should open"
+    btn[0].click()
+    time.sleep(1.4)
+
+    # ── phase A: soft-deleted, filed under the derived Deleted seat, faces hidden
+    state = state_of(pid)
+    reveal_tree_person(t, pid)  # the tree re-rendered after the delta — re-mount
+    post_path = path_of(pid)
+    cnt = count_of(pid)
+    t1 = chip_total()
+    ok_a = (state == "deleted" and post_path == "Deleted" and cnt == "0")
+    record("C88 person soft-delete -> Deleted seat, faces hidden (§4.60/#400)", ok_a,
+           f"{pname} id={pid} state={state} path {pre_path}->{post_path} "
+           f"count={cnt} chips {t0}->{t1} (k={k}, fid={fid})")
+
+    # ── phase B: assigning the name resurrects the person (§4.60)
+    tree_filter(t, "")  # clear the tree filter so the grid is whole again
+    time.sleep(0.4)
+    edit_and_accept(t, pname)
+    time.sleep(1.2)
+    state2 = state_of(pid)
+    reveal_tree_person(t, pid)
+    post_path2 = path_of(pid)
+    cnt2 = count_of(pid)
+    t2 = chip_total()
+    ok_b = (state2 == "created" and post_path2 not in (None, "Deleted"))
+    record("C88b assigning the name resurrects the person (§4.60/#400)", ok_b,
+           f"state {state}->{state2} path {post_path}->{post_path2} "
+           f"count {cnt}->{cnt2} chips {t1}->{t2}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9260,6 +9361,7 @@ def main():
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
+      c88_person_soft_delete,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

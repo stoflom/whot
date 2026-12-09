@@ -143,7 +143,7 @@ export default function DialogHost(p: Props) {
     <>
       {mergeOpen && snap && (
         <MergeSimilarDialog
-          persons={snap.persons}
+          persons={personOptions}
           settings={snap.settings}
           // v13.0 (#287): the anchored route — only the pane person's
           // cluster; null (the tree route) lists everything

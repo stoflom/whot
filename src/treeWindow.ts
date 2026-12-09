@@ -151,7 +151,11 @@ export function flattenVisibleRows(
 
     const virtual = depth === 0 && (node.name === "Unknown" || node.name === "Ungrouped");
     const system =
-      depth === 0 && (node.name === "New" || node.name === "Accepted" || node.name === "Rejected");
+      depth === 0 &&
+      (node.name === "New" ||
+        node.name === "Accepted" ||
+        node.name === "Rejected" ||
+        node.name === "Deleted"); // §4.60 (#400): the derived seat is system furniture too
     // '' = Ungrouped (virtual) — no group path; status branches accept no drops
     const dropTarget = virtual && node.name === "Ungrouped" ? "" : groupPath;
     // #24: collapse only applies with no filter — a filter expands everything

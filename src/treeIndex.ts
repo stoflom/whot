@@ -45,6 +45,10 @@ export function buildTree(persons: Person[]): TreeNode {
   // person unfindable in the branch the user filed them under. Each
   // distinct row is one placement; duplicates are impossible (PK).
   for (const p of persons) {
+    // §4.60 (#400): a soft-deleted person never files under their real
+    // groups — the derived `Deleted` seat (filed below) is their only
+    // placement, so their person_groups rows stay untouched for an undelete.
+    if (p.state === "deleted") continue;
     if (p.groups.length > 0) {
       for (const g of p.groups) {
         const parts = g.split("|").filter(Boolean);
@@ -55,6 +59,13 @@ export function buildTree(persons: Person[]): TreeNode {
     } else {
       find(root, p.name.startsWith("Unknown") ? "Unknown" : "Ungrouped").personIds.push(p.id);
     }
+  }
+  // §4.60 (#400): the derived `Deleted` seat — deleted persons, listed
+  // with zero visible faces (the snapshot hides them). Filed in a second
+  // pass so the branch trails the real ones; it is NOT a group path (no
+  // person_group row can ever spell it), hence derived here from state.
+  for (const p of persons) {
+    if (p.state === "deleted") find(root, "Deleted").personIds.push(p.id);
   }
   // #61 (§3): within every branch, biggest clusters first — persons
   // ordered by face count desc; ties by name, then id (deterministic).
@@ -153,7 +164,9 @@ export function orderedVisiblePersonIdsFromTree(
     for (const id of node.personIds) {
       if (seen.has(id)) continue; // #156: one placement only per id
       const p = byId.get(id);
-      if (p && matches(p)) {
+      // §4.60 (#400): a deleted person is out of sight for person
+      // stepping too — the `Deleted` seat lists them, the ‹ › walk skips them
+      if (p && p.state !== "deleted" && matches(p)) {
         out.push(id);
         seen.add(id);
       }

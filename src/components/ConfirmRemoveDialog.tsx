@@ -22,15 +22,14 @@ export default function ConfirmRemoveDialog({
     <ConfirmDialog
       title={many ? `Remove ${ids.length} persons` : "Remove person"}
       body={
-        // #165/§4.13 informational copy, #266 wording: removal
-        // rejects the faces and files them onto their rejected
-        // cluster person; they can be claimed again — the body
-        // stays reference-free (§4.43)
-        `All faces of ${many ? "these persons" : "this person"} ` +
-        `become rejected and join a rejected cluster; ` +
-        `${many ? "the persons are" : "the person is"} deleted — ` +
-        "the faces stay in the database and can be claimed again by " +
-        "assigning them a person. This cannot be undone."
+        // v27.0 (#400/§4.13/§4.60): soft delete — the faces stay
+        // linked (hidden, never rejected or re-homed) and the person
+        // lists under the derived Deleted seat; an undelete is a
+        // planned follow-up. The body stays reference-free (§4.43).
+        `All faces of ${many ? "these persons" : "this person"} leave the ` +
+        `grids and counts and ${many ? "the persons are" : "the person is"} ` +
+        `listed under Deleted — the faces stay linked in the database, ` +
+        `not rejected or moved.`
       }
       confirmLabel="remove"
       danger

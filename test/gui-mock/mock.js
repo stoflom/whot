@@ -56,7 +56,20 @@
   // The raw SNAP (window.__MOCK_SNAP) keeps the row (Delete is a
   // lifecycle flag, not a physical delete); every serialization the GUI
   // sees goes through snapText().
-  const visibleFaces = () => SNAP.faces.filter((f) => f.state !== "discarded");
+  // §4.60 (#400): a soft-deleted person's faces leave the working view
+  // too — they stay linked in the DB (not re-homed/rejected/discarded)
+  // but the snapshot hides them: a face is visible only while its owner
+  // is active. An undelete (follow-up) brings them back unchanged.
+  const visibleFaces = () => {
+    const deleted = new Set(
+      SNAP.persons.filter((p) => p.state === "deleted").map((p) => p.id),
+    );
+    return SNAP.faces.filter(
+      (f) =>
+        f.state !== "discarded" &&
+        !(f.person_id != null && deleted.has(f.person_id)),
+    );
+  };
   const snapText = () => JSON.stringify({ ...SNAP, faces: visibleFaces() });
   // #167: the import slot (mirrors importer.rs: one child at a time,
   // append-only line buffer, killed/exit markers)
@@ -130,10 +143,14 @@
 
   const recount = () => {
     for (const p of SNAP.persons) {
-      // §4.58 (#397): a discarded face counts nowhere
-      const fs = SNAP.faces.filter(
-        (f) => f.person_id === p.id && f.state !== "discarded"
-      );
+      // §4.58 (#397): a discarded face counts nowhere; §4.60 (#400): a
+      // soft-deleted person counts zero — its faces are hidden with it
+      const fs =
+        p.state === "deleted"
+          ? []
+          : SNAP.faces.filter(
+              (f) => f.person_id === p.id && f.state !== "discarded"
+            );
       p.counts = {
         total: fs.length,
         provisional: fs.filter((f) => f.link_status === "provisional").length,
@@ -178,6 +195,9 @@
   // person re-derives; filed persons and the system seat are untouched
   const reseat = (p) => {
     if (p.name === "Rejected") return;
+    // §4.60 (#400): a deleted person's group rows stay untouched for the
+    // undelete — the derived `Deleted` seat is state-driven, not a group
+    if (p.state === "deleted") return;
     if (!p.groups.length) p.groups = [seatFor(p.id)];
     else if (p.groups.every((g) => SEATS.includes(g))) p.groups = [seatFor(p.id)];
   };
@@ -249,6 +269,10 @@
       }
     }
     const dest = target ?? makePerson(name2, group); // F2: an existing target's group is never touched
+    // v2.0 (#400/§4.60): an explicit assignment to a soft-deleted person's
+    // name resurrects it (state → 'created', a deliberate act like a
+    // claim); its hidden faces become visible again and these merge in.
+    if (dest.state === "deleted") dest.state = "created";
     for (const f of faces) {
       f.person_id = dest.id;
       f.link_status = "confirmed";
@@ -453,19 +477,22 @@
       }
     },
     remove_persons: ({ personIds }) => {
-      // #165/§4.13: rejection re-homes — no writer detaches a face
+      // §4.60/§4.13 (#400): SOFT delete — the person row becomes
+      // state='deleted'; its faces stay linked (not re-homed, not
+      // rejected, not discarded) and its person_groups rows survive for
+      // an undelete. The snapshot hides the faces (visibleFaces) and
+      // recount zeroes the person's counts. The writer-owned RejectedN
+      // family can never be removed (§4.35/#266).
       for (const pid of personIds) {
         const p = SNAP.persons.find((x) => x.id === pid);
-        assertNotSystem(p); // #165
+        if (!p) continue;
+        if (/^rejected\d*$/i.test(p.name.trim()))
+          throw new Error(
+            `'${p.name}' is writer-owned (the RejectedN cluster family) and cannot be removed`,
+          );
+        p.state = "deleted";
       }
-      const rej = ensureRejected();
-      for (const f of SNAP.faces)
-        if (personIds.includes(f.person_id)) {
-          f.person_id = rej.id;
-          f.link_status = "rejected";
-        }
-      SNAP.persons = SNAP.persons.filter((p) => !personIds.includes(p.id));
-      recount(); fixPrimaries(); reseatAll();
+      recount(); // deleted persons now count zero (§4.60)
     },
     // v14.0 (#288): the pane's reference faces — the §4.6 machine rule
     // derived live (the mock has no person_refcrops table): per
@@ -644,7 +671,9 @@
   // snapshot. The mock returns the FULL current rows as the delta (a
   // mock simplification — touched-only optimisation is tested in Rust;
   // applyDelta's upsert/removed handling is what the mock exercises).
-  // `remove_persons` carries `removed` so dropped persons leave the tree.
+  // §4.60 (#400): `remove_persons` is a SOFT delete — the person row
+  // rides the delta with state='deleted' and its faces leave via
+  // removedFaces (they stay linked in the DB for an undelete).
   // #281: `base` is the stamp BEFORE the mutation (backend parity: the
   // command's pre-write read) — the GUI's staleness check compares it
   // against its applied stamp, so the mock must chain it exactly like
@@ -672,10 +701,23 @@
   ]) {
     const orig = cmd[name];
     cmd[name] = (args) => {
-      const removed = name === "remove_persons" ? (args?.personIds ?? []) : [];
+      // §4.60 (#400): soft-delete — the person row RIDES the delta with
+      // state='deleted' (it is not in `removed`); its faces leave the
+      // working view via removedFaces (they stay linked in the DB).
+      const removed = [];
       // §4.58 (#397): Delete returns the discarded ids as removedFaces
       const removedFaces =
-        name === "discard_faces" ? [...(args?.faceIds ?? [])] : [];
+        name === "discard_faces"
+          ? [...(args?.faceIds ?? [])]
+          : name === "remove_persons"
+            ? SNAP.faces
+                .filter(
+                  (f) =>
+                    (args?.personIds ?? []).includes(f.person_id) &&
+                    f.state !== "discarded",
+                )
+                .map((f) => f.id)
+            : [];
       const base = stampOf(snapText()); // #281: pre-write stamp
       orig(args);
       return delta(removed, base, removedFaces);
