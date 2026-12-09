@@ -334,6 +334,9 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 }
 .face-actions button.on { color: var(--warn); }
 .face-actions button.reject:hover { border-color: var(--bad); color: var(--bad); }
+/* #411 (§4.58): the card's Delete — the permanent discard, danger-tinted
+   like the bar/menu Delete */
+.face-actions .card-delete { color: var(--bad); }
 
 .empty { color: var(--dim); text-align: center; padding: 3rem 0; }
 
@@ -1023,6 +1026,8 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .card-reject { color: var(--bad); }
 .sec-accept { color: var(--ok); }
 .sec-reject { color: var(--bad); }
+/* #411 (§4.58): the cluster header's Delete and the card's Delete */
+.sec-delete { color: var(--bad); }
 
 /* #234 (rule 45): a verdict in flight — the acted-upon cards' ✓/✗ and
    the cluster headers' ✓/✗ dim until the delta lands (or the flip

@@ -2015,11 +2015,18 @@ export default function App() {
     // selection when the card is part of it (member-preserving), else
     // just the card; bottom-bar/keys never confirm (Q2/Q9)
     onReject: (id: number) => doReject(actionScope(id)),
+    // §4.58 (#397/#411): Delete is PERMANENT — the card's Delete runs
+    // the effective scope (§4.14: the selection when the card is part
+    // of one, else the card), the cluster header's runs the whole
+    // group (§4.42 parity); both are the one doDelete command, no
+    // confirmation dialog (§4.30)
+    onDelete: (id: number) => doDelete(actionScope(id)),
     // #177 (§4.42): ✓ on the card (bar semantics under the §4.14
     // scope) and ✓/✗ on the cluster header (the whole group)
     onAccept: (id: number) => acceptFlowRef.current(actionScope(id)),
     onAcceptGroup: (ids: number[]) => acceptFlowRef.current(ids),
     onRejectGroup: (ids: number[]) => doReject(ids),
+    onDeleteGroup: (ids: number[]) => doDelete(ids),
     // #101: the grid's only editable surface — one dialog. #230 (§4.24):
     // inside a multi-face selection the scope defaults to the whole
     // selection (the actionScope the card's accept/reject already
@@ -2037,7 +2044,7 @@ export default function App() {
     onFaceDragLeave,
     onFaceDropOnCard,
   }), [facesById, personsById, faceMenu, toggle, selectOnly, rangeSelect,
-      toggleMany, doPrimary, doRefcrop, doReject, actionScope, openEdit,
+      toggleMany, doPrimary, doRefcrop, doReject, doDelete, actionScope, openEdit,
       confirmContext, onFaceDragStart, onFaceDragEnd, onFaceDragOver,
       onFaceDragLeave, onFaceDropOnCard]);
 
@@ -3287,6 +3294,7 @@ export default function App() {
         addPersonsToGroup={addPersonsToGroup}
         commitEdit={commitEdit}
         doReject={doReject}
+        doDelete={doDelete} // §4.58 (#397/#411): the Edit dialog's Delete
         mutate={mutate}
         refresh={refresh}
         closeMenu={closeMenu}

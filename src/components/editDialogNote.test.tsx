@@ -35,6 +35,7 @@ const renderDialog = (
       descOptions={[]}
       onDone={over.onDone ?? (() => {})}
       onReject={() => {}}
+      onDelete={() => {}}
       onCancel={() => {}}
     />
   );

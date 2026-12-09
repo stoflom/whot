@@ -103,6 +103,9 @@ interface Props {
       accepted (the §4.30 advance in Review) */
   commitEdit: (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => Promise<void>;
   doReject: (ids: number[]) => void;
+  /** §4.58 (#397/#411): the permanent discard — the Edit dialog's
+      Delete runs the same command as the bar and the menus */
+  doDelete: (ids: number[]) => void;
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
   refresh: () => Promise<unknown>;
   closeMenu: () => void;
@@ -133,7 +136,7 @@ export default function DialogHost(p: Props) {
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
     confirmMerge, confirmFaceMerge, addPersonsToGroup,
-    commitEdit, doReject, mutate, refresh,
+    commitEdit, doReject, doDelete, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
     setConfirmRemove, setSelPersons,
@@ -277,6 +280,20 @@ export default function DialogHost(p: Props) {
                   : [...selRef.current];
             setEdit(null);
             void doReject(ids);
+          }}
+          onDelete={(scope) => {
+            // §4.58 (#397/#411): the dialog's Delete is the same
+            // permanent discard as the bar/menu entry points — no
+            // confirmation dialog (§4.30); the dialog closes with the
+            // discard and the selection clears with it (doDelete)
+            const ids =
+              scope === "card"
+                ? edit.card
+                : scope === "group"
+                  ? edit.group
+                  : [...selRef.current];
+            setEdit(null);
+            void doDelete(ids);
           }}
           rejected={{
             card:

@@ -49,6 +49,7 @@ const renderDialog = (
       descOptions={[]}
       onDone={onDone}
       onReject={() => {}}
+      onDelete={() => {}}
       onCancel={() => {}}
     />
   );
@@ -121,6 +122,7 @@ describe("Edit dialog: {Enter} = Accept but stay open (#398, §4.24)", () => {
         descOptions={[]}
         onDone={onDone}
         onReject={() => {}}
+        onDelete={() => {}}
         onCancel={() => {}}
       />
     );

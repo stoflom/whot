@@ -29,6 +29,8 @@ const shared: Omit<SectionProps, keyof SectionViewOnly> = {
   onPrimary: noop,
   onRefcrop: noop,
   onReject: noop,
+  onDelete: noop,
+  onDeleteGroup: noop,
   onAccept: noop,
   onAcceptGroup: noop,
   onRejectGroup: noop,

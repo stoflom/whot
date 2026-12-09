@@ -44,11 +44,17 @@ interface GridShared {
   onPrimary: (id: number) => void;
   onRefcrop: (id: number) => void;
   onReject: (id: number) => void;
+  /** §4.58 (#397/#411): the card's Delete — the PERMANENT discard under
+      the §4.14 effective scope (App wires the scope) */
+  onDelete: (id: number) => void;
   /** #177 (§4.42): ✓ — accept a card as-is (bar semantics, §4.14 scope) */
   onAccept: (id: number) => void;
   /** #177 (§4.42): ✓/✗ on the cluster header — the whole group */
   onAcceptGroup: (ids: number[]) => void;
   onRejectGroup: (ids: number[]) => void;
+  /** §4.58 (#397/#411): the cluster header's Delete — the whole group's
+      permanent discard (§4.42 parity: all the section's faceIds) */
+  onDeleteGroup: (ids: number[]) => void;
   /** #101 (§4.24): the grid's only editable surface — the Edit dialog */
   onEditCard: (id: number) => void;
   onEditGroup: (ids: number[]) => void;
@@ -130,9 +136,11 @@ const SectionView = memo(
     onPrimary,
     onRefcrop,
     onReject,
+    onDelete,
     onAccept,
     onAcceptGroup,
     onRejectGroup,
+    onDeleteGroup,
     onEditCard,
     onEditGroup,
     onFaceDragStart,
@@ -223,9 +231,25 @@ const SectionView = memo(
               className={`sec-reject${groupInFlight ? " in-flight" : ""}`}
               disabled={groupInFlight} // #234 (rule 45)
               onClick={() => onRejectGroup(section.faceIds)}
-              title={`Reject all ${section.faceIds.length} face(s) of this group`}
+              title={
+                // #411 (§4.58): Reject rejects the LINKS — the faces move
+                // onto rejected cluster persons and stay recoverable;
+                // Delete is the faces' own permanent discard. Reference-
+                // free (§4.43).
+                `Reject all ${section.faceIds.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
+              }
             >
               ✗
+            </button>
+            {/* §4.58 (#397/#411): Delete over the WHOLE group — the ✓/✗
+                parity (all the section's faceIds); PERMANENT, no
+                confirmation dialog (§4.30) */}
+            <button
+              className="ghost sec-delete"
+              onClick={() => onDeleteGroup(section.faceIds)}
+              title={`Delete all ${section.faceIds.length} face(s) of this group — permanently discards them; they leave every view, count and corpus for good`}
+            >
+              Delete
             </button>
             <button
               className="ghost"
@@ -271,6 +295,7 @@ const SectionView = memo(
                 onPrimary={onPrimary}
                 onRefcrop={onRefcrop}
                 onReject={onReject}
+                onDelete={onDelete}
                 onAccept={onAccept}
                 onFaceDragStart={onFaceDragStart}
                 onFaceDragEnd={onFaceDragEnd}
@@ -317,9 +342,11 @@ export function sectionPropsEqual(
     a.onPrimary === b.onPrimary &&
     a.onRefcrop === b.onRefcrop &&
     a.onReject === b.onReject &&
+    a.onDelete === b.onDelete &&
     a.onAccept === b.onAccept &&
     a.onAcceptGroup === b.onAcceptGroup &&
     a.onRejectGroup === b.onRejectGroup &&
+    a.onDeleteGroup === b.onDeleteGroup &&
     a.onEditCard === b.onEditCard &&
     a.onEditGroup === b.onEditGroup &&
     a.onFaceDragStart === b.onFaceDragStart &&

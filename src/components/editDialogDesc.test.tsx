@@ -28,6 +28,7 @@ const renderDialog = (descOptions: SuggestOption[]) =>
       descOptions={descOptions}
       onDone={() => {}}
       onReject={() => {}}
+      onDelete={() => {}}
       onCancel={() => {}}
     />
   );

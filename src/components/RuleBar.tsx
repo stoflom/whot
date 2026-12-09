@@ -72,7 +72,7 @@ export default function RuleBar({
         className="bad"
         disabled={none || !!verdictInFlight} // #234
         onClick={onReject}
-        title={`Reject the ${count} selected face(s) — hidden unless the filter shows them (shortcut: R)`}
+        title={`Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (Delete discards the faces themselves) (shortcut: R)`}
       >
         ✗ Reject
       </button>

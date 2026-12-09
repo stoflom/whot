@@ -135,6 +135,7 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
         descOptions={[]}
         onDone={() => {}}
         onReject={() => {}}
+        onDelete={() => {}}
         onCancel={onCancel}
       />
     );

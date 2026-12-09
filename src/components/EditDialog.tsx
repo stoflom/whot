@@ -63,6 +63,10 @@ interface Props {
   onDone: (r: EditResult) => void;
   /** #124: commit the verdict on the scope now */
   onReject: (scope: StageScope) => void;
+  /** §4.58 (#397/#411): the scope's PERMANENT discard — the same
+      doDelete command as every other Delete entry point, no
+      confirmation dialog (§4.30); the dialog closes with the discard */
+  onDelete: (scope: StageScope) => void;
   onCancel: () => void;
 }
 
@@ -86,6 +90,7 @@ export default function EditDialog({
   descOptions,
   onDone,
   onReject,
+  onDelete,
   onCancel,
 }: Props) {
   // header-open has no card scope (count 0) — never open on an empty scope
@@ -214,7 +219,9 @@ export default function EditDialog({
         <p className="dim">
           applies to {counts[scope]} face(s) — <b>Accept</b> writes the touched
           fields to the DB and accepts the scope (and advances in Review),
-          <b>Reject</b> decides the scope now
+          <b>Reject</b> rejects the scope's links (the faces move onto
+          rejected cluster persons), <b>Delete</b> discards the scope
+          permanently
         </p>
         {/* #131 (§4.33): the action row sits ABOVE the fields — the
             typeahead suggestions open downward and would obscure a bottom
@@ -236,12 +243,29 @@ export default function EditDialog({
             onClick={() => onReject(scope)}
             disabled={rejected[scope]}
             title={
+              // #411 (§4.58): Reject rejects the LINKS to the persons —
+              // the faces move onto rejected cluster persons and stay
+              // recoverable; nothing is deleted (Delete is). Reference-
+              // free (§4.43).
               rejected[scope]
                 ? "already rejected — an assignment is the way back"
-                : "reject the scope now (moves the faces onto a rejected cluster person)"
+                : "reject the scope now — the links to the persons are rejected (the faces move onto rejected cluster persons and stay recoverable; nothing is deleted)"
             }
           >
             Reject
+          </button>
+          {/* §4.58 (#397/#411): Delete is PERMANENT — the scope's
+              discard; no confirmation dialog (§4.30 — the actions act
+              on the scope directly), the dialog closes with the
+              discard (DialogHost). Never disabled — a discarded face
+              leaves the grid, so a scope can't be all-discarded */}
+          <button
+            className="bad"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onDelete(scope)}
+            title="delete the scope now — permanently discards the faces; they leave every view, count and corpus for good"
+          >
+            Delete
           </button>
           <button
             className="ok"

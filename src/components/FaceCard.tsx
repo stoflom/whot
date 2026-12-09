@@ -39,6 +39,10 @@ interface Props {
   onPrimary: (id: number) => void;
   onRefcrop: (id: number) => void;
   onReject: (id: number) => void;
+  /** §4.58 (#397/#411): the card's Delete — the PERMANENT discard under
+      the §4.14 effective scope (the selection when this card is part of
+      one, else the card; App wires the scope); no confirmation (§4.30) */
+  onDelete: (id: number) => void;
   /** #177 (§4.42): ✓ — accept this card as-is (bar semantics, §4.14
       effective-action-scope: the selection when the card is in it) */
   onAccept: (id: number) => void;
@@ -78,6 +82,7 @@ function FaceCard({
   onPrimary,
   onRefcrop,
   onReject,
+  onDelete,
   onAccept,
   onFaceDragStart,
   onFaceDragEnd,
@@ -281,7 +286,11 @@ function FaceCard({
             className={`card-reject${inFlight ? " in-flight" : ""}`}
             disabled={inFlight} // #234 (rule 45)
             title={
-              "Reject face — only rejected faces get a ✗ marker; accepted is the default" +
+              // #411 (§4.58): Reject rejects the LINK to the person — the
+              // face moves onto a rejected cluster person and stays
+              // recoverable; the face itself is only ever discarded by
+              // Delete. The titles stay reference-free (§4.43).
+              "Reject — the link to the person is rejected: the face moves onto a rejected cluster person and stays recoverable (Delete discards the face itself)" +
               scopeLabel
             }
             onClick={() => onReject(face.id)}
@@ -289,6 +298,22 @@ function FaceCard({
             ✗
           </button>
         )}
+        {/* §4.58 (#397/#411): Delete is PERMANENT — the card's own
+            discard, under the §4.14 effective scope (App wires it);
+            no confirmation dialog (§4.30). Never disabled — a
+            discarded face leaves the grid, so a scope can't be all-
+            discarded (the menu's rule, §4.58) */}
+        <button
+          className="bad card-delete"
+          title={
+            scopeMulti
+              ? `Delete${scopeLabel} — permanently discards them; they leave every view, count and corpus for good`
+              : "Delete this card — permanently discards the face; it leaves every view, count and corpus for good"
+          }
+          onClick={() => onDelete(face.id)}
+        >
+          Delete
+        </button>
       </div>
     </div>
   );

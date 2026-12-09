@@ -51,6 +51,7 @@ const renderDialog = (onDone: (r: EditResult) => void) =>
       descOptions={[]}
       onDone={onDone}
       onReject={() => {}}
+      onDelete={() => {}}
       onCancel={() => {}}
     />
   );
@@ -141,6 +142,7 @@ describe("the disambiguated field labels (#309, v19.1)", () => {
         descOptions={[]}
         onDone={() => {}}
         onReject={() => {}}
+        onDelete={() => {}}
         onCancel={() => {}}
       />
     );
