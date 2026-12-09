@@ -1144,6 +1144,56 @@ fn stale_empty_persons_are_deleted() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #409 — schema v2.0's `faces.provisional_person_id` FK is NO ACTION:
+/// a person delete that leaves a face naming it as its Revert target
+/// must release the reference first, or the sweeping writer aborts the
+/// whole command with a FOREIGN KEY error.
+#[test]
+fn sweep_releases_provisional_refs_409() {
+    let p = fixture_paths("provref409");
+    {
+        // faces 4 and 5 belong to Unknown3 (id 3) and name it as their
+        // import-time Revert target
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "UPDATE faces SET provisional_person_id = 3 WHERE id IN (4, 5)",
+            [],
+        )
+        .unwrap();
+    }
+    // Alice first comes to exist on ANOTHER person's face (assigning all
+    // of Unknown3's faces to a fresh name would rename it in place);
+    // then merging Unknown3's faces into her empties the shell — the
+    // sweep rides this writer and must not trip the FK (#409)
+    db::assign_person(&p, &[6], "Alice", "").unwrap();
+    let d = db::assign_person(&p, &[4, 5], "Alice", "").unwrap();
+    assert!(
+        d.removed.contains(&3),
+        "the delta reports the swept shell: {:?}",
+        d.removed
+    );
+    let s = db::snapshot(&p).unwrap();
+    assert!(
+        s.persons.iter().all(|x| x.id != 3),
+        "the emptied shell is swept despite the provisional refs"
+    );
+    let provs: Vec<Option<i64>> = {
+        let con = Connection::open(&p.db).unwrap();
+        let mut st = con
+            .prepare("SELECT provisional_person_id FROM faces WHERE id IN (4, 5)")
+            .unwrap();
+        st.query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap()
+    };
+    assert!(
+        provs.iter().all(|v| v.is_none()),
+        "the released faces carry no Revert target (informed no-op)"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// design v1.16 §4.16 (#50) — group management: rename/move a branch
 /// (prefix rewrite incl. sub-branches), delete a branch (members fall to
 /// their status seats, §4.35), move persons between groups; membership

@@ -1383,6 +1383,28 @@ fn refresh_person_names(con: &Connection, person_id: i64) -> Result<()> {
 /// #281: returns the ids it deleted — the caller's delta must report
 /// them in `removed` (the GUI drops rows by id; a swept shell would
 /// otherwise linger until the next full refresh).
+/// #409 — release `faces.provisional_person_id` references BEFORE a
+/// person row is deleted: schema v2.0 declares the FK with the default
+/// NO ACTION, and an emptied `UnknownN` shell is exactly the person its
+/// moved-away faces still name as their Revert target. NULL is the
+/// schema's legal "no Revert target" value — `revert_faces` treats a
+/// vanished provisional as an informed no-op / a fresh `UnknownN`
+/// replacement, so the Revert semantics survive the release.
+fn release_provisional_refs(con: &Connection, ids: &[i64]) -> Result<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    con.execute(
+        &format!(
+            "UPDATE faces SET provisional_person_id = NULL
+              WHERE provisional_person_id IN ({})",
+            ids_list(ids)
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
 fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
     let ids: Vec<i64> = {
         // #319: the GLOBs are pre-filters — Rejected candidates must
@@ -1408,7 +1430,10 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
     };
     if !ids.is_empty() {
         // dependent rows (groups/refcrops) cascade with the FK — the
-        // schema declares ON DELETE CASCADE and connections set it ON
+        // schema declares ON DELETE CASCADE and connections set it ON;
+        // faces.provisional_person_id has NO ACTION and must be released
+        // first (#409)
+        release_provisional_refs(con, &ids)?;
         let list = ids_list(&ids);
         con.execute(&format!("DELETE FROM persons WHERE id IN ({list})"), [])?;
     }
@@ -1996,6 +2021,7 @@ fn split_legacy_rejected_person(tx: &Connection, threshold: f64) -> Result<Split
         }
         targets.sort_unstable();
     }
+    release_provisional_refs(tx, &[legacy])?; // #409
     tx.execute("DELETE FROM person_groups WHERE person_id = ?1", params![legacy])?;
     tx.execute("DELETE FROM person_refcrops WHERE person_id = ?1", params![legacy])?;
     tx.execute("DELETE FROM persons WHERE id = ?1", params![legacy])?;
@@ -2306,6 +2332,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             }
         }
         if !removed.is_empty() {
+            release_provisional_refs(&tx, &removed)?; // #409
             let r_list = ids_list(&removed);
             tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
             tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;

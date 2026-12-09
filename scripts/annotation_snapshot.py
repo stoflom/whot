@@ -380,7 +380,8 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             (rej, seq, desc, desc or "", derive_name(name, desc, seq), fid))
 
     stats = {"persons": 0, "faces": 0, "unmatched_faces": 0,
-             "moved_faces": 0, "primary": 0, "pins": 0, "unmatched_pins": 0,
+             "moved_faces": 0, "primary": 0, "primary_skipped": 0,
+             "pins": 0, "unmatched_pins": 0,
              "shells_deleted": 0, "refcrops": 0}
     # #40: UTC, same convention as the importer's datetime('now')
     now = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
@@ -464,9 +465,25 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             fid = resolve((pr["hash"], pr["x"], pr["y"], pr["w"], pr["h"]), claim=False)
             if fid is None:
                 continue
+            pid = restored[p["name"]]
+            # The backend's clear_stale_primary guard (db.rs §4.5): the
+            # recorded primary must be a face OF this person after the
+            # re-face pass, and any other claim on it is released first —
+            # persons.primary_face_id is UNIQUE, so two exported persons
+            # whose primary keys alias onto one face (detector jitter / a
+            # duplicate detection sharing hash+rect) would otherwise abort
+            # the whole restore with an IntegrityError.
+            owner = con.execute(
+                "SELECT person_id FROM faces WHERE id = ?", (fid,)).fetchone()
+            if owner is None or owner[0] != pid:
+                stats["primary_skipped"] += 1
+                continue
+            con.execute(
+                "UPDATE persons SET primary_face_id = NULL"
+                " WHERE primary_face_id = ? AND id != ?", (fid, pid))
             con.execute(
                 "UPDATE persons SET primary_face_id = ?, primary_pinned = ? WHERE id = ?",
-                (fid, p["primary_pinned"], restored[p["name"]]))
+                (fid, p["primary_pinned"], pid))
             stats["primary"] += 1
 
         for pin in data["pins"]:
@@ -499,6 +516,17 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         # legacy single bin `Rejected` is never swept, its split is the
         # backend's one-shot fix).
         n = restore_refcrop_n()
+        # §4.5 invariant sweep (the backend's clear_stale_primary, applied
+        # en bloc): the face pass re-homed faces between persons AFTER the
+        # importer had set machine primaries, so some claims now name a
+        # face the claimer no longer owns — a backfill onto that face
+        # would abort the restore on UNIQUE persons.primary_face_id.
+        con.execute(
+            "UPDATE persons SET primary_face_id = NULL"
+            " WHERE primary_face_id IS NOT NULL"
+            "   AND EXISTS (SELECT 1 FROM faces f"
+            "                WHERE f.id = persons.primary_face_id"
+            "                  AND (f.person_id IS NULL OR f.person_id != persons.id))")
         for pid in restored.values():
             backfill_primary(con, pid)
         for pid in restored.values():
@@ -518,6 +546,12 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             if name.startswith("Unknown") or _is_rejected_cluster(name)
         ]
         if ids:
+            # #409: faces.provisional_person_id is a NO ACTION FK — release
+            # the references before the delete (NULL = legal "no Revert
+            # target"; revert treats a vanished provisional as a no-op)
+            con.execute(
+                "UPDATE faces SET provisional_person_id = NULL"
+                " WHERE provisional_person_id IN (%s)" % ",".join("?" * len(ids)), ids)
             cur = con.execute(
                 "DELETE FROM persons WHERE id IN (%s)" % ",".join("?" * len(ids)), ids)
             stats["shells_deleted"] = cur.rowcount
