@@ -3181,7 +3181,7 @@ paragraph and above the action row.
     | --- | --- | --- | --- |
     | Accept | `✓` | `&#10003;` | `#4ADE80` (Soft Emerald Green) |
     | Reject | `✕` | `&#10005;` | `#F87171` (Soft Coral Red) |
-    | Delete | `🗑` | `&#128465;` | `#EF4444` (Vivid Red, high alert) |
+    | Delete | `🗑` | `&#128465;` | `#D9534F` (Muted Red, high alert) |
     | Edit | `✎` | `&#9998;` | `#60A5FA` (Sky Blue) |
     | Cancel | `⊘` | `&#8856;` | `#9CA3AF` (Neutral Cool Gray) |
     | Close | `×` | `&times;` | `#9CA3AF` (Neutral Cool Gray) |
@@ -3199,11 +3199,12 @@ paragraph and above the action row.
       Remove person wears the 🗑 delete language (it is a removal —
       soft-deleted and recoverable, §4.60).
     - **Reject vs Delete colour**: Reject (`#F87171`) is the
-      recoverable-link language; Delete (`#EF4444`) is the permanent
-      discard — the two never share a tint (the old single danger red
-      conflated them).
+      recoverable-link language; Delete (`#D9534F` — a muted red, toned
+      down from the vivid `#EF4444` so it alerts without shouting)
+      is the permanent discard — the two never share a tint (the old
+      single danger red conflated them).
     - **CSS tokens** (`src/styles.css`): `--ok: #4ADE80`,
-      `--reject: #F87171`, `--bad: #EF4444` (the delete language),
+      `--reject: #F87171`, `--bad: #D9534F` (the delete language),
       `--edit: #60A5FA`, `--cancel: #9CA3AF` — the action colours ride
       on these tokens; the status-colour scheme (§4.41) is separate
       and unchanged.
