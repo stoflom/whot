@@ -4,7 +4,7 @@
 // #411 (v27.3, §4.58) — the Delete action is reachable from EVERY face
 // surface: the face card's action row (the §4.14 effective scope — the
 // scope wiring itself lives in App and is pinned there), the cluster
-// header (the whole group, ✓/✗ parity) and the Edit dialog (its
+// header (the whole group, ✓/✕ parity) and the Edit dialog (its
 // current scope); the face context menu's Delete is pinned in
 // menus.test.ts (#397) and the live wiring in the gui-mock suite (C85).
 // This suite pins the three component-level surfaces + the #411 Reject
@@ -76,7 +76,7 @@ describe("face card Delete (#411, §4.58)", () => {
         <FaceCard {...cardProps(f, { onDelete: (id) => calls.push(id) })} />
       );
       const del = [...container.querySelectorAll(".face-actions button")].find(
-        (b) => b.textContent === "Delete"
+        (b) => b.textContent === "🗑" // §4.61 (#412): icon-only Delete
       ) as HTMLButtonElement;
       expect(del, `no Delete button for a ${status} card`).toBeTruthy();
       fireEvent.click(del);
@@ -84,11 +84,11 @@ describe("face card Delete (#411, §4.58)", () => {
     expect(calls).toEqual([1, 1]);
   });
 
-  it("the Delete tooltip says PERMANENT; the ✗ tooltip rejects the LINK to the person, not the face", () => {
+  it("the Delete tooltip says PERMANENT; the ✕ tooltip rejects the LINK to the person, not the face", () => {
     const { container } = render(<FaceCard {...cardProps(face())} />);
     const btns = [...container.querySelectorAll(".face-actions button")];
-    const del = btns.find((b) => b.textContent === "Delete") as HTMLButtonElement;
-    const rej = btns.find((b) => b.textContent === "✗") as HTMLButtonElement;
+    const del = btns.find((b) => b.textContent === "🗑") as HTMLButtonElement;
+    const rej = btns.find((b) => b.textContent === "✕") as HTMLButtonElement;
     expect(del.title).toMatch(/permanently discards/);
     expect(rej.title).toMatch(/link to the person/);
     expect(rej.title).toMatch(/recoverable/);
@@ -135,14 +135,14 @@ describe("cluster header Delete (#411, §4.58)", () => {
     ...over,
   });
 
-  it("the header's Delete runs the WHOLE group (all its faceIds — ✓/✗ parity), no confirmation", () => {
+  it("the header's Delete runs the WHOLE group (all its faceIds — ✓/✕ parity), no confirmation", () => {
     const section: Section = { key: "k", title: "Unknown1", faceIds: [7, 8] };
     const calls: number[][] = [];
     const { container } = render(
       <FaceGrid {...gridProps(section, { onDeleteGroup: (ids) => calls.push(ids) })} />
     );
     const del = [...container.querySelectorAll(".face-section-header button")].find(
-      (b) => b.textContent === "Delete"
+      (b) => b.textContent === "🗑" // §4.61 (#412): icon-only Delete
     ) as HTMLButtonElement;
     expect(del, "no Delete button on the cluster header").toBeTruthy();
     fireEvent.click(del!);
@@ -150,11 +150,11 @@ describe("cluster header Delete (#411, §4.58)", () => {
     expect(del.title).toMatch(/permanently discards/);
   });
 
-  it("the header's ✗ tooltip rejects the group's LINKS — the faces move onto rejected cluster persons", () => {
+  it("the header's ✕ tooltip rejects the group's LINKS — the faces move onto rejected cluster persons", () => {
     const section: Section = { key: "k", title: "Unknown1", faceIds: [7] };
     const { container } = render(<FaceGrid {...gridProps(section)} />);
     const rej = [...container.querySelectorAll(".face-section-header button")].find(
-      (b) => b.textContent === "✗"
+      (b) => b.textContent === "✕"
     ) as HTMLButtonElement;
     expect(rej.title).toMatch(/rejects their links/);
     expect(rej.title).toMatch(/recoverable/);
@@ -182,9 +182,12 @@ describe("Edit dialog Delete (#411, §4.58)", () => {
       />
     );
 
+  // §4.61 (#412): icon-only action buttons — glyph OR tooltip name
   const actionBtn = (label: string): HTMLElement => {
     const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
-      (x) => x.textContent === label
+      (x) =>
+        x.textContent === label ||
+        (x.getAttribute("title") ?? "").startsWith(`${label} —`)
     );
     if (!b) throw new Error(`no ${label} button`);
     return b as HTMLElement;

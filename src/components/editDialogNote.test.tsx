@@ -45,9 +45,13 @@ const noteBox = (): HTMLTextAreaElement =>
 
 /** the dialog's action buttons — getByText('Accept') also hits the
     subtitle's bold copy */
+// §4.61 (#412): the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
+// is found by its glyph OR by its tooltip's leading name ("Accept — …")
 const actionBtn = (label: string): HTMLElement => {
   const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
-    (x) => x.textContent === label
+    (x) =>
+      x.textContent === label ||
+      (x.getAttribute("title") ?? "").startsWith(`${label} —`)
   );
   if (!b) throw new Error(`no ${label} button`);
   return b as HTMLElement;
@@ -159,8 +163,8 @@ describe("the blur-proof commit (#307 — clicking Accept acts as Enter first)",
   it("the Accept/Reject buttons' mousedown never takes the focus from a field (preventDefault)", () => {
     renderDialog({});
     const buttons = [...document.querySelectorAll(".edit-dialog .dialog-actions button")];
-    const accept = buttons.find((b) => b.textContent === "Accept")!;
-    const warn = buttons.find((b) => b.textContent === "Reject")!;
+    const accept = buttons.find((b) => b.textContent === "✓")!;
+    const warn = buttons.find((b) => b.textContent === "✕")!;
     // fireEvent returns the event's defaultPrevented
     expect(fireEvent.mouseDown(accept)).toBe(false);
     expect(fireEvent.mouseDown(warn)).toBe(false);

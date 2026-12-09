@@ -3,12 +3,12 @@
 
 // #261 (gui-design 6.1) / #389 (gui-design v26.0, §3) — the left-pane
 // top bar re-org: the header is three rows — row 1 the person filter
-// (search) input filling the row's width with a Clear (✕) button at its
+// (search) input filling the row's width with a Clear (×) button at its
 // right end; row 2 the TREE-LOCAL status filter seg (All/New/Accepted/
 // Rejected — it prunes the tree only, §4.10); row 3 the ⌃/⌄ roll
 // controls and the *Merge Similar* button. The old *Review — N pending*
 // button is gone (the top bar's status totals, §4.41, show the pending
-// count). Clearing the filter is available as the ✕ button *and* as a
+// count). Clearing the filter is available as the × button *and* as a
 // *Clear* entry in the input's context menu.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
@@ -76,7 +76,7 @@ const renderTree = (
   );
 
 describe("left-pane top bar (#261, gui-design 6.0; #389 three rows)", () => {
-  it("renders three rows: search + ✕, the status filter seg, roll controls + Merge", () => {
+  it("renders three rows: search + ×, the status filter seg, roll controls + Merge", () => {
     renderTree();
     const tools = document.querySelector(".tree-tools")!;
     const rows = Array.from(tools.children) as HTMLElement[];
@@ -89,7 +89,7 @@ describe("left-pane top bar (#261, gui-design 6.0; #389 three rows)", () => {
     const row3 = Array.from(rows[2].children) as HTMLElement[];
     expect(row1.map((k) => k.tagName)).toEqual(["INPUT", "BUTTON"]);
     expect((row1[0] as HTMLInputElement).placeholder).toBe("search persons…");
-    expect(row1[1].textContent).toBe("✕");
+    expect(row1[1].textContent).toBe("×");
     // v12.7 (#286): the merge button is icon-only (⧉) — the wording
     // lives in the tooltip
     expect(row3.map((k) => k.textContent)).toEqual(["⌃", "⌄", "⧉"]);
@@ -121,13 +121,13 @@ describe("left-pane top bar (#261, gui-design 6.0; #389 three rows)", () => {
     expect(screen.queryByText(/Review — /)).toBeNull();
   });
 
-  it("the ✕ is disabled while the filter is empty", () => {
+  it("the × is disabled while the filter is empty", () => {
     renderTree("");
     const clear = screen.getByTitle("Clear the search filter") as HTMLButtonElement;
     expect(clear.disabled).toBe(true);
   });
 
-  it("the ✕ clears a non-empty filter", () => {
+  it("the × clears a non-empty filter", () => {
     const onFilter = vi.fn();
     renderTree("al", onFilter);
     const clear = screen.getByTitle("Clear the search filter") as HTMLButtonElement;

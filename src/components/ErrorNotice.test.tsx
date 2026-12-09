@@ -40,7 +40,7 @@ describe("CopyButton (#268 shared copy affordance)", () => {
     render(<CopyButton text="x" />);
     const btn = screen.getByRole("button", { name: "Copy" });
     await fireEvent.click(btn);
-    expect(await screen.findByRole("button", { name: "✗ failed" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "✕ failed" })).toBeDefined();
   });
 
   // #328 — the "✓ copied" reset timer: a second click within the window

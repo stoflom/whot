@@ -143,16 +143,16 @@ Checks (contract refs: docs/gui-design.md):
       mode switch (the #176 picker dialog retired with #390 — the right
       pane shows the status Overview, rule 57); the top bar carries the
       DB-wide status totals
-      (#179 — ★ new, ✓ accepted, ✗ rejected); and the status scheme is
+      (#179 — ★ new, ✓ accepted, ✕ rejected); and the status scheme is
       one colour everywhere it renders — the top-bar count chips and
       the tree status branches resolve to the same rgb (New = orange,
       Accepted = green, Rejected = gray; #202/#365)
   C38 verdict icon shortcuts (#177, §4.42): the card tick accepts ONE
       card as-is (mock: only that face flips to confirmed — the §4.14
       card scope); the cluster header's ✓ flips the WHOLE group's faces
-      to confirmed and ✗ rejects them all; the bottom bar's selection
-      shortcuts carry the icons (button.ok reads '✓ Accept', button.bad
-      '✗ Reject')
+      to confirmed and ✕ rejects them all; the bottom bar's selection
+      shortcuts carry the icons — v27.4/#412 (§4.61): icon-only,
+      button.ok reads '✓', button.reject '✕', button.bad '🗑'
   C48 branch rename onto a path the same person already holds is a
       SILENT MERGE, not a UNIQUE-constraint crash (#193, §4.16): the
       person keeps one row at the destination, the rest of the branch
@@ -692,8 +692,7 @@ def edit_and_accept(t, name):
         inp.clear()
         inp.send_keys(name)
         time.sleep(0.2)
-    accept_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-                  if b.text.strip() == "Accept"][0]
+    accept_btn = t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok")  # §4.61: icon-only ✓
     accept_btn.click()
     time.sleep(0.8)
 
@@ -746,8 +745,7 @@ def c3_bar_accept_commits_selection(t):
     fid = first_card_id(t)
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']").click()
     time.sleep(0.4)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if "Accept" in b.text][0].click()
+    t.find_element(By.CSS_SELECTOR, ".rulebar button.ok").click()
     time.sleep(1.5)
     f = face_by_id(t, fid)
     ok = f is not None and f["status"] == "confirmed"
@@ -762,8 +760,7 @@ def c4_noop_accept_feedback(t):
     fresh(t)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(0.8)
     toast = js(t, "const e=document.querySelector('.toast .toast-text');return e?e.textContent.trim():'none'")
     ok = "nothing to apply" in toast
@@ -1340,8 +1337,7 @@ def c30_dialog_accept_takes_selection(t):
     inp.click()
     inp.clear()
     inp.send_keys("side")
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(1.6)
     after = js(t, r"""
       const ids = [Number(arguments[0]), Number(arguments[1])];
@@ -1520,8 +1516,7 @@ def c19_committed_desc_regroups(t):
     inp.click()
     inp.clear()
     inp.send_keys("gui19hat")
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(1.5)
     committed_a = header_for(pick["a"])
     mock_desc = js(t, """
@@ -1634,8 +1629,7 @@ def c10_noop_accept_is_info(t):
     fresh(t)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(0.8)
     rep = js(t, """
       const info = document.querySelector('.toast.info');
@@ -2179,8 +2173,7 @@ def c22_draining_verdict_keeps_anchor(t):
       return null;
     """, pick["aname"])
     time.sleep(0.6)
-    acc = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-           if "Accept" in b.text]
+    acc = t.find_elements(By.CSS_SELECTOR, ".rulebar button.ok")  # §4.61: icon-only ✓
     acc[0].click()
     time.sleep(2.5)
     landed = js(t, r"""
@@ -2443,7 +2436,7 @@ def c25_merge_dialog_cancel_button(t):
       const foot = document.querySelector('.merge-dialog .merge-foot');
       if (!foot) return {foot: false};
       const bs = [...foot.querySelectorAll('button')];
-      const c = bs.find(x => x.textContent.trim() === 'cancel');
+      const c = bs.find(x => x.textContent.trim() === '⊘');
       if (!c) return {foot: true, cancel: false};
       const r = c.getBoundingClientRect();
       const cs = getComputedStyle(c);
@@ -2457,7 +2450,7 @@ def c25_merge_dialog_cancel_button(t):
     """)
     closed = js(t, r"""
       const c = [...document.querySelectorAll('.merge-dialog .merge-foot button')]
-        .find(x => x.textContent.trim() === 'cancel');
+        .find(x => x.textContent.trim() === '⊘');
       if (!c) return null;
       c.click();
       return 'clicked';
@@ -2861,8 +2854,8 @@ def c31_rolls_import_pane(t):
     """)
 
     # 3) a non-directory path keeps the plain #162 hint (no pane opens);
-    #    close the pane first (§4.36: only ✕ closes it)
-    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('✕'))?.click();")
+    #    close the pane first (§4.36: only × closes it)
+    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('×'))?.click();")
     time.sleep(0.3)
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # re-render rolls
     time.sleep(0.8)
@@ -3038,7 +3031,7 @@ def c32_full_image_follows_person(t):
     # close the import pane → the anchor revealed underneath must be the RECT's person
     js(t, r"""
       [...document.querySelectorAll('.import-head button')]
-        .find(b => b.textContent.includes('✕'))?.click();
+        .find(b => b.textContent.includes('×'))?.click();
     """)
     time.sleep(0.6)
     revealed = view_state()
@@ -3396,7 +3389,7 @@ def c34_rolls_branch_thumbnails(t):
             centerThumbs: document.querySelectorAll('.rolls .img-thumb').length,
             selHdr: document.querySelector('.roll-header.selected .roll-path')?.textContent.trim() ?? null,
             // #280: the counts rollup lives in the path tooltip now
-            // ("path — N img · N new · N ✓ · N ✗") — keep the counts part
+            // ("path — N img · N new · N ✓ · N ✕") — keep the counts part
             selCounts: (document.querySelector('.roll-header.selected .roll-path')?.title ?? '').split(' — ')[1] ?? null,
             detail: !!document.querySelector('.image-detail'),
             dp: !!document.querySelector('.dp-person') || !!document.querySelector('.dp-summary'),
@@ -3693,8 +3686,8 @@ def c36_review_lock(t):
     time.sleep(0.3)
     fcard.click()
     time.sleep(0.5)
-    accept = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-              if "Accept" in b.text and b.is_enabled()]
+    accept = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button.ok")
+              if b.is_enabled()]  # §4.61: icon-only ✓
     accepted = bool(accept)
     if accept:
         accept[0].click()
@@ -3777,7 +3770,7 @@ def chip_texts(total):
     button, then moved to '★ N')"""
     return (f"★ {total['provisional']}",
             f"✓ {total['confirmed']}",
-            f"✗ {total['rejected']}")
+            f"✕ {total['rejected']}")
 
 
 def c37_person_sticky_colors(t):
@@ -3908,16 +3901,16 @@ def c37_person_sticky_colors(t):
     record("C37 Person stickiness + status colours (#176/§4.41, #389/#390): plain no-anchor switch, top-bar DB totals (#179), one colour scheme",
            ok,
            f"tab enabled={not_disabled}; dialog1={d1} (None = retired) filter={p1['filter']} tab={p1['tab']!r} overview={p1['overview']!r}; "
-           f"counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✗ {want['rejected']}); "
+           f"counts={counts} (want ? {want['provisional']} ✓ {want['confirmed']} ✕ {want['rejected']}); "
            f"rgb={scheme_rgbs} seats_occupied={seats_occupied} caveats={seat_caveats}")
 
 
 def c38_verdict_icons(t):
     """#177 (§4.42): the verdict icon shortcuts — the card's ✓ accepts
     ONE card as-is (the §4.14 card scope: only that face flips in the
-    mock), the cluster header's ✓/✗ verdict the WHOLE group (every face
+    mock), the cluster header's ✓/✕ verdict the WHOLE group (every face
     of the section confirms / rejects), and the bottom bar's selection
-    shortcuts carry the icons (✓ Accept / ✗ Reject, semantics
+    shortcuts carry the icons (✓ Accept / ✕ Reject, semantics
     unchanged — C30 covers the bar behaviour)."""
     fresh(t)
     set_show_filter(t, "all")
@@ -3969,7 +3962,7 @@ def c38_verdict_icons(t):
      if "Review" in b.text][0].click()
     time.sleep(1.0)
 
-    # ── and ✗: the whole other group ─────────────────────────────────
+    # ── and ✕: the whole other group ─────────────────────────────────
     t.find_element(By.CSS_SELECTOR,
                    f".face-section[data-section-key='{b['key']}'] .sec-reject").click()
     time.sleep(1.5)
@@ -3983,17 +3976,17 @@ def c38_verdict_icons(t):
     bar = js(t, r"""
       const btn = (cls) => [...document.querySelectorAll(`.rulebar button.${cls}`)]
         .map(b => b.textContent.trim());
-      return {ok: btn('ok'), bad: btn('bad')};
+      return {ok: btn('ok'), reject: btn('reject'), bad: btn('bad')};
     """)
-    # v27.0 (#397): the bar carries Delete (§4.58) beside the verdict
-    # icons — plain text (no glyph), the verdict icons unchanged
-    bar_ok = bar["ok"] == ["✓ Accept"] and bar["bad"] == ["✗ Reject", "Delete"]
+    # v27.4 (#412, §4.61): the bar's table actions are icon-only —
+    # ✓ accept (class ok), ✕ reject (class reject), 🗑 delete (class bad)
+    bar_ok = bar["ok"] == ["✓"] and bar["reject"] == ["✕"] and bar["bad"] == ["🗑"]
 
     ok = one_ok and rest_still and group_ok and reject_ok and bar_ok
-    record("C38 verdict icon shortcuts (#177/§4.42): card tick = one card as-is, cluster ✓/✗ = the whole group, bar icons",
+    record("C38 verdict icon shortcuts (#177/§4.42): card tick = one card as-is, cluster ✓/✕ = the whole group, bar icons",
            ok,
            f"card {one} → {statuses([one])} (others still provisional: {rest_still}); "
-           f"group {a['key']} ✓ → confirmed={group_ok}; group {b['key']} ✗ → rejected={reject_ok}; bar={bar}")
+           f"group {a['key']} ✓ → confirmed={group_ok}; group {b['key']} ✕ → rejected={reject_ok}; bar={bar}")
 
 
 def c39_rename_seated_person(t):
@@ -4177,7 +4170,7 @@ def c40_db_status_totals(t):
     """#179 (§4.41): the top bar's status totals are DB-wide and live —
     present with NO anchor and equal to the whole snapshot, unchanged by
     the Show filter and by the mode (Rolls), and updated by verdicts
-    (one card accept: ? −1 / ✓ +1; one card reject: ? −1 / ✗ +1)."""
+    (one card accept: ? −1 / ✓ +1; one card reject: ? −1 / ✕ +1)."""
     fresh(t)
     set_show_filter(t, "all")
 
@@ -4243,7 +4236,7 @@ def c40_db_status_totals(t):
         time.sleep(1.0)
 
     # the review-path accept REWRITES the selection to the acted section's
-    # remaining faces (§4.30's section advance) — and a card's ✗ acts on
+    # remaining faces (§4.30's section advance) — and a card's ✕ acts on
     # the selection scope (actionScope, §4.14). Pin the selection to a
     # single OTHER card first (a plain click = selectOnly) so the reject
     # below flips exactly its own face.
@@ -4313,8 +4306,7 @@ def c41_verdict_never_anchors(t):
         """)
 
     def bar_accept():
-        acc = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-               if "Accept" in b.text]
+        acc = t.find_elements(By.CSS_SELECTOR, ".rulebar button.ok")  # §4.61: icon-only ✓
         if not acc:
             return False
         acc[0].click()
@@ -4464,17 +4456,16 @@ def c42_edit_label_everywhere(t):
       const headBtns = [...document.querySelectorAll('.face-section button')].map(b => b.textContent.trim());
       const all = [...bar, ...cardBtns, ...headBtns];
       return {bar, cardBtns, headBtns,
-              editBar: bar.filter(x => x.startsWith('Edit')),
-              editCard: cardBtns.filter(x => x === 'Edit…').length,
-              editHead: headBtns.filter(x => x === 'Edit…').length,
+              editBar: [...document.querySelectorAll('.rulebar button.edit')].map(b => b.textContent.trim()),
+              editCard: document.querySelectorAll('.face-card button.edit').length,
+              editHead: document.querySelectorAll('.face-section button.edit').length,
               assign: all.filter(x => x.includes('Assign'))};
     """)
-    btn_ok = (state["editBar"] == ["Edit…"] and state["editCard"] >= 1
+    btn_ok = (state["editBar"] == ["✎"] and state["editCard"] >= 1
               and state["editHead"] >= 1 and not state["assign"])
 
     # the rule bar's Edit… opens the dialog titled 'Edit' (Cancel closes)
-    edit_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-                if b.text.strip().startswith("Edit")][0]
+    edit_btn = t.find_element(By.CSS_SELECTOR, ".rulebar button.edit")  # §4.61: ✎
     edit_btn.click()
     time.sleep(0.8)
     opened = js(t, r"""
@@ -5172,7 +5163,7 @@ def c47_first_run_no_database(t):
     Retry + Open import pane + environment… (#303, rule 52); the offer
     picks a folder natively and
     shows the STANDALONE import pane with --create-db pre-checked
-    (--dry-run then refused by the existing combo rule), ✕ returns to
+    (--dry-run then refused by the existing combo rule), × returns to
     the dialog, and once a usable database exists Retry loads the normal
     app. NOT fresh(): there are no cards to wait for — the no-DB state
     is seeded through the mock's ?no_db=1 init param."""
@@ -5246,8 +5237,8 @@ def c47_first_run_no_database(t):
     """)
     combo_ok = combo["err"] and combo["startDisabled"]
 
-    # ✕ back to the dialog
-    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('✕')).click();")
+    # × back to the dialog
+    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('×')).click();")
     time.sleep(0.5)
     back_ok = js(t, "return !!document.querySelector('.first-run .dialog') && !document.querySelector('.first-run .import-pane')")
 
@@ -5265,7 +5256,7 @@ def c47_first_run_no_database(t):
             break
 
     ok = d_ok and pane_ok and combo_ok and back_ok and retry_ok
-    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303, NOTICE.txt shown #384) → standalone pane (--create-db pre-checked, combo refused) → ✕ back → Retry loads the app",
+    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303, NOTICE.txt shown #384) → standalone pane (--create-db pre-checked, combo refused) → × back → Retry loads the app",
            ok,
            f"dialog={d} (ok={d_ok}); pane={p} (ok={pane_ok}); combo={combo} (ok={combo_ok}); "
            f"back={back_ok} retry={retry_ok}")
@@ -6061,8 +6052,7 @@ def c54_no_refs_in_ui_strings(t):
         edits[0].click()
         time.sleep(0.6)
         scan("edit dialog")
-        accepts = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-                   if b.text.strip() == "Accept"]
+        accepts = t.find_elements(By.CSS_SELECTOR, ".edit-dialog button.ok")  # §4.61: icon-only ✓
         if accepts:
             accepts[0].click()
             time.sleep(0.8)
@@ -6873,7 +6863,7 @@ def c63_rolls_image_stepping(t):
 def c64_roll_branch_reimport_recursive(t):
     """#280 (v12.4, §4.36+§4.39) + #284 (v12.5, §4.36): the branch
     header icon row — the counts rollup moved into the roll-path
-    tooltip ('<abs> — N img · N new · N ✓ · N ✗', the recursive raw
+    tooltip ('<abs> — N img · N new · N ✓ · N ✕', the recursive raw
     totals) and the space carries ⇩ (opens the import pane on the
     branch with Re-import PRE-CHECKED — the pane is not a toggle) and
     the per-branch recursive grid toggle (☐/☑, aria-pressed); ticked,
@@ -7010,7 +7000,7 @@ def c64_roll_branch_reimport_recursive(t):
             and s0["recPressed"] == "false" and s0["recGlyph"] == "☐"
             and s0["title"] == (f"{pick['dir']} — {expect['img']} img · "
                                 f"{expect['pending']} new · {expect['done']} ✓ · "
-                                f"{expect['rejected']} ✗")
+                                f"{expect['rejected']} ✕")
             and prefix_ok(thumbs_titles(), exp_direct)
             and "incl. sub-branches" not in (s0["head"] or ""))
 
@@ -7083,8 +7073,8 @@ def c64_roll_branch_reimport_recursive(t):
     """)
     c_ok = (c_menu_ok and roll_ok and path_ok and pane["open"] and pane["dir"] == pick["dir"]
             and pane["reVisible"] and pane["reChecked"] is True)
-    # close the pane (§4.36: only ✕ closes it) and toggle recursive off
-    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('✕'))?.click();")
+    # close the pane (§4.36: only × closes it) and toggle recursive off
+    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('×'))?.click();")
     time.sleep(0.6)
     ctxclick(t, t.find_element(By.CSS_SELECTOR, ".roll-header.selected"))
     time.sleep(0.6)
@@ -7173,7 +7163,7 @@ def c65_person_pane_merge_similar(t):
     # ── phase C: cancel closes it ──────────────────────────────────────
     js(t, r"""
       const c = [...document.querySelectorAll('.merge-dialog .merge-foot button')]
-        .find(x => x.textContent.trim() === 'cancel');
+        .find(x => x.textContent.trim() === '⊘');
       if (c) c.click();
     """)
     time.sleep(0.6)
@@ -7330,11 +7320,12 @@ def c66_refcrop_image_menu(t):
 
 
 def c67_glyph_vocabulary(t):
-    """#290 (v14.1, §4.49): the glyph vocabulary patrol — the retired
-    close glyph × never renders in the UI (✕ is the one close/clear/
-    drop X, so ✗ reads unambiguously as reject), and no person-pane
-    avatar renders a '?' placeholder ('?' is reserved for the help
-    screen, §4.48; a missing primary face shows ▢)."""
+    """#290 (v14.1, §4.49; v27.4/#412): the glyph vocabulary patrol —
+    the retired reject glyph ✗ (U+2717) never renders in the UI: ✕
+    (U+2715) is the reject mark and × (U+00D7) the one close/clear/
+    drop X (docs/icons-colors.md), and no person-pane avatar renders
+    a '?' placeholder ('?' is reserved for the help screen, §4.48;
+    a missing primary face shows ▢)."""
     fresh(t)
     set_show_filter(t, "all")
     js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
@@ -7357,7 +7348,7 @@ def c67_glyph_vocabulary(t):
     time.sleep(1.0)
 
     audit = js(t, r"""
-      const cross = document.body.textContent.includes('×');
+      const cross = document.body.textContent.includes('✗');
       const avatars = [...document.querySelectorAll('.dp-avatar')]
         .map(a => a.textContent.trim());
       return {
@@ -7368,7 +7359,7 @@ def c67_glyph_vocabulary(t):
     """)
     ok = (audit is not None and not audit["cross"] and not audit["avatarQ"])
     record("C67 glyph vocabulary patrol (#290)", ok,
-           f"person={pick['name']!r}; cross={audit and audit['cross']} "
+           f"person={pick['name']!r}; retired-✗={audit and audit['cross']} "
            f"(want False); avatars={audit and audit['avatars']} (no '?')")
 
 
@@ -7730,8 +7721,7 @@ def c72_edit_accept_typed_text(t):
     desc.click()
     desc.send_keys("c72-desc")
     time.sleep(0.3)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if b.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(1.2)
     f = face_by_id(t, fid)
     dlg = dialog_open(t)
@@ -7843,8 +7833,7 @@ def c73_edit_note_field(t):
     time.sleep(0.3)
     # direct dialog Accept — the note lands per person (per-distinct-owner
     # writes resolved after the field writes)
-    [btn for btn in t.find_elements(By.CSS_SELECTOR, ".edit-dialog button")
-     if btn.text.strip() == "Accept"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()  # §4.61: icon-only ✓
     time.sleep(1.5)
     notes = js(t, f"""
       return window.__MOCK_SNAP.persons
@@ -8022,7 +8011,7 @@ def c76_roll_branch_hides_import_pane(t):
     """v21.1 (#357): a branch click HIDES the import pane (the selected
     branch's thumbnails open while the pane stays mounted + polling) —
     the chip ('View the import dialog again') reveals it again on the
-    same directory, and ✕ closes it entirely (no host, no chip)."""
+    same directory, and × closes it entirely (no host, no chip)."""
     fresh(t)
     set_show_filter(t, "all")
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
@@ -8143,8 +8132,8 @@ def c76_roll_branch_hides_import_pane(t):
     time.sleep(1.0)
     hidden2_s = state()
 
-    # phase E — ✕ closes it entirely (no host, no chip — the tree is back)
-    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('✕'))?.click();")
+    # phase E — × closes it entirely (no host, no chip — the tree is back)
+    js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('×'))?.click();")
     time.sleep(1.0)
     closed_s = state()
 
@@ -9021,8 +9010,8 @@ def c85_delete_discards_selection(t):
         """, fid)
 
     def del_button():
-        return [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-                if b.text.strip() == "Delete"]
+        # §4.61 (#412): the bar's Delete is the icon-only 🗑 (class bad)
+        return t.find_elements(By.CSS_SELECTOR, ".rulebar button.bad")
 
     def discard_ok(fid):
         r = raw(fid)
@@ -9112,8 +9101,7 @@ def c86_enter_accepts_but_stays_open(t):
     time.sleep(0.3)
     card.click()
     time.sleep(0.4)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if b.text.strip().startswith("Edit")][0].click()
+    t.find_element(By.CSS_SELECTOR, ".rulebar button.edit").click()  # §4.61: ✎
     time.sleep(0.8)
     if not js(t, "return !!document.querySelector('.edit-dialog')"):
         record("C86 Enter = Accept-but-stay-open (#398)", False,
@@ -9140,8 +9128,7 @@ def c86_enter_accepts_but_stays_open(t):
     # the prefills re-based: the group list fronts the now-known name
     groups_field = js(t, "return !!document.querySelector('.ed-groups-field')")
     # the Accept button still closes
-    acc = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog .dialog-actions button")
-           if b.text.strip() == "Accept"]
+    acc = t.find_elements(By.CSS_SELECTOR, ".edit-dialog .dialog-actions button.ok")  # §4.61: icon-only ✓
     if not acc:
         record("C86 Enter = Accept-but-stay-open (#398)", False,
                "no Accept button in the open dialog")
@@ -9376,7 +9363,7 @@ def c89_delete_every_surface(t):
     """#411 (v27.3, §4.58): Delete is reachable from EVERY face surface
     — the face card's action row (the §4.14 effective scope: a lone card
     discards just that card), the cluster header (the WHOLE group —
-    ✓/✗ parity) and the Edit dialog (its current scope). Every surface
+    ✓/✕ parity) and the Edit dialog (its current scope). Every surface
     runs the one doDelete command: mock row ends `state='discarded'` +
     `link_status='rejected'`, the cards leave the grid, and NO surface
     opens a confirmation dialog (§4.30). The bar and the face-menu
@@ -9434,7 +9421,7 @@ def c89_delete_every_surface(t):
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
     time.sleep(0.3)
     if not click_text(f".face-card[data-face-id='{fid}'] .face-actions button",
-                      "Delete"):
+                      "🗑"):  # §4.61: icon-only
         record("C89 Delete on every face surface (#411)", False,
                "the face card carries no Delete button")
         return
@@ -9456,7 +9443,7 @@ def c89_delete_every_surface(t):
         ids = grp["ids"]
         sel = f".face-section[data-section-key='{grp['key']}'] .face-section-header button"
         btns = [b for b in t.find_elements(By.CSS_SELECTOR, sel)
-                if b.text.strip() == "Delete"]
+                if b.text.strip() == "🗑"]  # §4.61: icon-only
         if not btns:
             record("C89b header Delete discards the whole group (#411)", False,
                    "the cluster header carries no Delete button")
@@ -9483,8 +9470,7 @@ def c89_delete_every_surface(t):
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
     time.sleep(0.3)
     # open the dialog from the CARD's Edit… (scope defaults to the card)
-    edits = [b for b in card.find_elements(By.CSS_SELECTOR, "button")
-             if b.text.strip().startswith("Edit")]
+    edits = card.find_elements(By.CSS_SELECTOR, "button.edit")  # §4.61: ✎
     if not edits:
         record("C89c Edit dialog Delete discards the scope (#411)", False,
                "the card carries no Edit… button")
@@ -9495,7 +9481,7 @@ def c89_delete_every_surface(t):
         record("C89c Edit dialog Delete discards the scope (#411)", False,
                "the Edit dialog did not open")
         return
-    if not click_text(".edit-dialog .dialog-actions button", "Delete"):
+    if not click_text(".edit-dialog .dialog-actions button", "🗑"):  # §4.61: icon-only
         record("C89c Edit dialog Delete discards the scope (#411)", False,
                "the Edit dialog carries no Delete button")
         return

@@ -58,9 +58,12 @@ const renderDialog = (
 const nameInput = (): HTMLInputElement =>
   document.querySelectorAll(".edit-dialog label input")[0] as HTMLInputElement;
 
+// §4.61 (#412): the Accept button is icon-only (✓), tooltip-named
 const acceptBtn = (): HTMLElement =>
   [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
-    (x) => x.textContent === "Accept"
+    (x) =>
+      x.textContent === "✓" ||
+      (x.getAttribute("title") ?? "").startsWith("Accept —")
   ) as HTMLElement;
 
 describe("Edit dialog: {Enter} = Accept but stay open (#398, §4.24)", () => {

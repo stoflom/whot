@@ -7,7 +7,7 @@
 // the person) and the pane's trigger button (always rendered; disabled
 // — not hidden — for RejectedN/UnknownN system persons, v13.1/#289,
 // with a why-tooltip; v13.1/#289 also pins the pane's action buttons
-// to icon + text: ✓ Update person, ✗ Remove person, ⧉ Merge similar).
+// to icon + text: ✓ Update person, ✕ Remove person, ⧉ Merge similar).
 // Run: npm test (vitest run; jsdom pragma).
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -152,10 +152,10 @@ describe("DetailPane trigger (#287 / v13.1 #289)", () => {
     }
   });
 
-  it("the action buttons render icon + text: ✓ Update person, ✗ Remove person, ⧉ Merge similar (v13.1/#289)", () => {
+  it("the action buttons render icon + text: ✓ Update person, 🗑 Remove person, ⧉ Merge similar (v13.1/#289; v27.4/#412 — Remove wears the delete glyph)", () => {
     mount(P(1, "jane doe"), vi.fn());
     expect(screen.getByRole("button", { name: /update person/i }).textContent).toBe("✓ Update person");
-    expect(screen.getByRole("button", { name: /remove person/i }).textContent).toBe("✗ Remove person");
+    expect(screen.getByRole("button", { name: /remove person/i }).textContent).toBe("🗑 Remove person");
     expect(screen.getByRole("button", { name: /merge similar/i }).textContent).toBe("⧉ Merge similar");
   });
 });

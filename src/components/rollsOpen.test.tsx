@@ -126,7 +126,7 @@ describe("Rolls branch header icon row (#280)", () => {
     const { container } = renderHeader(new Set());
     const path = container.querySelector<HTMLElement>('[data-path="/a"] .roll-path')!;
     // 1 image at /a + its sub-branch's image = 2 img, both provisional
-    expect(path.title).toBe("/a — 2 img · 2 new · 0 ✓ · 0 ✗");
+    expect(path.title).toBe("/a — 2 img · 2 new · 0 ✓ · 0 ✕");
     // the old counts span is gone from the DOM
     expect(container.querySelector(".roll-counts")).toBeNull();
   });

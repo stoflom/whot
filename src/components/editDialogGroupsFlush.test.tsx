@@ -56,9 +56,13 @@ const renderDialog = (onDone: (r: EditResult) => void) =>
     />
   );
 
+// §4.61 (#412): the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
+// is found by its glyph OR by its tooltip's leading name ("Accept — …")
 const actionBtn = (label: string): HTMLElement => {
   const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
-    (x) => x.textContent === label
+    (x) =>
+      x.textContent === label ||
+      (x.getAttribute("title") ?? "").startsWith(`${label} —`)
   );
   if (!b) throw new Error(`no ${label} button`);
   return b as HTMLElement;
