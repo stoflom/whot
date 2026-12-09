@@ -1122,8 +1122,15 @@ def tree_filter(t, value):
 
 def reveal_tree_person(t, pid):
     """#365: bring a person's rows into the mounted window via the name
-    filter — the filtered list is small, so EVERY placement mounts (the
-    window never truncates it). False when the person is gone from the
+    filter.
+
+    #413: the filtered list can STILL overflow the mount window — the
+    filter matches SUBSTRINGS (personMatchesFilter), so a short name
+    matches many persons ('Unknown5' matches 1,072 on the post-rebuild
+    snapshot) and the window mounts only its first slice. When the row
+    is not mounted, the FILTERED list is scrolled from the top until it
+    is — branches never collapse under a filter, so every placement
+    sits in the flat list. False when the person is gone from the
     snapshot (merged away / renamed)."""
     name = js(t, """
       return window.__MOCK_SNAP.persons
@@ -1132,10 +1139,13 @@ def reveal_tree_person(t, pid):
     if name is None:
         return False
     tree_filter(t, name)
-    return bool(js(t, """
+    mounted = r"""
       return !!document.querySelector(
         `.tree-person[data-person-id='${arguments[0]}']`);
-    """, pid))
+    """
+    if js(t, mounted, pid):
+        return True
+    return scroll_to_mount(t, mounted, pid)
 
 
 def scroll_tree_until(t, code, *args, max_steps=250):
@@ -1152,6 +1162,53 @@ def scroll_tree_until(t, code, *args, max_steps=250):
         """)
         time.sleep(0.12)
     return bool(js(t, code, *args))
+
+
+def scroll_to_mount(t, code, *args):
+    """#413: scroll .tree-scroll from the TOP until `code` (JS over the
+    live DOM) is truthy. The step budget derives from the LIVE
+    scrollHeight: the post-rebuild snapshot's full tree is ~213k px tall
+    and scroll_tree_until's fixed 250 steps (~113k px) cover barely half
+    of it, so a fixed budget cannot reach a deep row — the budget must
+    scale with the list."""
+    js(t, "document.querySelector('.tree-scroll').scrollTop = 0")
+    # the window re-derives on the scroll event — give React a beat to
+    # re-render BEFORE the first check: a stale window (still showing the
+    # pre-reset slice) misses the top rows and the scroll then only moves
+    # AWAY from them (observed in C39 phase C, #413)
+    time.sleep(0.25)
+    budget = js(t, """
+      const s = document.querySelector('.tree-scroll');
+      return Math.ceil(s.scrollHeight / Math.max(200, s.clientHeight - 100)) + 5;
+    """)
+    return scroll_tree_until(t, code, *args, max_steps=max(250, budget))
+
+
+def select_tree_person(t, pid):
+    """#365/#413: mount a person's row in the windowed tree and CLICK it
+    (the anchor click).
+
+    The name filter brings the row into the window; the measured-height
+    settle can slide the window and EVICT the row again (observed after
+    a merge re-render in C39), so poll the mount and re-reveal until the
+    row is REALLY there before the click."""
+    deadline = time.time() + 25
+    row = None
+    while time.time() < deadline:
+        reveal_tree_person(t, pid)
+        try:
+            row = t.find_element(
+                By.CSS_SELECTOR,
+                f".tree-person[data-person-id='{pid}']", timeout=3)
+            break
+        except Exception:
+            row = None
+    if row is None:
+        raise RuntimeError(f"person {pid} row never mounted for the click")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", row)
+    time.sleep(0.3)
+    row.click()
+    time.sleep(0.8)
 
 
 def c16_filter_prunes_tree(t):
@@ -1468,8 +1525,10 @@ def c19_committed_desc_regroups(t):
     set_show_filter(t, "all")  # the §4.10 pruning must not hide the target
     js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person tab
     time.sleep(0.8)
+    reveal_tree_person(t, pick["pid"])  # #413: the window may not carry the row
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['pid']}']").click()
+    tree_filter(t, "")  # #413: restore the full tree
     time.sleep(0.8)
     seg = js(t, """
       // the cluster-group seg lives in the person view's center toolbar
@@ -2177,15 +2236,19 @@ def c22_draining_verdict_keeps_anchor(t):
     acc[0].click()
     time.sleep(2.5)
     landed = js(t, r"""
-      const id = Number(document.querySelector('.tree-person.selected')
-        ?.getAttribute('data-person-id'));
+      // #413: the windowed tree may not MOUNT the selected row after the
+      // re-render — the selection is MODEL state on .tree-scroll (the
+      // same contract person_grid_ready reads), never a DOM row
+      const model = document.querySelector('.tree-scroll')
+        ?.getAttribute('data-selected-person');
+      const id = model ? Number(model) : null;
       const info = document.querySelector('.info')?.textContent ?? null;
       const dp = document.querySelector('.dp-person input');
       return {
         landed: id,
         paneName: dp?.value ?? null,
         info,
-        left: window.__MOCK_SNAP.faces.filter(
+        left: id == null ? -1 : window.__MOCK_SNAP.faces.filter(
           f => f.person_id === id && f.link_status === 'provisional').length,
         view: [...document.querySelectorAll('.topbar nav button')]
           .filter(x => x.className.includes('active'))
@@ -2319,19 +2382,33 @@ def c23_dnd_moves_one_membership(t):
     expect_a = sorted(set(before) - {g} | {o})
 
     def run_drag(target, reset=True):
-        """#365: scroll-to-source → dragstart → scroll-to-target →
-        dragover/drop; returns the drag result. reset=False skips the
-        fresh boot — phase C reads its baseline AFTER the fresh and
-        BEFORE the drag, so the reset must not sit between them."""
+        """#365: mount-source → dragstart → mount-target → dragover/drop;
+        returns the drag result. reset=False skips the fresh boot — phase
+        C reads its baseline AFTER the fresh and BEFORE the drag, so the
+        reset must not sit between them.
+
+        #413: BOTH ends mount through the filter, never a full-tree
+        scroll — the post-rebuild snapshot's tree is ~213k px tall (a
+        fixed scroll budget cannot reach a deep source row), while the
+        name filter ALSO matches group paths (personMatchesFilter), so
+        filtering by the source group brings the source row in and
+        filtering by the target brings the target branch in (measured:
+        0 scroll steps each). The drag payload lives in the app's
+        dragRef, so re-filtering (unmounting the source row) mid-gesture
+        does not lose it."""
         if reset:
             fresh(t)
             set_show_filter(t, "all")
-        if not scroll_tree_until(t, src_mounted, pid, g):
+        tree_filter(t, g)
+        if not scroll_to_mount(t, src_mounted, pid, g):
             return {"src": False, "dst": False}
         r = js(t, drag_start, pid, g)
         time.sleep(0.2)
-        if not r.get("src") or not scroll_tree_until(t, dst_mounted, target):
-            return {"src": bool(r.get("src")), "dst": False}
+        if not r.get("src"):
+            return {"src": False, "dst": False}
+        tree_filter(t, target)
+        if not scroll_to_mount(t, dst_mounted, target):
+            return {"src": True, "dst": False}
         return js(t, drag_finish, target)
 
     # --- A: move — drag g onto o: g leaves, o is filed, every other
@@ -2665,25 +2742,39 @@ def c28_add_group_person_rows_only(t):
         time.sleep(0.3)
 
     # 1) branch menu — a REAL branch (discovered, #238): no Add, keeps
-    # rename/delete
-    js(t, r"""
-      const segs = new Set();
-      for (const p of window.__MOCK_SNAP.persons)
-        for (const g of p.groups) g.split('|').forEach((s) => segs.add(s));
+    # rename/delete. #413: the windowed tree mounts only the top rows —
+    # at boot that is the 'New' seat branch — so the branch is brought
+    # into the DOM through the filter (which ALSO matches group paths),
+    # scrolled to like a person reveal, and only then menued.
+    seg = js(t, r"""
       const RESERVED = new Set(['Accepted', 'New', 'Rejected']);
-      const n = [...document.querySelectorAll('.tree-node')]
-        .find(x => {
-          const nm = x.querySelector('.tree-node-name')?.textContent.trim();
-          return nm && segs.has(nm) && !RESERVED.has(nm);
-        });
-      if (n) n.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 80, clientY: 220}));
-      window.__C28_branch = !!n;
+      const seen = new Set();
+      for (const p of window.__MOCK_SNAP.persons)
+        for (const g of p.groups)
+          for (const s of g.split('|')) if (!RESERVED.has(s)) seen.add(s);
+      return [...seen][0] ?? null;
     """)
+    branch_found = False
+    if seg is not None:
+        tree_filter(t, seg)
+        branch_found = scroll_to_mount(t, r"""
+          return [...document.querySelectorAll('.tree-node')].some(x =>
+            x.querySelector('.tree-node-name')?.textContent.trim()
+              === arguments[0]);
+        """, seg)
+        if branch_found:
+            js(t, r"""
+              const n = [...document.querySelectorAll('.tree-node')].find(x =>
+                x.querySelector('.tree-node-name')?.textContent.trim()
+                  === arguments[0]);
+              n?.dispatchEvent(new MouseEvent('contextmenu',
+                {bubbles: true, cancelable: true, clientX: 80, clientY: 220}));
+            """, seg)
     time.sleep(0.4)
-    branch_found = js(t, "return window.__C28_branch")
     branch_items = ctx_labels()
     close_menu()
     branch_closed = js(t, "return document.querySelectorAll('.ctx-menu').length") == 0
+    tree_filter(t, "")  # #413: restore the full tree before the root check
 
     # 2) root empty space — no menu at all. #365: the tree body is
     # .tree-scroll (the fixed .tree-header is the other .person-tree
@@ -3158,12 +3249,7 @@ def c33_person_group_list_update(t):
         return False
 
     def select_person(pid):
-        reveal_tree_person(t, pid)  # #365: the window may not carry the row
-        row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
-        js(t, "arguments[0].scrollIntoView({block:'center'})", row)
-        time.sleep(0.3)
-        row.click()
-        time.sleep(0.8)
+        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
 
     # ── phase A: a multi-group person lists every membership ───────────
     pick = js(t, r"""
@@ -4027,12 +4113,7 @@ def c39_rename_seated_person(t):
             """)
 
     def select_person(pid):
-        reveal_tree_person(t, pid)  # #365: the window may not carry the row
-        row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
-        js(t, "arguments[0].scrollIntoView({block:'center'})", row)
-        time.sleep(0.3)
-        row.click()
-        time.sleep(0.8)
+        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
 
     # ── phase A: an unfiled UnknownN renamed in place (the #178 repro) ──
     apick = js(t, r"""
@@ -4301,8 +4382,12 @@ def c41_verdict_never_anchors(t):
 
     def tree_sel():
         return js(t, r"""
-          const el = document.querySelector('.tree-person.selected');
-          return el ? Number(el.dataset.personId) : null;
+          // #413: the windowed tree may not MOUNT the selected row — the
+          // selection is MODEL state on .tree-scroll (the same contract
+          // person_grid_ready reads), never a DOM row
+          const v = document.querySelector('.tree-scroll')
+            ?.getAttribute('data-selected-person');
+          return v ? Number(v) : null;
         """)
 
     def bar_accept():
@@ -7111,12 +7196,7 @@ def c65_person_pane_merge_similar(t):
     time.sleep(1.2)
 
     def select_person(pid):
-        reveal_tree_person(t, pid)  # #365: the window may not carry the row
-        row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
-        js(t, "arguments[0].scrollIntoView({block:'center'})", row)
-        time.sleep(0.3)
-        row.click()
-        time.sleep(0.8)
+        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
 
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
@@ -7229,6 +7309,7 @@ def c66_refcrop_image_menu(t):
                "no confirmed face on a named person in the seed — vacuous")
         return
 
+    reveal_tree_person(t, pick["id"])  # #413: the window may not carry the row
     row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", row)
     time.sleep(0.3)
@@ -7341,6 +7422,7 @@ def c67_glyph_vocabulary(t):
         record("C67 glyph vocabulary patrol (#290)", True,
                "no named person in the seed — vacuous")
         return
+    reveal_tree_person(t, pick["id"])  # #413: the window may not carry the row
     row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", row)
     time.sleep(0.3)
@@ -7822,8 +7904,7 @@ def c73_edit_note_field(t):
     if count != "2":
         record("C73 Edit dialog Note field (#307)", False, f"selection = {count}, want 2")
         return
-    [btn for btn in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
-     if btn.text.strip() == "Edit…"][0].click()
+    t.find_element(By.CSS_SELECTOR, ".rulebar button.edit").click()  # §4.61/#412: ✎
     time.sleep(0.8)
     note = t.find_element(By.CSS_SELECTOR, ".edit-dialog .input-note")
     ph = note.get_attribute("placeholder") or ""
@@ -7867,13 +7948,17 @@ def c74_dialog_group_add_flush(t):
                     && p.groups.some(g => !SEATS.includes(g))
                     && snap.faces.some(f => f.person_id === p.id && f.link_status !== 'rejected'));
       if (!p) return null;
-      document.querySelector(`.tree-person[data-person-id='${p.id}']`)?.click();
       return {pid: p.id, name: p.name, groups: p.groups.slice()};
     """)
     if not pick:
         record("C74 dialog add-group flush (#307)", True,
                "no filed person in the seed — vacuous")
         return
+    # #413: the window may not carry the row — mount it via the name
+    # filter before the anchor click (the old optional-chain click
+    # silently no-op'd when the row was unmounted)
+    reveal_tree_person(t, pick["pid"])
+    js(t, f"document.querySelector(\".tree-person[data-person-id='{pick['pid']}']\").click();")
     time.sleep(1.2)
     fid = js(t, f"""
       const byId = new Map(window.__MOCK_SNAP.faces.map(f => [f.id, f]));
@@ -7892,7 +7977,9 @@ def c74_dialog_group_add_flush(t):
     opened = js(t, r"""
       const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
       if (!c) return false;
-      const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
+      // #412: the card's Edit is the icon-only ✎ (class card-edit),
+      // never an 'Edit…' text label
+      const b = c.querySelector('.card-edit');
       if (!b) return false;
       b.click();
       return true;
@@ -7920,11 +8007,9 @@ def c74_dialog_group_add_flush(t):
     untouched = js(t, r"""
       return (window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.groups ?? []).slice();
     """, pick["pid"]) == pick["groups"]
-    # direct dialog Accept
-    js(t, r"""
-      [...document.querySelectorAll('.edit-dialog .dialog-actions button')]
-        .find(x => x.textContent.trim() === 'Accept')?.click();
-    """)
+    # direct dialog Accept — #412 (§4.61): the action buttons are
+    # icon-only (✓ …), found by class, never by an 'Accept' text label
+    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(1.5)
     after = js(t, r"""
       return (window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.groups ?? []).slice();
