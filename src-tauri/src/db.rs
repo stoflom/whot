@@ -2489,6 +2489,10 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     Ok(delta)
 }
 
+/// One row of the Revert selection: face id, current `person_id`,
+/// `link_status`, `provisional_person_id` and `description_key`.
+type RevertRow = (i64, Option<i64>, String, Option<i64>, String);
+
 /// v2.0 (#399, gui-design §4.59) — Revert: restore
 /// `person_id = provisional_person_id` and `link_status = 'provisional'`.
 /// Single-level; `provisional_person_id` is never rewritten. A NULL
@@ -2506,7 +2510,7 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
     let tx = con.transaction()?;
-    let selected: Vec<(i64, Option<i64>, String, Option<i64>, String)> = {
+    let selected: Vec<RevertRow> = {
         let mut st = tx.prepare(&format!(
             "SELECT id, person_id, link_status, provisional_person_id, description_key
                FROM faces WHERE id IN ({}) AND state != 'discarded'",
