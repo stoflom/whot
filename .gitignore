@@ -47,3 +47,7 @@ config/pathmap*.txt
 docs/whot-sc.svg
 docs/whot_image*.jpg
 docs/whot_image*.svg
+
+# local-only dated review reports (not design documents, never tracked)
+docs/legacy/
+legacy/

@@ -2131,7 +2131,7 @@ fn delta_drift_flags_stale_prewrite_219() {
 }
 
 // ---------------------------------------------------------------- #281
-// performance-review §6.3 N3 — the delta protocol's coverage edges. The
+// docs/legacy/performance-review.md §6.3 N3 — the delta protocol's coverage edges. The
 // `base` stamp makes staleness exact (an external write BEFORE the
 // command's pre-read is visible to the GUI), and every deletion the
 // command performed rides `removed` (the §4.27 sweep, the #266 legacy
@@ -2305,7 +2305,7 @@ fn move_persons_write_phase_is_constant_283() {
 }
 
 // ---------------------------------------------------------------- #220
-// performance-review §3.2 B-M2/B-M3/B-M4 — write-path N+1. The
+// docs/legacy/performance-review.md §3.2 B-M2/B-M3/B-M4 — write-path N+1. The
 // acceptance line: a reject batch over F faces must not run more than
 // 2·F statements (the old per-face MAX+UPDATE loop ran exactly 2 per
 // face, before even counting the per-person existence checks).
@@ -2418,7 +2418,7 @@ fn reject_batch_no_per_face_scaling_220() {
         "#220/B-M2: growing a two-group reject batch from 5 to 15 faces added \
          {growth} write-phase statements — the old per-face MAX+UPDATE loop \
          adds exactly 2 per face (20 here); the batch must not scale with \
-         face count (performance-review §3.2)",
+         face count (docs/legacy/performance-review.md §3.2)",
     );
 }
 
