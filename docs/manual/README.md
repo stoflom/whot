@@ -29,7 +29,7 @@ do, follow the numbered steps, done.
 | [Ch. 1 — A film roll: import, review, edit, export](01-film-roll.md) | The full life of one folder of photographs |
 | [Ch. 2 — Re-importing a film roll](02-reimport.md) | Bringing a roll in again without losing your work |
 | [Ch. 3 — Recovering legacy data](03-legacy-recovery.md) | Collecting face names you already made in digiKam, Lightroom or darktable |
-| [Ch. 4 — Sharing your data](04-sharing.md) | Sending your face knowledge to darktable, digiKam and Lap |
+| [Ch. 4 — Sharing your data](04-sharing.md) | Sending your face knowledge to darktable, digiKam, Lightroom and Lap |
 | [Ch. 5 — Reference](05-reference.md) | What every pane, mode, button and dialog does |
 | [Ch. 6 — Installation](06-installation.md) | Two ways to put WhoT on a Linux machine — from a package or the sources |
 

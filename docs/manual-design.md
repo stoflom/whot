@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.3**
+**Version: 2.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -41,7 +41,7 @@ All manual files live in `docs/manual/`:
 | `docs/manual/01-film-roll.md` | Ch. 1 — A film roll: import, review, edit, export | Chapter 1 |
 | `docs/manual/02-reimport.md` | Ch. 2 — Re-importing a film roll | Chapter 2 |
 | `docs/manual/03-legacy-recovery.md` | Ch. 3 — Recovering legacy data | Chapter 3 |
-| `docs/manual/04-sharing.md` | Ch. 4 — Sharing your data: darktable, digiKam, Lap | Chapter 4 |
+| `docs/manual/04-sharing.md` | Ch. 4 — Sharing your data: darktable, digiKam, Lightroom, Lap | Chapter 4 |
 | `docs/manual/05-reference.md` | Ch. 5 — Reference: modes, panes and dialogs | Chapter 5 |
 | `docs/manual/06-installation.md` | Ch. 6 — Installation (Linux: package or sources) | Chapter 6 |
 
@@ -118,8 +118,9 @@ Each chapter file opens with a one-line status note
   is the *reverse* direction — darktable tags/ratings into Lap — Ch. 3's
   topic, not Ch. 4), against their user-visible behaviour only
   (preview-before-commit, picture identity checked by content, only named
-  persons shared). The darktable/Lightroom/digiKam sidecar *writer* does
-  not ship yet — §4.2 stays a clearly marked *planned* section.
+  persons shared). The darktable/Lightroom/digiKam sidecar *writer* ships
+  with this revision — §4.2 documents its shipped behaviour (design:
+  `docs/sidecar-design.md`, issue #420).
 - **Ch. 5 — Reference.** A field guide to every visible control: top bar
   (mode tabs, status totals, refresh, help, settings, About), left pane
   person tree (status branches, the tree's status filter, drag and drop,

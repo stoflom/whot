@@ -1,7 +1,7 @@
 # Chapter 4 — Sharing your data: darktable, digiKam and Lap
 
-Status: current (§4.2 planned — the sidecar writer is tracked by #420;
-§4.3 preliminary — the `lap` scripts live in a separate workspace).
+Status: current (§4.3 preliminary — the `lap` scripts live in a separate
+workspace).
 
 *What you will learn: how the face knowledge you built in WhoT travels to
 the applications you use for managing your picture collection.*
@@ -19,19 +19,87 @@ the applications you use for managing your picture collection.*
 - Placeholder names (`Unknown1`, …) and the Rejected bin never travel:
   they carry no real identity yet.
 
-## 4.2 Sharing with darktable and digiKam
-*(planned — this step is not yet available)*
+## 4.2 Sharing with darktable, digiKam and Lightroom
 
-The plan, in plain words: many picture programs keep extra facts about a
-photograph in a small companion file that sits beside the picture and
-travels with it (its "sidecar file"). WhoT will write its face knowledge
-into those companion files, so darktable, digiKam and Lightroom pick the
-names up as if you had tagged the faces there yourself — the names
-organised the same way as in WhoT, the photographs themselves untouched.
+Many picture programs keep extra facts about a photograph in a small
+companion file beside the picture — its **sidecar file** — and that file
+travels with the photo. WhoT writes its face knowledge into those
+companion files, so darktable, digiKam and Lightroom pick the names up as
+if you had tagged the faces there yourself. Your picture files themselves
+are never touched, and WhoT's own records are only ever read.
 
-**Until this step ships, nothing you can click or run writes sidecar
-files.** This section is a promise of behaviour, documented so you know
-what to expect; the rest of this chapter covers what works today.
+**What arrives in the sidecar files:**
+
+- The person names, organised the same way as in WhoT — under a `People`
+  branch that mirrors your groups, e.g. `People|family|Smith|John Smith`.
+- The face rectangles, so the app knows where each person is in the
+  picture.
+- Only people you have actually named travel: placeholder names
+  (`Unknown1`, …) and the Rejected bin never leave WhoT, and a picture
+  with no named face is skipped and reported.
+
+**Rehearse first** — from the WhoT folder, this reports exactly what would
+change and writes nothing:
+
+```sh
+python3 scripts/write_sidecars.py --style darktable --dry-run ~/Pictures/2026
+```
+
+Then run it for real (the same command without `--dry-run`). Point it at a
+folder, a single picture, or an existing sidecar file; add `--recursive` to
+walk subfolders.
+
+**Sidecar file names per app:**
+
+| App | Name it creates | Example |
+| --- | --- | --- |
+| Lightroom | bare stem | `IMG_0001.xmp` |
+| darktable | full name + `.xmp` | `IMG_0001.CR3.xmp` |
+| digiKam | full name + `.xmp` | `IMG_0001.CR3.xmp` |
+
+`--style` must be given (`lightroom`, `darktable` or `digikam`) and is
+never guessed, because writing the wrong dialect is the expensive mistake.
+If a sidecar already exists under either name, that file is used as-is.
+digiKam has a setting ("compatible with commercial programs") that switches
+its sidecar naming to the bare stem — if you use that setting, choose
+`--style lightroom` so the names match.
+
+**What is protected:**
+
+- Your picture files are never modified; the sidecar file is the only
+  thing written.
+- Everything already in the sidecar that is not WhoT's face data — your
+  other tags, ratings, camera data, notes — is left exactly as it was.
+- A sidecar that already carries face data is skipped, not overwritten;
+  `--force` updates it anyway.
+- Before an existing sidecar is written, a copy is kept beside it as
+  `<sidecar>.orig` (refreshed on each write); `--no-backup` skips this.
+- Running it again is safe: unchanged pictures are reported `up-to-date`
+  and nothing is rewritten.
+
+**Checking the result:**
+
+- `--check` verifies existing sidecars against WhoT's records without
+  writing anything:
+
+  ```sh
+  python3 scripts/write_sidecars.py --style darktable --check ~/Pictures/2026
+  ```
+
+- Add `--verify` to a real run for an extra guarantee that nothing outside
+  the face data changed.
+
+**Good to know:**
+
+- **Lightroom reads sidecars only when you ask it to** — import, or
+  *Metadata → Read Metadata from File*. It does not watch files live, and
+  recent Lightroom versions do not write sidecar files by default.
+- darktable and digiKam read the sidecar when they load the picture.
+- A picture is only written if it is imported in WhoT and its content
+  still matches WhoT's record — a sidecar carrying a different photo's
+  identity line is skipped and reported.
+
+<!-- screenshot: the sidecar writer's report — tracked by #419 -->
 
 ## 4.3 Sharing with Lap
 *(preliminary — the scripts live in the separate `lap` workspace, and the
