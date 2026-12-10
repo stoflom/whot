@@ -1,16 +1,18 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.4** (#412; #411; v27.2 #407; v27.1 #401–#405; v27.0 #393, #394, #395, #396, #397, #398, #399, #400; v26.0 #391; v25.1 #384, v25.0 #383, v24.0 #382, v23.4 #373, #374, #376; v23.3 #372, #375; v23.2 #377; v23.1 #370; v23.0 #365; v22.0 #358; v21.2 #359; v21.1 #357; v21.0 #353, v20.1 #331, v19.4 #325, v19.3 #322, v19.2 #316/#317, v19.1 #309, v19.0 #307, v18.4 #306, v18.3 #305, v18.2 #303) (major.minor per `AGENTS.md`; major = new feature, minor =
-change/correction; this document is the primary design document — the app
-version in `package.json` tracks it). The Tauri bundle version
+**Version: 27.5**
+
+Revision history lives in the GitHub issues; the version above is bumped
+with every change and referenced in the closing comment of the issue(s)
+it implements.
+
+This document is the primary design document — the app version in
+`package.json` tracks it. The Tauri bundle version
 (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) must match
 `package.json` exactly — the built installer reports the bundle version, so
 drift there ships a wrong version to users.
 
-This document describes the **current designed behaviour only**: no change
-history, no was-broken narratives. Revision history lives in the GitHub
-issues. The version above is bumped with every change and referenced in
-the closing comment of the issue(s) it implements.
+This document describes the current designed behaviour only.
 
 Tauri-based desktop app for reviewing, naming, accepting, rejecting and
 annotating faces imported by `scripts/import_roll.py` into `data/faces.db`.
@@ -41,11 +43,12 @@ user:
   chosen path;
 - maintain each person's **reference faces** for future recognition.
 
-All panes re-sync after every mutation.
+All panes apply every mutation's delta (§4.8).
 
-Non-goals: un-deleting a discarded face (§4.58 — Delete is permanent this
-pass), editing embeddings, multi-group
-membership UI (one group path per person), i18n. (Moving faces between
+Non-goals: un-deleting a discarded face (§4.58 — Delete is permanent),
+editing embeddings, a dedicated multi-group editor (memberships are
+managed per person through *Add group…*, *Move to group…* and drag &
+drop), i18n. (Moving faces between
 persons by drag & drop is a feature — rule 34; persons *can* be
 soft-deleted — §4.13/§4.60.)
 
@@ -53,12 +56,12 @@ soft-deleted — §4.13/§4.60.)
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Shell | **Tauri 2** (Rust 1.98, webkit2gtk-4.1 on this host) | user requirement, small native binary |
+| Shell | **Tauri 2** (Rust 2024 edition, webkit2gtk-4.1 on Linux) | user requirement, small native binary |
 | Frontend | **React 19 + TypeScript + Vite** | user asked vue vs react; React chosen for the most mature Tauri templates and component ecosystem — both are fine, React is the lower-risk path |
 | Styling | hand-rolled dark-theme CSS (custom properties, no UI library) | face-grid UIs look better hand-tuned; keeps bundle small |
 | Backend | Rust + **rusqlite** (bundled SQLite) | all SQL in one trusted place |
 | Embeddings | Rust float32 dot product on `face_embeddings.vector` (512-d, L2-normalised ⇒ cosine) | trivial cost up to ~10k faces |
-| Images | served from DB **BLOBs** (`faces.preview`, `images.thumbnail/preview`) as base64 data URLs, lazy + cached in the frontend | GUI works even if source files move; no file-system access needed |
+| Images | served from DB **BLOBs** (`faces.preview`, `images.thumbnail/preview`) as raw bytes in the `WHOTIMG` batch, rendered from frontend Blob URLs, lazy + cached | GUI works even if source files move; no file-system access needed |
 | Python | **none** at runtime | insightface only runs in the import and
   harvest scripts (scripts-design §8) |
 
@@ -66,29 +69,28 @@ App root = repository root (`package.json`, `src/`, `src-tauri/`).
 DB path resolved like `import_roll.py`: parse `.env` (`FACES_DB`, default
 `data/faces.db`), relative to project root.
 
-The database carries a single-row `schema_version` table (currently `'1.7'`).
+The database carries a single-row `schema_version` table (currently `'2.0'`).
 The GUI (`db::connect`) and `import_roll.py` verify it on every connection
 and **refuse a missing or mismatched version** with recreate instructions —
 exact match, no migrations (AGENTS.md). `scripts/annotation_snapshot.py`
-preserves manual annotations across such a drop & recreate, and
-`scripts/fix_status_groups.py` upgrades a v1.6 database **in place**
-(backup first) to the status-group layout of §4.35, so the long-lived live
-DB never needs a re-import.
+preserves manual annotations across a drop & recreate.
+`scripts/fix_status_groups.py` is an optional data repair for a v1.6
+database: it reaches v1.7 only, so the v2.0 database itself is rebuilt
+from `database/schema.sql` and the annotations are restored.
 
 GUI settings live in `config/whotrc.json` (repo mode; path from
-`CONFIG_FILE` in `.env`). In an installed setup (#301, #302) the file
+`CONFIG_FILE` in `.env`). In an installed setup the file
 is `~/.config/whot/whotrc.json` — copied from the packaged default
 (`/usr/share/whot/whotrc.json`, else the binary-embedded default) on
 first use — and the machine's environment keys ride the same file's
-`env` object (backend-design §2). The GUI behaviour is unchanged in
-17.1 (the `Settings` IPC payload round-trips `env` untouched; the
-setup dialog that edits it is #303):
+`env` object (backend-design §2). The `Settings` IPC payload round-trips
+`env` untouched; the environment dialog (rule 52) edits it:
 
 ```json
-{ "cluster_threshold": 0.40, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "image_viewer": "", "directory_viewer": "" }
+{ "cluster_threshold": 0.40, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
 ```
 
-`face_filter` is the **Person Tree's status filter** (v26.0, §4.10):
+`face_filter` is the **Person Tree's status filter** (§4.10):
 it prunes only the tree's person list — no other view, no rectangle,
 no thumbnail strip and the selection are never filtered by it.
 
@@ -139,13 +141,12 @@ no thumbnail strip and the selection are never filtered by it.
   **three rows**: the **first row is the person filter (search) input
   filling the row's width, with a Clear (×) button at its right end**;
   the **second row is the tree's status filter** — a compact
-  `[All | New | Accepted | Rejected]` segmented control (v26.0, §4.10:
+  `[All | New | Accepted | Rejected]` segmented control (§4.10:
   the filter is **tree-local** — it prunes only this pane's person list,
   never any other view); the **third row is the ⌃/⌄ roll up/down
   buttons and the *Merge
   Similar* button** (§4.28) — **icon-only** (the `⧉` glyph, like its
-  ⌃/⌄ neighbours; the wording lives in the button's tooltip, v12.7/
-  #286) — **pinned flush to the top of the pane**
+  ⌃/⌄ neighbours; the wording lives in the button's tooltip) — **pinned flush to the top of the pane**
   while the list scrolls (one sticky block whose panel background
   covers the full pane width and the pane's top padding, so no text
   can show through above or beside it). The left pane carries **no *Review* button**: the top bar's
@@ -176,8 +177,7 @@ global filter). The
   switch and each mode owns its centre panel and the default content of
   its right pane (Review/Person: the grid + the person detail /
   Overview; Rolls: the path hierarchy + the branch thumbnails, §4.39).
-  A mode switch is a view-context change (v27.0: immediate — the staged
-  drop-or-accept dialog is retired, §4.24) and
+  A mode switch is an immediate view-context change (§4.24) and
   mode state (the Rolls root, the branch selection, the
   person anchor) is session state, surviving switches unless a rule
   below says otherwise.
@@ -203,8 +203,7 @@ global filter). The
     imports
     themselves stay in the DB and snapshot; the pane just ignores them.)
     A branch header shows the segment name, the branch's two icon
-    buttons (⇩ re-import, the recursive toggle — §4.39's icon row,
-    v12.4/#280) and its totals in the **path tooltip** —
+    buttons (⇩ re-import, the recursive toggle — §4.39's icon row) and its totals in the **path tooltip** —
     `{n} img · {n} new · {n} ✓ · {n} ✕` — counted over **every** image
     under the branch, filter-independent like the person tree's raw
     badges. Clicking a header expands/collapses **and selects** the
@@ -213,7 +212,7 @@ global filter). The
     start collapsed, listed alphabetically by segment (images by
     filename). The **open state is session state** (like the root, the
     branch selection and the recursive toggles): opening a roll's grid unmounts the pane, and
-    returning shows the tree the way it was (#265). **The centre renders no thumbnails** (§4.39):
+    returning shows the tree the way it was. **The centre renders no thumbnails** (§4.39):
     clicking a branch header both toggles the branch **and selects it**,
     and the selected
     branch's images appear as thumbnails in the **right pane** (direct
@@ -222,8 +221,8 @@ global filter). The
     thumbnail opens that image's faces and its preview **annotated
     with its detected face rectangles** (see below); a
     single click only selects it. **Every image lists** — no status
-    filter prunes the path tree (v26.0: the status filter is tree-local,
-    §4.10; a `no-face` image lists like any other). An empty DB
+    filter prunes the path tree (the status filter is tree-local, §4.10;
+    a `no-face` image lists like any other). An empty DB
     shows `no images yet`.
     **Path filter**: the pane is topped by a pinned (sticky)
     path-filter row — a text input plus a **browse…** button opening the
@@ -252,7 +251,7 @@ global filter). The
   under `src-tauri/icons/` (window/taskbar/dock icon, `.ico`, `.icns`,
   store logos) is generated from it via `npx tauri icon public/whot.svg`.
   The svg embeds a 594×594 raster, so the 32px variant is recognisable
-  but slightly soft. The **top bar carries no status filter** (v26.0):
+  but slightly soft. The **top bar carries no status filter**:
   the `[All | New | Accepted | Rejected]` status filter lives in the
   **left pane's header** as the tree's own filter (§4.10) — the top bar
   keeps only the whot mark, the mode selector, the status totals and
@@ -266,8 +265,8 @@ global filter). The
   gets the pane's full height; the one exception is rule 46: a full
   image open carries **no separate centre toolbar at all** — its own
   single header bar above the image carries the mode's nav cluster
-  (#275: Rolls steps the film roll's images, Person/Review step as the
-  mode steps — see *Full-image views* below). Review and Person grids
+  (Rolls steps the film roll's images; Person/Review step as the mode
+  steps — see *Full-image views* below). Review and Person grids
   keep the centre navigation cluster — and the person view opened from
   the right pane's context menu gains a **← back** button first in the
   cluster (rule 54). The
@@ -286,10 +285,8 @@ global filter). The
   anchors)** — and opening **a face's** full image anchors the right
   pane on that face's person; an open **without face context** (the
   thumbnail double-click, the path-filter file entry, the *Open image*
-  menu, a faceless open) **keeps the current pane** (v26.0, §4.37 —
-  there is no first-crop guess any more).
-  **The header shows where the original lives (#268), in ONE bar
-  (#275)**: both full-image surfaces — the focus mode's pinned header
+  menu, a faceless open) **keeps the current pane** (§4.37).
+  **The header shows where the original lives, in ONE bar**: both full-image surfaces — the focus mode's pinned header
   row (§4.19) and the Rolls image-detail header — are the **same single
   bar** directly above the image (no stacked second toolbar): the
   image's **full `primary_path`** (truncated to fit, full text in the
@@ -302,8 +299,7 @@ global filter). The
   display order; in Review, the pending faces): a step **opens the full image containing that face** and
   the view stays in full-image mode, the arrows are inactive at the
   first/last face, and the **← → arrow keys mirror the active arrows**;
-  the **⟳/⟲ stored-rotation buttons** (§4.32 — both
-  surfaces now; previously only the split had them), the **⤓
+  the **⟳/⟲ stored-rotation buttons** (§4.32 — both surfaces), the **⤓
   export-annotated button** (rule 51); and **close/back**
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
   the grid, which returns at its saved scroll place. The path is the
@@ -392,9 +388,8 @@ global filter). The
   read. The reference-set
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
-  **icon + text** (v13.1/#289: *Update person* `✓`, *Remove person* `🗑`,
-  *Merge similar* `⧉` — consistent with the app's glyph vocabulary; the
-  canonical glyph table is being rationalized in #290).
+  **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
+  *Merge similar* `⧉` — consistent with the glyph vocabulary of §4.49).
 - **Group management & drag-and-drop** (§4.16): real group branches
   (not the status branches) can be **renamed/moved**
   (a path dialog, prefilled; the whole subtree follows the prefix rewrite)
@@ -424,8 +419,8 @@ global filter). The
   the **open in system viewer** entry (the Rust `open_image` command
   opens the **first actual location** of the original image — never a
   temp copy while one is reachable — and hands that path to the opener
-  plugin), the **open roll** entry (#274, above *Open roll path*): a
-  full view-context change (#123) that switches to **Rolls mode** with
+  plugin), the **open roll** entry (above *Open roll path*): a
+  full view-context change that switches to **Rolls mode** with
   the path tree **opened and selected at the invoked image's own
   branch** (the directory of its `primary_path`) — the same end state
   as clicking *Rolls* and expanding the tree down to that branch, with
@@ -435,12 +430,12 @@ global filter). The
   hands the **directory containing the image file** — the parent of
   `images.primary_path` — to the opener plugin, i.e. the system file
   manager; greyed out while the image was never imported). Roll imports
-  may be **recursive** (#169), so `imports.path` records only the roll
+  may be **recursive**, so `imports.path` records only the roll
   *root* while the image can sit in a subdirectory — the entry opens the
   image's own directory, the full path to where the file can be found),
   and the rotate entries (§4.32), and the **export annotated
   image** entry (rule 51).
-  **`open_image` opens the original, not a copy (#268)**: the command
+  **`open_image` opens the original, not a copy**: the command
   resolves the image's recorded locations — `images.primary_path` first,
   then the `image_paths` alias set (schema-design §3) — and opens the
   **first path that exists on disk** (a location can be stale: the alias
@@ -448,11 +443,10 @@ global filter). The
   exists on disk** (the original was moved/deleted, or the volume holding
   it is unmounted), the command **fails with an error** — the §4.26 error
   toast names the looked-at paths — and **no preview copy is opened**
-  (a missing original must never masquerade as one that opened, #285).
+  (a missing original must never masquerade as one that opened).
   The preview fallback applies **only to images with no recorded location
   at all** (BLOB-only import): it writes the preview BLOB to a temp file
-  and hands it to the opener plugin, raising a quiet **info** toast
-  (#132). The `/tmp` temp path is never
+  and hands it to the opener plugin, raising a quiet **info** toast. The `/tmp` temp path is never
   shown in the right pane — it is a viewer fallback, not a location of the
   original.
   **The `open_image` temp file (fallback only) is unique and magic-sniffed**:
@@ -463,12 +457,12 @@ global filter). The
   (JPEG default, PNG recognised), not hard-coded. The frontend handler
   routes a failure (no preview blob, viewer not found) through the
   standard error toast like every other mutation path.
-  **Viewer overrides (#273)**: `whotrc.json` may pin the programs instead
+  **Viewer overrides**: `whotrc.json` may pin the programs instead
   of the system defaults — `image_viewer` for the *Open in system
   viewer* entry and `directory_viewer` for *Open roll path* (gui-design
   §2); empty or absent keys fall back to the system default. A failure
   to launch the configured program reaches the error toast naming the
-  program (#144).
+  program.
 - **Resizable panes**: the two pane dividers (left|centre and
   centre|right) are draggable with clamps and double-click reset (session
   state);
@@ -483,7 +477,7 @@ global filter). The
   appearance (single-linkage, `cluster_threshold`, section shows min
   similarity) so impostors stand out; when a person has more than one
   appearance, section headers carry the appearance name. **Every face of
-  the person renders whatever the tree's status filter** (v26.0, §4.10) —
+  the person renders whatever the tree's status filter** (§4.10) —
   rejected faces sit in the person's Rejected section (greyed, §4.10).
   Same selection/operations as Review.
 - **Right pane — person detail** (when a person is selected — the pane is
@@ -498,14 +492,14 @@ global filter). The
   image" menu entries), with the tooltip/title saying so; when the person
   has no primary face there is nothing to open and the click stays inert.
   (Primary-face *setting* is the refcrop list above, not the avatar.)
-  **The reference images are interactive** (v14.0/#288): each refcrop's
+  **The reference images are interactive**: each refcrop's
   image carries a **context menu** (right-click) and a **double-click** —
   - *Select in grid* (the **double-click runs the same action**): the
     face is **selected** (single-select semantics, a card click) and
     **scrolled into view** in the centre grid (the virtualised grid
     mounts the window around the face first, as with the re-anchor/
     reveal scrolls) — no filter switch is needed: every face of an active
-    person renders in every view (v26.0, §4.10; discarded faces and
+    person renders in every view (§4.10; discarded faces and
     deleted persons' faces are the §4.58/§4.60 exceptions);
   - *Remove reference face*: the row's × button action;
   - *Open full image*: the face's image in focus mode (the same
@@ -513,14 +507,13 @@ global filter). The
   - *Open roll* / *Open roll path*: the image's own routes (Rolls mode
     with the tree opened at the image's branch; the image's directory in
     the file manager) with the **same gating as the centre image's menu
-    entries** (#272/#274): disabled while the image has no roll
-    (`last_import_id` null), a stale directory reaches the error toast
-    (#144).
+    entries**: disabled while the image has no roll
+    (`last_import_id` null), a stale directory reaches the error toast.
 
-  **The pane itself carries a context menu** (v24.0/#382, rule 54):
+  **The pane itself carries a context menu** (rule 54):
   right-clicking anywhere on the person details — except the text
   fields (they keep their own webview menu) and the refcrop rows (they
-  carry their own, #288) — offers **Open faces in centre panel**: the
+  carry their own) — offers **Open faces in centre panel**: the
   person's faces open in the centre's person view (the tree-click view)
   and the toolbar's **← back** button returns to the view the pane was
   showing (typically the Rolls image detail or the full-image focus).
@@ -634,7 +627,7 @@ global filter). The
    (primary/refcrops/seat, §4.5/§4.6/§4.35).
    Rejected faces: excluded from similarity grouping, primary-face
    eligibility, refcrops and importer corpora — **visible in every view**
-   (v26.0: no filter hides a face anywhere, §4.10). **Exit is assignment alone —
+   (no filter hides a face anywhere, §4.10). **Exit is assignment alone —
    the claim rule:** plain Accept never
    un-rejects (§4.3); only an explicit assignment (assign, rename, merge,
    move, section rule, the Edit dialog committed with a name) un-rejects
@@ -670,7 +663,7 @@ global filter). The
    excluded from auto-selection and survive recomputation. `face_id` is
    UNIQUE per row (a face is a refcrop of at most one person). The rows
    are metadata (face, group, pin flag, seq) — the crop and the filename
-   (`<face.name>-<seq>.jpg`) derive at read from the face (#210), and a
+   (`<face.name>-<seq>.jpg`) derive at read from the face, and a
    rebuild whose rows come out identical writes nothing.
 7. **Face `name` derivation** ⇒ `person.name[-description]-seq`; `seq` is
    per (person, description) as in the importer, computed as `MAX(seq)+1`
@@ -679,7 +672,7 @@ global filter). The
    seq of its new person; renames only re-derive names, description edits
    re-derive names *and* re-assign seq within the new group (§4.4).
 8. **Sync** ⇒ every mutation runs in one SQLite transaction; the command
-   returns a `Delta` (#219) — the touched rows plus the new change stamp —
+   returns a `Delta` — the touched rows plus the new change stamp —
    and the frontend applies the diff locally (tree, grid, detail pane,
    rule bar and rolls re-render), with no full snapshot re-fetch. A
    drifted delta (an external write interleaved — the importer) falls
@@ -716,7 +709,7 @@ global filter). The
    consulted and `person_face_clusters` is not called (no IPC). The
    grouping is always the **committed** description: an Edit-dialog
    Accept writes the DB directly and the grid regroups on the refreshed
-   snapshot (v27.0, #396 — no staged preview).
+   snapshot (no staged preview).
    Sections
    are ordered by first appearance with the empty description last,
    titled `(no description)`, and make no
@@ -724,7 +717,7 @@ global filter). The
    `cluster_group` in `whotrc.json` (`accuracy` default).
 10. **Status filter — tree-local** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
-    **left pane's pinned header** (the tree's own filter, v26.0/#391):
+    **left pane's pinned header** (the tree's own filter):
     one setting (whotrc `face_filter`: `all` (default) | `provisional` —
     UI label **New**, the face-card badge's word — | `confirmed` —
     UI label **Accepted** — | `rejected`). A legacy `show_rejected` key
@@ -736,7 +729,7 @@ global filter). The
       persons included (§4.35). **Deleted** persons (§4.60) are never
       listed in the normal branches: they appear only under the
       `Deleted` seat, which remains visible while it holds anyone — under
-      every status filter (v27.1/#403) — so a
+      every status filter — so a
       soft-deleted person stays recoverable. The badges of the listed persons carry
       their **raw totals**: the filter changes who is listed, never any
       counter. When the filter matches nobody, the tree's scroll area
@@ -768,8 +761,7 @@ global filter). The
     rectangle + card (shared hover state), click toggles selection **and
     re-anchors the right pane on the face's person (§4.37)**; colours
     follow `link_status` (warn/ok/bad). `no-face` images
-    draw no rectangles — every face of every image draws one (v26.0:
-    no filter hides a face, §4.10), except discarded faces (§4.58) and
+    draw no rectangles — every face of every image draws one (no filter hides a face, §4.10), except discarded faces (§4.58) and
     the faces of soft-deleted persons (§4.60), which draw none.
 12. **Import-time appearance inheritance** ⇒ the importer's
     known/unknown corpora are keyed by `(person, COALESCE(description,''))` —
@@ -782,7 +774,7 @@ global filter). The
     label derives accordingly — imported matches arrive already labelled
     with the appearance they matched. Faces with no match above threshold
     still cluster into new `UnknownN` persons.
-13. **Removing a person — soft delete** (v27.0, #400) ⇒
+13. **Removing a person — soft delete** ⇒
     `remove_persons(person_ids)`, one transaction per call: each person
     becomes `persons.state='deleted'`. Its **faces remain linked** (not
     re-homed, not rejected, not discarded) and its `person_groups` and
@@ -798,7 +790,7 @@ global filter). The
     pass. The `RejectedN` cluster persons **cannot be removed**
     (§4.35). Available from the person-tile context menu (also for a
     multi-selection), the reference-set pane and — batched — from tree
-    branch menus (§3). The old reject-and-rehome removal is retired;
+    branch menus (§3). There is no removal path that discards faces —
     faces are only ever rejected/claimed through the face actions
     (§4.2/§4.58).
 14. **Selection-scoped face actions** ⇒ every face action has one
@@ -870,7 +862,7 @@ global filter). The
     `Deleted` (§4.35: status seats are system-written — no typed path,
     dialog or drop may produce them; `Ungrouped` is not a state — every
     person always has a group row; `Deleted` is the derived §4.60 seat,
-    so no group row may spell it — v27.1/#404).
+    so no group row may spell it).
     **The status branches carry no branch menu and are not drop
     targets** (they are system furniture);
     the persons *inside* them are ordinary rows (select, drag out,
@@ -924,10 +916,10 @@ global filter). The
     and are listed in the **? shortcuts help screen** (§4.48).
 18. **Add group…** ⇒ context menu of **person
     rows** (*add group…*; multi-select: *add group to N persons…*): a
-    shared **`AddGroupDialog` (#256)** — one component for every host —
+    shared **`AddGroupDialog`** — one component for every host —
     over `GroupDialog` (empty prefill, §4.21 wholesale-select): the
-    title/body/add semantics and the submit normalization (#42,
-    `normalizeGroupPath`) are defined in ONE place; the host closes the
+    title/body/add semantics and the submit normalization
+    (`normalizeGroupPath`) are defined in ONE place; the host closes the
     dialog and dispatches. The submit **adds** the typed path as another membership via
     `move_persons_between_groups(ids, '', path)` (§4.16 — `INSERT OR
     IGNORE`, every other membership kept; *Move to group…* keeps the
@@ -942,7 +934,7 @@ global filter). The
     **The same entry lives in the FACE context menu**: when the
     effective scope's faces belong to **N distinct persons** the menu
     offers *Add group…* / *Add group to N persons…*, opening the same
-    shared `AddGroupDialog` (#256) with the add semantics over those
+    shared `AddGroupDialog` with the add semantics over those
     persons — a set of
     photos (person cards, a cluster, a full image) can be filed under a
     branch straight from the face domain; unowned faces count for
@@ -1006,7 +998,7 @@ global filter). The
       typeahead (existing persons, `UnknownN` excluded, pick = merge
       target), the group-path suggestions (no `ungrouped` quick-pick
       — an empty input seats, §4.35 — and a status seat is never
-      suggested as a path, §4.35/#233) and the **description tag
+      suggested as a path, §4.35) and the **description tag
       suggestions** live wherever a value is typed: **the §4.24 Edit
       dialog** (name, group and description), the detail-pane
       Name/Group, the tree inline rename, `GroupDialog` and the merge
@@ -1017,7 +1009,7 @@ global filter). The
       click-away still commits where fields stayed inline. Free text
       stays plain: notes, the tree filter, the alias list, settings
       numbers.
-    - **Description typeahead** (#262, #270): the Edit dialog's
+    - **Description typeahead**: the Edit dialog's
       Description field suggests the **existing description tags** —
       the distinct tokens of the snapshot's face descriptions (split
       on `|`, trimmed, empties dropped), **most-used first, ties by
@@ -1074,7 +1066,7 @@ global filter). The
       strip inside the image frame at the top**, the image, **group**
       and **description** as full-width rows, then **accuracy + Edit…**
       (and the ★/◈/✓/✕/Delete action row). Labels are display only: the dialog
-      commits **directly to the DB** (v27.0, #396 — staged preview is
+      commits **directly to the DB** (staged preview is
       gone), so a successful commit re-renders the affected cards from
       the fresh snapshot; there is no pending overlay and no bottom-bar
       `staged:` strip. Empty group/description render as the dimmed hints
@@ -1084,11 +1076,11 @@ global filter). The
       A directly-committed edit is undone by the DB-based **Revert**
       (§4.59), not by a stage.
     - **One shared dialog**: four labelled fields — name, group,
-      description, **note** (v19.0, #307) — the first three carrying the
+      description, **note** — the first three carrying the
       §4.21 suggestions (a picked name
       mirrors its group unless one was typed), plus a scope selector
-      `Card | Group | Selection` with a live face count (H3).
-      **The field labels disambiguate the object level (v19.1, #309)**:
+      `Card | Group | Selection` with a live face count.
+      **The field labels disambiguate the object level**:
       the group field reads **Person group** and the description field
       reads **Face description** (the scope selector keeps its plain
       `Group`; the pane's list header stays `Groups`).
@@ -1116,8 +1108,8 @@ global filter). The
       prefills obeys the same retention rule, so in-progress typing is
       never silently discarded. The **group prefill is the person's
       first real group** — a status seat never prefills (a seated
-      person's group field opens **empty** = ungrouped, §4.35/#233).
-      The **note prefill is the owners' note** (v19.0, #307): the scope's
+      person's group field opens **empty** = ungrouped, §4.35).
+      The **note prefill is the owners' note**: the scope's
       faces resolve to their DISTINCT persons and the field opens with
       that note — uniform across the scope, else the `various` placeholder
       exactly like the other fields.
@@ -1127,8 +1119,7 @@ global filter). The
       **appended to each scope face's own existing descriptors** in
       typed order, and a token already present on a face is skipped
       (**no duplicates**). `|` doubles as the add marker because it is
-      already the tag separator (#263, replacing the former `+` prefix
-      of #231 — `+` no longer has any special meaning). Order is
+      already the tag separator (`+` has no special meaning). Order is
       per-face: existing descriptors first, new ones appended — a face
       that already carried a token is unchanged by it, and the per-face
       `seq` reassignment / refcrop recompute of §4 (Description) apply
@@ -1137,7 +1128,7 @@ global filter). The
       works in **every scope** (Card adds to that card's own value) and
       is the way to tag a scope without re-typing its prefill — in
       particular a `various` placeholder, which is empty by design.
-    - **Note field (v19.0, #307)**: the dialog exposes the person's
+    - **Note field**: the dialog exposes the person's
       **Note** — the same free text the person details pane edits
       (§4.37 `Editable label="Note"`, `person.note` via
       `set_person_note`) — as a fourth field: a plain multiline input
@@ -1156,7 +1147,7 @@ global filter). The
         deliberate-clear semantics as group/description).
       The op applies per **DISTINCT owner** of the scope's faces,
       resolved AFTER the field writes (the same owner resolution
-      the §4.38 group-list edits use, #181) — so a name assignment in
+      the §4.38 group-list edits use) — so a name assignment in
       the same Accept lands the note on the surviving/created person,
       and a scope spanning several persons writes each one separately
       (looped `set_person_note` calls, deltas collected like the group
@@ -1176,15 +1167,15 @@ global filter). The
       inside the dialog only. This is the power-user loop: commit the
       current card/scope, then keep editing the next one without
       reopening the dialog.
-      **The buttons are blur-proof (v19.0, #307)**: clicking Accept acts
+      **The buttons are blur-proof**: clicking Accept acts
       as if **Enter had been pressed in the focused field
       first** — the buttons never take focus from the fields
       (`onMouseDown` preventDefault, the §4.38 "Update person" idiom),
       and the commit reads each field's **live DOM value** as the last
       word (a DOM value diverging from the dialog state — an
       engine-lost input event — counts as touched and is committed).
-      Typed text can no longer be lost to the click; the field staging
-      stays per-keystroke as before.
+      Typed text is never lost to the click; the field staging is
+      per-keystroke.
     - **Reject in the dialog**: acts on the chosen scope (Card →
       that face; Group → the cluster; Selection → the selected set),
       **commits immediately** (a verdict, not a field edit — the same
@@ -1200,41 +1191,39 @@ global filter). The
       buttons and plain keys never confirm, and the dialog's selector is
       the *only* object-vs-selection disambiguation, chosen before
       anything runs — no confirmation dialog is needed.
-    - **No staged preview (v27.0, #396)**: the dialog writes **directly
+    - **No staged preview**: the dialog writes **directly
       to the DB** on Accept — there is no pending set, no `Apply`, no
       `Undo`, no `staged:` strip and no screen preview. The dialog opens
       with the committed prefill; a scope switch or a snapshot refresh
-      re-bases the untouched fields in the open dialog only (#197
-      retention stays). Selection and view-context changes never need a
+      re-bases the untouched fields in the open dialog only (retention stays). Selection and view-context changes never need a
       drop-or-accept dialog because there is nothing pending; an
       in-progress dialog is simply cancelled by Esc/click-away.
       **A failed commit** surfaces its error toast and leaves the dialog
       open with the typed values, so the user can retry (the field
-      writes are idempotent). The old in-memory command stack is
-      replaced by the DB-based **Revert** action (§4.59).
-    - **No context-confirm registry**: the staged-set guard machinery
-      (`confirmContext`, the wrapped pending action, the #123
-      drop-or-accept dialog) is retired with the pending set. A context
-      change is always immediate.
+      writes are idempotent). Undo is the DB-based **Revert** action
+      (§4.59).
+    - **No context-confirm registry**: there is no staged-set guard
+      machinery and no pending set, so a context change is always
+      immediate.
     - **Commit keeps the field routing** — a name change through
       `assign_person` (group applied on create/UnknownN-rename, later
       explicit groups via `set_person_group`), a group-only change
       through `set_person_group`, a description change through its own
       setter, and a note change through `set_person_note` **per distinct
-      owner, after the field writes** (v19.0, #307 — the expansion of
+      owner, after the field writes** (the expansion of
       the `|` add-mode and the per-person final note are computed at
       commit; an empty touched note clears) — an empty field counts as
       unchanged.
       **Accept never un-rejects (§4.2):** a field-only commit on a
       rejected face skips it — while committing a **name** to it is the
       claim (§4.35: the assignment un-rejects). The tree's status filter
-      hides no face anywhere (v26.0, §4.10).
+      hides no face anywhere (§4.10).
     - The right-panel DetailPane and
       the tree inline rename **stay inline** (a single person, no
       scope ambiguity); the grid's cards, cluster headers and rule bar
       carry only labels plus the shared Edit dialog (no inline inputs, no
       per-object apply buttons, no auto-apply on focus).
-    - **ONE name — `Edit…` — for every opener** (v27.4/#412: the
+    - **ONE name — `Edit…` — for every opener** (the
       buttons are icon-only `✎`, §4.61; the ONE wording lives in
       their tooltips — `Edit name/group/description — dialog, scope …`):
       the card button, the cluster-header button, the face context menu
@@ -1257,7 +1246,7 @@ global filter). The
     over the ‹ › buttons themselves) the step bases on the **last
     anchored person's position** in the current step list, clamped to the
     list's bounds — so stepping from an anchor that has just left
-    the list (the tree's status filter no longer lists it — §4.10)
+    the list (the tree's status filter does not list it — §4.10)
     continues where the user left off instead of jumping to the list's
     start/end and losing the place; only when no person was ever anchored
     does the step fall back to the list's start/end.
@@ -1287,15 +1276,15 @@ global filter). The
       — the copyability rule above applies to them only.
 27. **Stale-shell sweep** ⇒ every **writer that can empty a person** —
     the §4.1 assign/merge, the §4.2/§4.35 reject-move and the v2.0
-    §4.58 Delete / §4.59 Revert (v27.2/#407) — deletes
+    §4.58 Delete / §4.59 Revert — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
     (`^Rejected\d+$`) with **zero faces** in its transaction (leftovers
     from pre-v1.9 runs and external writers are swept by the next such
     write; `UnknownN`s emptied when the reject-move of §4.2/§4.35 took
     their last face are swept immediately, and a `RejectedN` fully
     **claimed** — every face assigned away — is swept the same way;
-    §4.35). The read path is pure: `get_snapshot()` never writes
-    (#208). Named persons are never swept: an empty *named* person is a
+    §4.35). The read path is pure: `get_snapshot()` never writes.
+    Named persons are never swept: an empty *named* person is a
     legitimate future assignment target. The sweep is one statement, cheap and
     idempotent.
 28. **Merge Similar Persons** ⇒ a triage workflow for same-name
@@ -1328,7 +1317,7 @@ global filter). The
       created_at), multi-select, `Merge into…` / bulk group / bulk
       rename;
     - *person detail panel* (the right pane's *Merge similar* button,
-      v13.0/#287, icon `⧉` v13.1/#289): the **same dialog scoped to the focused person** —
+      icon `⧉`): the **same dialog scoped to the focused person** —
       only that person's own cluster is listed (detection unchanged,
       single-linkage — a typo chain still reaches beyond a direct
       match), titled `Similar to "<name>"`; the focused person is among
@@ -1338,7 +1327,7 @@ global filter). The
       product-language tooltip (§4.43) for **system persons**
       (`RejectedN` bins and `UnknownN` clusters — refused as merge
       targets): a missing button in an otherwise-identical pane reads
-      as a bug (v13.1/#289);
+      as a bug;
     - *person context menu*: `Merge into…` (typeahead), `Apply group to
       selection…`, `Rename selection to…` on a (multi-)selection;
     - *drag-and-drop*: dragging a selected set **onto a person row**
@@ -1360,7 +1349,7 @@ global filter). The
     resolved target's chip carries the **selected state**, and clicking
     another chip or typing another name moves the target. The row
     always lists **every** source — the target's chip stays, selected,
-    and is no longer counted as a source.
+    and is not counted as a source.
 
     **Post-merge focus**: after a successful merge the centre pane
     opens the **merged target** person — the selection moves there, showing
@@ -1376,8 +1365,8 @@ global filter). The
     no-op; `UnknownN` targets are refused (server-side and pre-validated
     in the UI, including on drop). Soft-deleted persons (§4.60) are out
     of sight and therefore never offered as merge targets: the
-    typeahead, the drop targets and the context menu all exclude them
-    (v27.1/#405).
+    typeahead, the drop targets and the context menu all exclude them.
+
 
     **Pane UX**: the dialog is **viewport-capped** — the member
     list scrolls, while the title/intro and the action row (`apply
@@ -1474,8 +1463,8 @@ global filter). The
     `sqlite_master` non-empty) ⇒ warning on
     stderr, exit 1, nothing written; a **schema-less placeholder** —
     the stray **0-byte** file `sqlite3.connect()` leaves behind, or the
-    **WAL-initialised** file the app's failed first load leaves behind
-    (#217) — counts as absent and is replaced whatever its size.
+    **WAL-initialised** file the app's failed first load leaves behind —
+    counts as absent and is replaced whatever its size.
     Unreadable non-SQLite bytes are kept as well. Combined with
     `--dry-run` ⇒ argparse error (creation is a write). `ROLL_DIR`
     becomes optional with it: omitted ⇒ create and exit 0; given ⇒
@@ -1495,7 +1484,7 @@ global filter). The
     model.
 
 30. **Review mode flow: accept** ⇒
-    one commit level (v27.0, #396 — the staged preview is gone), and only
+    one commit level, and only
     Review mode moves context:
     - **Accept** (dialog `Accept`, bottom-bar `Accept`, `A`, global
       `Enter` — keys and the bar **never open a dialog**) —
@@ -1508,7 +1497,7 @@ global filter). The
       the selection — the plan comes from the pre-accept sections
       (`acceptAdvancePlan`), which stay valid afterwards because
       accepting never changes another section's members.
-    - **A verdict never moves the person anchor** (v26.0, rule 57) —
+    - **A verdict never moves the person anchor** (rule 57) —
       in Review or anywhere else: Accept/Reject on the last face of a
       person leaves the anchor and the right pane on that person; the
       drained section simply leaves the grid (it holds no pending
@@ -1533,7 +1522,7 @@ global filter). The
       failed accept surfaces its error toast and leaves the selection —
       nothing about the selection or the advance plan changes on
       failure.
-    - **No person-exhausted fall-through** (v26.0, rule 57): the
+    - **No person-exhausted fall-through** (rule 57): the
       drain hand-over, the exhaust marks and the advance-target
       prefetch are **gone** — a verdict that drains a person (or a
       Delete Person on the anchored person) never advances the context
@@ -1559,21 +1548,20 @@ global filter). The
       §4.35; §4.2 plain accept never un-rejects). Esc closes layers in
       order: dropdown → menus and dialogs → cancel field
       edit → split. The dispatcher and the Esc stack live in the
-      **`useAppKeys` hook** (v5.9, #258 — `src/appKeys.ts`, co-tested):
+      **`useAppKeys` hook** (`src/appKeys.ts`, co-tested):
       App binds it once where every input is in scope; the volatile
       render values ride the one `input` object (the former
       twice-written keyRef literal is gone), and every guard — the
-      typing/focus bail, `data-owns-keys` (#255) and the #138
-      overlay-count bail — is preserved exactly. **Every owning modal
+      typing/focus bail, `data-owns-keys` and the overlay-count bail — is preserved exactly. **Every owning modal
       installs its own
-      window-level Escape handler** (v5.5, #248): the field-level
+      window-level Escape handler**: the field-level
       `onEscape` covers only its input, so a dialog without the listener
       leaves Esc dead once focus leaves the fields — ConfirmDialog,
       FaceMergeDialog, MergeIntoDialog, EditDialog, GroupDialog and
       SettingsPopover all carry it. The typeahead field declares its
       combobox role over the listbox (`role=combobox`, `aria-expanded`,
       `aria-controls`, `aria-activedescendant`) for the same sweep.
-     - **Structural keyboard reach (v5.6, #255)**: the three
+     - **Structural keyboard reach**: the three
        mouse-only controls now speak the WAI-ARIA tree/separator
        pattern so keyboard users can reach them:
        - The **person tree** (branch nodes *and* person rows) is a
@@ -1615,7 +1603,7 @@ global filter). The
       touched sections, not all ~1200. Measured on the 4116-face DB
       (gui-mock R2): a toggle's interactive cost is tens of ms
       (~16–50 ms), not a full-tree re-render.
-    - **Virtualised centre grid (v22.0)** — the grid never mounts the
+    - **Virtualised centre grid** — the grid never mounts the
       full list: it mounts only the sections in and just beyond the
       viewport (a bounded window — estimated heights at first, measured
       heights as the window mounts), keeping the DOM and every commit
@@ -1628,8 +1616,7 @@ global filter). The
       the reveal paths (re-anchor, accept-&-next, refcrop *Select in
       grid*) mount the window around the target first, then scroll
       into view (grow-then-scroll → window-then-scroll); the sentinel
-      goes away — the virtualiser owns the edge. **Reveal hold
-      (v23.1, #370; v23.2, #377)** — after a reveal has scrolled its
+      goes away — the virtualiser owns the edge. **Reveal hold** — after a reveal has scrolled its
       target into view, the scroll poll does NOT blindly re-derive the
       window: a window slide over a not-yet-mounted section swaps its
       estimated height for its natural one and shifts the mounted
@@ -1638,19 +1625,19 @@ global filter). The
       the target window if it got unmounted) and IN PLACE, and releases
       after three consecutive aligned polls — or at a hard tick cap, so
       a hold can never outlive the reveal. **Every reveal path arms
-      the hold** (v23.2), in one of two modes: the re-anchor reveal
+      the hold**, in one of two modes: the re-anchor reveal
       holds in *start* mode — the target section stays TOP-ALIGNED (the
       poll re-scrolls to the section's live DOM position whenever the
       window slide or a measurement correction moved it; the
-      bottom-clamp case, #352: the last sections cannot top-align,
-      counts as aligned); the accept-&-next and refcrop *Select in
+      bottom-clamp case (the last sections cannot top-align) counts as
+      aligned); the accept-&-next and refcrop *Select in
       grid* reveals hold in *nearest* mode — the target FACE stays
       visible in the viewport, re-aligned with a nearest scroll when
       the churn moved it out, matching the block they scrolled with.
-      **The cap is absolute** (v23.2): it is checked before every other
+      **The cap is absolute**: it is checked before every other
       outcome, so a target that exists but never mounts still releases
-      at the cap — the safety valve never lapses. **User input wins**
-      (v23.2): a wheel, pointerdown or keydown on the scroll surface
+      at the cap — the safety valve never lapses. **User input wins**:
+      a wheel, pointerdown or keydown on the scroll surface
       releases the hold at once and the normal window derivation
       resumes from the user's place — the hold's own realign is
       programmatic and fires none of these, so only a deliberate user
@@ -1663,10 +1650,10 @@ global filter). The
       clamps), then (2) full virtualisation (measured heights correct
       the window mapping; the same contract). The person tree is not
       exempt — every commit walks its rows — and follows the same
-      pattern (v23.0, next). Estimated heights must be cheap and
+      pattern (next). Estimated heights must be cheap and
       never wrong by enough to jump the scroll; nothing a section
       holds may be invented or guessed in place of what was mounted.
-    - **Virtualised person tree (v23.0, #365)** — the left pane's tree
+    - **Virtualised person tree** — the left pane's tree
       had the same unbounded render as the grid did: `renderNode`
       mounted every filter-matching branch node *and* person row (2339
       rows at boot) and every commit re-walked all of them (~0.9 s
@@ -1690,12 +1677,12 @@ global filter). The
       the mount first, then focuses it (window-then-focus); `↑`/`↓`
       reach any row at any tree size, and the DOM keeps
       `data-tree-key`/`data-person-id` for App's hit-tests. The gui
-      suite (#369) hit-tests the windowed DOM the same way: placement
+      suite hit-tests the windowed DOM the same way: placement
       and branch rows carry `data-group-path` (the full `|` path), and
       `.tree-scroll` carries `data-selected-person` — the selection is
       model state, so checks never depend on DOM order or a full mount
-      (rows mount via the name filter; rule 31 / #225). **Row identity
-      is membership-unique (v23.3, #372)** — a multi-group person (#156)
+      (rows mount via the name filter; rule 31). **Row identity
+      is membership-unique** — a multi-group person
       renders one row under EVERY path, so the person row key carries the
       group path (`p:<id>@<groupPath>`): the roving walk anchors on the
       FOCUSED membership (the bare `p:<id>` anchored and focused the first
@@ -1703,7 +1690,7 @@ global filter). The
       directly above), `data-tree-key` is unambiguous in the windowed DOM,
       the React keys and the measured-heights map share the one identity,
       and the roving tabindex can never light two rows of one person at
-      once. **The flat DOM keeps the hierarchy explicit (v23.3, #375)** —
+      once. **The flat DOM keeps the hierarchy explicit** —
       the flatten replaced the nested `renderNode` wrappers, so without
       this assistive technology would see every row at the same level:
       every row carries `aria-level` (depth + 1) and
@@ -1715,37 +1702,36 @@ global filter). The
       directly under the tree. **No
       reveal-on-select** — an external select (‹ › stepping, review
       advance) highlights the row when mounted but does NOT auto-scroll
-      the tree (matching the pre-v23.0 behaviour; the grid is the
-      surface that re-anchors), and `stepPerson` stays model-driven (it
+      the tree (the grid is the surface that re-anchors), and `stepPerson` stays model-driven (it
       already walks `orderedVisiblePersonIdsFromTree`, not the DOM);
       in-tree keyboard focus still scrolls into view. **Rule 31 holds**
       — only window rows mount, spacers are estimates, measured heights
       correct the mapping, nothing a row holds is invented or guessed.
-    - **Every windowed surface owns its window (v23.4, #373/#374)** —
-      the focus film roll used to share the centre grid's single window
-      while scrolling a DIFFERENT scroller (`.film-roll`; the centre
-      `.center-scroll` is `overflow:hidden` in focus mode): sections
-      past the shared window's end never mounted (the user scrolled into
-      empty space — the spacer still reported their estimated height),
-      and a deep centre place sliced or blanked the roll outright
+    - **Every windowed surface owns its window** — the focus film roll
+      scrolls a DIFFERENT scroller (`.film-roll`; the centre
+      `.center-scroll` is `overflow:hidden` in focus mode), so it cannot
+      share the centre grid's window: sections past a shared window's end
+      would never mount (the user scrolled into
+      empty space — the spacer still reporting their estimated height),
+      and a deep centre place would slice or blank the roll outright
       (`start >= count` → the clamp renders nothing). Each independently
-      scrolling surface now derives its window from ITS scroller: the
+      scrolling surface derives its window from ITS scroller: the
       roll carries its own window state, its own measured heights (the
       compact film-roll card and the wrapping detail card share the
       `img-<pid>` keys but not their heights — a height measured in one
-      surface can no longer seed the other's prefix) and its own scroll
-      clock. **One shared poll clock** (v23.4): the grid and the tree
-      each ran an independent forever 120 ms timeout even while idle or
-      hidden; one scheduler now serves every surface — a FAST cadence
+      surface cannot seed the other's prefix) and its own scroll
+      clock. **One shared poll clock**: the grid and the tree
+      would each run an independent forever 120 ms timeout even while idle or
+      hidden; one scheduler serves every surface — a FAST cadence
       (120 ms) for a burst after activity (a scroll, a window change, a
       reveal hold), an IDLE heartbeat (1.5 s) otherwise (the
       programmatic-scroll fallback the native scroll event never
       covered), paused while the document is hidden, and the chain stops
-      with the last subscriber. **Viewport observation** (v23.4): a size
+      with the last subscriber. **Viewport observation**: a size
       change (maximise, divider drag, zoom) fires no scroll event — a
       ResizeObserver on each scroll surface re-derives the window at the
       current place, so the viewport never sits over unmounted space.
-    - **The window math stays cheap and exact (v23.4, #376)** — three
+    - **The window math stays cheap and exact** — three
       corrections to the rule-31 geometry, pinned by the module tests:
       the anchor search (`findSectionAt`/`treeRowAt`) is a binary search
       over the sorted prefix (O(log n) per tick — the linear scan touched
@@ -1836,7 +1822,7 @@ global filter). The
       description onto the **whole dragged payload** (the target card
       included — re-applying its own description is a no-op). The copy
       source is what the card **shows** — the committed value (there is
-      no staged overlay, v27.0). A card with an **empty
+      no staged overlay). A card with an **empty
       description is not a target** (no-drop cursor, drop ignored): a drag
       onto it must never clear the payload's descriptions — text is never
       dropped silently. Execution is the existing per-face description
@@ -1888,13 +1874,13 @@ global filter). The
       bucket names only as a **lazily-created, fail-visible fallback**
       (only an invariant breach could populate one, so a healthy tree
       never shows them and no writer can produce one).
-    - **Display rule (#233)**: the seats are **never displayed as
+    - **Display rule**: the seats are **never displayed as
       actual groups** — outside the left pane (where they organize the
       tree list as system branches) no surface shows them. The person
       group lists (§4.38 — details pane and Edit dialog) list **real
       memberships only**: a seated person's list is simply empty, and
       filing replaces the seat on commit (above — there is no staged
-      preview, v27.0). The group-path suggestions (§4.21) never
+      preview). The group-path suggestions (§4.21) never
       offer a seat, the Edit dialog's group prefill (§4.24) never
       prefills one, and every other group display (face-card label,
       name-suggestion and merge hints/tooltips) shows the real groups
@@ -1942,7 +1928,7 @@ global filter). The
       `provisional`/`confirmed` faces, and no writer ever produces an
       unowned face (`faces.person_id` stays nullable in the DDL but is
       never `NULL`).
-    - **The `RejectedN` cluster persons** (#266): one per similarity
+    - **The `RejectedN` cluster persons**: one per similarity
       cluster of rejected faces — the insightface association that
       created the face's original cluster is preserved in the reject
       bin. **Cluster resolution at reject time** (no schema change):
@@ -1952,7 +1938,7 @@ global filter). The
       against the faces of the existing `RejectedN` persons, and faces
       rejected in the same batch cluster among themselves by the same
       rule; a face matching nothing — including one **with no
-      embedding** (legacy, #41) — starts a fresh `RejectedN`. Each
+      embedding** (legacy) — starts a fresh `RejectedN`. Each
       person: state `created`, seat row always `Rejected` (the one
       derivation it never re-evaluates); listed in the tree under the
       tree filter's `All` and `Rejected`, and only while it holds
@@ -1986,7 +1972,7 @@ global filter). The
       recomputes the primaries/refcrops touched by the moves, asserts the
       invariant, and bumps `schema_version` to `1.7`. A fresh database
       built from `database/schema.sql` needs none of this. **Legacy
-      split (#266)**: a one-shot, idempotent fix retires the single
+      split**: a one-shot, idempotent fix retires the single
       system person `Rejected` — its faces are split into `RejectedN`
       clusters by the same reject-time resolution (faces with no
       embedding each take a singleton cluster), then the person row is
@@ -1996,8 +1982,8 @@ global filter). The
 36. **Rolls import pane** ⇒ importing a fresh roll must not
    require the terminal: the Rolls path filter (§3) doubles as the
    import entry point, and every branch of the path tree can be
-   sent to the pane directly (#280).
-   - **Branch re-import routes (v12.4, #280)**: the pane is unreachable
+   sent to the pane directly.
+   - **Branch re-import routes**: the pane is unreachable
      through the trigger for a path that already matches snapshot
      images (below) — yet the `--reimport` flow needs exactly such
      rolls. Two routes therefore act on any **tree branch** (every
@@ -2010,7 +1996,7 @@ global filter). The
      mixed roll can un-tick it). The menu also carries the branch's
      **Include sub-branch images** check entry (the header recursive
      toggle's §4.39 mirror — same state, same wording).
-   - **Branch open routes (v12.5, #284)**: the same context menu
+   - **Branch open routes**: the same context menu
      carries two more entries, both acting on the branch itself and
      **unconditionally enabled** — a visible branch may hold no direct
      listing image (a sub-branch-only branch), but the actions target
@@ -2023,8 +2009,8 @@ global filter). The
      *Open roll path* opens the **branch's own directory** (its
      absolute path) in the system file manager — the new `open_dir`
      Rust command hands the path to the opener plugin through the
-     `directory_viewer` setting (#273), the same rejection behaviour
-     as `open_roll` (#144): a stale (moved/deleted) branch path reaches
+     `directory_viewer` setting, the same rejection behaviour
+     as `open_roll`: a stale (moved/deleted) branch path reaches
      the error toast naming the path. Menu order: *Open roll*, *Open
      roll path*, *Re-import…*, *Include sub-branch images*.
      The committed-path trigger below is unchanged for fresh rolls.
@@ -2037,8 +2023,7 @@ global filter). The
      walk happens for a path that already matches snapshot images).
      A path that is not such a directory keeps the dim refusal hint
      (`no images under …`) and the current root.
-     The path is deliberately NOT confined to the project root (v19.2,
-     #317): rolls live wherever the user keeps them, and the probe's
+     The path is deliberately NOT confined to the project root: rolls live wherever the user keeps them, and the probe's
      root is the same directory `start_import` hands to
      `import_roll.py` moments later — the probe is strictly weaker
      than that primitive (read-only, depth 32, hidden dirs skipped,
@@ -2054,7 +2039,7 @@ global filter). The
      tab switches. It is a **pane, not a modal** — the tree, the rolls
      browser and the rule bar stay interactive; only one import pane can
      be open at a time.
-   - **Branch click hides the pane (v21.1, #357)**: clicking a branch
+   - **Branch click hides the pane**: clicking a branch
      header in the directory tree — the header click (toggle + select),
      its keyboard equivalent (Enter/Space), or the branch menu's
      *Open roll* entry — selects the branch **and hides the import pane**:
@@ -2074,7 +2059,7 @@ global filter). The
      Rolls never merges two runs.
    - **Options**: toggles for the `import_roll.py` CLI flags that make
      sense per roll — `--dry-run`, `--all`,
-     `--reimport` (#278, below), `--gpu` (CPU is the default,
+     `--reimport` (below), `--gpu` (CPU is the default,
      §4.29), `--recursive` (**on by default** — the probe that
      opened the pane already found images below the top level, so a
      default-off import would silently skip the very sub-folders that
@@ -2085,7 +2070,7 @@ global filter). The
      through the path filter again). `--create-db` + `--dry-run` is
      refused up front (the script's `validate_args` — creation is a
      write).
-   - **Re-import toggle (--reimport, v12.1, #278)**: the Options
+   - **Re-import toggle (--reimport)**: the Options
      block gains a **Re-import** toggle (`--reimport`), **default
      off** — a committed-path trigger means "fresh roll", so the
      ordinary path must stay the ordinary path. The toggle is **always
@@ -2156,7 +2141,7 @@ global filter). The
      refresh — the new faces appear in the rolls tree by the normal
      external-change rule; a non-zero exit or a kill leaves the captured
      output on screen for diagnosis (the error text rule §4.26 applies).
-     The poll chain **survives App re-renders** (#247): the
+     The poll chain **survives App re-renders**: the
      `onImported` callback App hands the pane is stable (memoized), so
      any re-render while the pane is open cannot restart the poll and
      lose the `running → exit 0` observation. Closing the pane does not
@@ -2176,8 +2161,8 @@ global filter). The
      context anchors the same way. An entry **without** face context
      (the thumbnail double-click, the path-filter file entry, the
      *Open image* menu, a faceless open) **keeps the current pane** —
-     v26.0 dropped the first-crop guess: an image the user did not open
-     *through a face* never re-anchors the pane.
+     an image the user did not open *through a face* never re-anchors
+     the pane.
    - **On rectangle/crop click**: clicking a rect in either
      full-image surface — or a face card in the focus split's film
      roll below the image — switches the right pane to
@@ -2206,7 +2191,7 @@ global filter). The
      §4.16). Each row shows the path and an **×** button that removes
      that membership; removing the last real membership re-seats the
      person by state (§4.35 — the backend's `ensure_seat`).
-   - **Status seats are not rows (#233)**: the list shows real
+   - **Status seats are not rows**: the list shows real
      memberships only — the person's status seat (`New`/`Accepted`/
      `Rejected`, §4.35) is never rendered as a group row. A person
      whose only membership is their seat shows an **empty list** (a
@@ -2217,7 +2202,7 @@ global filter). The
      removing the last real membership leaves the list empty again
      (the backend re-seats the person, §4.35).
    - **Add group**: a path input below the list (path typeahead, §4.18
-     options — never a status seat, §4.35/#233) appends a **new**
+     options — never a status seat, §4.35) appends a **new**
      membership — every current group is kept and the status seat
      drops when a real group is filed (the §4.35 rules). Reserved
      segments are refused
@@ -2239,7 +2224,7 @@ global filter). The
      re-anchoring the pane (any §4.37 path, tree select) discards it.
    - **Update person**: a button directly above *Remove person*,
      styled like it — the person pane's action buttons all render
-     **icon + text** (v13.1/#289: *Update person* `✓`, *Remove person*
+     **icon + text** (*Update person* `✓`, *Remove person*
      `🗑`, *Merge similar* `⧉`, matching the app's glyph
      vocabulary) — it performs the same action as the commit above
      (pending name first, then the staged group ops; with nothing
@@ -2251,9 +2236,9 @@ global filter). The
      prefilled), the single Group field is replaced by that person's
      group LIST — the identical rows (× removal, inline re-home, add
      row — one shared `GroupListEditor`, so the pane and the dialog
-     can never drift; no status-seat row, §4.35/#233). The dialog's
-     add-row **Enter stages just that add** (‘add new group’, #233 —
-     the pane's add-row Enter commits the staged set, above); the
+     can never drift; no status-seat row, §4.35). The dialog's
+     add-row **Enter stages just that add** (‘add new group’ — the
+     pane's add-row Enter commits the staged set, above); the
      list edits stay **local in the dialog** (they preview in the list
      itself — an informed note says they commit with Accept); **Accept**
      commits them **after the name lands** — the membership ops replay
@@ -2274,9 +2259,9 @@ global filter). The
      root falls back to the root).
    - **The right pane shows the selected branch's images — direct
      children by default**, ordered by filename — **every image of the
-     path lists** (v26.0: no filter prunes the Rolls pane, §4.10;
+     path lists** (no filter prunes the Rolls pane, §4.10;
      branch counters stay raw, §4.16). The branch
-     header carries a **recursive toggle** (v12.4, #280): per-branch
+     header carries a **recursive toggle**: per-branch
      **session state** (like the branch open-set), ticked via the
      header icon or the context menu's *Include sub-branch images*
      entry — while ticked the branch's grid lists **every descendant
@@ -2287,10 +2272,10 @@ global filter). The
      `nothing to show` (with the toggle on, the grid shows the
      descendants instead).
    - **The centre renders no thumbnails**: the hierarchy (headers with
-     expand arrows + the per-branch icon row, v12.4/#280) is the
+     expand arrows + the per-branch icon row) is the
      centre's whole content; the Rolls path filter and
      the import entry (§4.36) apply as in §3.
-   - **Branch header icon row (v12.4, #280)**: the header's counts text
+   - **Branch header icon row**: the header's counts text
      is gone — its `{img} img · {new} new · {✓} ✓ · {✕} ✕` rollup moves
      into the roll-path tooltip (`path — N img · N new · N ✓ · N ✕`),
      and the space carries two icon buttons (neither triggers the
@@ -2307,7 +2292,7 @@ global filter). The
      - double-click opens the **image detail** (centre swaps to the
        annotated overlay + face grid, *← rolls* returns to the
        hierarchy with the branch selection intact) — a view-context
-       change (immediate, v27.0).
+       change (immediate).
      - **while an image is open the right pane shows the person
        detail** again (the §4.37 anchoring — the editing pane for the
        face work); the thumbnails hold the pane only while the user
@@ -2329,9 +2314,9 @@ global filter). The
      branch selection changes (a different thumb set); it survives
      mode switches with the branch selection.
    - **Deferred** (later expansions): *remove the images from
-     Whot* — a new `remove_images` backend command whose face/person
-     semantics needs backend-design + schema-design sections — and
-     further bulk actions over the selection.
+     Whot* — deferred until its face/person semantics has
+     backend-design and schema-design sections — and further bulk
+     actions over the selection.
    - **Rolls layout while browsing**: while the centre
      shows the **hierarchy** (no image open, no focus split) the centre
      takes an **explicit width that starts at the left pane's width** —
@@ -2351,16 +2336,14 @@ global filter). The
      back). The person
      detail keeps its Review/Person-mode home (§4.38).
 
-40. **Review mode: sticky mode, kept scroll place** ⇒ (v26.0/#391:
-   the **Review lock is retired** — the padlock indicator and the Show
-   pinning are gone; the status filter is tree-local (§4.10) and
-   Review is the provisional set by its own definition (§4.30). The mode's
-   behavioural contract remains, minus the lock):
-   - **The mode selector is the only mode surface**: no padlock, no
-     disabled control — `mode === "review"` drives the centre panel
-     and nothing else.
+40. **Review mode: sticky mode, kept scroll place** ⇒ the status
+   filter is tree-local (§4.10) and Review is the provisional set by its
+   own definition (§4.30):
+   - **The mode selector is the only mode surface**: no lock indicator,
+     no pinning, no disabled control — `mode === "review"` drives the
+     centre panel and nothing else.
    - **Exit is a mode switch**: the user selects **Rolls** or
-     **Person** — the ordinary immediate switch (v27.0); nothing else
+     **Person** — the ordinary immediate switch; nothing else
      fires on exit (the right pane keeps its
      anchored person, rule 57, or shows the status Overview).
    - **Review is sticky**: neither stepping (‹ › / ← → — the anchor
@@ -2383,15 +2366,13 @@ global filter). The
    - **Actions**: no verdict or assignment rule is mode-dependent.
 
 41. **Person mode: counts, status colours, the no-anchor state** ⇒
-   (v26.0/#391: the sticky-person guards, the *Show All* dialog and
-   the filter-named empty states are **retired** — with the status
-   filter tree-local (§4.10) and the anchor strict (rule 57), no
-   status change can empty the anchored person's view, so nothing
-   needs guarding):
+   with the status filter tree-local (§4.10) and the anchor strict
+   (rule 57), no status change can empty the anchored person's view,
+   so nothing needs guarding:
    - **The Person tab is always clickable**: a plain mode switch — the
      anchor survives mode switches (§3), so the person last worked on
      is still the one shown. **Without an anchor** the switch is plain
-     too (v26.0 dropped the *Please select a person* dialog): the
+     too (dropped the *Please select a person* dialog): the
      centre shows the person view's no-anchor empty state and the
      right pane shows the **status Overview** (rule 57).
    - **The empty state says what to do next**: the anchored person
@@ -2453,8 +2434,7 @@ global filter). The
    code, docs and issues, not through the UI. gui-mock asserts the
    absence across tooltips, toasts, hints and labels (C54).
 
-44. **Frontend decomposition: pure derivations leave App** (gui-design
-  v3.94) ⇒ the centre pane's section derivations — the image detail
+44. **Frontend decomposition: pure derivations leave App** ⇒ the centre pane's section derivations — the image detail
   grouping (§4.24), the person view (both cluster-group modes, §4.9),
   the rejected section (§4.35) and the review grouping (§4.30) — are
   PURE data mappings over the snapshot (no state ownership, no DOM
@@ -2462,7 +2442,7 @@ global filter). The
   test suite as the single normative implementation. App composes them
   but owns none of their rules; behavioural corrections to the
   §4.9/§4.24/§4.30 grouping are implemented and regression-tested
-  there. The #98 identity rule governs every extraction: section/
+  there. Every extraction preserves identity: section/
   callback stability stays App-owned via `sectionsRef` and the
   latest-value ref pattern — an extraction that churns the memoised
   grid identities is wrong even when its behaviour looks right.
@@ -2472,55 +2452,53 @@ global filter). The
 
   - **Pure derivations** (App keeps only `useMemo`/binding shells,
     churning at the old rates): the section grouping (`sections.ts` —
-    `buildSections`/`sectionsForImage`, the #269 entry anchor,
-    `firstCropPerson`, the #275 `personFaceList`/`splitStepPos`
+    `buildSections`/`sectionsForImage`, the entry anchor,
+    `firstCropPerson`, the `personFaceList`/`splitStepPos`
     step rules); the detail derivations (`detailView.ts` —
-    `imageRowFor` (the §4.24 detail and the #275 focus split),
+    `imageRowFor` (the §4.24 detail and the focus split),
     `stepIndexIn` (rule 46's `n` of `n/m` and its `–/m` miss),
-    `facesOfImage` (§4.10/#99), `fullImageOpenFor` (one bar above
+    `facesOfImage` (§4.10), `fullImageOpenFor` (one bar above
     the image), `splitStepFor` (the `‹ 1/4 faces ›` composition));
-    the pane layout clamp (`paneState.ts`, §4.39/#174) and the #191
+    the pane layout clamp (`paneState.ts`, §4.39) and the
     WebKitGTK click-pair decision (`clickPair.ts`); the menu
     builders (`menus.ts` — face/thumb/branch/image-area/refcrop;
     App keeps only the live-value wrappers); the commit engine's
-    pure core (`commit.ts` — the #77 op routing, the whole-run
-    plan, the #181 group-op owners, the accept routing); the #219
-    delta maths (`deltas.ts` — `applyDeltaToSnapshot`/`deltaStale`).
+    pure core (`commit.ts` — op routing, the whole-run
+    plan, group-op owners, the accept routing); the delta maths (`deltas.ts` — `applyDeltaToSnapshot`/`deltaStale`).
   - **Hooks** (state + ref-driven handlers): the keyboard dispatcher
-    + Esc stack (`appKeys.ts`, #258); the rule 34 face-drag machine
-    (`useFaceDrag.ts`, #260, with the ONE pure `faceDragLive`
+    + Esc stack (`appKeys.ts`); the rule 34 face-drag machine
+    (`useFaceDrag.ts` with the ONE pure `faceDragLive`
     predicate in `faceDrop.ts`); the face-selection layer
     (`useSelectionState.ts` — the `sel` state + `selRef`/
     `lastSelRef`/`anchorRef` and the handler family, plus the
     tree's `selPersons` state; the view-context reactions
-    (`closeSplitForFaces` #52, `followCrop` #201/§4.37) are
+    (`closeSplitForFaces`, `followCrop` §4.37) are
     injected deps, and the tree-select LOGIC (context confirm,
     re-anchor, mode routing) stays in App's `handleTreeSelect`);
     the backend sync layer (`useSnapshotSync.ts` — the
-    `snap`/`loadError`/`noDb` state, the #208 change stamp, the
-    #219 delta transport, the focus probe and the #185 first-run
+    `snap`/`loadError`/`noDb` state, the change stamp, the
+    delta transport, the focus probe and the first-run
     routing; self-contained over `./api`); the merge engine
-    (`useMergeFlow.ts` — the #88/#287 triage, the §4.28 shared
-    confirmation, the #135 face-level path, the UnknownN refusals
+    (`useMergeFlow.ts` — the merge triage, the §4.28 shared
+    confirmation, the face-level path, the UnknownN refusals
     and designed no-ops, the one-transaction `assign_person`
-    merges with the EMPTY group part (#178/§4.1) and the #133
+    merges with the EMPTY group part (§4.1) and the
     success-only re-anchor). App-owned by design: `mutate` (the
     one IPC seam — binds `applyDeltas`/`refresh`, clears the
-    selection on its clearSel path) and the #222 verdict-flight
+    selection on its clearSel path) and the verdict-flight
     `inFlight` (verdict machinery bound to the view-state refs), the
     §4.23 `imgSel`
     thumb selection (its branch reset lives in the root/branch
-    state block) and the #275 hover highlight (already
+    state block) and the hover highlight (already
     imperative — `data-sync-hover`, no React state).
   - **Components**: the §4.36 first-run screen (`FirstRun.tsx`) and
-    the guard/confirm dialog surfaces (`ContextConfirmDialog.tsx`,
-    `guards.tsx` (the #176 Person-mode guards),
+    the confirm dialog surfaces (`ConfirmDialog.tsx`,
     `ConfirmRemoveDialog.tsx`) with their copy + button contracts
     co-tested (rule 43: product language). The mount/close
     decisions and action handlers stay App-side; the dialogs are
     mount-gated, so no persistent-tree callback crosses the
     boundary.
-  - **Render subtrees (#331, v20.1)**: the four independently
+  - **Render subtrees**: the four independently
     renderable subtrees are components whose props ARE the existing
     values/callbacks, relocated — App stays the sole state owner and
     no behaviour changes: the top bar (`TopBar.tsx` — the mode tabs,
@@ -2531,18 +2509,18 @@ global filter). The
     overlay: the merge cluster, the export dialog, the shared Edit
     dialog, the chrome/guard dialogs, the context menu and the
     toasts) and PersonTree's dialog cluster (`TreeDialogs.tsx` — the
-    §4.16 group dialogs, the shared #256 AddGroupDialog and the
+    §4.16 group dialogs, the shared AddGroupDialog and the
     delete-group confirmation). The bottom bar was already a
     component (`RuleBar.tsx`); its App-side wiring is 16 lines. The
-    #98 identity rule is untouched: these are plain function
+    Identity stability is untouched: these are plain function
     components, not memoised — they re-render with App exactly as
     the inline JSX did.
 
   Each module's co-located test suite is its regression record; the
-  extraction history lives in the GitHub issues (#206/#291 and their
+  extraction history lives in the GitHub issues (and their
   stage issues), not here.
 
-**45. (v4.2, #234) Optimistic verdict acknowledgement.**
+**45. Optimistic verdict acknowledgement.**
 
 A verdict (✓/✕ on a card, on a cluster header, from the selection
 bar) is *optimistic*: the moment the click fires, the acted-upon
@@ -2550,14 +2528,14 @@ faces' `link_status` flips in the local snapshot — accept flips
 non-rejected faces to `confirmed`, reject flips non-rejected faces to
 `rejected` — **before** the backend round-trip begins. Only the
 acted-upon face rows are replaced, so memoized cards elsewhere skip
-re-render (#222). The §219 delta overwrites those rows with the
+re-render. The delta (§4.8) overwrites those rows with the
 authoritative state on arrival. If the IPC fails, the pre-flip rows
-are restored, and the error toast is shown as before. The rollback is **guarded**
-(v19.4, #325): a pre-flip row is restored only when the current row
+are restored, and the error toast is shown. The rollback is **guarded**: a pre-flip row is restored only when the current
+row
 is still exactly this verdict's optimistic flip (field-equal) — an
 authoritative row that landed mid-flight (a concurrent verdict's
 applied delta, an import delta, a focus/visibility `refreshIfChanged`)
-is never reverted, so a failed verdict can no longer clobber another
+is never reverted, so a failed verdict cannot clobber another
 verdict's outcome or leave the UI disagreeing with the DB until the
 next full refresh.
 
@@ -2567,20 +2545,19 @@ dimmed, and the selection bar's Accept/Reject are disabled while any
 selected face is in flight. The top-bar `working…` roller (rule 11)
 is unchanged.
 
-Nothing navigates on a verdict any more (v26.0, rule 57: the anchor
-never moves on a verdict, and the exhaust advance is gone) — so there
+Nothing navigates on a verdict (rule 57: the anchor
+never moves on a verdict) — so there
 is no post-success advance or focus to gate on the authoritative
 snapshot, and no advance-target prefetch to run in parallel with the
-verdict IPC. The cluster and refcrop fetches are themselves **staleness-guarded**
-(v5.4, #246): each effect's cleanup revokes its in-flight IPC, so a
+verdict IPC. The cluster and refcrop fetches are themselves **staleness-guarded**: each effect's cleanup revokes its in-flight IPC, so a
 fetch of the previous person can never land after the switch, and a
 failed refcrop fetch surfaces as an error like every other fetch
 instead of rendering an empty strip.
 
-**46. (v5.0, #235) Film-roll image stepping in Rolls.**
+**46. Film-roll image stepping in Rolls.**
 
 In Rolls mode, when a full image is open, the centre renders the same
-centre toolbar as the other modes, carrying the shared `‹  n/m  ›`
+centre toolbar as the other modes, carrying the shared `‹ n/m ›`
 nav cluster — but its subject is the **film roll**: the selected
 branch's listed images, the exact list and filename order the
 right-pane thumbnails render (§4.39). `n` is the open image's
@@ -2593,11 +2570,10 @@ The cluster works only on the selected branch's list. When the open
 image is not in it — it was opened from the path filter in another
 branch — the position reads
 `–/m` and both buttons are disabled. While **browsing** (no image
-open) the centre renders no toolbar at all, as before (#163).
+open) the centre renders no toolbar at all.
 
-A step is a view-context change — immediate like opening a thumbnail
-(v27.0), and
-explicit navigation ends focus mode: a step closes an open focus
+A step is a view-context change — immediate like opening a thumbnail,
+and explicit navigation ends focus mode: a step closes an open focus
 split (§4.15) and opens the neighbouring image. The step keeps the
 mode Rolls (no yank to Person), leaves the right pane's person anchor
 and the thumbnail multi-selection untouched, and returns the centre
@@ -2605,15 +2581,15 @@ scroll to the top so the new image opens whole.
 
 Keyboard: `←` / `→` step the open image in Rolls mode **only while a
 full image is open**; while browsing they stay inert and keep their
-native scroll behaviour (#163), and outside Rolls they keep the
+native scroll behaviour, and outside Rolls they keep the
 person-stepping binding (§4.22).
 
-**47. (v12.0, #277) Roll re-import — reworking already-imported images.**
+**47. Roll re-import — reworking already-imported images.**
 
 `scripts/import_roll.py` gains `--reimport`: on scan, an image whose
 `content_hash` is already in the database is **reworked** instead of
 skipped. The hash stays the definitive image identity — new paths link
-to the existing image as before, and `last_import_id` updates as before.
+to the existing image, and `last_import_id` updates.
 Motivation: an Unknown/rejected face may be recognizable now (its
 person is in the DB) — the re-scan lets the user revise prior work,
 **including his own rejections**. New images in the same roll import
@@ -2638,7 +2614,7 @@ Per-image processing (existing images only):
   association (known corpus + existing UnknownN clusters, §4.12) is run
   on the face's **stored embedding**, and the face takes the winning
   person at `link_status='provisional'` or joins an existing/new
-  UnknownN cluster exactly as before. A `rejected` face re-links even
+  UnknownN cluster by the same rule. A `rejected` face re-links even
   when it re-matches the **same** person: the re-scan is the user's
   deliberate rework of the roll. Re-linking rewrites `person_id`,
   `link_status`, `seq` (next-in-group for the *new* person, MAX+1) and
@@ -2664,10 +2640,10 @@ the rework counts (images reworked, faces kept / re-linked / new /
 orphaned). A `no-face` image gains faces if the model now detects them
 (`images.state` flips to `scanned`). Each run records a new `imports`
 row (new faces reference it; re-linked faces keep their original
-detection). GUI/backend exposure of the flag is a separate change
-(#278).
+detection). The GUI exposes the flag through the import pane's
+**Re-import** toggle (§4.36).
 
-**48. (v12.2, #279) The ? shortcuts help screen — and the settings
+**48. The ? shortcuts help screen — and the settings
 popover's value fields.**
 
 Three related changes to the top bar's right corner:
@@ -2680,45 +2656,45 @@ Three related changes to the top bar's right corner:
   crowded while the popover's job is value fields; the help screen owns
   that documentation now, and every other doc pointer to the "settings
   popover's Keyboard list" (§3 stepping bullet, §4.17, §4.22) points
-  here. The dialog registers with the overlay registry (#258) and
-  carries the window-level Escape handler (#248 — v5.5), a visible
+  here. The dialog registers with the overlay registry and
+  carries the window-level Escape handler, a visible
   **Close** button and click-away dismissal, like every dialog; no other
   behaviour changes.
 - **Settings popover — system viewers**: the popover gains the two
-  #273 viewer settings as text inputs beside its numeric fields —
+  viewer settings as text inputs beside its numeric fields —
   **Image viewer** (`image_viewer`, the *Open in system viewer* program)
   and **Directory viewer** (`directory_viewer`, the *Open roll path*
   program) — shown and **edited like the other entries**, saved with the
   popover's save. **Empty (default) means the system default**: the
   placeholder states it, so an emptied field is meaningful, never lost.
   The values are free text (a program path/command), no validation
-  beyond the existing launch failure path (#144's error toast).
+  beyond the existing launch failure path (its error toast).
 - **The New totals chip becomes a star**: `?` now opens help, so the
   top-bar status totals' New chip (§4.41) reads **`★ N`** — the glyphs
   `✓ N` (Accepted) and `✕ N` (Rejected) are untouched. The chip's title
   and colour scheme are unchanged.
 
-**49. (v14.1, #290; v27.4, #412) The glyph vocabulary — one glyph, one meaning.**
+**49. The glyph vocabulary — one glyph, one meaning.**
 
 The interface is text-glyph based (no icon font); this table is the
 CANONICAL vocabulary, and every rendered glyph must appear here. A
 glyph that needs a new meaning gets a row first; a meaning with two
 visual near-twins are a defect — with ONE sanctioned exception
-(v27.4/#412, docs/icons-colors.md): `✕` (reject, red) and `×`
+(docs/icons-colors.md): `✕` (reject, red) and `×`
 (close, gray) are distinct glyphs in distinct colours.
 
 | Glyph | Meaning | Where |
 | --- | --- | --- |
 | `✓` | accept / commit | card & cluster verdicts, the bar/dialog **✓**, accepted counters, *✓ Update person* |
 | `✕` | reject / failure (the bad verdict) | card & cluster verdicts, the bar/dialog **✕**, rejected counters, the toast's *✕ failed* |
-| `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. **v27.4/#412 reverses v14.1**: `×` (U+00D7, `&times;`) is the close glyph per docs/icons-colors.md; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
+| `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per docs/icons-colors.md; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
 | `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
 | `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
 | `⊘` | cancel | every dialog's cancel button (§4.61) |
 | `?` | **help only** (the §4.48 shortcuts screen) | the top-bar `?` button. The person pane's no-primary-face avatar placeholder is **`▢`** (an empty image frame) so `?` never means "missing" |
 | `★` | primary face (and the New chip, §4.48) | card badge, *★ set as primary*, `★ N` chip |
 | `◈` | reference face | card action, *◈ add as reference* |
-| `⧉` | merge similar | the tree's icon button (#286), *⧉ Merge similar* |
+| `⧉` | merge similar | the tree's icon button, *⧉ Merge similar* |
 | `⌃` / `⌄` | roll up / roll down | the tree's row-2 controls |
 | `📌` | pinned refcrop row | the refcrop list |
 | `☐` / `☑` | sub-branch images off/on | the branch menu & header |
@@ -2726,11 +2702,10 @@ visual near-twins are a defect — with ONE sanctioned exception
 | `←` | back / return to where you were | the centre toolbar's *← back* (rule 54), *← rolls* on the Rolls image detail (rule 46) |
 | `⤓` | export / save | the full-image bar's *⤓* button (rule 51) |
 
-gui-mock patrols the vocabulary (C67): the retired `✗` (U+2717 —
-retired as the reject glyph in v27.4/#412) and a `?` avatar
-placeholder must not render anywhere.
+gui-mock patrols the vocabulary (C67): a stray `✗` (U+2717) and a
+`?` avatar placeholder must not render anywhere.
 
-**50. (v15.0, #297) Session persistence — the place you left is the
+**50. Session persistence — the place you left is the
 place you find.** The session-state set (§3/§4.39: state that already
 survives mode switches) additionally survives an **app restart**, via
 `localStorage`. The implementation stays out of App (§4.44): the
@@ -2760,23 +2735,21 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
 - **The contract**: ONE versioned blob under one key
   (`whot.session.v1`); corrupt/absent/mismatched schema is silently
   ignored (session state is an affordance, never an error screen).
-  The restore is unguarded (v26.0: the #176 guard dialogs and the
-  §4.40 position guard are retired) — the restored anchor, mode and
-  tree filter simply show (rule 57); the review continues from where
-  it was.
-  Identity per #98: restore is setters only; saves read through
+  The restore is unguarded (no guard dialogs, no §4.40 position
+  guard) — the restored anchor, mode and tree filter simply show
+  (rule 57); the review continues from where it was.
+  Identity: restore is setters only; saves read through
   refs in throttled listeners — no callback churn.
 - **gui-mock determinism**: the harness clears the session key on
   every `fresh()` and reloads once, so every check boots from the
   same state; a dedicated check pins the contract itself (set a
   place → reload → it comes back).
 
-**51. (v16.0, #298; v16.1, #299; v17.0, #300; v18.1, #304; v21.0, #353) Export annotated
+**51. Export annotated
 image — what you see is what you save.** A full image (both surfaces — the focus split and the
 Rolls image detail) can be exported as ONE annotated image: the
 full image with every visible face's rectangle and person-name
-label baked into the pixels. Entry points: the ONE bar's (rule 46
-/#275) **⤓ button** — beside the stored-rotation buttons — and the
+label baked into the pixels. Entry points: the ONE bar's (rule 46) **⤓ button** — beside the stored-rotation buttons — and the
 full-image context menu's ***Export annotated image…*** entry; both
 open the same dialog.
 
@@ -2785,28 +2758,28 @@ open the same dialog.
   and the **save path** — prefilled with the original file's
   directory + `<stem>-annotated.<ext>`; a *browse* button opens the
   native save dialog (filtered to the chosen type). **Open after
-  export** (#300): a tick box (default off) — after a SUCCESSFUL
-  save, the exported file opens in the image viewer (the #273
+  export**: a tick box (default off) — after a SUCCESSFUL
+  save, the exported file opens in the image viewer (the
   `image_viewer` setting — the configured program, else the system
   default). An open failure does NOT fail the export — the file is
-  already written; the failure reaches the error toast (#144).
+  already written; the failure reaches the error toast.
 - **The render** is a canvas composite of the SAME
   `images.preview` BLOB pixels the viewer displays, the stored CW
-  rotation applied to the pixels (the #122/§4.32 math), one
+  rotation applied to the pixels (the §4.32 math), one
   rectangle per **visible** face (the §4.10 pass) in **display
   space** — the shared `rotatedRect`/`displayDims` math, so export
   and display can never diverge — status-coloured (the §4.11
   palette, rejected at its 0.6 opacity) with the **person name**
   (`persons.name`) label beneath the rectangle — NOT the face name
   (`faces.name` = `person.name[-description]-seq`): a face named
-  `Charles Crosby-baard|sonbril-3` is labelled `Charles Crosby` (#299).
+  `Charles Crosby-baard|sonbril-3` is labelled `Charles Crosby`.
   The on-screen viewer overlay keeps the face name, which disambiguates
   several appearances of one person. The **selection
   state is NOT exported** — selection is UI state, not annotation.
 - **Label sizing**: the label scales with the exported width
   (~0.7 % of it — the viewer's look at a typical pane width),
   floored at 12 px.
-- **Numbered rectangles + name legend** (v21.0, #353): a second tick
+- **Numbered rectangles + name legend**: a second tick
   box in the dialog (default off — the plain export is unchanged)
   replaces each on-image person-name chip with a sequential number
   and appends a **legend band beneath the photo**, mapping every
@@ -2824,13 +2797,13 @@ open the same dialog.
   schema or IPC change is involved.
 - **Saving** goes through a new Tauri command `save_image_file`
   (path + bytes — a dumb writer, no DB, no decode): the canvas
-  encode (JPEG quality 0.92, the #122 re-encode's) is written to
-  the chosen path. A failure reaches the error toast (#144); the
-  *open after export* (#300) goes through `open_image_file`
-  (path → the #273 image viewer / system default — the `open_with`
+  encode (JPEG quality 0.92, matching the import re-encode) is written to
+  the chosen path. A failure reaches the error toast; the
+  *open after export* goes through `open_image_file`
+  (path → the image viewer / system default — the `open_with`
   opener, like `open_image`).
   success is a quiet info toast naming the path.
-  - **Server-side gates** (v19.2, #316): the webview is not a
+  - **Server-side gates**: the webview is not a
     trusted boundary, so the "dumb writer" is confined to an
     annotated-export file before any write — the extension must be
     one of the export formats (`.png`/`.jpg`/`.jpeg`/`.webp` — the
@@ -2840,12 +2813,12 @@ open the same dialog.
     `authorized_keys`), and the parent directory must already exist
     (the writer never creates directories). Every violation reaches
     the error toast naming the path, like any other write failure.
-  - **`open_image_file` gate** (v19.2, #317): likewise — the path
+  - **`open_image_file` gate**: likewise — the path
     must carry an image extension (the import scanner's exact
     `IMAGE_SUFFIXES` set) before it is handed to the viewer, so a
     compromised webview cannot hand arbitrary files to the image
     viewer through this command.
-- **The label chip is measured in the label font** (v18.1, #304):
+- **The label chip is measured in the label font**:
   `ctx.font` is set BEFORE `fitLabel`/`measureText` — `measureText`
   reads the canvas's CURRENT font, and the default (10px sans-serif)
   left the background chip ~1 character short of the rendered text;
@@ -2864,9 +2837,9 @@ open the same dialog.
   unchecked one does not); **C75** pins the numbered-legend tick
   box (present, default off).
 
-**52. (v18.2, #303) The environment dialog — the machine's
-configuration in one place.** The environment keys that #302 merged
-into whotrc.json's `env` object (backend-design §2) get a dedicated
+**52. The environment dialog — the machine's
+configuration in one place.** The environment keys in
+whotrc.json's `env` object (backend-design §2) get a dedicated
 dialog.
 
 - **Entry points**: a **`environment…`** button in the settings
@@ -2879,12 +2852,12 @@ dialog.
   `.env`) or `installed` (`~/.config/whot/whotrc.json`) — the db
   path, and where the environment comes from. A repo `.env` present
   is a warning line: **the `.env` overrides these values** (edits to
-  whotrc's `env` are inert until the `.env` goes away — #302's
+  whotrc's `env` are inert until the `.env` goes away — the `.env`
   precedence rule). A **malformed** settings file (it exists but does
-  not parse) is a warning line too (v19.3, #322): **settings file is
+  not parse) is a warning line too: **settings file is
   malformed (…reason…) — the default settings are in effect** — the
-  `get_settings` fallback (#44) used to leave the user's edits
-  silently replaced by the defaults; `get_config_info` now carries
+  `get_settings` fallback alone would silently replace the user's
+  edits with the defaults, so `get_config_info` carries
   the parse error (`configError`) and the header shows it. A missing
   file (first run) is not an error. The header comes from the one-shot
   `get_config_info` IPC (backend-design §2).
@@ -2896,8 +2869,7 @@ dialog.
   key shows the default in the placeholder); `${VAR}` references are
   shown and saved LITERALLY (expansion happens on read,
   backend-design §2). The keys are fixed — only values are editable;
-  an empty value means the default / CLI-flag path applies (v18.4,
-  #306: the keys with NO default — the harvesting input paths
+  an empty value means the default / CLI-flag path applies (the keys with NO default — the harvesting input paths
   `ARCHIVE_DIR`, `DIGIKAM_DB`, `DIGIKAM_RECOGNITION_DB`, `LR_CATALOG`,
   `LR_SIDECARS_DIR`, `PATH_MAP` — are optional sources: their
   placeholder reads **"will be ignored if empty"**, never
@@ -2906,11 +2878,11 @@ dialog.
   env keys are preserved untouched by the round-trip but are not
   editable rows (the vocabulary is the scripts' known keys).
 - **Saving** goes through the EXISTING `set_settings` (the `env`
-  object rides `Settings` since #302) — no new writer. The dialog
+  object rides `Settings` — no new writer. The dialog
   closes on a successful save; the caller's quiet info toast carries
   the restart hint (paths are resolved at startup — path changes
   take effect after a restart). A save failure reaches the error
-  toast (#144) and the dialog stays open.
+  toast and the dialog stays open.
 - **Implementation stays out of App (§4.44)**: a dedicated component
   (`EnvDialog.tsx`) fetches its own `get_config_info` + settings
   prefill — the first-run surface has no snapshot yet, so the dialog
@@ -2919,14 +2891,13 @@ dialog.
 - **gui-mock**: a dedicated check pins the settings-popover entry
   point (the button opens the dialog), the header contract
   (mode/config path/db path/env source + the `.env` override
-  warning + the malformed-settings warning when `configError` is set,
-  v19.3), the prefill from the resolved env, and the save
+  warning + the malformed-settings warning when `configError` is set), the prefill from the resolved env, and the save
   round-trip (`set_settings` invoked with the edited env; a reopened
   dialog shows the saved value). C47 gains the first-run
   `environment…` button (present; under `?no_db=1` it opens the same
   dialog).
 
-**53. (v20.0, #326) Every modal dialog is a real dialog — the shared
+**53. Every modal dialog is a real dialog — the shared
 Dialog wrapper.** All modal overlays render through the ONE shared
 wrapper (`src/components/Dialog.tsx`) instead of an unnamed
 `div.overlay`, so assistive tech sees a dialog and Tab never cycles
@@ -2948,12 +2919,12 @@ into the app behind it.
   outside itself and stands down.
 - **The modeless exception**: a modeless dialog is NOT a modal dialog — no
   `aria-modal`, no initial focus move, no trap — the background stays
-  interactive. It still owns the keyboard while mounted (#138).
-- **Registration rides the wrapper**: the #138 overlay registration
+  interactive. It still owns the keyboard while mounted.
+- **Registration rides the wrapper**: the overlay registration
   (Q8: an open modal owns the keyboard) lives in the wrapper, so a
-  dialog can no longer forget to register.
+  dialog cannot forget to register.
 
-**54. (v24.0, #382) The right pane opens the person's faces — with a
+**54. The right pane opens the person's faces — with a
 one-deep back.** The person detail pane's right-click menu and the
 centre toolbar's back button turn the pane into a jump-off point for
 editing the anchored person's faces and returning to where the user
@@ -2963,13 +2934,13 @@ the image's person) or the full-image focus mode.
 - **The entry**: right-clicking anywhere on the person details opens a
   context menu with one entry — **Open faces in centre panel**. Text
   fields (name/note/group inputs) keep their own (webview) menu, and
-  the refcrop rows keep theirs (#288 — a row's menu wins over the
+  the refcrop rows keep theirs (a row's menu wins over the
   pane's). The entry is **disabled while the centre already shows this
   person's faces** (the view is already there).
 - **The navigation**: the entry opens the **person view** — the exact
   view a tree click on the person produces (§4.9 sections, the same
   grid; no new view type) — and it is an immediate view-context change
-  like any other (v27.0). The right pane does not move (it already
+  like any other. The right pane does not move (it already
   shows the person).
 - **The back button**: while the saved view is live, the centre
   toolbar's left cluster gains a **← back** button (first, before the
@@ -2994,7 +2965,7 @@ the image's person) or the full-image focus mode.
   image detail and its anchor; the tree-selected person view has no
   back button; navigating away clears it.
 
-**55. (v25.0, #383) The About screen — the project's statement and the
+**55. The About screen — the project's statement and the
 app version.** A ghost **About** button sits in the top bar's right corner
 beside the ? / ⚙ pair and opens a
 dedicated modal **About** dialog. It carries TWO things, and nothing
@@ -3018,7 +2989,7 @@ warranty disclaimer, Apache-2.0 grant) and the app version, read from
 - **gui-mock**: C84 pins the top-bar About button opening the dialog
   (statement + version visible) and closing it.
 
-**56. (v25.1, #384) The first-run dialog shows the NOTICE.** The
+**56. The first-run dialog shows the NOTICE.** The
 first-start screen ("No database yet", §4.36) displays the project's
 `NOTICE.txt` — the licence notice the repo ships — below the intro
 paragraph and above the action row.
@@ -3029,12 +3000,12 @@ paragraph and above the action row.
   dialog gives the statement, rule 55). The text is bundled at build
   time (`?raw` import of NOTICE.txt) so the screen cannot drift from
   the file the repo ships.
-- **The flow is unchanged** — Retry / Open import pane / environment…
-  (#303) stay as they are; the notice is an addition, never a gate.
+- **The flow is unchanged** — Retry / Open import pane /
+   environment… stay as they are; the notice is an addition, never a gate.
 - **gui-mock**: C47 pins the notice on the dialog (the two contract
   phrases: the copyright line and the modified-versions clause).
 
-57. **The strict anchor contract** (v26.0/#391) ⇒ the right pane's
+57. **The strict anchor contract** ⇒ the right pane's
    person is **one piece of state with one job**: it shows the person
    the user is working on, and it changes **only when the user
    selects a new person**:
@@ -3069,8 +3040,7 @@ paragraph and above the action row.
      prunes the tree's list only and can never hide, drop or re-anchor
      anything (§4.10).
 
-58. **Delete — discard a face permanently** (v27.0, #397; v27.3, #411 —
-    the entry-point set completed and the Reject wording corrected) ⇒
+58. **Delete — discard a face permanently** ⇒
     the `Delete` action sets `faces.state='discarded'` **and**
     `link_status='rejected'` for the selected faces, in one transaction.
     The reject half runs the ordinary reject path (§4.2/§4.35): the face
@@ -3079,9 +3049,8 @@ paragraph and above the action row.
     discard half is the lifecycle axis: a `discarded` face is **garbage**
     and is excluded from every view, count, primary/refcrop eligibility,
     clustering, corpus, export and annotation pass. (= Reject is the
-    recoverable bin; Delete is permanent.) It is the first writer of the
-    `discarded` state — the state had existed in the CHECK and the read
-    filters since v1.9 — so a **discarded-filter audit** is part of the
+    recoverable bin; Delete is permanent.) It is the writer of the
+    `discarded` state — so a **discarded-filter audit** is part of the
     rule: every face-selecting query filters `state != 'discarded'`.
     - **Permanent for this pass**: no un-discard action, and both
       importers keep their current behaviour — a discarded face consumes
@@ -3102,7 +3071,7 @@ paragraph and above the action row.
       reject path is a no-op re-home).
     - **Not the same as person removal** (§4.13): deleting a face never
       deletes a person; deleting a person never discards faces.
-    - **Reject wording (v27.3, #411)**: Reject re-homes the face's
+    - **Reject wording**: Reject re-homes the face's
       **link** onto a `RejectedN` cluster person — the face itself is
       never "rejected" (that is Delete's discard half). Every Reject
       affordance's tooltip says so: the rule bar, the card's ✕, the
@@ -3114,11 +3083,11 @@ paragraph and above the action row.
       re-import; the card/header/dialog entry points are pinned
       alongside the bar and the menu.
 
-59. **Revert — restore the provisional (new) link** (v27.0, #399) ⇒ the
+59. **Revert — restore the provisional (new) link** ⇒ the
     `Revert` action restores a face to its import-time state:
     `person_id = provisional_person_id` and
     `link_status = 'provisional'`, in one transaction. It is the DB-based
-    undo that replaces the retired GUI staging (#396), and it is
+    undo, and it is
     **single-level** (no command stack): the column stores the one
     import-time person, set when the face is created and **never
     overwritten by `assign_person`** (a reassignment only changes
@@ -3143,7 +3112,7 @@ paragraph and above the action row.
       that un-rejects (like a claim, §4.35), moving the face back to its
       provisional person — it is not a plain Accept (§4.3).
 
-60. **Person soft-delete — `persons.state='deleted'`** (v27.0, #400) ⇒
+60. **Person soft-delete — `persons.state='deleted'`** ⇒
     person deletion is **soft**: `remove_persons` marks the rows
     `state='deleted'` (§4.13) instead of deleting them. The state is
     added to the `persons.state` CHECK (`imported`,`created`,`deleted`);
@@ -3174,7 +3143,7 @@ paragraph and above the action row.
       `v_persons_active` view excludes it, and assigning its name
       restores it.
 
-61. **Icon & colour language** (v27.4, #412) ⇒ `docs/icons-colors.md`
+61. **Icon & colour language** ⇒ `docs/icons-colors.md`
     is the reference table; the GUI follows it exactly:
 
     | Action | Icon | Entity | Dark-theme hex |
