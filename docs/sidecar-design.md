@@ -1,6 +1,6 @@
 # WhoT Sidecar Design — writing face knowledge to XMP sidecars
 
-**Version: 1.1**
+**Version: 1.2**
 
 Revision history lives in the GitHub issues (tracked by #420); the version
 above is bumped with every change and referenced in the closing comment of
@@ -137,21 +137,30 @@ sidecar, all carrying the same face knowledge.
 
 ### §5.1 The Accepted gate (critical)
 
-**Only accepted faces and persons travel** (manual Ch. 4 §4.1). A face is
-shared only if all of:
+**Only accepted faces travel** (manual Ch. 4 §4.1). A face is shared only if
+all of:
 
 - `faces.person_id` is non-NULL and `faces.link_status = 'confirmed'`
-  (provisional links and rejected links never travel);
+  (provisional links and rejected links never travel — even within an
+  otherwise eligible image);
 - `faces.state != 'discarded'`;
 - its person is **not a placeholder**: the `Unknown*` prefix rule (schema
   §4.35) excludes `UnknownN`; the `Rejected` name and the `RejectedN` family
-  are excluded; the person's `state != 'deleted'`;
-- its person sits in the **Accepted seat** — state-derived per schema
-  §4.35: the person has no provisional faces left.
+  are excluded; the person's `state != 'deleted'`.
 
-Persons and groups travel only if they carry at least one shared face — no
-empty persons, no empty group paths. Placeholder names and the Rejected bin
-carry no real identity and never appear in a sidecar.
+**Image gate (default):** an image is eligible when it carries at least one
+face passing the face gate; its eligible faces are then written, and the
+persons/groups behind those faces travel with them. A person with provisional
+faces elsewhere still travels for their confirmed faces here.
+
+**`--strict` (opt-in):** the person must additionally sit in the **Accepted
+seat** — state-derived per schema §4.35 (the derivation `db.rs` uses: any
+face with `person_id = <person>` and `link_status = 'provisional'` ⇒ `New`,
+else `Accepted`) — and the image gate counts only faces passing both gates.
+Use it when only fully-accepted persons may appear anywhere.
+
+Placeholder names and the Rejected bin carry no real identity and never
+appear in a sidecar in either mode.
 
 ### §5.2 Hierarchy placement
 
@@ -335,6 +344,7 @@ place. An `up-to-date` file is never backed up (nothing changes).
 | `--recursive` | walk subdirectories (default: top level only, §3) |
 | `--dry-run` | report what would change, write nothing (no backup, no verify) |
 | `--force` | update sidecars that already carry face/person data (§9.1) |
+| `--strict` | only Accepted-seat persons travel; the image gate counts both gates (§5.1) |
 | `--no-backup` | skip the `.orig` backup (default: back up, §9.2) |
 | `--check` | verify-only mode: check existing sidecars (hash line vs whot identity) without writing; exits 1 on mismatch or error, files without a hash line are reported `missing`, not failures (mirrors `add_content_hash.py`) |
 | `--verify` | add the non-target preservation check (W7 tier 2); the well-formed + target-field re-read (tier 1) happens on every write regardless |
