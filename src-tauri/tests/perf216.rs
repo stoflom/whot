@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! #216 follow-up — opt-in performance bench: wall-clock cost of the
+//! follow-up — opt-in performance bench: wall-clock cost of the
 //! real backend verdict path (set_link_status) and the clusters
 //! recompute, measured against a COPY of the developer's real
 //! faces.db. The copy must live at /tmp/opencode/perf216/whot/data/
 //! faces.db; every test skips (with a message) when it is absent, so
 //! the regular `cargo test` run is unaffected.
-//! Run:  cd src-tauri && cargo test --test perf216 --release -- --nocapture
+//! Run: cd src-tauri && cargo test --test perf216 --release -- --nocapture
 //!
 //! NOTE: db::connect's DbConn holds the global pool lock for its
 //! lifetime — never hold a connection across a command call.

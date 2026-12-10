@@ -4,17 +4,17 @@
 //! WhoT Face Manager — Tauri command surface (README.md "Tauri commands";
 //! architecture: docs/backend-design.md, behaviour rules: docs/gui-design.md §4).
 //!
-//! #218 — every DB-backed / heavy command is declared `async fn`: Tauri
+//! every DB-backed / heavy command is declared `async fn`: Tauri
 //! then runs it on the async runtime's thread pool instead of the UI
 //! main thread, so a long snapshot, image batch, cluster computation or
 //! fs probe never freezes the renderer. The command surface, argument
 //! shapes and TS-side `invoke` calls are unchanged. The runtime
 //! stays correct because the DB layer serialises behind the `db::POOL`
-//! mutex (#207). The honest-possible sync exceptions (runner mutex,
+//! mutex. The honest-possible sync exceptions (runner mutex,
 //! config file only) are guarded by the
 //! `commands_run_off_the_main_thread_218` workflow test.
 //!
-//! #343 — an `async fn` body runs on the async runtime's WORKER
+//! an `async fn` body runs on the async runtime's WORKER
 //! threads, where blocking work starves the other tasks; the bodies
 //! therefore run on the runtime's dedicated BLOCKING pool
 //! (`run_blocking`, below) instead. The DB surface keeps its
@@ -30,7 +30,7 @@ use tauri::State;
 
 struct AppState {
     paths: Result<Paths, String>,
-    /// #167: the single import slot (one child process at a time)
+    /// the single import slot (one child process at a time)
     runner: ImportRunner,
 }
 
@@ -40,14 +40,14 @@ impl AppState {
     }
 }
 
-/// #343 — the async commands' bodies are BLOCKING work (rusqlite calls
+/// the async commands' bodies are BLOCKING work (rusqlite calls
 /// behind the `db::POOL` mutex, blob copies, fs walks and writes), and
-/// #218 deliberately keeps them off the UI main thread by declaring the
+/// deliberately keeps them off the UI main thread by declaring the
 /// commands `async fn` — but an `async fn` body runs on the async
 /// runtime's WORKER threads, so a `get_image_batch` (up to a 32 MiB
 /// copy) or a snapshot stalled every other command AND tied up a worker
 /// for its duration. The body now runs on the runtime's dedicated
-/// BLOCKING pool instead: the workers stay free, the #218 pin (every
+/// BLOCKING pool instead: the workers stay free, the pin (every
 /// command `async fn`) keeps its shape, and the DB layer's own
 /// serialisation (`db::POOL`) is unchanged — the one-operator UI is
 /// serial anyway, so head-of-line blocking behind the pool lock is not
@@ -55,7 +55,7 @@ impl AppState {
 /// alternative stays undone; see backend-design §lib.rs).
 ///
 /// A panicked body (a DB-code bug) is an Err here, not a bricked worker
-/// — the same degradation the #318 lock-poison recovery already gives
+/// the same degradation the lock-poison recovery already gives
 /// the pool lock.
 async fn run_blocking<T, F>(body: F) -> Result<T, String>
 where
@@ -70,14 +70,14 @@ where
 
 #[tauri::command]
 async fn get_snapshot(state: State<'_, AppState>) -> Result<db::Snapshot, String> {
-    // #343: the body runs on the blocking pool (run_blocking, and below)
+    // the body runs on the blocking pool (run_blocking, and below)
     let paths = state.paths()?.clone();
     run_blocking(move || db::snapshot(&paths).map_err(|e| e.to_string())).await
 }
 
-/// #208 — the cheap change stamp for the GUI's focus/visibility reload
+/// the cheap change stamp for the GUI's focus/visibility reload
 /// skip (equal to the snapshot's `version` ⇒ nothing to reload).
-/// #323 — `async fn` like every DB-backed command (#218): the probe's
+/// `async fn` like every DB-backed command: the probe's
 /// FIRST open for a path is a real connection open with a 5 s
 /// busy_timeout, and it must not stall the UI main thread while the
 /// importer holds the write lock.
@@ -87,7 +87,7 @@ async fn get_data_version(state: State<'_, AppState>) -> Result<i64, String> {
     run_blocking(move || db::data_version(&paths).map_err(|e| e.to_string())).await
 }
 
-/// #212 — raw image bytes, no base64: ONE binary response per batch
+/// raw image bytes, no base64: ONE binary response per batch
 /// (tauri::ipc::Response → ArrayBuffer on the JS side) carrying the
 /// framed `WHOTIMG` container decoded by src/imageBatch.ts. Kinds:
 /// "face" (faces.preview), "thumb" (images.thumbnail), "preview"
@@ -98,7 +98,7 @@ async fn get_image_batch(
     kind: String,
     ids: Vec<i64>,
 ) -> Result<tauri::ipc::Response, String> {
-    // #343: the framing copy (up to ~32 MiB) runs on the blocking pool
+    // the framing copy (up to ~32 MiB) runs on the blocking pool
     let paths = state.paths()?.clone();
     run_blocking(move || {
         db::image_batch_bytes(&paths, &kind, &ids)
@@ -114,12 +114,12 @@ async fn get_refcrops(state: State<'_, AppState>, person_id: i64) -> Result<Vec<
     run_blocking(move || db::get_refcrops(&paths, person_id).map_err(|e| e.to_string())).await
 }
 
-/// #298 (gui-design v16.0, rule 51) — the annotated-image export:
+/// gui-design rule 51 — the annotated-image export:
 /// write the frontend's canvas-encoded bytes (PNG/JPEG/WebP) to the
 /// path the native save dialog chose. A dumb writer — no DB, no
-/// decode; a failure names the path (the caller's error toast, #144).
+/// decode; a failure names the path (the caller's error toast).
 ///
-/// #316 — the webview is not a trusted boundary and this command was
+/// the webview is not a trusted boundary and this command was
 /// an arbitrary-file-write primitive (any path, any bytes). The write
 /// is now confined to an annotated-export file: the extension must be
 /// one of the export formats (rule 51's dialog filters), the payload
@@ -128,12 +128,12 @@ async fn get_refcrops(state: State<'_, AppState>, person_id: i64) -> Result<Vec<
 /// `authorized_keys`), and the parent directory must already exist —
 /// the writer never creates directories.
 const EXPORT_EXTENSIONS: [&str; 4] = [".png", ".jpg", ".jpeg", ".webp"];
-/// #316 — the export payload cap: a real annotated export is a few MB
+/// the export payload cap: a real annotated export is a few MB
 /// even at 4k, so 64 MiB is far beyond any legitimate write while
 /// bounding the disk + IPC memory a compromised webview could abuse.
 const MAX_EXPORT_BYTES: usize = 64 * 1024 * 1024;
 
-/// #316 — the save_image_file gate (separated so the unit tests don't
+/// the save_image_file gate (separated so the unit tests don't
 /// need a Tauri runtime).
 fn check_export_target(path: &str, p: &std::path::Path, len: usize) -> Result<(), String> {
     let ext = p
@@ -170,7 +170,7 @@ fn check_export_target(path: &str, p: &std::path::Path, len: usize) -> Result<()
 
 #[tauri::command]
 async fn save_image_file(path: String, data: Vec<u8>) -> Result<(), String> {
-    // #343: the (up to 64 MiB) write runs on the blocking pool
+    // the (up to 64 MiB) write runs on the blocking pool
     run_blocking(move || {
         let p = std::path::Path::new(&path);
         check_export_target(&path, p, data.len())?;
@@ -179,22 +179,22 @@ async fn save_image_file(path: String, data: Vec<u8>) -> Result<(), String> {
     .await
 }
 
-/// #300 (gui-design v17.0, rule 51) — the annotated export's *open
-/// after export*: hand the WRITTEN file to the image viewer (the #273
+/// gui-design rule 51 — the annotated export's *open
+/// after export*: hand the WRITTEN file to the image viewer (the
 /// `image_viewer` setting — the configured program, else the system
 /// default — the same `open_with` opener as `open_image`). A stale
 /// path (deleted between the write and the open) is a rejection like
-/// `open_dir`'s (#144 — the caller's error toast); it never fails the
+/// `open_dir`'s — the caller's error toast); it never fails the
 /// export itself, which already succeeded.
 ///
-/// #317 — the path is renderer-supplied and the webview is not a
+/// the path is renderer-supplied and the webview is not a
 /// trusted boundary: the extension must be an image (the import
 /// scanner's exact IMAGE_SUFFIXES set) — a compromised webview cannot
 /// hand arbitrary files to the viewer through this command.
 #[tauri::command]
 async fn open_image_file(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let paths = state.paths()?.clone();
-    // #343: the settings read + viewer launch run on the blocking pool
+    // the settings read + viewer launch run on the blocking pool
     run_blocking(move || {
         let p = std::path::Path::new(&path);
         let ext = p
@@ -209,19 +209,19 @@ async fn open_image_file(state: State<'_, AppState>, path: String) -> Result<(),
         }
         let settings = db::get_settings(&paths).map_err(|e| e.to_string())?;
         open_with(&settings.image_viewer, &path)?;
-        // diagnostic line in the spirit of #144 (which path was opened)
+        // diagnostic line naming which path was opened
         eprintln!("[open_image_file] opened {path}");
         Ok(())
     })
     .await
 }
 
-/// Full-image context menu (#33): open the image with the system
+/// Full-image context menu: open the image with the system
 /// viewer — the webkit default menu entries don't work.
 ///
-/// #268: the ORIGINAL is opened, not a copy — the first recorded
+/// the ORIGINAL is opened, not a copy — the first recorded
 /// location that exists on disk (`primary_path`, then the
-/// `image_paths` aliases, gui-design §3). #285: a recorded path that no
+/// `image_paths` aliases, gui-design §3). A recorded path that no
 /// longer exists (moved/deleted, unmounted volume) is an ERROR (the
 /// looked-at paths named, the caller's error toast) — NO preview copy
 /// opens. The temp copy is the fallback for a BLOB-only image (no
@@ -230,7 +230,7 @@ async fn open_image_file(state: State<'_, AppState>, path: String) -> Result<(),
 #[tauri::command]
 async fn open_image(state: State<'_, AppState>, image_id: i64) -> Result<String, String> {
     let paths = state.paths()?.clone();
-    // #343: the DB reads, the temp write and the viewer launch run on
+    // the DB reads, the temp write and the viewer launch run on
     // the blocking pool
     run_blocking(move || {
         let settings = db::get_settings(&paths).map_err(|e| e.to_string())?;
@@ -238,18 +238,18 @@ async fn open_image(state: State<'_, AppState>, image_id: i64) -> Result<String,
             db::resolve_open_image_target(&paths, image_id).map_err(|e| e.to_string())?
         {
             open_with(&settings.image_viewer, &p)?;
-            // diagnostic line in the spirit of #144 (which path was opened)
+            // diagnostic line naming which path was opened
             eprintln!("[open_image] image {image_id}: opened original {p}");
             return Ok(String::new());
         }
         let bytes = db::image_preview_bytes(&paths, image_id)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("image {image_id} has no preview"))?;
-        // #144: the name used to be a fixed `whot-image-{image_id}.jpg` —
-        // predictable (path pre-squatting by another local user) and shared by
-        // every open, so a slow viewer still reading the file raced the next
-        // overwrite. Unique per open (pid + unix nanos); the viewer holding
-        // the old path is never disturbed by a later open.
+        // The temp copy gets a unique name per open (pid + unix nanos), so
+        // concurrent opens never share a file — a fixed name would be
+        // predictable (path pre-squatting by another local user), and a slow
+        // viewer still reading one open's file must not race the next
+        // overwrite; the viewer holding the old path is never disturbed.
         let ns = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -267,8 +267,8 @@ async fn open_image(state: State<'_, AppState>, image_id: i64) -> Result<String,
         ));
         std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
         open_with(&settings.image_viewer, path.to_string_lossy().as_ref())?;
-        // #268/#285: no recorded location at all (BLOB-only) — quiet info
-        // toast (a recorded-but-missing path already rejected above, #285)
+        // no recorded location at all (BLOB-only) — quiet info
+        // toast (a recorded-but-missing path already rejected above)
         Ok(format!(
             "image has no recorded location — opened a temporary copy ({image_id})"
         ))
@@ -276,34 +276,34 @@ async fn open_image(state: State<'_, AppState>, image_id: i64) -> Result<String,
     .await
 }
 
-/// v12.5 (#284) — 'Open roll path' on a Rolls tree branch (gui-design
+/// 'Open roll path' on a Rolls tree branch (gui-design
 /// §4.36): the BRANCH's own directory (its absolute path) opens in the
 /// system file manager through the same opener plugin as `open_roll` —
 /// unlike `open_roll` (the image's own directory, resolved from the
 /// db) the path is handed over directly. A stale (moved/deleted) branch
-/// path is a rejection like `open_roll`'s (#144) — the caller's error
+/// path is a rejection like `open_roll`'s — the caller's error
 /// toast names the path.
 #[tauri::command]
 async fn open_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let paths = state.paths()?.clone();
-    // #343: the settings read + viewer launch run on the blocking pool
+    // the settings read + viewer launch run on the blocking pool
     run_blocking(move || {
         if !std::path::Path::new(&path).is_dir() {
             return Err(format!("directory no longer exists: {path}"));
         }
         let settings = db::get_settings(&paths).map_err(|e| e.to_string())?;
         open_with(&settings.directory_viewer, &path)?;
-        // diagnostic line in the spirit of #144 (which path was opened)
+        // diagnostic line naming which path was opened
         eprintln!("[open_dir] opened {path}");
         Ok(())
     })
     .await
 }
 
-/// #273 — hand `path` to the opener plugin: the configured program
+/// hand `path` to the opener plugin: the configured program
 /// (whotrc.json `image_viewer` / `directory_viewer`, trimmed) when set,
 /// else the system default; a launch failure names the configured
-/// program (#144 — the caller's error toast).
+/// program — the caller's error toast.
 fn open_with(viewer: &str, path: &str) -> Result<(), String> {
     let t = viewer.trim();
     let app = if t.is_empty() { None } else { Some(t) };
@@ -312,17 +312,17 @@ fn open_with(viewer: &str, path: &str) -> Result<(), String> {
     })
 }
 
-/// #272 (gui-design v11.1) — 'Open roll path' (gui-design §3 context
+/// 'Open roll path' (gui-design §3 context
 /// menus): the directory CONTAINING the image file (parent of
 /// `images.primary_path`) opens in the system file manager through the
 /// same opener plugin as `open_image` — roll imports may be recursive,
 /// so the roll root `imports.path` is not where the file lives. A stale
 /// (moved/deleted) image location is a rejection like `open_image`'s
-/// (#144) — the caller's error toast names the path.
+/// the caller's error toast names the path.
 #[tauri::command]
 async fn open_roll(state: State<'_, AppState>, image_id: i64) -> Result<(), String> {
     let paths = state.paths()?.clone();
-    // #343: the DB reads + viewer launch run on the blocking pool
+    // the DB reads + viewer launch run on the blocking pool
     run_blocking(move || {
         let p = db::image_file_dir(&paths, image_id)
             .map_err(|e| e.to_string())?
@@ -332,7 +332,7 @@ async fn open_roll(state: State<'_, AppState>, image_id: i64) -> Result<(), Stri
         }
         let settings = db::get_settings(&paths).map_err(|e| e.to_string())?;
         open_with(&settings.directory_viewer, &p)?;
-        // diagnostic line in the spirit of #144 (which path was opened)
+        // diagnostic line naming which path was opened
         eprintln!("[open_roll] image {image_id}: opened {p}");
         Ok(())
     })
@@ -345,7 +345,7 @@ async fn person_face_clusters(
     person_id: i64,
     threshold: f64,
 ) -> Result<Vec<db::AppearanceGroup>, String> {
-    // #343: the O(n²) clustering runs on the blocking pool
+    // the O(n²) clustering runs on the blocking pool
     let paths = state.paths()?.clone();
     run_blocking(move || {
         db::person_face_clusters(&paths, person_id, threshold).map_err(|e| e.to_string())
@@ -385,14 +385,14 @@ async fn reject_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<
     .await
 }
 
-/// v2.0 (#397) — Delete: discard (`state='discarded'`) + reject, permanent.
+/// Delete: discard (`state='discarded'`) + reject, permanent.
 #[tauri::command]
 async fn discard_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
     run_blocking(move || db::discard_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
 }
 
-/// v2.0 (#399) — Revert: `person_id = provisional_person_id`,
+/// Revert: `person_id = provisional_person_id`,
 /// `link_status = 'provisional'`.
 #[tauri::command]
 async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<Delta, String> {
@@ -400,14 +400,14 @@ async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<
     run_blocking(move || db::revert_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
 }
 
-/// #122 — rotate the full image ±90° (server state; refresh follows).
+/// rotate the full image ±90° (server state; refresh follows).
 #[tauri::command]
 async fn rotate_image(state: State<'_, AppState>, image_id: i64, delta: i64) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
     run_blocking(move || db::rotate_image(&paths, image_id, delta).map_err(|e| e.to_string())).await
 }
 
-/// #209 — one call per user action for a multi-image rotate (the GUI's
+/// one call per user action for a multi-image rotate (the GUI's
 /// thumbnail-scope rotation), same per-image semantics as `rotate_image`
 #[tauri::command]
 async fn rotate_images(state: State<'_, AppState>, image_ids: Vec<i64>, delta: i64) -> Result<Delta, String> {
@@ -416,7 +416,7 @@ async fn rotate_images(state: State<'_, AppState>, image_ids: Vec<i64>, delta: i
         .await
 }
 
-/// #122 — rotate the face crop ±90° (server state; refresh follows).
+/// rotate the face crop ±90° (server state; refresh follows).
 #[tauri::command]
 async fn rotate_face(state: State<'_, AppState>, face_id: i64, delta: i64) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
@@ -436,7 +436,7 @@ async fn set_face_description(
     .await
 }
 
-/// #209 — one call per staged batch: the sequential per-face seq
+/// one call per staged batch: the sequential per-face seq
 /// re-assignment (§4.4) happens inside its transaction, in call order
 #[tauri::command]
 async fn set_face_descriptions(
@@ -485,9 +485,9 @@ async fn set_person_note(state: State<'_, AppState>, person_id: i64, note: Strin
         .await
 }
 
-/// §4.13/#35/#165/#266 — remove persons: reject + re-home their faces
-/// into their `RejectedN` cluster persons, delete the person row(s).
-/// §4.16 (#50) — move persons to a group (membership only).
+/// §4.13/§4.60 — remove persons: reject + re-home their faces into
+/// their `RejectedN` cluster persons, soft-delete the person row(s).
+/// §4.16 — move persons to a group (membership only).
 #[tauri::command]
 async fn move_persons_to_group(
     state: State<'_, AppState>,
@@ -501,7 +501,7 @@ async fn move_persons_to_group(
     .await
 }
 
-/// §4.16 (#157, v3.59) — tree D&D: re-home ONE membership of each dragged
+/// §4.16 — tree D&D: re-home ONE membership of each dragged
 /// person (remove the dragged-from row if present, file them into the
 /// target branch); other memberships are kept.
 #[tauri::command]
@@ -519,7 +519,7 @@ async fn move_persons_between_groups(
     .await
 }
 
-/// §4.16 (#50) — rename/move a group branch (path-prefix rewrite).
+/// §4.16 — rename/move a group branch (path-prefix rewrite).
 #[tauri::command]
 async fn rename_group(state: State<'_, AppState>, old_path: String, new_path: String) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
@@ -527,7 +527,7 @@ async fn rename_group(state: State<'_, AppState>, old_path: String, new_path: St
         .await
 }
 
-/// §4.16 (#50) — delete a group branch (members fall to Ungrouped).
+/// §4.16 — delete a group branch (members fall to Ungrouped).
 #[tauri::command]
 async fn delete_group(state: State<'_, AppState>, path: String) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
@@ -564,7 +564,7 @@ fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String
     db::set_settings(state.paths()?, settings).map_err(|e| e.to_string())
 }
 
-/// #303 (gui-design §4 rule 52) — the environment dialog's header: the
+/// gui-design §4 rule 52 — the environment dialog's header: the
 /// resolution as it was resolved at startup (backend-design §2). The
 /// one-shot read runs off the main thread with the other commands.
 #[tauri::command]
@@ -573,20 +573,20 @@ async fn get_config_info(state: State<'_, AppState>) -> Result<db::ConfigInfo, S
     run_blocking(move || db::config_info(&paths).map_err(|e| e.to_string())).await
 }
 
-/// #167 (§4.36) — fs probe for the Rolls path filter: does the path hold
-/// ≥ 1 image at ANY depth (#169, recursive + early-exit, exact
+/// (§4.36) — fs probe for the Rolls path filter: does the path hold
+/// ≥ 1 image at ANY depth (, recursive + early-exit, exact
 /// IMAGE_SUFFIXES parity); `true` + no snapshot match = "not yet
 /// imported" ⇒ the import pane opens
 #[tauri::command]
 async fn scan_import_dir(state: State<'_, AppState>, path: String) -> Result<bool, String> {
     // join semantics: an absolute path (the native picker) replaces the
     // root, a relative one is resolved against it
-    // #343: the (depth-32) fs walk runs on the blocking pool
+    // the (depth-32) fs walk runs on the blocking pool
     let root = state.paths()?.root.clone();
     run_blocking(move || Ok(importer::scan_import_dir(&root.join(path)))).await
 }
 
-/// #167 (§4.36) — spawn scripts/import_roll.py as an independent child
+/// (§4.36) — spawn scripts/import_roll.py as an independent child
 /// process; refused (error) while one is already running
 #[tauri::command]
 fn start_import(
@@ -596,20 +596,20 @@ fn start_import(
     state.runner.start(&state.paths()?.root, &options)
 }
 
-/// #167 (§4.36) — kill the running import child (if any)
+/// (§4.36) — kill the running import child (if any)
 #[tauri::command]
 fn stop_import(state: State<AppState>) -> Result<bool, String> {
     state.runner.stop()
 }
 
-/// #167 (§4.36) — the pane's stdout poll: lines `[since..]` + process
+/// (§4.36) — the pane's stdout poll: lines `[since..]` + process
 /// state + elapsed; returns `{ dbPath }`-side info via get_import_info
 #[tauri::command]
 fn get_import_status(state: State<AppState>, since: usize) -> importer::ImportStatus {
     state.runner.status(since)
 }
 
-/// #185/#186 (§4.36) — the pane's read-only header info: the resolved
+/// §4.36 — the pane's read-only header info: the resolved
 /// DB path (same resolution as the script) and whether a USABLE
 /// database exists (schema present — gates the --create-db offer)
 #[derive(serde::Serialize)]
@@ -621,7 +621,7 @@ struct ImportInfo {
 
 #[tauri::command]
 async fn get_import_info(state: State<'_, AppState>) -> Result<ImportInfo, String> {
-    // #343: has_schema's first-open DB I/O runs on the blocking pool
+    // has_schema's first-open DB I/O runs on the blocking pool
     let paths = state.paths()?.clone();
     run_blocking(move || {
         Ok(ImportInfo {
@@ -636,7 +636,7 @@ async fn get_import_info(state: State<'_, AppState>) -> Result<ImportInfo, Strin
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        // #162: native folder picker for the Rolls path filter
+        // native folder picker for the Rolls path filter
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             paths: Paths::resolve().map_err(|e| e.to_string()),
@@ -689,7 +689,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    // #316 — the save_image_file gate: extension allowlist, size cap,
+    // the save_image_file gate: extension allowlist, size cap,
     // existing-target must be a regular file, parent must exist.
     use super::check_export_target;
     use std::fs;
@@ -758,9 +758,9 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
     }
 
-    // #343 — the blocking-pool runner: the body's Err travels through,
+    // the blocking-pool runner: the body's Err travels through,
     // and a PANICKING body is an Err (not a poisoned worker/pool) —
-    // the same degradation #318's lock-poison recovery gives the pool.
+    // the same degradation the lock-poison recovery gives the pool.
     use super::run_blocking;
 
     #[test]

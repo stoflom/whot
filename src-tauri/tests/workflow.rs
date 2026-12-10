@@ -1,19 +1,19 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! Integration tests over a self-built fixture DB (review F8).
+//! Integration tests over a self-built fixture DB (review).
 //!
 //! The database is created from `database/schema.sql` + deterministic seeded
 //! rows — no local `data/faces.db` needed, so the suite runs on a fresh clone
 //! and in CI.
 //!
 //! Fixture:
-//!   imports: 1 ('/tmp/roll1')
-//!   images:  1 'a.jpg', 2 'b.jpg', 3 'c.jpg'
-//!   persons: 1 Unknown1 (faces 1,2,6 — conf .90/.80/.60, 3 faces)
-//!            2 Unknown2 (face 3  — conf .70, single face)
-//!            3 Unknown3 (faces 4,5 — conf .95/.85)
-//!   embeddings (dim 4): cos(1,2)=.9, cos(1,6)=.8, cos(4,5)=.98, others 0
+//! imports: 1 ('/tmp/roll1')
+//! images: 1 'a.jpg', 2 'b.jpg', 3 'c.jpg'
+//! persons: 1 Unknown1 (faces 1,2,6 — conf .90/.80/.60, 3 faces)
+//! 2 Unknown2 (face 3 — conf .70, single face)
+//! 3 Unknown3 (faces 4,5 — conf .95/.85)
+//! embeddings (dim 4): cos(1,2)=.9, cos(1,6)=.8, cos(4,5)=.98, others 0
 
 use rusqlite::{params, Connection};
 use std::path::PathBuf;
@@ -52,7 +52,7 @@ fn seed(con: &Connection) {
             "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
             params![id, name, NOW],
         ).unwrap();
-        // #165/§4.35: every fresh cluster is seated — all seed faces are
+        // §4.35: every fresh cluster is seated — all seed faces are
         // provisional, so the derived seat is `New`
         con.execute(
             "INSERT INTO person_groups(person_id, path) VALUES (?, 'New')",
@@ -117,9 +117,9 @@ fn full_workflow() {
     assert_eq!(f5.description.as_deref(), Some("beard|glasses"));
     assert!(f5.name.starts_with("Carol-beard|glasses-"), "{}", f5.name);
 
-    // 3) reject / claim roundtrip (#165/#266 §4.2/§4.3/§4.35): reject
-    //    re-homes the face onto a RejectedN cluster person, plain accept
-    //    never un-rejects, an assignment claims it back
+    // 3) reject / claim roundtrip (§4.2/§4.3/§4.35): reject
+    // re-homes the face onto a RejectedN cluster person, plain accept
+    // never un-rejects, an assignment claims it back
     db::set_link_status(&p, &[5], "rejected").unwrap();
     let s = db::snapshot(&p).unwrap();
     let f5 = s.faces.iter().find(|f| f.id == 5).unwrap();
@@ -144,7 +144,7 @@ fn full_workflow() {
     );
 
     // 4) appearance-partitioned clusters on Carol: step 2 gave face 5 the
-    //    description 'beard|glasses' ⇒ two appearances, one face each (§4.9)
+    // description 'beard|glasses' ⇒ two appearances, one face each (§4.9)
     let cl = db::person_face_clusters(&p, carol.id, 0.5).unwrap();
     assert_eq!(cl.len(), 2, "descriptions partition the person view");
     let mut descs: Vec<&str> = cl.iter().map(|g| g.description.as_str()).collect();
@@ -168,7 +168,7 @@ fn full_workflow() {
 
 // ---------------------------------------------------------------- regressions
 
-/// F1 — manual pins must survive refcrop recomputation (design §4.6).
+/// manual pins must survive refcrop recomputation (design §4.6).
 /// The pinned face (conf .85) is *inside* the auto top-N, which is exactly
 /// the case where the old INSERT OR REPLACE evicted the pin row.
 #[test]
@@ -177,7 +177,7 @@ fn pin_survives_recompute() {
     db::set_link_status(&p, &[4, 5], "confirmed").unwrap();
     db::set_primary_face(&p, 3, 4).unwrap();
     db::add_refcrop(&p, 3, 5).unwrap();
-    // trigger two recomputes WITHOUT moving the pinned face — since #165 a
+    // trigger two recomputes WITHOUT moving the pinned face — since a
     // reject re-homes the face and takes its refcrop rows with it
     db::set_face_description(&p, 4, "hat").unwrap();
     db::set_link_status(&p, &[4], "confirmed").unwrap();
@@ -189,7 +189,7 @@ fn pin_survives_recompute() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F3 — rejecting a person's primary face must trigger reassignment (§4.2).
+/// rejecting a person's primary face must trigger reassignment (§4.2).
 #[test]
 fn rejected_primary_reassigned() {
     let p = fixture_paths("rejprim");
@@ -204,7 +204,7 @@ fn rejected_primary_reassigned() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F2 — merging into an existing person must keep that person's group (§4.1).
+/// merging into an existing person must keep that person's group (§4.1).
 #[test]
 fn assign_existing_keeps_group() {
     let p = fixture_paths("group");
@@ -221,7 +221,7 @@ fn assign_existing_keeps_group() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F5 — moving a middle-seq face out and another face in must not reuse a seq
+/// moving a middle-seq face out and another face in must not reuse a seq
 /// (design §4.7: labels stay unique within a person).
 #[test]
 fn seq_unique_after_move_out_and_in() {
@@ -246,10 +246,10 @@ fn seq_unique_after_move_out_and_in() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F7 → #165: renaming an UnknownN keeps the person's group rows —
-/// memberships are never dropped by a rename (the retired `Unknown`
-/// value only survives in pre-#165 data; the fix script rewrites it to
-/// a status seat, and the fixture carries the modern `New` seat).
+/// → renaming an UnknownN keeps the person's group rows —
+/// memberships are never dropped by a rename (a legacy `Unknown`
+/// seat value can only survive in old data; the fix script rewrites it
+/// to a status seat, and the fixture carries the `New` seat).
 #[test]
 fn rename_unknown_keeps_group_rows() {
     let p = fixture_paths("rename");
@@ -263,7 +263,7 @@ fn rename_unknown_keeps_group_rows() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F19 — duplicated ids are deduped, not an error.
+/// duplicated ids are deduped, not an error.
 #[test]
 fn duplicate_face_ids_accepted() {
     let p = fixture_paths("dup");
@@ -273,7 +273,7 @@ fn duplicate_face_ids_accepted() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F16 — the connection must set a busy timeout (importer runs concurrently).
+/// the connection must set a busy timeout (importer runs concurrently).
 #[test]
 fn busy_timeout_set() {
     let p = fixture_paths("busy");
@@ -285,7 +285,7 @@ fn busy_timeout_set() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// F15 — ${VAR} falls back to the process environment; unknown refs literal.
+/// ${VAR} falls back to the process environment; unknown refs literal.
 #[test]
 fn env_process_fallback() {
     let root = std::env::temp_dir().join(format!("whot-envtest-{}", std::process::id()));
@@ -303,7 +303,7 @@ fn env_process_fallback() {
     std::fs::remove_dir_all(&root).ok();
 }
 
-/// #273 — the viewer keys default to empty (system default) when
+/// the viewer keys default to empty (system default) when
 /// absent from whotrc.json and round-trip when set.
 #[test]
 fn settings_viewer_keys_default_and_roundtrip() {
@@ -326,13 +326,13 @@ fn settings_viewer_keys_default_and_roundtrip() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #99 — face_filter defaults to all when the key is absent (the retired
-/// show_rejected key is ignored), both new keys round-trip, and the UI's
-/// "accepted" vocabulary parses as Confirmed via serde alias.
+/// face_filter defaults to all when the key is absent (an unknown
+/// show_rejected key is ignored), both merge-similar keys round-trip,
+/// and the UI's "accepted" vocabulary parses as Confirmed via serde alias.
 #[test]
 fn settings_face_filter_and_cluster_group_defaults_and_roundtrip() {
     let p = fixture_paths("settings");
-    // legacy whotrc.json: no new keys, retired show_rejected present
+    // legacy whotrc.json: no merge keys, legacy show_rejected present
     std::fs::write(
         &p.config,
         r#"{ "cluster_threshold": 0.5, "refcrop_n": 3, "show_rejected": false }"#,
@@ -366,7 +366,7 @@ fn settings_face_filter_and_cluster_group_defaults_and_roundtrip() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #88 (§4.28) — Merge Similar Persons settings: legacy whotrc.json
+/// §4.28 — Merge Similar Persons settings: legacy whotrc.json
 /// files keep loading with serde defaults; distance clamps to 1..=3.
 #[test]
 fn merge_settings_defaults_and_clamp() {
@@ -395,7 +395,7 @@ fn merge_settings_defaults_and_clamp() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v1.5 — refcrops are rebuilt per appearance group: one top-N list per
+/// refcrops are rebuilt per appearance group: one top-N list per
 /// distinct (person, description), seq 1..n inside each group (§4.6).
 #[test]
 fn refcrops_per_description_group() {
@@ -417,7 +417,7 @@ fn refcrops_per_description_group() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v1.5 — pinning a face inside a group: survives recompute, occupies its
+/// pinning a face inside a group: survives recompute, occupies its
 /// seq slot (auto rows of that group skip it), no duplicate rows.
 #[test]
 fn pin_occupies_group_seq_slot() {
@@ -425,7 +425,7 @@ fn pin_occupies_group_seq_slot() {
     db::set_settings(&p, Settings { refcrop_n: 2, ..Settings::default() }).unwrap();
     db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // auto rows: f2=1, f6=2
     db::add_refcrop(&p, 1, 2).unwrap(); // upgrade f2's auto row -> pinned at seq 1
-    // trigger a recompute WITHOUT moving an auto-row face (#165: a reject
+    // trigger a recompute WITHOUT moving an auto-row face (a reject
     // re-homes the face, which would take its refcrop rows along)
     db::set_face_description(&p, 1, "hat").unwrap();
     let rc = db::get_refcrops(&p, 1).unwrap();
@@ -441,7 +441,7 @@ fn pin_occupies_group_seq_slot() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// §4.4/#27 — editing a description re-assigns seq within the new group
+/// §4.4 — editing a description re-assigns seq within the new group
 /// (unique labels) and rebuilds that person's refcrops into the groups.
 #[test]
 fn description_edit_reassigns_seq_and_regroups_refcrops() {
@@ -463,7 +463,7 @@ fn description_edit_reassigns_seq_and_regroups_refcrops() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v1.5 — schema_version compatibility gate: matching passes, mismatched
+/// schema_version compatibility gate: matching passes, mismatched
 /// version and missing marker are both refused with a clear message.
 #[test]
 fn schema_version_compatibility_gate() {
@@ -488,7 +488,7 @@ fn schema_version_compatibility_gate() {
     std::fs::remove_dir_all(p2.db.parent().unwrap()).ok();
 }
 
-/// #324 — the v1.6 remedy must say the fix script only reaches v1.7
+/// the v1.6 remedy must say the fix script only reaches v1.7
 /// and name the remaining steps, not promise the upgrade is done by it.
 #[test]
 fn schema_gate_v16_remedy_names_remaining_steps() {
@@ -540,7 +540,7 @@ fn clusters_partitioned_by_appearance() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// §4.27 (#84) + #208 — the stale-shell sweep RIDES the writers (a
+/// §4.27 — the stale-shell sweep RIDES the writers (a
 /// zero-face UnknownN is deleted by the next write, not the next
 /// snapshot) and the read path is pure: a snapshot never writes. Named
 /// empty persons are legitimate and never swept.
@@ -600,7 +600,7 @@ fn writers_sweep_stale_unknown_shells_208() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #319 — ONE canonical `RejectedN` matcher across validation, sweep
+/// ONE canonical `RejectedN` matcher across validation, sweep
 /// and reject-bin resolution: `Rejected<digits>` in i64 range is
 /// family (an empty shell sweeps — even past u32::MAX, which the old
 /// u32-based validator let users create and the sweep GLOB then
@@ -647,7 +647,7 @@ fn sweep_uses_the_canonical_rejected_matcher_319() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #210/#212 — refcrop rows are metadata: the filename derives at read
+/// refcrop rows are metadata: the filename derives at read
 /// from the face (`faces.name + "-" + seq + ".jpg"`) and the crop pixels
 /// load through the binary image pipeline (the rows carry no image);
 /// a rename moves the filename without touching the rows, and a
@@ -660,7 +660,7 @@ fn refcrops_derive_crop_and_filename_210() {
     let rc = db::get_refcrops(&p, 1).unwrap();
     let r2 = rc.iter().find(|r| r.face_id == 2).unwrap();
     assert_eq!(r2.filename, "Unknown1-2-1.jpg", "<face name>-<pin seq>.jpg");
-    // #210: compare-and-skip — the same recompute over identical rows
+    // compare-and-skip — the same recompute over identical rows
     // leaves the rows untouched (their identity is stable)
     db::set_primary_face(&p, 1, 1).unwrap(); // derives the auto rows once
     let rowids = || -> Vec<i64> {
@@ -684,7 +684,7 @@ fn refcrops_derive_crop_and_filename_210() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #80 — persons.primary_face_id is nullable (freshly imported/harvested
+/// persons.primary_face_id is nullable (freshly imported/harvested
 /// person, or one whose faces are all rejected): the is_primary column must
 /// be NULL-safe, not crash with "Invalid column type Null at index 2".
 #[test]
@@ -699,7 +699,7 @@ fn clusters_tolerate_null_primary() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v2.0 (#400, §4.13/§4.60) — remove_persons is a SOFT delete: the person
+/// §4.13/§4.60 — remove_persons is a SOFT delete: the person
 /// row stays with `state='deleted'`, its faces keep their links but leave
 /// the visible snapshot, its groups/refcrops survive for an undelete, and
 /// other persons are untouched. Writer-owned bins are still refused.
@@ -733,7 +733,7 @@ fn remove_persons_soft_deletes_400() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v2.0 (#397, §4.58) — Delete discards permanently: the face is re-homed
+/// §4.58 — Delete discards permanently: the face is re-homed
 /// onto its `RejectedN` cluster (the §4.35 invariant) with
 /// `state='discarded'`, leaves the snapshot, and never comes back on accept.
 #[test]
@@ -781,7 +781,7 @@ fn discard_faces_permanent_and_hidden_397() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v2.0 (#399, §4.59) — Revert restores `person_id=provisional_person_id`
+/// §4.59 — Revert restores `person_id=provisional_person_id`
 /// and `link_status='provisional'` (single-level; the provisional is never
 /// overwritten by a reassignment); a NULL is a no-op; a missing/deleted
 /// provisional person mints a fresh `UnknownN`.
@@ -835,7 +835,7 @@ fn revert_restores_provisional_link_399() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #41 — a face without an embedding reports sim 0.0 (no evidence), not 1.0.
+/// a face without an embedding reports sim 0.0 (no evidence), not 1.0.
 #[test]
 fn embeddingless_face_reports_zero_sim() {
     let p = fixture_paths("nosim");
@@ -857,9 +857,9 @@ fn embeddingless_face_reports_zero_sim() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #45/#320 — a corrupt embedding blob (length not a multiple of 4)
+/// a corrupt embedding blob (length not a multiple of 4)
 /// degrades to "no vector" (a diagnostic is logged) — it must never
-/// bail the whole call. Before #320, a single corrupt row made
+/// bail the whole call. Before, a single corrupt row made
 /// person_face_clusters error out for the person's WHOLE similarity
 /// view, and failed every reject/re-home that included that face.
 #[test]
@@ -906,8 +906,8 @@ fn corrupt_embedding_blob_degrades_not_bails_320() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #149 — a length-valid blob that decodes to NaN components must degrade,
-/// not panic: NaN is "no similarity evidence" (0.0, like #41) and the
+/// a length-valid blob that decodes to NaN components must degrade,
+/// not panic: NaN is "no similarity evidence" (0.0, like) and the
 /// ordering paths use unwrap_or(Ordering::Equal).
 #[test]
 fn nan_embedding_blob_degrades_not_panics() {
@@ -926,7 +926,7 @@ fn nan_embedding_blob_degrades_not_panics() {
         )
         .unwrap();
     }
-    // must return Ok — the pre-#149 code panicked in the order sort below
+    // must return Ok — the order sort below must not trip on this selection
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
     let all: Vec<&db::ClusterFace> = cl.iter().flat_map(|g| g.clusters.iter().flatten()).collect();
     let f6 = all.iter().find(|c| c.face_id == 6).copied().expect("face 6 must be shown");
@@ -940,7 +940,7 @@ fn nan_embedding_blob_degrades_not_panics() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #44 — a malformed whotrc.json falls back to the defaults (with a
+/// a malformed whotrc.json falls back to the defaults (with a
 /// visible warning) instead of vanishing silently; a missing file is a
 /// first run and stays quiet.
 #[test]
@@ -958,7 +958,7 @@ fn corrupt_settings_file_falls_back_to_defaults() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #322 — the malformed-settings state is CARRIED, not just logged:
+/// the malformed-settings state is CARRIED, not just logged:
 /// config_info reports it (the Env dialog's header warning) exactly
 /// when get_settings would fall back to the defaults; a missing file
 /// (first run) is not an error.
@@ -998,7 +998,7 @@ fn config_info_reports_malformed_settings_322() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #43 — set_person_name rebuilds the refcrops, so filenames follow the
+/// set_person_name rebuilds the refcrops, so filenames follow the
 /// renamed face names (symmetric with assign_person).
 #[test]
 fn rename_updates_refcrop_filenames() {
@@ -1013,7 +1013,7 @@ fn rename_updates_refcrop_filenames() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #42/#165 — group paths are normalised on the write side: segments
+/// group paths are normalised on the write side: segments
 /// trimmed, empties dropped, whitespace-only path ⇒ the person's status
 /// seat (§4.35), and the five reserved segments are refused.
 #[test]
@@ -1023,13 +1023,13 @@ fn group_paths_normalised_on_write() {
     let s = db::snapshot(&p).unwrap();
     let u1 = s.persons.iter().find(|x| x.id == 1).unwrap();
     assert_eq!(u1.groups, vec!["family|test".to_string()]);
-    // empties collapse; a whitespace-only path seats the person (#165)
+    // empties collapse; a whitespace-only path seats the person
     db::set_person_group(&p, 1, "a || b |  ").unwrap();
     let s = db::snapshot(&p).unwrap();
     assert_eq!(s.persons.iter().find(|x| x.id == 1).unwrap().groups, vec!["a|b".to_string()]);
     db::set_person_group(&p, 1, "   |  ").unwrap();
     let s = db::snapshot(&p).unwrap();
-    // person 1 still holds its provisional seed faces ⇒ `New` (#165/§4.35)
+    // person 1 still holds its provisional seed faces ⇒ `New` (§4.35)
     assert_eq!(s.persons.iter().find(|x| x.id == 1).unwrap().groups, vec!["New".to_string()]);
     // the five reserved segments are refused on every group-writing path
     for bad in ["New", "Accepted", "Rejected", "Ungrouped", "Unknown"] {
@@ -1044,7 +1044,7 @@ fn group_paths_normalised_on_write() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #39 — a confirmed face with a NULL preview must not abort the refcrop
+/// a confirmed face with a NULL preview must not abort the refcrop
 /// recompute (and therefore the mutation transaction); it is skipped.
 #[test]
 fn recompute_tolerates_null_preview() {
@@ -1055,7 +1055,7 @@ fn recompute_tolerates_null_preview() {
         con.execute("UPDATE faces SET preview = NULL WHERE id = 2", []).unwrap();
     }
     // a mutation that triggers person 1's recompute must not error —
-    // without moving a face (#165: reject re-homes it onto `Rejected`)
+    // without moving a face (reject re-homes it onto `Rejected`)
     db::set_face_description(&p, 1, "hat").unwrap();
     let rc = db::get_refcrops(&p, 1).unwrap();
     assert!(rc.iter().all(|r| r.face_id != 2), "crop-less face must be skipped");
@@ -1065,7 +1065,7 @@ fn recompute_tolerates_null_preview() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #36/#165 §4.2/§4.35 — an assignment CLAIMS rejected faces (un-rejects
+/// §4.2/§4.35 — an assignment CLAIMS rejected faces (un-rejects
 /// and moves them); plain accept never un-rejects.
 #[test]
 fn rename_merge_claims_rejected() {
@@ -1095,7 +1095,7 @@ fn rename_merge_claims_rejected() {
     assert_eq!(f2.person_id, Some(carol.id), "the face follows the merge");
     assert_eq!(f2.link_status, "confirmed");
 
-    // 3) plain accept is never an exit from rejected (#165)
+    // 3) plain accept is never an exit from rejected
     db::set_link_status(&p, &[2], "rejected").unwrap(); // → system person
     db::set_link_status(&p, &[2], "confirmed").unwrap();
     let s = db::snapshot(&p).unwrap();
@@ -1103,7 +1103,7 @@ fn rename_merge_claims_rejected() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// design v1.9 §4.1 — a person left with zero faces by an assignment is
+/// §4.1 — a person left with zero faces by an assignment is
 /// deleted: merges and whole-group renames leave no stale shell behind.
 #[test]
 fn stale_empty_persons_are_deleted() {
@@ -1144,7 +1144,7 @@ fn stale_empty_persons_are_deleted() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #407 (§4.27 rule 27) — the sweep rides EVERY writer that can empty a
+/// §4.27 rule 27 — the sweep rides EVERY writer that can empty a
 /// person: Delete (§4.58) discarding a shell's last face and Revert
 /// (§4.59) moving one away must sweep the emptied UnknownN in the same
 /// transaction and report it on the delta.
@@ -1199,7 +1199,7 @@ fn delete_revert_ride_the_sweep_407() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #409 — schema v2.0's `faces.provisional_person_id` FK is NO ACTION:
+/// The schema declares `faces.provisional_person_id`'s FK NO ACTION:
 /// a person delete that leaves a face naming it as its Revert target
 /// must release the reference first, or the sweeping writer aborts the
 /// whole command with a FOREIGN KEY error.
@@ -1219,7 +1219,7 @@ fn sweep_releases_provisional_refs_409() {
     // Alice first comes to exist on ANOTHER person's face (assigning all
     // of Unknown3's faces to a fresh name would rename it in place);
     // then merging Unknown3's faces into her empties the shell — the
-    // sweep rides this writer and must not trip the FK (#409)
+    // sweep rides this writer and must not trip the FK
     db::assign_person(&p, &[6], "Alice", "").unwrap();
     let d = db::assign_person(&p, &[4, 5], "Alice", "").unwrap();
     assert!(
@@ -1249,11 +1249,11 @@ fn sweep_releases_provisional_refs_409() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// design v1.16 §4.16 (#50) — group management: rename/move a branch
+/// §4.16 — group management: rename/move a branch
 /// (prefix rewrite incl. sub-branches), delete a branch (members fall to
 /// their status seats, §4.35), move persons between groups; membership
 /// only, faces and statuses untouched. Status branches are system
-/// furniture (#165): no rename/delete, reserved as paths.
+/// furniture: no rename/delete, reserved as paths.
 #[test]
 fn group_management() {
     let p = fixture_paths("groupmgmt");
@@ -1283,7 +1283,7 @@ fn group_management() {
     assert_eq!(groups_of("Bob"), vec!["friends".to_string()], "others untouched");
 
     // 2) guards: inside itself, empty old, reserved name, unknown branch,
-    //    status branches (#165/§4.35 — system furniture, refused by path)
+    // status branches (§4.35 — system furniture, refused by path)
     assert!(db::rename_group(&p, "work", "work|inner").is_err());
     assert!(db::rename_group(&p, "work", "work").is_err());
     assert!(db::rename_group(&p, "", "x").is_err());
@@ -1311,7 +1311,7 @@ fn group_management() {
     assert!(db::move_persons_to_group(&p, &[999], "x").is_err());
 
     // 5) delete a branch — its persons (incl. sub-branches) fall to their
-    //    status seats (#165/§4.35; Carol's faces are confirmed → Accepted)
+    // status seats (§4.35; Carol's faces are confirmed → Accepted)
     db::delete_group(&p, "friends").unwrap();
     assert_eq!(groups_of("Carol"), vec!["Accepted".to_string()]);
     assert!(db::delete_group(&p, "friends").is_err(), "already gone");
@@ -1327,7 +1327,7 @@ fn group_management() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// design v3.87 §4.16 (#193) — rename/move CLASH = merge: a person in
+/// §4.16 — rename/move CLASH = merge: a person in
 /// both the source (branch or sub-branch) and the destination path must
 /// not raise the unique-constraint failure — the clashing source row is
 /// dropped (the person keeps the single destination row), the rest
@@ -1361,7 +1361,7 @@ fn rename_group_clash_merges_193() {
     assert!(db::rename_group(&p, "family", "x").is_err(), "the source branch is gone once emptied");
 
     // 2) sub-branch clash: Carol holds old|test AND friends|test, Dora
-    //    holds old|test only
+    // holds old|test only
     db::assign_person(&p, &[4], "Dora", "old|test").unwrap();
     db::move_persons_between_groups(&p, &[3], "", "old|test").unwrap();
     db::move_persons_between_groups(&p, &[3], "", "friends|test").unwrap();
@@ -1384,7 +1384,7 @@ fn rename_group_clash_merges_193() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #165/#266 / §4.35 — reserved person names, the RejectedN guards, the
+/// §4.35 — reserved person names, the RejectedN guards, the
 /// claim rule and the seat derivation in one pass.
 #[test]
 fn status_seats_and_system_person_guards_165() {
@@ -1438,7 +1438,7 @@ fn status_seats_and_system_person_guards_165() {
     assert_eq!(f1.link_status, "confirmed", "assignment claims (#165)");
     assert_eq!(clara.groups, vec!["Accepted".to_string()], "empty input seats (#165)");
     // emptied by claims ⇒ swept (the stale-shell sweep covers the family,
-    // §4.27/#266)
+    // §4.27)
     assert!(
         !s.persons.iter().any(|x| x.name == "Rejected1"),
         "the emptied RejectedN is swept (§4.27/#266)"
@@ -1460,8 +1460,8 @@ fn rename_keeps_id_and_never_seats_the_caller_178() {
     let u1 = s.persons.iter().find(|x| x.name == "Unknown1").unwrap();
     assert_eq!(u1.groups, vec!["New".to_string()]);
     let same_id = u1.id;
-    // #178: the rename sends "" — a seat is NEVER passed (#165's
-    // up-front validation would reject 'New' before the in-place branch)
+    // The rename sends "" — a seat is never passed (up-front validation
+    // rejects 'New' before the in-place branch)
     db::assign_person(&p, &[1, 2, 6], "Dave", "").unwrap();
     let s = db::snapshot(&p).unwrap();
     let dave = s.persons.iter().find(|x| x.name == "Dave").unwrap();
@@ -1469,7 +1469,7 @@ fn rename_keeps_id_and_never_seats_the_caller_178() {
     assert_eq!(dave.groups, vec!["Accepted".to_string()], "seat derives after the claim");
     assert_eq!(dave.counts.provisional, 0, "all claimed");
     // the caller contract, backend side: a seat still errors, so every
-    // caller must send ""; a merge with "" never applies the group (F2)
+    // caller must send ""; a merge with "" never applies the group
     let err = db::assign_person(&p, &[3], "Dave", "Accepted").unwrap_err();
     assert!(err.to_string().contains("reserved group name"), "{err}");
     db::assign_person(&p, &[3], "Dave", "").unwrap();
@@ -1484,7 +1484,7 @@ fn rename_keeps_id_and_never_seats_the_caller_178() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #183 / §4.32 — rotating an image cascades the same delta to every
+/// §4.32 — rotating an image cascades the same delta to every
 /// crop on it; the converse (rotate_face) never touches the image.
 #[test]
 fn rotate_image_cascades_to_crops_183() {
@@ -1518,7 +1518,7 @@ fn rotate_image_cascades_to_crops_183() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #185 / §4.36 — a USABLE database means the schema is present: the
+/// §4.36 — a USABLE database means the schema is present: the
 /// missing file and the empty file a failed first load can leave behind
 /// both report false, the fixture true.
 #[test]
@@ -1527,7 +1527,7 @@ fn has_schema_probes_usable_database_185() {
     assert!(db::has_schema(&p), "the fixture is usable");
     std::fs::remove_file(&p.db).unwrap();
     assert!(!db::has_schema(&p), "a missing file is not a database");
-    // #252: the probe is read-only — it must NOT create the file as a
+    // the probe is read-only — it must NOT create the file as a
     // side effect (the old Connection::open left an empty faces.db behind)
     assert!(!p.db.exists(), "the probe must not create a missing database");
     // an empty file — Connection::open creates exactly this on a failed
@@ -1537,7 +1537,7 @@ fn has_schema_probes_usable_database_185() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #321 — the data_version probe is READ-ONLY (the #252 has_schema
+/// the data_version probe is READ-ONLY (the has_schema
 /// parity): it fires on every GUI focus/visibility event, so on a
 /// fresh install (no database yet) it must report "cannot open"
 /// instead of materialising the empty data/faces.db that the old
@@ -1564,9 +1564,9 @@ fn data_version_probe_does_not_create_database_321() {
     std::fs::remove_dir_all(q.db.parent().unwrap()).ok();
 }
 
-// ------------------------------------------- session 1 performance (#207–#216)
+// ------------------------------------------- session 1 performance (–)
 
-/// #209 — batch image rotation: one call rotates every image and
+/// batch image rotation: one call rotates every image and
 /// cascades to the crops exactly like the single command (§4.32); a
 /// repeated id rotates once; a missing image rolls the whole batch back
 /// (the old per-image loop applied the prefix before failing).
@@ -1598,7 +1598,7 @@ fn rotate_images_batch_cascades_209() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #209 — batch description write: call order decides the shared new
+/// batch description write: call order decides the shared new
 /// group's seqs exactly as the sequential single calls did (§4.4/§4.7);
 /// re-stating the same description never renumbers.
 #[test]
@@ -1628,7 +1628,7 @@ fn set_face_descriptions_batch_seqs_in_call_order_209() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #208 — the change stamp: moves only on real writes (from ANY
+/// the change stamp: moves only on real writes (from ANY
 /// connection; zero-row writes never move it) and travels with the
 /// snapshot, so the GUI can skip no-op focus reloads.
 #[test]
@@ -1654,7 +1654,7 @@ fn data_version_tracks_real_changes_only_208() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #211 — the cluster cache: identical inputs hit (no recompute), any
+/// the cluster cache: identical inputs hit (no recompute), any
 /// change to the clustering inputs recomputes, and the threshold is part
 /// of the cache key.
 #[test]
@@ -1690,7 +1690,7 @@ fn cluster_cache_hits_until_inputs_change_211() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #212 — parse the WHOTIMG frame (mirror of src/imageBatch.ts).
+/// parse the WHOTIMG frame (mirror of src/imageBatch.ts).
 fn parse_image_batch(buf: &[u8]) -> Vec<(i64, Vec<u8>)> {
     assert_eq!(&buf[..8], b"WHOTIMG\x01", "frame magic");
     let count = u32::from_le_bytes(buf[8..12].try_into().unwrap()) as usize;
@@ -1706,7 +1706,7 @@ fn parse_image_batch(buf: &[u8]) -> Vec<(i64, Vec<u8>)> {
     out
 }
 
-/// #207/#212 — the pooled connection serves successive calls and still
+/// the pooled connection serves successive calls and still
 /// sees every committed write (incl. raw external connections); the
 /// batch preview fetch returns id-ordered raw bytes for every face with
 /// a preview and skips the rest.
@@ -1725,7 +1725,7 @@ fn pooled_connect_and_batch_previews_207_212() {
         s2.faces.iter().find(|f| f.id == 6).unwrap().description.as_deref(),
         Some("ext")
     );
-    // #212: one binary batch, deduped id-ordered entries for faces with
+    // one binary batch, deduped id-ordered entries for faces with
     // a preview (raw bytes — no base64)
     let rows =
         parse_image_batch(&db::image_batch_bytes(&p, "face", &[3, 1, 2, 2, 999]).unwrap());
@@ -1736,7 +1736,7 @@ fn pooled_connect_and_batch_previews_207_212() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #212 — the image-batch frame round-trips and each kind resolves from
+/// the image-batch frame round-trips and each kind resolves from
 /// the right column; missing blobs are omitted and bad kinds refused.
 #[test]
 fn image_batch_framing_and_kinds_212() {
@@ -1780,7 +1780,7 @@ fn image_batch_framing_and_kinds_212() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #227 — a batch never exceeds its byte cap except a single oversized
+/// a batch never exceeds its byte cap except a single oversized
 /// image (always served alone); deferred ids are a strict id-prefix and
 /// re-serve whole when requested alone — the api.ts re-request loop's
 /// contract.
@@ -1826,7 +1826,7 @@ fn image_batch_byte_cap_truncates_and_defers_227() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #218 — the async command surface: concurrent readers and writers
+/// the async command surface: concurrent readers and writers
 /// contend on the same pooled connection from DIFFERENT threads and
 /// stay serialised (no deadlock, no torn reads) — exactly the
 /// multi-thread situation the async commands introduce.
@@ -1860,15 +1860,15 @@ fn concurrent_readers_and_writers_serialised_218() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #218 — every `#[tauri::command]` fn is `async fn` (off the UI main
-/// thread) except the listed cheap ones (runner-mutex / config-file
-/// only). A new command must be CONSCIOUSLY filed into one of the two
-/// lists — this is the guard for the #218 decision.
+/// Every `#[tauri::command]` fn is `async fn` (off the UI main thread)
+/// except the listed cheap ones (runner-mutex / config-file only). A
+/// new command must be CONSCIOUSLY filed into one of the two lists —
+/// this is the guard for that decision.
 #[test]
 fn commands_run_off_the_main_thread_218() {
     // runner-mutex / config-file only: no DB, no blobs, no fs walks
-    // (#323: get_data_version left this list — its first probe open is
-    // DB I/O with a 5 s busy_timeout, so it is async like #218 wants)
+    // (get_data_version is async too — its first probe open is DB I/O
+    // with a 5 s busy_timeout)
     const ALLOW_SYNC: [&str; 5] = [
         "get_settings",     // config file read
         "set_settings",     // config file write
@@ -1926,10 +1926,10 @@ fn commands_run_off_the_main_thread_218() {
     }
 }
 
-/// #343 — every `async fn` command's body runs on the async runtime's
+/// every `async fn` command's body runs on the async runtime's
 /// blocking pool (`run_blocking`): an `async fn` body executes on the
 /// runtime's WORKER threads, where blocking DB/blob/fs work starves the
-/// other tasks. Same source-scan guard as #218: each `#[tauri::command]`
+/// other tasks. Same source-scan guard as each `#[tauri::command]`
 /// async fn's body must call `run_blocking` (the sync allowlist is
 /// exempt — runner-mutex / config-file only).
 #[test]
@@ -1970,9 +1970,9 @@ fn async_command_bodies_run_on_the_blocking_pool_343() {
     }
 }
 
-// ---------------------------------------------------------------- #219 delta protocol
+// ---------------------------------------------------------------- delta protocol
 
-/// #219 — a mutation's `Delta` carries ONLY the touched rows (the owner
+/// a mutation's `Delta` carries ONLY the touched rows (the owner
 /// person + the accepted face), the post-write stamp, and no images/
 /// removed — so the GUI applies a diff instead of a full re-fetch.
 #[test]
@@ -2002,7 +2002,7 @@ fn delta_carries_only_touched_rows_219() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// v2.0 (#400) — `remove_persons` soft-deletes: the person row rides the
+/// `remove_persons` soft-deletes: the person row rides the
 /// delta with `state='deleted'` (it is not in `removed`) and its faces
 /// leave the visible snapshot via `removed_faces`.
 #[test]
@@ -2026,7 +2026,7 @@ fn delta_remove_persons_soft_delete_400() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #401 — the wire shape the GUI reads is `removedFaces` (camelCase), not
+/// the wire shape the GUI reads is `removedFaces` (camelCase), not
 /// the Rust field's snake_case. Pins the serde rename that the struct-only
 /// assertions above can never see.
 #[test]
@@ -2046,7 +2046,7 @@ fn delta_removed_faces_is_camel_case_on_the_wire_401() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #402 — the snapshot keeps legacy NULL-owner faces (the schema keeps
+/// the snapshot keeps legacy NULL-owner faces (the schema keeps
 /// `faces.person_id` nullable) while still hiding a deleted person's faces.
 #[test]
 fn snapshot_keeps_null_person_faces_402() {
@@ -2079,7 +2079,7 @@ fn snapshot_keeps_null_person_faces_402() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #404 (§4.35/§4.60) — `Deleted` is reserved: the derived seat is not a
+/// §4.35/§4.60 — `Deleted` is reserved: the derived seat is not a
 /// group path, so every group writer refuses it.
 #[test]
 fn group_paths_reject_deleted_seat_404() {
@@ -2091,7 +2091,7 @@ fn group_paths_reject_deleted_seat_404() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #219 — `assign_person` re-derives the target's face names (all their
+/// `assign_person` re-derives the target's face names (all their
 /// faces re-fetched via person_face_ids) and reports no removals when a
 /// cluster is renamed in place.
 #[test]
@@ -2113,7 +2113,7 @@ fn delta_assign_rederives_names_219() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #219 — drift detection: `delta_after` flags a stale pre-write stamp
+/// drift detection: `delta_after` flags a stale pre-write stamp
 /// (v2 > v1 + 1 means an external write interleaved). The GUI then falls
 /// back to a full refresh instead of applying an incomplete delta.
 #[test]
@@ -2130,14 +2130,14 @@ fn delta_drift_flags_stale_prewrite_219() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-// ---------------------------------------------------------------- #281
+// ----------------------------------------------------------------
 // docs/legacy/performance-review.md §6.3 N3 — the delta protocol's coverage edges. The
 // `base` stamp makes staleness exact (an external write BEFORE the
 // command's pre-read is visible to the GUI), and every deletion the
-// command performed rides `removed` (the §4.27 sweep, the #266 legacy
+// command performed rides `removed` (the §4.27 sweep, the legacy
 // split) so swept shells leave the tree instead of lingering.
 
-/// #281 — `base` is the command's pre-write stamp: the GUI compares it
+/// `base` is the command's pre-write stamp: the GUI compares it
 /// against the stamp of the state it applied, so an external write that
 /// landed before the pre-read (which `v2 > v1 + 1` cannot see) is
 /// detectable. Pin that `base` is genuinely the pre-read, not a copy of
@@ -2164,7 +2164,7 @@ fn delta_base_is_the_prewrite_stamp_281() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #281 — the §4.27 sweep's deletions ride `removed`: a reject that
+/// the §4.27 sweep's deletions ride `removed`: a reject that
 /// empties an `UnknownN` (its faces re-homed) and a claim that empties a
 /// writer-owned `RejectedN` both leave the GUI holding stale shell rows
 /// unless the swept ids are reported.
@@ -2197,7 +2197,7 @@ fn swept_shells_ride_removed_281() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #281 — the #266 legacy split (a reject retires the old single
+/// the legacy split (a reject retires the old single
 /// `Rejected` bin) is part of the reject write: the deleted legacy id
 /// rides `removed`, the `RejectedN` targets that received its faces ride
 /// the delta's persons, and the moved faces ride the delta's faces.
@@ -2238,10 +2238,10 @@ fn split_legacy_rides_delta_281() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #281/#283 — `rotate_images` is one set-based statement pair for the
+/// `rotate_images` is one set-based statement pair for the
 /// whole batch (the old per-image loop was 3 statements × N): the
 /// write-phase statement count is constant in the image count. Also
-/// pins the in-tx delta face read (#281): every face of every rotated
+/// pins the in-tx delta face read: every face of every rotated
 /// image is in the delta.
 #[test]
 fn rotate_images_write_phase_is_constant_281() {
@@ -2264,7 +2264,7 @@ fn rotate_images_write_phase_is_constant_281() {
     let (three, d3) = count("rot281b", &[1, 2, 3]);
     assert_eq!(one, three,
                "write phase is constant in the image count: {one} vs {three}");
-    // #281: the delta carries every face on every rotated image (read
+    // the delta carries every face on every rotated image (read
     // inside the tx) plus the image rows
     let mut ids: Vec<i64> = d3.faces.as_ref().unwrap().iter().map(|f| f.id).collect();
     ids.sort();
@@ -2277,7 +2277,7 @@ fn rotate_images_write_phase_is_constant_281() {
     let _ = d1;
 }
 
-/// #283 (N4) — the §9 multi-row moves are set-based: the write phase is
+/// (N4) — the §9 multi-row moves are set-based: the write phase is
 /// constant in the selection size (the old loop was 2–3 statements per
 /// person: DELETE from-membership + INSERT to + seat drop).
 #[test]
@@ -2304,7 +2304,7 @@ fn move_persons_write_phase_is_constant_283() {
                "write phase constant in the selection size: {one} vs {three}");
 }
 
-// ---------------------------------------------------------------- #220
+// ----------------------------------------------------------------
 // docs/legacy/performance-review.md §3.2 B-M2/B-M3/B-M4 — write-path N+1. The
 // acceptance line: a reject batch over F faces must not run more than
 // 2·F statements (the old per-face MAX+UPDATE loop ran exactly 2 per
@@ -2343,7 +2343,7 @@ fn counting_trace(sql: &str) {
 /// connection so the counting window below only sees the batch itself.
 fn seed_faces(db_path: &std::path::Path, person_id: i64, first_id: i64, descs: &[&str]) {
     let con = Connection::open(db_path).unwrap();
-    // #266: the shared identity embedding [1.0, 0, 0, 0] — every seeded
+    // the shared identity embedding [1.0, 0, 0, 0] — every seeded
     // face decodes to the same unit-length vector (matching face 1's
     // identity vector in the base fixture), so a reject batch over them
     // joins ONE RejectedN cluster bin (§4.35), keeping the per-(bin,
@@ -2400,7 +2400,7 @@ fn reject_count_fixture(name: &str, first_id: i64, descs: &[&str]) -> usize {
     seen
 }
 
-/// #220 — a reject batch must not scale with its FACE count (B-M2,
+/// a reject batch must not scale with its FACE count (B-M2,
 /// statement-level instrument): the same two description groups with 5
 /// and with 15 faces may add at most one write-phase statement (the old
 /// per-face MAX+UPDATE loop adds exactly 2 per face — 20 here).
@@ -2422,7 +2422,7 @@ fn reject_batch_no_per_face_scaling_220() {
     );
 }
 
-/// #220/#266 — set-based seq assignment keeps the gap-proof F5 semantics
+/// set-based seq assignment keeps the gap-proof semantics
 /// across MULTIPLE description groups in one batch, per cluster bin:
 /// each (RejectedN, key) group numbers from its own pre-batch MAX,
 /// positions in id order, names per §4.7 — and groups/bins not in the

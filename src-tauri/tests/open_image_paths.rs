@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! #268/#285 — `open_image` opens the ORIGINAL: `db::image_open_paths`
+//! `open_image` opens the ORIGINAL: `db::image_open_paths`
 //! orders the recorded locations (primary first, then the `image_paths`
 //! alias set, deduplicated) and `db::resolve_open_image_target`
 //! decides the open: the first location that exists on disk (a
 //! recorded location can be stale — the alias set is append-only), or
-//! `Preview` when no location is recorded at all (BLOB-only); #285:
+//! `Preview` when no location is recorded at all (BLOB-only);
 //! `Err` when ≥ 1 recorded location exists but none does (moved /
 //! unmounted volume) — a missing original never masquerades as one
 //! that opened.
@@ -105,7 +105,7 @@ fn resolve_prefers_the_primary_when_it_exists() {
     std::fs::remove_file(a).unwrap();
 }
 
-// #285 (gui-design v12.6): recorded but ALL missing is an ERROR — the
+// recorded but ALL missing is an ERROR — the
 // unmounted-drive case. No preview copy may open; the message names
 // every looked-at path for the error toast.
 #[test]

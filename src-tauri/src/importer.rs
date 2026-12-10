@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! #167 — the import runner: spawn/monitor/kill `scripts/import_roll.py`
+//! the import runner: spawn/monitor/kill `scripts/import_roll.py`
 //! as an independent child process + the `scan_import_dir` fs probe.
 //! Behaviour rules: docs/gui-design.md §4.36; structure:
 //! docs/backend-design.md §7.
@@ -13,9 +13,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// the script's IMAGE_SUFFIXES (import_roll.py) — exact parity (#169),
+/// the script's IMAGE_SUFFIXES (import_roll.py) — exact parity,
 /// incl. the RAW formats the importer decodes. `pub` so the
-/// `open_image_file` command (#317) can gate on the same set.
+/// `open_image_file` command can gate on the same set.
 pub const IMAGE_SUFFIXES: [&str; 14] = [
     ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".pef", ".dng", ".cr2", ".cr3", ".nef",
     ".arw", ".rw2", ".orf", // ".heic"/".avif" are NOT the script's — never probe them
@@ -30,9 +30,7 @@ const MAX_LINES: usize = 5000;
 /// so a gap is always surfaced, never silent). Every line carries an
 /// absolute index: the count of lines produced since the window reset —
 /// so `dropped` is the absolute index of `lines[0]` and `dropped + lines.len()`
-/// is the absolute count of lines produced (#359: the old
-/// index-into-a-front-trimmed-Vec contract froze the pane's cursor once
-/// the cap kicked in).
+/// is the absolute count of lines produced.
 struct LineWindow {
     lines: Vec<String>,
     /// absolute index of `lines[0]` — the number of lines dropped from
@@ -83,7 +81,7 @@ pub struct ImportOptions {
     pub roll_dir: String,
     pub dry_run: bool,
     pub all: bool,
-    /// #278 — rework already-imported images (re-detect, IoU-match,
+    /// rework already-imported images (re-detect, IoU-match,
     /// re-link provisional/rejected faces): the script's --reimport
     /// (gui-design §4.36 option; the per-image rules are §4.47)
     pub reimport: bool,
@@ -96,7 +94,7 @@ pub struct ImportOptions {
 /// render the flag vector (deterministic order); refuses the
 /// `--create-db` + `--dry-run` combination before anything spawns —
 /// the script's `validate_args` would reject it too (creation is a
-/// write). #278: `--reimport` + `--create-db` is refused as well —
+/// write). `--reimport` + `--create-db` is refused as well —
 /// re-importing against a freshly created database reworks nothing
 /// by definition (there is no imported content to rework yet).
 pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
@@ -109,7 +107,7 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
                 into(),
         );
     }
-    // #252: the threshold arrives raw from the IPC (f64) — a NaN/inf/negative
+    // the threshold arrives raw from the IPC (f64) — a NaN/inf/negative
     // or >1 value would only fail deep inside the child Python process. The
     // range check rejects NaN/inf too (their comparisons are false).
     if !(0.0..=1.0).contains(&opts.threshold) {
@@ -122,7 +120,7 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
     if opts.all {
         args.push("--all".into());
     }
-    // #278: next to --all, per backend-design §7's deterministic order
+    // next to --all, per backend-design §7's deterministic order
     if opts.reimport {
         args.push("--reimport".into());
     }
@@ -142,7 +140,7 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
 }
 
 /// Does this path hold ≥ 1 image file **at any depth**? — the one
-/// boolean the GUI's "not yet imported" probe needs (#169: rolls are
+/// boolean the GUI's "not yet imported" probe needs (rolls are
 /// organised in sub-folders, a one-level scan misread them as empty).
 /// Recursive with hidden directories skipped and a bounded depth
 /// (symlink cycles), **early-exit on the first hit**: the full count is
@@ -230,7 +228,7 @@ impl ImportState {
             match child.try_wait() {
                 Ok(None) => self.child = Some(child),
                 Ok(Some(status)) => self.exit_code = status.code(),
-                // #323: a try_wait ERROR means the child's state could
+                // a try_wait ERROR means the child's state could
                 // not be read — it may still be ALIVE. Dropping it here
                 // would report running:false for a live import and the
                 // next start would double-launch a second importer on
@@ -249,7 +247,7 @@ impl ImportState {
                 }
             }
         }
-        // (#323: a poisoned buffer lock must not drop the import log —
+        // (a poisoned buffer lock must not drop the import log —
         // recover it; the log is the user's only visibility)
         let win = recover(shared.lock());
         let total = win.total();
@@ -272,10 +270,10 @@ pub struct ImportRunner {
     shared: Arc<Mutex<LineWindow>>,
 }
 
-/// #323 — a poisoned runner lock (a PANIC while some other thread held
+/// a poisoned runner lock (a PANIC while some other thread held
 /// it) must not drop the import's state or its log: the guarded data
 /// is still valid — recover it via into_inner and log a diagnostic
-/// (the same policy as the db.rs lock helpers, #318).
+/// (the same policy as the db.rs lock helpers).
 fn recover<T>(guard: std::sync::LockResult<T>) -> T {
     match guard {
         Ok(g) => g,
@@ -306,7 +304,7 @@ impl ImportRunner {
                     st.exit_code = status.code();
                     st.child = None;
                 }
-                // #323: a live child whose state we cannot read is
+                // a live child whose state we cannot read is
                 // treated as live (refuse) — never as gone
                 Err(e) => return Err(format!("cannot inspect the running import: {e}")),
             }
@@ -332,7 +330,7 @@ impl ImportRunner {
         let stderr = child.stderr.take().expect("stderr piped");
 
         // fresh run: the window is the readers' — reset it before they
-        // start (#323: recover, never drop, a poisoned buffer lock)
+        // start (recover, never drop, a poisoned buffer lock)
         recover(self.shared.lock()).reset();
         st.killed = false;
         st.exit_code = None;
@@ -349,7 +347,7 @@ impl ImportRunner {
 
     /// append the readers' new lines, reap if the child has exited, and
     /// return the slice `[since..]` (the pane's poll, 300 ms).
-    /// #323: a poisoned state lock recovers (never a fake
+    /// a poisoned state lock recovers (never a fake
     /// running:false — that would let a live import be double-started).
     pub fn status(&self, since: usize) -> ImportStatus {
         let mut st = recover(self.state.lock());
@@ -382,7 +380,7 @@ impl Default for ImportRunner {
 fn drain<R: std::io::Read>(pipe: R, lines: &Arc<Mutex<LineWindow>>) {
     for line in BufReader::new(pipe).lines() {
         match line {
-            // #323: a poisoned buffer lock must not eat the import log
+            // a poisoned buffer lock must not eat the import log
             Ok(l) => recover(lines.lock()).push(l),
             Err(_) => break,
         }
@@ -391,7 +389,7 @@ fn drain<R: std::io::Read>(pipe: R, lines: &Arc<Mutex<LineWindow>>) {
 
 #[cfg(test)]
 mod tests {
-    // #323 — a poisoned runner lock (a PANIC while another thread held
+    // a poisoned runner lock (a PANIC while another thread held
     // it) must not drop the import's state or its log: the guarded
     // data is still valid — the helpers recover via into_inner.
     use super::{ImportRunner, drain, MAX_LINES};
@@ -425,7 +423,7 @@ mod tests {
         }
         let r2 = Arc::clone(&runner);
         poison!(&r2.state);
-        // before #323 the poisoned state lock returned a FAKE
+        // before the poisoned state lock returned a FAKE
         // running:false for a live import — the double-start risk
         let st = runner.status(0);
         assert!(
@@ -439,7 +437,7 @@ mod tests {
 
     #[test]
     fn rolling_window_counts_drops_and_keeps_the_tail_absolute() {
-        // #359: past MAX_LINES the oldest lines are dropped and COUNTED —
+        // past MAX_LINES the oldest lines are dropped and COUNTED —
         // the pane's cursor is absolute, so it never goes stale and the
         // gap is always surfaced (never invented, never silent)
         let runner = Arc::new(ImportRunner::new());
@@ -460,8 +458,8 @@ mod tests {
         );
         assert_eq!(st.lines.first().unwrap().as_str(), "line-137");
         // a pane whose cursor fell behind the window start (since < dropped)
-        // gets the whole window — lines [since..dropped) are GONE, and the
-        // pane marks the gap via `dropped`
+        // gets the whole window — the cursor's lines have left the window,
+        // and the pane marks the gap via `dropped`
         let st = runner.status(10);
         assert_eq!(st.dropped, 137);
         assert_eq!(st.lines.first().unwrap().as_str(), "line-137");

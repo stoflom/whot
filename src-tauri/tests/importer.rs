@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! #167 — import runner integration tests (backend-design §8): arg
+//! import runner integration tests (backend-design §8): arg
 //! building, `scan_import_dir` over a temp tree, and a real child-process
 //! lifecycle against a stub script.
 
@@ -72,7 +72,7 @@ fn build_args_create_db_dry_run_refused() {
     assert_eq!(a[0], "--create-db");
 }
 
-/// #278: `--reimport` + `--create-db` is refused — re-importing against
+/// `--reimport` + `--create-db` is refused — re-importing against
 /// a freshly created database reworks nothing by definition. A
 /// re-import with `--dry-run` stays legal (compute everything, write
 /// nothing).
@@ -90,7 +90,7 @@ fn build_args_reimport_opts_278() {
     assert_eq!(a[1], "--reimport");
 }
 
-/// #252: the threshold arrives raw from the IPC — NaN/inf/negative/>1 are
+/// the threshold arrives raw from the IPC — NaN/inf/negative/>1 are
 /// refused up front instead of failing deep inside the child process.
 #[test]
 fn build_args_threshold_out_of_range_refused() {
@@ -103,7 +103,7 @@ fn build_args_threshold_out_of_range_refused() {
     assert!(build_args(&opts(false, false, false, false, 1.0, false, false)).is_ok());
 }
 
-/// #169: the probe walks RECURSIVELY — a level-2 image opens the pane —
+/// the probe walks RECURSIVELY — a level-2 image opens the pane —
 /// hidden directories are skipped, non-image files don't count, and
 /// file/missing paths are false
 #[test]
@@ -114,7 +114,7 @@ fn scan_import_dir_finds_images_at_any_depth() {
     std::fs::create_dir_all(dir.join(".hidden")).unwrap();
     std::fs::write(dir.join("c.txt"), b"x").unwrap();
     // the ONLY image is two levels down — reachable only via the
-    // recursive walk (#169: the old one-level assertion flipped)
+    // recursive walk
     std::fs::write(dir.join("sub/deeper/shot.cr3"), b"x").unwrap();
     assert!(scan_import_dir(&dir));
     // a tree whose only image hides in a dot-directory (skipped) and

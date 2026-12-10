@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-//! #301/#302 — the config resolution overhaul (backend-design §2):
+//! the config resolution overhaul (backend-design §2):
 //! repository mode unchanged (WHOT_ROOT / walk-up, `.env` source of
 //! record), installed mode (user config `~/.config/whot/whotrc.json`,
 //! first-use copy from `/usr/share/whot` or the binary-embedded
@@ -98,7 +98,7 @@ fn env_object_expansion_302() {
     assert_eq!(env["X"], "${NOT_A_REAL_VAR_302}/x");
 }
 
-/// Repository mode: `WHOT_ROOT` + `.env` — the 1.x behaviour, unchanged
+/// Repository mode: `WHOT_ROOT` + `.env`
 /// (FACES_DB / CONFIG_FILE from the .env, joined onto the root).
 #[test]
 fn repository_mode_unchanged() {
@@ -249,7 +249,7 @@ fn user_dir_chains() {
     drop(_g3);
     drop(_g4);
     // the runner pre-sets XDG_CONFIG_HOME (observed /home/runner/.config
-    // on GitHub Actions — run 43698005921) and drop(_g3) RESTORES it, so
+    // on GitHub Actions) and drop(_g3) RESTORES it, so
     // the "when neither" block must neutralise explicitly: empty values
     // are skipped by nonempty_env, whatever the environment pre-set
     let _x1 = EnvVar::set("XDG_CONFIG_HOME", "");
