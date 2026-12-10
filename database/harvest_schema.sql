@@ -1,15 +1,13 @@
 -- Copyright 2026 C Lombard
 -- SPDX-License-Identifier: Apache-2.0
 
--- harvest staging DB — staging design §8.2 (docs/scripts-design.md, schema v1.1)
+-- harvest staging DB — staging design §8.2 (docs/scripts-design.md; schema v1.2)
 -- Created fresh by scripts/harvest_legacy.py; never migrated, never mixed
 -- with faces.db, and the harvester's only write target (invariants H1-H4).
--- v1.1: rectangle-less capture removed — only faces with geometry are
--- harvested (§9 attaches persons by rectangle overlap), so the former
--- image_persons table and the sidecars-mpri source are gone.
--- v1.2: images.rotation — the source file's EXIF display rotation (CW,
--- 0/90/180/270), harvested alongside the file hash (#118); the importer
--- maps harvested boxes through it and lands it on faces.db's
+-- Only faces with geometry are harvested (§9 attaches persons by
+-- rectangle overlap). images.rotation is the source file's EXIF display
+-- rotation (CW, 0/90/180/270), harvested alongside the file hash; the
+-- importer maps harvested boxes through it and lands it on faces.db's
 -- images.rotation.
 --   sqlite3 harvest.db < database/harvest_schema.sql   (tests / emergencies)
 
@@ -25,7 +23,7 @@ DROP TABLE IF EXISTS harvest_runs;
 
 CREATE TABLE harvest_runs (
   id          INTEGER PRIMARY KEY,
-  started_at  TEXT NOT NULL,               -- ISO-8601 UTC (design #40 clock)
+  started_at  TEXT NOT NULL,               -- ISO-8601 UTC
   finished_at TEXT,                        -- NULL = run did not complete
   sources     TEXT NOT NULL,               -- JSON list of canonical source names
   roots       TEXT,                        -- JSON {kind: path} of scanned roots
@@ -34,7 +32,7 @@ CREATE TABLE harvest_runs (
 
 CREATE TABLE sources (
   id   INTEGER PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,               -- canonical vocabulary (design §8)
+  name TEXT NOT NULL UNIQUE,               -- canonical vocabulary (scripts-design §8)
   kind TEXT NOT NULL CHECK (kind IN ('sidecars','lightroom','digikam'))
 );
 
@@ -79,7 +77,7 @@ CREATE TABLE images (
   rotation       INTEGER,                  -- EXIF display rotation (CW),
                                            --   read from the file when it was
                                            --   certainly resolved and read
-                                           --   (H3 v5.2, #118)
+                                           --   (H3)
   harvest_run_id INTEGER NOT NULL REFERENCES harvest_runs(id),
   CHECK (rotation IS NULL OR rotation IN (0,90,180,270))
 );

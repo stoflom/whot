@@ -19,12 +19,12 @@ pub const MODEL_TAG: &str = "insightface:buffalo_l";
 /// Must match `schema_version.version` in database/schema.sql — exact
 /// match, no migrations by policy: mismatched DBs are refused up-front
 /// with recreate instructions instead of failing on the first query.
-/// #337: the Python scripts take their copy from scripts/dbutil.py (the
+/// the Python scripts take their copy from scripts/dbutil.py (the
 /// Python reference); SQL/Rust cannot import Python — the comments link.
 pub const SCHEMA_VERSION: &str = "2.0";
 const DEFAULT_THRESHOLD: f64 = 0.40;
 const DEFAULT_REFCROP_N: i64 = 5;
-/// #301 — the packaged default config, embedded at compile time so every
+/// the packaged default config, embedded at compile time so every
 /// bundle (AppImage, macOS, Windows) carries it without resource-dir
 /// plumbing; distro packages may instead install it at
 /// /usr/share/whot/whotrc.json (checked first). See backend-design §2.
@@ -35,21 +35,21 @@ pub const EMBEDDED_DEFAULT_CONFIG: &str = include_str!(concat!(
 
 // ---------------------------------------------------------------- paths
 
-/// #343: Clone — the `#[tauri::command]` bodies move onto the async
+/// Clone — the `#[tauri::command]` bodies move onto the async
 /// runtime's blocking pool (`run_blocking`, lib.rs), and a spawned
 /// closure needs an owned copy of the resolved paths.
 #[derive(Clone)]
 pub struct Paths {
-    /// the resolved project root (#167: the importer locates its script
+    /// the resolved project root (the importer locates its script
     /// and sets the child process's cwd there)
     pub root: PathBuf,
     pub db: PathBuf,
     pub config: PathBuf,
-    /// #303 — the resolution mode (backend-design §2): `"repo"` (a
+    /// the resolution mode (backend-design §2): `"repo"` (a
     /// checkout: WHOT_ROOT / walk-up) or `"installed"` (the per-user
-    /// config, #301). `get_config_info` reports it.
+    /// config). `get_config_info` reports it.
     pub mode: &'static str,
-    /// #303 — where the environment keys came from: `"dotenv"` (the
+    /// where the environment keys came from: `"dotenv"` (the
     /// repo `.env`), `"user-config"` (the whotrc `env` object), or
     /// `"none"` (everything defaults).
     pub env_source: &'static str,
@@ -64,7 +64,7 @@ impl Paths {
     /// `.env`, joined onto the root. A `.env` present here is the
     /// environment source of record — whotrc's `env` object is not read.
     ///
-    /// **Installed mode** (#301, #302): no repo found — the user config
+    /// **Installed mode**: no repo found — the user config
     /// `~/.config/whot/whotrc.json` (`$WHOT_CONFIG_DIR` override), copied
     /// from `/usr/share/whot/whotrc.json` or the binary-embedded default
     /// on first use; `FACES_DB` from the file's `env` object, relative
@@ -92,7 +92,7 @@ pub fn repo_paths(root: PathBuf) -> Paths {
     Paths { root, db, config, mode: "repo", env_source }
 }
 
-/// Installed mode paths (#301, #302): `config_dir`/`data_home` are the
+/// Installed mode paths: `config_dir`/`data_home` are the
 /// caller-resolved per-user dirs (`user_config_dir` / `app_data_home`).
 /// On first use the user config is created by copying `default`
 /// (the packaged default text — `default_config_text()`); `FACES_DB`
@@ -133,7 +133,7 @@ fn repo_root() -> Option<PathBuf> {
     let mut dir = std::env::current_dir().ok()?;
     loop {
         // `.env` alone suffices — every key has a default, and a
-        // fresh clone has no data/ directory yet (F11)
+        // fresh clone has no data/ directory yet
         if dir.join(".env").is_file() || dir.join("data").is_dir() {
             return Some(dir);
         }
@@ -143,7 +143,7 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// #301 — the per-user config dir for the app identifier `whot`
+/// the per-user config dir for the app identifier `whot`
 /// (backend-design §2): `$WHOT_CONFIG_DIR` overrides (the test hook),
 /// then `$XDG_CONFIG_HOME/whot` under XDG, then the platform
 /// equivalent of `~/.config/whot` (`~/Library/Application Support/whot`
@@ -165,7 +165,7 @@ pub fn user_config_dir() -> PathBuf {
     }
 }
 
-/// #301 — the app data home for installed mode: `$WHOT_DATA_DIR`
+/// the app data home for installed mode: `$WHOT_DATA_DIR`
 /// overrides (the test hook), then `$XDG_DATA_HOME/whot` under XDG,
 /// then the platform equivalent of `~/.local/share/whot`.
 pub fn app_data_home() -> PathBuf {
@@ -195,7 +195,7 @@ fn home_dir() -> Option<PathBuf> {
     nonempty_env("HOME").or_else(|| nonempty_env("USERPROFILE"))
 }
 
-/// #301 — the packaged default config text: the FHS-installed
+/// the packaged default config text: the FHS-installed
 /// `/usr/share/whot/whotrc.json` (the rpm/deb/pacman convention; the
 /// installer runs as root and never touches a user home) when present,
 /// else the default embedded in the binary at compile time
@@ -213,9 +213,9 @@ fn default_config_text() -> Option<String> {
     Some(EMBEDDED_DEFAULT_CONFIG.to_string())
 }
 
-/// #302 — the `env` object of a whotrc.json, unexpanded (empty when the
+/// the `env` object of a whotrc.json, unexpanded (empty when the
 /// file is missing or malformed — `get_config_info` reports malformed
-/// configs to the user since #322, #44). Parsed from the raw JSON so the
+/// configs to the user). Parsed from the raw JSON so the
 /// `env` extraction never depends on the Settings schema's evolution.
 fn read_env_object(path: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(path)
@@ -230,7 +230,7 @@ fn read_env_object(path: &Path) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// #302 — the `${VAR}` expansion for the whotrc `env` object, the SAME
+/// the `${VAR}` expansion for the whotrc `env` object, the SAME
 /// algorithm `parse_env` applies to `.env`: references resolve against
 /// other `env` keys first (4 passes), then the process environment;
 /// unresolvable references stay literal.
@@ -278,7 +278,7 @@ pub fn parse_env(path: &Path) -> HashMap<String, String> {
             }
         }
         // keys not defined in the file fall back to the process environment
-        // so `${HOME}`/`${USER}` resolve (F15); unknown refs stay literal
+        // so `${HOME}`/`${USER}` resolve; unknown refs stay literal
         for val in raw.values_mut() {
             if val.contains("${") {
                 *val = expand_process_env(val);
@@ -314,10 +314,10 @@ fn expand_process_env(val: &str) -> String {
     out
 }
 
-/// #185 — does a USABLE database exist? The schema must be present — a
+/// does a USABLE database exist? The schema must be present — a
 /// missing file AND the empty file a failed first load can leave behind
 /// (`connect`'s `Connection::open` creates it) both mean "no database".
-/// #252: opened READ-ONLY so the probe itself never creates a file — the
+/// opened READ-ONLY so the probe itself never creates a file — the
 /// old `Connection::open` would leave an empty `data/faces.db` behind as a
 /// side effect of `get_import_info`'s `db_exists` check.
 pub fn has_schema(paths: &Paths) -> bool {
@@ -335,7 +335,7 @@ pub fn has_schema(paths: &Paths) -> bool {
     .is_ok()
 }
 
-/// #207 — one connection per database path, opened once per process.
+/// one connection per database path, opened once per process.
 /// The guard keeps the pool lock for the caller's scope (the DB surface
 /// is serialised — commands are short and the UI is serial anyway), so
 /// `connect` callers keep their `let mut con = connect(paths)?;` shape
@@ -344,7 +344,7 @@ pub fn has_schema(paths: &Paths) -> bool {
 /// just the gate's marker query. A database REPLACED on disk (unlink +
 /// recreate) while the app runs keeps being served by the old file —
 /// the drop-and-recreate maintenance policy implies an app restart.
-/// The #208 `data_version` probe stays a SEPARATE connection on
+/// The `data_version` probe stays a SEPARATE connection on
 /// purpose: own writes must still move the stamp.
 static POOL: Mutex<Option<HashMap<PathBuf, Connection>>> = Mutex::new(None);
 
@@ -380,7 +380,7 @@ impl std::fmt::Debug for DbConn {
     }
 }
 
-/// #318 — a poisoned lock (a PANIC while some DB call held it) must not
+/// a poisoned lock (a PANIC while some DB call held it) must not
 /// brick every DB command for the process's remaining lifetime: the
 /// map is an Option<HashMap> the panicking thread left behind, and the
 /// pooled connections in it are still valid (rusqlite errors are Errs,
@@ -410,7 +410,7 @@ pub fn connect(paths: &Paths) -> Result<DbConn> {
         con.pragma_update(None, "journal_mode", "WAL")?;
         con.pragma_update(None, "foreign_keys", "ON")?;
         // the importer runs in a separate process — don't fail instantly on lock
-        // contention (F16); matches python sqlite3's 5s default timeout
+        // contention; matches python sqlite3's 5s default timeout
         con.pragma_update(None, "busy_timeout", 5000)?;
         // gate before caching — a broken database is never pooled
         check_schema(&con, &paths.db)?;
@@ -427,7 +427,7 @@ pub fn connect(paths: &Paths) -> Result<DbConn> {
 }
 
 /// Compatibility gate: every connection must see the schema this build
-/// expects (v1.5 introduces the marker itself).
+/// expects.
 fn check_schema(con: &Connection, db: &Path) -> Result<()> {
     let v: String = con
         .query_row("SELECT version FROM schema_version", [], |r| r.get(0))
@@ -441,9 +441,9 @@ fn check_schema(con: &Connection, db: &Path) -> Result<()> {
         })?;
     if v != SCHEMA_VERSION {
         let remedy = if v == "1.6" {
-            // #324 — the fix script only LANDS v1.7; v2.0 has no in-place
-            // path, so the honest remedy is the annotation-preserving
-            // recreate (the script step is optional, for its data repair)
+            // there is no in-place path to this schema, so the honest
+            // remedy is the annotation-preserving recreate (the fix-script
+            // step is optional, for its data repair)
             format!(
                 "v2.0 has no in-place path. The v1.6 fix script only reaches \
 v1.7 (data repair; optional):\n  1. python3 scripts/fix_status_groups.py {}\n\
@@ -470,7 +470,7 @@ scripts/annotation_snapshot.py export, then\n  sqlite3 {} \
 
 // ---------------------------------------------------------------- settings
 
-/// #303 — the `get_config_info` payload (gui-design §4 rule 52):
+/// the `get_config_info` payload (gui-design §4 rule 52):
 /// the startup resolution, reported to the environment dialog's header.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -479,16 +479,16 @@ pub struct ConfigInfo {
     pub config_path: String,
     pub db_path: String,
     pub env_source: &'static str,
-    /// #322 — Some when the settings file EXISTS but does not parse
+    /// Some when the settings file EXISTS but does not parse
     /// (the exact condition under which `get_settings` falls back to
-    /// the defaults, #44): the dialog's header shows it, so a
-    /// malformed whotrc.json can no longer vanish silently behind the
-    /// default values. A missing file (first run) is not an error.
+    /// the defaults): the dialog's header shows it, so a
+    /// malformed whotrc.json is never hidden behind the default
+    /// values. A missing file (first run) is not an error.
     pub config_error: Option<String>,
 }
 
 pub fn config_info(paths: &Paths) -> Result<ConfigInfo> {
-    // #322 — re-read the file at call time (it is small) so the header
+    // re-read the file at call time (it is small) so the header
     // reflects the CURRENT state, not just the startup one
     let config_error = match std::fs::read_to_string(&paths.config) {
         Ok(text) => serde_json::from_str::<Settings>(&text).err().map(|e| {
@@ -505,14 +505,14 @@ pub fn config_info(paths: &Paths) -> Result<ConfigInfo> {
     })
 }
 
-/// #99 (gui-design §4.10) — which face statuses every view shows.
+/// gui-design §4.10 — which face statuses every view shows.
 /// Serialized lowercase: "all" | "provisional" | "confirmed" | "rejected"
 /// (the UI labels `confirmed` **Accepted**); `accepted` is accepted as an
 /// alias so a hand-edited whotrc.json in UI vocabulary still parses.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum FaceFilter {
-    /// everything — equivalent to the retired show_rejected: true
+    /// everything — all statuses
     #[default]
     All,
     Provisional,
@@ -521,7 +521,7 @@ pub enum FaceFilter {
     Rejected,
 }
 
-/// #99 (gui-design §4.9) — how the person view groups faces into sections.
+/// gui-design §4.9 — how the person view groups faces into sections.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ClusterGroup {
@@ -536,37 +536,36 @@ pub enum ClusterGroup {
 pub struct Settings {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
-    /// serde defaults keep env-only whotrc.json files (the #301
-    /// first-use copy) loading — a missing GUI key means the default.
+    /// serde defaults keep env-only whotrc.json files loading — a
+    /// missing GUI key means the default.
     #[serde(default = "default_threshold")]
     pub cluster_threshold: f64,
     #[serde(default = "default_refcrop_n")]
     pub refcrop_n: i64,
-    /// face-status filter for every view (#99); defaults to `all`, which
-    /// is exactly the old show_rejected: true — a legacy `show_rejected`
-    /// key in whotrc.json is an unknown field and is ignored.
+    /// face-status filter for every view; defaults to `all` — every
+    /// status. Unknown keys in whotrc.json are ignored.
     #[serde(default)]
     pub face_filter: FaceFilter,
-    /// persons-view cluster grouping (#99): Accuracy (default) or
+    /// persons-view cluster grouping: Accuracy (default) or
     /// Description — one section per distinct description.
     #[serde(default)]
     pub cluster_group: ClusterGroup,
-    /// Merge Similar Persons (#88, §4.28): max Damerau-Levenshtein
+    /// Merge Similar Persons (§4.28): max Damerau-Levenshtein
     /// distance for name clustering. Default 2, clamped to 1..=3 on read;
     /// serde default keeps existing whotrc.json files loading.
     #[serde(default = "default_merge_name_distance")]
     pub merge_name_distance: u32,
-    /// Generational-suffix equivalence groups (#88, §4.28), e.g.
+    /// Generational-suffix equivalence groups (§4.28), e.g.
     /// [["J","Jr","Junior"],["S","Sr","Senior"]] — stripped before
     /// comparing. Default empty = off.
     #[serde(default)]
     pub merge_suffix_aliases: Vec<Vec<String>>,
-  /// #273 (gui-design §3) — the program for *Open in system viewer*;
+  /// gui-design §3 — the program for *Open in system viewer*;
   /// empty/absent = the system default. serde default keeps existing
   /// whotrc.json files loading.
   #[serde(default)]
   pub image_viewer: String,
-  /// #273 (gui-design §3) — the program for *Open roll path*;
+  /// gui-design §3 — the program for *Open roll path*;
   /// empty/absent = the system default file manager.
   #[serde(default)]
   pub directory_viewer: String,
@@ -604,12 +603,12 @@ pub fn get_settings(paths: &Paths) -> Result<Settings> {
     match std::fs::read_to_string(&paths.config) {
         Ok(text) => match serde_json::from_str::<Settings>(&text) {
             Ok(mut s) => {
-                // #88: hand-edited values may sit outside 1..=3
+                // hand-edited values may sit outside 1..=3
                 s.merge_name_distance = s.merge_name_distance.clamp(1, 3);
                 Ok(s)
             }
             Err(e) => {
-                // #44/#322: a malformed whotrc.json must not vanish
+                // a malformed whotrc.json must not vanish
                 // silently — log here, the USER-FACING report is the
                 // config_error on get_config_info (the Env dialog
                 // header, gui-design rule 52); the app keeps working
@@ -651,7 +650,7 @@ pub struct Person {
     pub note: Option<String>,
     pub primary_face_id: Option<i64>,
     pub primary_pinned: i64,
-    /// creation timestamp (UTC, #40) — provenance for the #88 triage view:
+    /// creation timestamp (UTC) — provenance for the triage view:
     /// persons minted by one import run share it
     pub created_at: String,
     pub groups: Vec<String>,
@@ -662,9 +661,9 @@ pub struct Person {
 pub struct Face {
     pub id: i64,
     pub image_id: i64,
-    /// NULL never occurs since #165 — every writer homes its faces
+    /// NULL never occurs — every writer homes its faces
     /// (§4.13 re-homes removed persons' faces into `RejectedN` cluster
-    /// persons, §4.35/#266); the column
+    /// persons, §4.35); the column
     /// stays nullable only for legacy rows
     pub person_id: Option<i64>,
     pub x: i64,
@@ -677,8 +676,8 @@ pub struct Face {
     pub confidence: f64,
     pub link_status: String,
     pub state: String,
-    /// #122: display rotation of the face crop (CW, 0/90/180/270)
-    /// — independent of the full-image rotation
+    /// display rotation of the face crop (CW, 0/90/180/270)
+    /// independent of the full-image rotation
     pub rotation: i64,
     pub import_id: Option<i64>,
     pub created_at: String,
@@ -691,7 +690,7 @@ pub struct ImageRow {
     pub width: i64,
     pub height: i64,
     pub orientation: Option<String>,
-    /// #118/#122: EXIF display rotation, CW (0/90/180/270) — the geometric
+    /// EXIF display rotation, CW (0/90/180/270) — the geometric
     /// key the importer lands harvested angles in
     pub rotation: i64,
     pub rtype: Option<String>,
@@ -709,7 +708,7 @@ pub struct ImportRow {
 
 #[derive(Serialize)]
 pub struct Snapshot {
-    /// #208 — the change stamp read BEFORE the rows below (see
+    /// the change stamp read BEFORE the rows below (see
     /// `data_version`): the GUI stores it and skips no-op reloads
     pub version: i64,
     pub persons: Vec<Person>,
@@ -719,17 +718,17 @@ pub struct Snapshot {
     pub settings: Settings,
 }
 
-/// #208 — the change stamp behind the GUI's no-op reload skip: a
+/// the change stamp behind the GUI's no-op reload skip: a
 /// persistent connection whose `PRAGMA data_version` bumps whenever ANY
 /// connection (ours or the importer's) commits a real modification — a
 /// zero-row write never bumps it. Fresh connections cannot observe
 /// changes at all (every open sees the same baseline), so the probe
 /// connections persist, one per database path (the test fixtures each
 /// bring their own; the app has exactly one). Full command-connection
-/// pooling is #207.
+/// pooling is the `POOL` map (`connect`).
 static PROBE: Mutex<Option<HashMap<PathBuf, Connection>>> = Mutex::new(None);
 
-/// #318 — poison recovery like `pool_lock` (see there).
+/// poison recovery like `pool_lock` (see there).
 fn probe_lock() -> Result<std::sync::MutexGuard<'static, Option<HashMap<PathBuf, Connection>>>> {
     match PROBE.lock() {
         Ok(guard) => Ok(guard),
@@ -743,7 +742,7 @@ fn probe_lock() -> Result<std::sync::MutexGuard<'static, Option<HashMap<PathBuf,
 }
 
 /// Cheap "has anything changed since?" stamp for the frontend's
-/// focus/visibility reloads (F12): equal stamps ⇒ the reload can skip.
+/// focus/visibility reloads: equal stamps ⇒ the reload can skip.
 /// Read the stamp BEFORE the snapshot data it accompanies — a write
 /// landing in between can then only cause a redundant refresh later,
 /// never a missed one (see `snapshot`).
@@ -751,12 +750,11 @@ pub fn data_version(paths: &Paths) -> Result<i64> {
     let mut guard = probe_lock()?;
     let map = guard.get_or_insert_with(HashMap::new);
     if !map.contains_key(&paths.db) {
-        // #321 — READ-ONLY, like the #252 has_schema fix: the probe
-        // must never MATERIALISE an empty data/faces.db as a side
-        // effect — it fires on every GUI focus/visibility event, so on
-        // a fresh install (no database yet) the old Connection::open
-        // left the exact empty file #252 removed from the db_exists
-        // check. A missing database reports "cannot open" (the GUI's
+        // READ-ONLY: the probe must never MATERIALISE an empty
+        // data/faces.db as a side effect — it fires on every GUI
+        // focus/visibility event, so a writable open on a fresh
+        // install (no database yet) would leave an empty file behind.
+        // A missing database reports "cannot open" (the GUI's
         // refreshIfChanged already swallows the error — nothing to
         // sync while the no-DB screen is up).
         let con = Connection::open_with_flags(&paths.db, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -772,14 +770,13 @@ pub fn data_version(paths: &Paths) -> Result<i64> {
 }
 
 pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
-    // #208 — the stamp first, then the data (ordering rule above). The
+    // the stamp first, then the data (ordering rule above). The
     // read path is pure: the §4.27 sweep rides the writers that can
     // empty a person (sweep_stale_shells), so a snapshot never writes.
     let version = data_version(paths)?;
     let con = connect(paths)?;
 
     // grouped queries — one pass for all face counts, one for all group paths
-    // (F20: previously 2 extra queries per person)
     let mut counts: HashMap<i64, PersonCounts> = HashMap::new();
     {
         let mut st = con.prepare(
@@ -913,15 +910,15 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     Ok(Snapshot { version, persons, faces, images, imports, settings })
 }
 
-// ---------------------------------------------------------------- delta protocol (#219)
+// ---------------------------------------------------------------- delta protocol
 
-/// #219 — the delta a mutation sends to the GUI instead of a full
+/// the delta a mutation sends to the GUI instead of a full
 /// snapshot: only the tables/rows the mutation touched, plus the new
 /// change stamp.
 #[derive(Serialize, Clone, Debug)]
 pub struct Delta {
     pub version: i64,
-    /// #281 — the stamp read BEFORE the write (the `v1` of the drift
+    /// the stamp read BEFORE the write (the `v1` of the drift
     /// check). The GUI compares it against the stamp of the state it
     /// has applied (`Snapshot.version`, or the previous delta's
     /// `version` inside a sequential plan): a mismatch means an
@@ -945,8 +942,8 @@ pub struct Delta {
     /// re-homed, discarded or hidden behind a soft-deleted person).
     pub removed: Vec<i64>,
     /// face ids that left the visible snapshot (a face Delete or a person
-    /// soft-delete); the GUI drops these rows. v2.0 (#397/#400).
-    // #401: the TS client reads `removedFaces` — every other Delta field
+    /// soft-delete); the GUI drops these rows.
+    // the TS client reads `removedFaces` — every other Delta field
     // is a single word, so only this one needs the explicit wire key
     #[serde(rename = "removedFaces")]
     pub removed_faces: Vec<i64>,
@@ -1053,11 +1050,11 @@ fn image_rows(con: &Connection, ids: &[i64]) -> Result<Vec<ImageRow>> {
         .collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-/// #219 — build the `Delta` for a mutation that just committed: read the
+/// build the `Delta` for a mutation that just committed: read the
 /// stamp before (`v1`, taken by the caller before the write) and after
 /// (`v2`). Drift (`v2 > v1 + 1`) means an external write (importer)
 /// interleaved — the delta may be incomplete, so `drifted` is true and
-/// the frontend must full-refresh instead of applying it. #281: `v1`
+/// the frontend must full-refresh instead of applying it. `v1`
 /// also travels as `base` — the frontend compares it against the stamp
 /// of the state it has applied, which closes the other window (an
 /// external write landing BEFORE the pre-read moves the stamp without
@@ -1067,7 +1064,7 @@ fn image_rows(con: &Connection, ids: &[i64]) -> Result<Vec<ImageRow>> {
 /// by the caller's `DbConn` guard — calling `connect` here would
 /// deadlock). The rows are read through it after the write, so they see
 /// the committed state.
-// #315 — the five id-list arguments are each a distinct delta scope;
+// the five id-list arguments are each a distinct delta scope;
 // folding them into a struct would blur the call sites for no gain
 #[allow(clippy::too_many_arguments)]
 pub fn delta_after(
@@ -1124,13 +1121,13 @@ pub fn delta_after(
 
 // ---------------------------------------------------------------- images
 
-/// #212 — raw image bytes leave over the IPC as `tauri::ipc::Response`
+/// raw image bytes leave over the IPC as `tauri::ipc::Response`
 /// (→ ArrayBuffer on the JS side) and render from Blob URLs: no base64
 /// (~33% smaller transfers, no giant JS strings).
-// #332 — deliberate test seams (the next dead-code sweep should not
+// deliberate test seams (the next dead-code sweep should not
 // re-flag these): production serves blobs exclusively through
 // `image_batch_bytes`; these single-row reads are the reference path
-// the batch-framing tests (tests/workflow.rs #212) cross-check the
+// the batch-framing tests (tests/workflow.rs) cross-check the
 // frames against.
 pub fn face_preview_bytes(paths: &Paths, face_id: i64) -> Result<Option<Vec<u8>>> {
     let con = connect(paths)?;
@@ -1144,7 +1141,7 @@ pub fn image_thumb_bytes(paths: &Paths, image_id: i64) -> Result<Option<Vec<u8>>
         .query_row("SELECT thumbnail FROM images WHERE id = ?", params![image_id], |r| r.get(0))?)
 }
 
-/// #227 — the byte cap on one batch's blob payload. A `preview` batch
+/// the byte cap on one batch's blob payload. A `preview` batch
 /// (full-image bytes; the frontend coalesces up to 500 ids) must not
 /// balloon the response to 50–100 MB and 2–3× in transient copies. A
 /// single oversized image is always served alone; the rest of the batch
@@ -1153,11 +1150,11 @@ pub fn image_thumb_bytes(paths: &Paths, image_id: i64) -> Result<Option<Vec<u8>>
 /// the frontend as "requested ids that carry no frame entry".
 pub const IMAGE_BATCH_MAX_BYTES: usize = 32 * 1024 * 1024;
 
-/// #212 — one binary batch per kind ("face" = faces.preview, "thumb" =
+/// one binary batch per kind ("face" = faces.preview, "thumb" =
 /// images.thumbnail, "preview" = images.preview), id-ordered; images
 /// without a blob are omitted (the callers cache the miss).
 ///
-/// #227 — built in two passes so the blob bytes are never held twice:
+/// built in two passes so the blob bytes are never held twice:
 /// a lengths-only first pass (`length(col)` reads the header, not the
 /// blob) resolves the exact frame size and applies the byte cap, then
 /// the second pass streams each blob straight into the response buffer
@@ -1169,7 +1166,7 @@ pub fn image_batch_bytes(paths: &Paths, kind: &str, ids: &[i64]) -> Result<Vec<u
     image_batch_bytes_capped(paths, kind, ids, IMAGE_BATCH_MAX_BYTES)
 }
 
-/// #227 — the cap-aware implementation; the cap is a parameter so the
+/// the cap-aware implementation; the cap is a parameter so the
 /// tests exercise truncation without allocating 32 MiB blobs.
 pub fn image_batch_bytes_capped(
     paths: &Paths,
@@ -1187,7 +1184,7 @@ pub fn image_batch_bytes_capped(
     sorted.sort_unstable();
     sorted.dedup();
     let mut con = connect(paths)?;
-    // #245: both passes run in ONE transaction — a single read snapshot,
+    // both passes run in ONE transaction — a single read snapshot,
     // so a concurrent importer commit can't land between the length
     // pass and the byte pass and misalign the WHOTIMG frame offsets
     // (the importer is a separate process; the pool mutex only serialises
@@ -1250,7 +1247,7 @@ pub fn image_batch_bytes_capped(
 }
 
 /// Raw preview bytes (thumbnail fallback) for the full-image context menu:
-/// written to a temp file and handed to the system viewer (#33).
+/// written to a temp file and handed to the system viewer.
 pub fn image_preview_bytes(paths: &Paths, image_id: i64) -> Result<Option<Vec<u8>>> {
     let con = connect(paths)?;
     let (preview, thumb): (Option<Vec<u8>>, Option<Vec<u8>>) = con
@@ -1264,7 +1261,7 @@ pub fn image_preview_bytes(paths: &Paths, image_id: i64) -> Result<Option<Vec<u8
     Ok(preview.or(thumb))
 }
 
-/// #268 — the image's recorded locations, ordered for the system
+/// the image's recorded locations, ordered for the system
 /// viewer: `primary_path` first, then the `image_paths` alias set
 /// (deduplicated; aliases in path order for determinism).
 pub fn image_open_paths(paths: &Paths, image_id: i64) -> Result<Vec<String>> {
@@ -1294,7 +1291,7 @@ pub fn image_open_paths(paths: &Paths, image_id: i64) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// #285 (gui-design v12.6) — what `open_image` should open:
+/// what `open_image` should open:
 /// [`OpenImageTarget::Original`] — the first recorded location that
 /// exists on disk (primary first, then the aliases; the alias set is
 /// append-only, so a recorded location can be stale); or
@@ -1303,7 +1300,7 @@ pub fn image_open_paths(paths: &Paths, image_id: i64) -> Result<Vec<String>> {
 /// so this is the defensive reservation). `Err` when ≥ 1 location IS
 /// recorded but none exists on disk (moved/deleted, or the volume
 /// holding it is unmounted) — the message names the looked-at paths
-/// for the caller's error toast (#285): a missing original must never
+/// for the caller's error toast: a missing original must never
 /// masquerade as one that opened.
 #[derive(Debug)]
 pub enum OpenImageTarget {
@@ -1322,7 +1319,7 @@ pub fn resolve_open_image_target(paths: &Paths, image_id: i64) -> Result<OpenIma
     }
 }
 
-/// #272 (gui-design v11.1) — the directory containing the image file:
+/// the directory containing the image file:
 /// the parent of `images.primary_path`. Roll imports may be recursive,
 /// so `imports.path` records only the roll root while the image can sit
 /// in a subdirectory — the file manager opens where the file actually
@@ -1354,7 +1351,7 @@ pub fn face_name(person_name: &str, description: Option<&str>, seq: i64) -> Stri
 }
 
 /// Re-derive `faces.name` for every face of a person (after renames / moves).
-/// #210: one UPDATE — the label (§4.7) is pure SQL over the person's name
+/// one UPDATE — the label (§4.7) is pure SQL over the person's name
 /// and the face's own description/seq.
 fn refresh_person_names(con: &Connection, person_id: i64) -> Result<()> {
     con.execute(
@@ -1369,22 +1366,23 @@ fn refresh_person_names(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// §4.27 (#84, #266) — the stale-shell sweep: zero-face `UnknownN`
+/// §4.27 — the stale-shell sweep: zero-face `UnknownN`
 /// persons are leftovers no other code path revisits (assign/merge
 /// deletes the shells it empties itself; reject-moves empty them here),
 /// and a `RejectedN` fully **claimed** — every face assigned away — is
 /// swept the same way (§4.35). Named persons are never swept — an empty
 /// named person is a legitimate future assignment target — and the
-/// legacy `Rejected` (no number) never matches this GLOB: it is retired
-/// by the one-shot split, not swept. #208: the READ path is pure — the
+/// legacy `Rejected` (no number) never matches this GLOB: the split
+/// (split_legacy_rejected_person) handles it, not the sweep. The READ
+/// path is pure — the
 /// sweep rides the writers that can empty a person, so leftovers from
 /// external writers are swept at the next write instead of the next
 /// snapshot.
-/// #281: returns the ids it deleted — the caller's delta must report
+/// returns the ids it deleted — the caller's delta must report
 /// them in `removed` (the GUI drops rows by id; a swept shell would
 /// otherwise linger until the next full refresh).
-/// #409 — release `faces.provisional_person_id` references BEFORE a
-/// person row is deleted: schema v2.0 declares the FK with the default
+/// release `faces.provisional_person_id` references BEFORE a
+/// person row is deleted: the schema declares the FK with the default
 /// NO ACTION, and an emptied `UnknownN` shell is exactly the person its
 /// moved-away faces still name as their Revert target. NULL is the
 /// schema's legal "no Revert target" value — `revert_faces` treats a
@@ -1407,7 +1405,7 @@ fn release_provisional_refs(con: &Connection, ids: &[i64]) -> Result<()> {
 
 fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
     let ids: Vec<i64> = {
-        // #319: the GLOBs are pre-filters — Rejected candidates must
+        // the GLOBs are pre-filters — Rejected candidates must
         // pass the CANONICAL matcher, so a non-family name that merely
         // starts with `Rejected<digit>` (a non-digit tail, an
         // out-of-i64-range number) stays an ordinary named person and
@@ -1432,7 +1430,7 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         // dependent rows (groups/refcrops) cascade with the FK — the
         // schema declares ON DELETE CASCADE and connections set it ON;
         // faces.provisional_person_id has NO ACTION and must be released
-        // first (#409)
+        // first
         release_provisional_refs(con, &ids)?;
         let list = ids_list(&ids);
         con.execute(&format!("DELETE FROM persons WHERE id IN ({list})"), [])?;
@@ -1460,7 +1458,7 @@ fn clear_stale_primary(con: &Connection, person_id: i64) -> Result<()> {
 
 /// §4.5 — machine primary: highest-confidence non-discarded, non-rejected face;
 /// unpin & clear stale/ineligible primaries first (a rejected face must not
-/// stay primary — F3). Mirrors import_roll.assign_missing_primaries.
+/// stay primary ). Mirrors import_roll.assign_missing_primaries.
 fn backfill_primary(con: &Connection, person_id: i64) -> Result<()> {
     clear_stale_primary(con, person_id)?;
     con.execute(
@@ -1480,7 +1478,7 @@ fn backfill_primary(con: &Connection, person_id: i64) -> Result<()> {
 /// §4.6 — refcrops: one top-N group per distinct (person, description).
 /// Pinned rows (`pinned = 1`) are excluded from auto-selection, survive the
 /// rebuild, and their seq slots are skipped by that group's auto rows.
-/// #210 (schema v1.8): the rows are METADATA — the crop and the filename
+/// (schema): the rows are METADATA — the crop and the filename
 /// derive at read from the face — and the rebuild is compare-and-skip: a
 /// recompute whose rows come out identical (a rename, say) writes nothing.
 fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
@@ -1514,7 +1512,7 @@ fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
               WHERE f.person_id = ? AND f.link_status = 'confirmed'
                 AND f.state != 'discarded'
                 AND f.id IS NOT ?
-                AND NOT EXISTS (SELECT 1 FROM person_refcrops pr    -- pins survive (F1)
+                AND NOT EXISTS (SELECT 1 FROM person_refcrops pr    -- pins survive
                                  WHERE pr.face_id = f.id AND pr.pinned = 1)
           ) WHERE rn <= ? ORDER BY rn",
     )?;
@@ -1529,7 +1527,7 @@ fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     // rn-order within each group; skip seq slots held by pins of that
-    // group; a preview-less face cannot become a refcrop (#39) but keeps
+    // group; a preview-less face cannot become a refcrop but keeps
     // its rank slot, so the numbering leaves the same gaps as before
     let mut next: HashMap<String, i64> = HashMap::new();
     let mut want: Vec<(i64, String, i64)> = Vec::new(); // (face_id, group, seq)
@@ -1545,7 +1543,7 @@ fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
         next.insert(group.clone(), seq + 1);
         want.push((face_id, group, seq));
     }
-    // #210: compare-and-skip — identical output means no write at all
+    // compare-and-skip — identical output means no write at all
     let mut have: Vec<(i64, String, i64)> = {
         let mut st = con.prepare(
             "SELECT face_id, description, seq FROM person_refcrops
@@ -1566,8 +1564,8 @@ fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
         "DELETE FROM person_refcrops WHERE person_id = ? AND pinned = 0",
         params![person_id],
     )?;
-    // #228 (B-L2): the INSERT is prepared once — the old loop re-prepared
-    // the same statement per row (inside the writer tx, so minor, but free)
+    // Prepare the INSERT once; the loop reuses it for every row
+    // (inside the writer tx).
     let mut ins = con.prepare(
         "INSERT OR REPLACE INTO person_refcrops
            (person_id, face_id, description, pinned, seq)
@@ -1586,7 +1584,7 @@ fn recompute_person(con: &Connection, person_id: i64, settings: &Settings) -> Re
 
 /// The `IN (...)` placeholder for a NON-EMPTY id slice. Callers must guard
 /// against an empty slice — an empty one would emit `IN ()`, which is
-/// invalid SQL (#249: every current caller guards, this makes the
+/// invalid SQL (every current caller guards, this makes the
 /// contract explicit). The assert fires in test/debug builds so a future
 /// unguarded caller fails loudly and locally, not as a cryptic SQL error
 /// deep in the query.
@@ -1607,7 +1605,7 @@ fn affected_persons(
     }
     if !face_ids.is_empty() {
         let list = ids_list(face_ids);
-        // person_id IS NOT NULL: defensive — since #165 no writer leaves
+        // person_id IS NOT NULL: defensive — since no writer leaves
         // a face unowned (the fix script migrated the historical ones)
         let mut st = con.prepare(&format!(
             "SELECT DISTINCT person_id FROM faces WHERE person_id IS NOT NULL AND id IN ({list})"
@@ -1652,9 +1650,9 @@ fn validate_person_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-// ------------------------------------------------------ status seats (#165)
+// ------------------------------------------------------ status seats
 
-/// #165 / §4.35 — the three system-written status-seat paths. Reserved
+/// §4.35 — the three system-written status-seat paths. Reserved
 /// against user input (validate_group_path); written only by these
 /// helpers, the importer and scripts/fix_status_groups.py.
 const STATUS_SEATS: [&str; 3] = ["New", "Accepted", "Rejected"];
@@ -1666,7 +1664,7 @@ fn is_status_seat(path: &str) -> bool {
 /// §4.35 seat derivation: any provisional face ⇒ `New`, else `Accepted`
 /// (all confirmed — or none left). `Rejected` is never derived: it is
 /// the reject-bin persons' own fixed seat (the `RejectedN` family,
-/// §4.35/#266).
+/// §4.35).
 fn derive_seat(con: &Connection, person_id: i64) -> Result<&'static str> {
     let has_new: bool = con.query_row(
         "SELECT EXISTS(SELECT 1 FROM faces
@@ -1700,7 +1698,7 @@ fn ensure_seat(con: &Connection, person_id: i64) -> Result<()> {
 /// (accept/reject/import). No-op unless ALL of the person's rows are
 /// status seats: filing replaces the seat (§4.18), and a user-given
 /// group is never touched. A reject-bin person's seat is never derived
-/// (§4.35/#266).
+/// (§4.35).
 fn reseat(con: &Connection, person_id: i64) -> Result<()> {
     let exists: bool = con.query_row(
         "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?)",
@@ -1739,7 +1737,7 @@ fn reseat(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// #266/#319 — the CANONICAL `RejectedN` cluster-person matcher:
+/// the CANONICAL `RejectedN` cluster-person matcher:
 /// `Rejected` + all digits (case-insensitive, like the `Unknown*`
 /// rule), with the number in i64 range. Every use of the family goes
 /// through this function — `validate_person_name` (reserved),
@@ -1748,11 +1746,8 @@ fn reseat(con: &Connection, person_id: i64) -> Result<()> {
 /// SQL `GLOB 'Rejected[0-9]*'` pre-filter matches but this does not
 /// (a non-digit tail, an out-of-i64-range number) is an ordinary
 /// NAMED person everywhere: never reserved, never swept, never a
-/// reject bin. (The u32 parse that preceded #319 let
-/// `Rejected4294967296` through validation while the sweep GLOB still
-/// matched it — a zero-face shell would be silently deleted.) The
-/// exact name `Rejected` (no number) is the legacy system person,
-/// handled separately.
+/// reject bin. The exact name `Rejected` (no number) is the legacy
+/// system person, handled separately.
 fn is_rejected_cluster_name(name: &str) -> bool {
     name.to_ascii_lowercase()
         .strip_prefix("rejected")
@@ -1760,7 +1755,7 @@ fn is_rejected_cluster_name(name: &str) -> bool {
         .is_some()
 }
 
-/// #266 — the next collision-free `RejectedN` number: the max of the
+/// the next collision-free `RejectedN` number: the max of the
 /// existing family numbers + 1 (the importer's `UnknownN` numbering
 /// rule — gaps left by swept persons are harmless).
 fn next_rejected_number(tx: &Connection) -> Result<i64> {
@@ -1779,7 +1774,7 @@ fn next_rejected_number(tx: &Connection) -> Result<i64> {
     Ok(max_n + 1)
 }
 
-/// #266 — a fresh `RejectedN` cluster person: state `created`, seat row
+/// a fresh `RejectedN` cluster person: state `created`, seat row
 /// `Rejected` (its one derivation — never re-evaluated, §4.35).
 fn create_rejected_person(tx: &Connection) -> Result<i64> {
     let n = next_rejected_number(tx)?;
@@ -1796,9 +1791,9 @@ fn create_rejected_person(tx: &Connection) -> Result<i64> {
     Ok(id)
 }
 
-/// v2.0 (#399) — the next collision-free `UnknownN` number, mirroring the
+/// The next collision-free `UnknownN` number, mirroring the
 /// importer rule (max numeric `UnknownN` + 1; non-numeric `Unknown…`
-/// names are ignored, #46).
+/// names are ignored).
 fn next_unknown_number(tx: &Connection) -> Result<i64> {
     let mut st = tx.prepare("SELECT name FROM persons WHERE name GLOB 'Unknown[0-9]*'")?;
     let rows: Vec<String> = st
@@ -1815,7 +1810,7 @@ fn next_unknown_number(tx: &Connection) -> Result<i64> {
     Ok(max_n + 1)
 }
 
-/// v2.0 (#399) — a fresh `UnknownN` cluster person for Revert when the
+/// A fresh `UnknownN` cluster person for Revert when the
 /// stored provisional person is gone or soft-deleted. Seeded with the
 /// `New` seat, like the importer's clusters (§4.35).
 fn create_unknown_person(tx: &Connection) -> Result<i64> {
@@ -1833,13 +1828,13 @@ fn create_unknown_person(tx: &Connection) -> Result<i64> {
     Ok(id)
 }
 
-/// #266 — resolve each face's `RejectedN` target: single-linkage greedy
+/// resolve each face's `RejectedN` target: single-linkage greedy
 /// matching (cosine ≥ threshold — the importer's and the §4.9
 /// grouping's same parameter) against the faces of the existing
 /// `RejectedN` persons, then against faces resolved earlier in the same
 /// batch; a face matching nothing — including one with no embedding
-/// (legacy, #41) — starts a fresh `RejectedN`. A non-finite cosine is
-/// no match evidence, like #149's NaN handling. Returns `(face_id,
+/// (legacy) — starts a fresh `RejectedN`. A non-finite cosine is
+/// no match evidence, like the NaN handling. Returns `(face_id,
 /// person_id)` in input order.
 fn resolve_rejected_clusters(
     tx: &Connection,
@@ -1849,7 +1844,7 @@ fn resolve_rejected_clusters(
     // every existing bin with all of its face vectors, one pass
     let mut bins: BTreeMap<i64, Vec<Vec<f32>>> = BTreeMap::new();
     {
-        // #319: the GLOB is a pre-filter — the person name must pass
+        // the GLOB is a pre-filter — the person name must pass
         // the CANONICAL matcher, so a non-family `Rejected<digit>…`
         // shell (non-digit tail / out-of-i64-range) is never a bin.
         let mut st = tx.prepare(
@@ -1872,7 +1867,7 @@ fn resolve_rejected_clusters(
                 continue;
             }
             if blob.len() % 4 != 0 {
-                // #45: a corrupt blob cannot match — treat it as no
+                // a corrupt blob cannot match — treat it as no
                 // vector, never a panic
                 continue;
             }
@@ -1915,9 +1910,9 @@ fn resolve_rejected_clusters(
     Ok(out)
 }
 
-/// #266 — apply the reject move to the resolved targets:
+/// apply the reject move to the resolved targets:
 /// `link_status='rejected'`, set-based seq per `(target,
-/// description_key)` (the #220 gap-proof F5 logic, parameterised per
+/// description_key)` (the gap-proof logic, parameterised per
 /// person), the §4.7 label from the target's name, and the stale
 /// refcrops of the moved faces dropped (rejected faces are
 /// refcrop-ineligible, §4.6).
@@ -1977,14 +1972,14 @@ fn apply_reject_moves(tx: &Connection, assignments: &[(i64, i64)]) -> Result<()>
     Ok(())
 }
 
-/// #266 — the one-shot idempotent fix that retires the legacy single
+/// the one-shot idempotent fix that retires the legacy single
 /// system person `Rejected`: its faces are split into `RejectedN`
 /// clusters by the same resolution (a face not already rejected is
 /// force-rejected — that state was an invariant breach already), the
 /// person row is deleted, and the caller's reseat pass rewrites the
 /// seats. Databases without the person (fresh builds, dev drop-and-
 /// recreate) skip it.
-/// #281: returns what it changed so the caller's delta covers it — the
+/// returns what it changed so the caller's delta covers it — the
 /// deleted legacy id rides `removed`, the `RejectedN` targets that
 /// received its faces join the affected persons, and the moved faces
 /// join the delta's face rows.
@@ -2021,14 +2016,14 @@ fn split_legacy_rejected_person(tx: &Connection, threshold: f64) -> Result<Split
         }
         targets.sort_unstable();
     }
-    release_provisional_refs(tx, &[legacy])?; // #409
+    release_provisional_refs(tx, &[legacy])?;
     tx.execute("DELETE FROM person_groups WHERE person_id = ?1", params![legacy])?;
     tx.execute("DELETE FROM person_refcrops WHERE person_id = ?1", params![legacy])?;
     tx.execute("DELETE FROM persons WHERE id = ?1", params![legacy])?;
     Ok(SplitLegacy { removed: vec![legacy], targets, faces: fids })
 }
 
-/// #165/#266 — writer-owned persons: the legacy system person
+/// writer-owned persons: the legacy system person
 /// `Rejected` and the `RejectedN` cluster family.
 fn is_system_person(con: &Connection, person_id: i64) -> Result<bool> {
     let name: Option<String> = con
@@ -2052,7 +2047,7 @@ fn guard_system_person(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// §4.2/§4.35 (#165, #266) — the reject move: `link_status='rejected'`
+/// §4.2/§4.35 — the reject move: `link_status='rejected'`
 /// plus the re-home onto each face's `RejectedN` cluster person (cluster
 /// resolution per the face's embedding, §4.35; seq/name re-derived per
 /// §4.7), dropping stale pins at those faces (rejected faces are
@@ -2060,14 +2055,14 @@ fn guard_system_person(con: &Connection, person_id: i64) -> Result<()> {
 /// re-rejecting is a no-op. Returns (affected, removed, faces): every
 /// person touched — the pre-move origins AND the `RejectedN` targets,
 /// sorted, so callers only recompute/reseat over that list — plus
-/// (#281) the ids the #266 legacy split deleted (→ the delta's
+/// the ids the legacy split deleted (→ the delta's
 /// `removed`) and the faces it moved (→ the delta's face rows).
 fn reject_and_rehome(
     tx: &Connection,
     face_ids: &[i64],
     threshold: f64,
 ) -> Result<(Vec<i64>, Vec<i64>, Vec<i64>)> {
-    // #266: retire the legacy single bin first (idempotent no-op when
+    // retire the legacy single bin first (idempotent no-op when
     // absent)
     let split = split_legacy_rejected_person(tx, threshold)?;
     let mut affected = affected_persons(tx, face_ids, None)?;
@@ -2139,16 +2134,16 @@ fn seat_branch_doomed(tx: &Connection, branch: &str) -> Result<usize> {
 pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &str) -> Result<Delta> {
     validate_person_name(name)?;
     let name = name.trim().to_string();
-    let group_path = normalize_group_path(group_path); // #42
-    validate_group_path(&group_path)?; // #165: status seats are system-only
+    let group_path = normalize_group_path(group_path);
+    validate_group_path(&group_path)?; // status seats are system-only
     if face_ids.is_empty() {
         bail!("no faces selected");
     }
-    // dedupe: a repeated id must not trip the existence check below (F19)
+    // dedupe: a repeated id must not trip the existence check below
     let mut ids: Vec<i64> = face_ids.to_vec();
     ids.sort_unstable();
     ids.dedup();
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
@@ -2178,13 +2173,13 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
 
     // (target, owns_group): the group field only applies when we rename an
     // UnknownN in place or create the person — merging into an existing
-    // person must not clobber their group path (F2, design §4.1)
+    // person must not clobber their group path (design §4.1)
     let (target, owns_group): (i64, bool) = match tx
         .query_row("SELECT id FROM persons WHERE name = ?", params![name], |r| r.get(0))
         .optional()?
     {
         Some(id) => {
-            // v2.0 (#400/§4.60): an explicit assignment to a soft-deleted
+            // §4.60: an explicit assignment to a soft-deleted
             // person's name resurrects it (a deliberate act, like a claim).
             tx.execute(
                 "UPDATE persons SET state = 'created' WHERE id = ? AND state = 'deleted'",
@@ -2242,16 +2237,15 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
         )?;
     }
 
-    // claim rule (#165 §4.35, replacing the old sticky rule): an
-    // assignment ALWAYS confirms what it touches — including previously
-    // rejected faces (reachable only under Show → Rejected, §4.10), which
-    // it un-rejects and moves. Plain accept never un-rejects (§4.3).
-    // #220 — set-based per (target, description_key) group: one statement
-    // per group instead of the per-face MAX+UPDATE loop (B-M2). The
-    // gap-proof next free number is preserved: base = the group's MAX
-    // before this batch, each face takes base + its ROW_NUMBER in id
-    // order (the old loop walked the same sorted id order) — moving faces
-    // out leaves seq gaps and COUNT+1 could collide (F5, design §4.7).
+    // claim rule (§4.35): an assignment ALWAYS confirms what it
+    // touches — including rejected faces (the status filter's Rejected
+    // view, §4.10), which it un-rejects and moves. Plain accept never
+    // un-rejects (§4.3).
+    // Set-based per (target, description_key) group: one statement
+    // per group instead of a per-face MAX+UPDATE loop. The gap-proof
+    // next free number: base = the group's MAX before this batch, each
+    // face takes base + its ROW_NUMBER in id order — moving faces out
+    // leaves seq gaps and COUNT+1 could collide (design §4.7).
     let sel_list = ids_list(&ids);
     tx.execute(
         &format!("UPDATE faces SET link_status = 'confirmed'
@@ -2260,8 +2254,8 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
     )?;
     let mut by_key: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     {
-        // NULL-owned faces join the batch too (the old Option loop moved
-        // them; `person_id != target` alone would drop NULLs from the SQL)
+        // NULL-owned faces join the batch too: `person_id != target`
+        // alone would drop NULLs from the SQL
         let mut st = tx.prepare(&format!(
             "SELECT id, description_key FROM faces
               WHERE id IN ({sel_list})
@@ -2296,9 +2290,9 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
 
     refresh_person_names(&tx, target)?;
     // §4.1/§4.13 housekeeping: a person left with zero faces by this move is
-    // a stale shell — delete it (groups/refcrops with it, #46) so merges and
+    // a stale shell — delete it (groups/refcrops with it) so merges and
     // whole-group moves don't leave the old person behind in the tree.
-    // #220 — the per-pid COUNT loop is one IN-cluster fetch (B-M4) plus
+    // the per-pid COUNT loop is one IN-cluster fetch plus
     // one statement per deletion target-set.
     let mut removed: Vec<i64> = Vec::new();
     if !old_persons.is_empty() {
@@ -2306,7 +2300,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
         pids.sort();
         let p_list = ids_list(&pids);
         // §4.35: writer-owned persons are never deleted here — the
-        // legacy `Rejected` is retired by the split, and an emptied
+        // legacy `Rejected` is handled by the split, and an emptied
         // `RejectedN` is swept by §4.27, not deleted by a merge
         let sys: HashSet<i64> = {
             let mut st = tx.prepare(&format!(
@@ -2316,7 +2310,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             st.query_map([], |r| r.get::<_, i64>(0))?
                 .collect::<std::result::Result<HashSet<_>, _>>()?
         };
-        // #46: delete dependents explicitly instead of trusting the FK
+        // delete dependents explicitly instead of trusting the FK
         // cascade — a connection opened without foreign_keys=ON would
         // otherwise orphan these rows
         let mut st = tx.prepare(&format!(
@@ -2332,7 +2326,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             }
         }
         if !removed.is_empty() {
-            release_provisional_refs(&tx, &removed)?; // #409
+            release_provisional_refs(&tx, &removed)?;
             let r_list = ids_list(&removed);
             tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
             tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;
@@ -2351,16 +2345,16 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
         recompute_person(&tx, *pid, &settings)?;
         reseat(&tx, *pid)?; // §4.35: seat-holders re-derive; filed/system no-op
     }
-    // #281: the sweep's deletions ride `removed` too — a `RejectedN`
+    // the sweep's deletions ride `removed` too — a `RejectedN`
     // emptied by this move (un-rejecting its faces via the claim rule)
     // is deleted by the sweep, not the inline path, and the GUI must
     // drop the row instead of keeping a stale shell
-    let swept = sweep_stale_shells(&tx)?; // §4.27: sweep rides the writers (#208)
+    let swept = sweep_stale_shells(&tx)?; // §4.27: sweep rides the writers
     removed.extend(swept);
     removed.sort_unstable();
     removed.dedup();
     tx.commit()?;
-    // #219 — affected = old owners + target; the target's faces are
+    // affected = old owners + target; the target's faces are
     // re-named by refresh_person_names (person_face_ids), the moved faces
     // are the selected ids; removed = old owners emptied by the move.
     delta_after(
@@ -2375,11 +2369,11 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
     )
 }
 
-/// §4.2/§4.3 (#165/#266) — set the face verdict. `rejected` RE-HOMES
+/// §4.2/§4.3 — set the face verdict. `rejected` RE-HOMES
 /// every face into its `RejectedN` cluster person in the same
 /// transaction (cluster resolution per the face's embedding; seq/name
 /// re-derived per §4.7, §4.35); `confirmed` NEVER un-rejects — rejected
-/// faces are skipped: the claim rule (#165) makes an assignment the only
+/// faces are skipped: the claim rule makes an assignment the only
 /// exit from `rejected`.
 pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<Delta> {
     if !matches!(status, "confirmed" | "rejected") {
@@ -2388,12 +2382,12 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
     if face_ids.is_empty() {
         bail!("no faces selected");
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
     let tx = con.transaction()?;
-    // #281: (affected, removed, faces) — a reject re-homes faces and may
+    // (affected, removed, faces) — a reject re-homes faces and may
     // retire the legacy `Rejected` bin: its targets join the affected
     // persons, its deleted id and moved faces ride the delta.
     let (affected, mut removed, extra_faces) = if status == "rejected" {
@@ -2415,13 +2409,13 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
         recompute_person(&tx, *pid, &settings)?;
         reseat(&tx, *pid)?; // §4.35: e.g. `UnknownN` New → Accepted
     }
-    // #281: the sweep's deletions ride `removed` — the GUI drops the
+    // the sweep's deletions ride `removed` — the GUI drops the
     // rows instead of keeping stale shells until the next full refresh
-    removed.extend(sweep_stale_shells(&tx)?); // §4.27: sweep rides the writers (#208)
+    removed.extend(sweep_stale_shells(&tx)?); // §4.27: sweep rides the writers
     removed.sort_unstable();
     removed.dedup();
     tx.commit()?;
-    // #219 — affected = face owners (+ `Rejected` on a reject); the faces
+    // affected = face owners (+ `Rejected` on a reject); the faces
     // whose status/person changed are `face_ids` (plus the legacy
     // split's moved faces); names are untouched by accept/reject so no
     // person's full face set needs re-fetching.
@@ -2430,7 +2424,7 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
     delta_after(paths, &con, v1, &affected, &[], &all_faces, &[], removed)
 }
 
-/// v2.0 (#397, gui-design §4.58) — Delete: the reject half (re-home onto
+/// gui-design §4.58 — Delete: the reject half (re-home onto
 /// the face's `RejectedN`, so the §4.35 invariant holds) plus the
 /// permanent `state='discarded'` flag. Discarded faces are excluded from
 /// every read path and are never un-discarded; re-import consumes their
@@ -2442,7 +2436,7 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     let mut ids: Vec<i64> = face_ids.to_vec();
     ids.sort_unstable();
     ids.dedup();
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
@@ -2476,7 +2470,7 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
         recompute_person(&tx, *pid, &settings)?;
         reseat(&tx, *pid)?;
     }
-    // #407 (§4.27 rule 27): the sweep rides EVERY writer that can empty a
+    // (§4.27 rule 27): the sweep rides EVERY writer that can empty a
     // person — discarding a shell's last face leaves an UnknownN/RejectedN
     // behind otherwise, swept only by the next assign/reject write
     removed.extend(sweep_stale_shells(&tx)?);
@@ -2493,7 +2487,7 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
 /// `link_status`, `provisional_person_id` and `description_key`.
 type RevertRow = (i64, Option<i64>, String, Option<i64>, String);
 
-/// v2.0 (#399, gui-design §4.59) — Revert: restore
+/// gui-design §4.59 — Revert: restore
 /// `person_id = provisional_person_id` and `link_status = 'provisional'`.
 /// Single-level; `provisional_person_id` is never rewritten. A NULL
 /// provisional is an informed no-op; a provisional person that vanished
@@ -2505,7 +2499,7 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     let mut ids: Vec<i64> = face_ids.to_vec();
     ids.sort_unstable();
     ids.dedup();
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
@@ -2616,10 +2610,10 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
             reseat(&tx, *pid)?;
         }
     }
-    // #407 (§4.27 rule 27): the sweep rides EVERY writer that can empty a
+    // (§4.27 rule 27): the sweep rides EVERY writer that can empty a
     // person — a revert moving a shell's last face away leaves the
     // UnknownN/RejectedN behind otherwise. Idempotent and cheap; runs
-    // even on an all-no-op revert (the sweep catches pre-#407 leftovers).
+    // even on an all-no-op revert (the sweep catches pre- leftovers).
     let swept = sweep_stale_shells(&tx)?;
     tx.commit()?;
     let affected_vec: Vec<i64> = affected.into_iter().collect();
@@ -2636,15 +2630,13 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     )
 }
 
-/// #122/#183 — image display rotation, set-based (#283 N4): the images
-/// UPDATE and the faces cascade are ONE statement each for the whole id
-/// set (the old per-image loop was 3 statements × N), and a missing
+/// image display rotation, set-based: the images UPDATE and the faces
+/// cascade are ONE statement each for the whole id set, and a missing
 /// image rolls the whole batch back (matched rows < ids ⇒ bail before
-/// the commit — same contract as the old loop). `d` is normalised to
-/// 0..359 in Rust; both columns are non-negative, so `(x + d) % 360`
-/// in SQL keeps the 0..359 range exactly like the old Rust-side
-/// `(cur + d) % 360`. Returns the delta's face ids read INSIDE the
-/// transaction (#281): the faces UPDATE is image-scoped, so a face
+/// the commit). `d` is normalised to 0..359 in Rust; both columns are
+/// non-negative, so `(x + d) % 360` in SQL keeps the 0..359 range
+/// exactly. Returns the delta's face ids read INSIDE the
+/// transaction: the faces UPDATE is image-scoped, so a face
 /// added between a pre-tx read and the commit would be rotated but
 /// missing from the delta — the in-tx read cannot drift from what the
 /// UPDATE touched.
@@ -2679,25 +2671,25 @@ fn rotate_images_tx(
 }
 
 pub fn rotate_image(paths: &Paths, image_id: i64, delta: i64) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // #283 N4: the single-image rotation is the batch with one id —
+    // N4: the single-image rotation is the batch with one id —
     // same set-based shape (one statement per table), same
     // not-found refusal
     let face_ids = rotate_images_tx(&tx, &[image_id], delta)?;
     tx.commit()?;
-    // #219 — the image row and every face on it change rotation; no
+    // the image row and every face on it change rotation; no
     // person rows are affected.
     delta_after(paths, &con, v1, &[], &[], &face_ids, &[image_id], Vec::new())
 }
 
-/// #209 — batch display rotation: N images in ONE transaction behind one
+/// batch display rotation: N images in ONE transaction behind one
 /// IPC call (the GUI rotates a whole thumbnail scope at once) — same
 /// per-image semantics as `rotate_image`, incl. the crop cascade. A
-/// repeated id rotates once; a missing image rolls the whole batch back
-/// (the old per-image loop applied the prefix before failing).
+/// repeated id rotates once; a missing image rolls the whole batch
+/// back.
 pub fn rotate_images(paths: &Paths, image_ids: &[i64], delta: i64) -> Result<Delta> {
     let mut ids: Vec<i64> = image_ids.to_vec();
     ids.sort_unstable();
@@ -2705,33 +2697,33 @@ pub fn rotate_images(paths: &Paths, image_ids: &[i64], delta: i64) -> Result<Del
     if ids.is_empty() {
         bail!("no images selected");
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
     let face_ids = rotate_images_tx(&tx, &ids, delta)?;
     tx.commit()?;
-    // #219 — the image rows and every face on them change rotation; no
+    // the image rows and every face on them change rotation; no
     // person rows are affected.
     delta_after(paths, &con, v1, &[], &[], &face_ids, &ids, Vec::new())
 }
 
-/// #122/#183 — face-crop display rotation (server state): the per-crop
+/// face-crop display rotation (server state): the per-crop
 /// correction — independent of the full-image rotation in the CONVERSE
 /// direction only (rotating the image cascades to its crops, this never
 /// touches the image); same ±90 quarter-turn contract as `rotate_image`.
 pub fn rotate_face(paths: &Paths, face_id: i64, delta: i64) -> Result<Delta> {
     let d = delta.rem_euclid(360);
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
-    // #249 — the read+write must be ONE transaction. The old bare
+    // the read+write must be ONE transaction. The old bare
     // query_row + execute left a lost-update window: a concurrent importer
     // write landing between the read and the update was silently
     // overwritten (the `rotation` column is the geometric key the importer
     // lands harvested angles in). A deferred tx that reads then writes
     // fails with SQLITE_BUSY on a stale snapshot instead of overwriting it
-    // — the same guarantee `rotate_image` / `rotate_image_tx` already had.
+    // the same guarantee `rotate_image` / `rotate_image_tx` already had.
     let tx = con.transaction()?;
     let cur: i64 = tx
         .query_row("SELECT rotation FROM faces WHERE id = ?", params![face_id], |r| r.get(0))
@@ -2739,7 +2731,7 @@ pub fn rotate_face(paths: &Paths, face_id: i64, delta: i64) -> Result<Delta> {
     let next = (cur + d) % 360;
     tx.execute("UPDATE faces SET rotation = ? WHERE id = ?", params![next, face_id])?;
     tx.commit()?;
-    // #219 — only this face's crop rotation changes.
+    // only this face's crop rotation changes.
     delta_after(paths, &con, v1, &[], &[], &[face_id], &[], Vec::new())
 }
 
@@ -2747,7 +2739,7 @@ pub fn rotate_face(paths: &Paths, face_id: i64, delta: i64) -> Result<Delta> {
 /// transaction: records the normalised description, re-assigns seq within
 /// the NEW (person, description) group and re-derives the label. Returns
 /// the owning person when the face actually moved groups (the caller
-/// re-derives their state once per person, not per face — #209).
+/// re-derives their state once per person, not per face).
 fn set_face_description_tx(
     tx: &Connection,
     face_id: i64,
@@ -2763,7 +2755,7 @@ fn set_face_description_tx(
     }
     let Some(person_id) = person_id else {
         // unowned face (removed person, §4.13): just record the tags
-        // (description_key mirrors description — v1.9, #220)
+        // (description_key mirrors description )
         tx.execute(
             "UPDATE faces SET description = ?, description_key = ? WHERE id = ?",
             params![desc, desc.clone().unwrap_or_default(), face_id],
@@ -2771,7 +2763,7 @@ fn set_face_description_tx(
         return Ok(None);
     };
     // next free seq of the new group, counting the OTHER faces only (§4.7)
-    // — keyed on description_key so the composite index serves it (v1.9)
+    // keyed on description_key so the composite index serves it
     let key = desc.clone().unwrap_or_default();
     let seq: i64 = tx.query_row(
         "SELECT COALESCE(MAX(seq), 0) + 1 FROM faces
@@ -2796,7 +2788,7 @@ fn set_face_description_tx(
 /// (person, description) group, re-derive the label, and rebuild the
 /// person's refcrops — the face has changed appearance group (§4.6).
 pub fn set_face_description(paths: &Paths, face_id: i64, raw: &str) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
@@ -2806,26 +2798,26 @@ pub fn set_face_description(paths: &Paths, face_id: i64, raw: &str) -> Result<De
         recompute_person(&tx, person_id, &settings)?;
     }
     tx.commit()?;
-    // #219 — this face's description/seq/label changed; its owner's
+    // this face's description/seq/label changed; its owner's
     // primary may have been re-derived by recompute_person.
     let person_ids: Vec<i64> = owner.into_iter().collect();
     delta_after(paths, &con, v1, &person_ids, &[], &[face_id], &[], Vec::new())
 }
 
-/// #209 — batch description write behind one IPC call: one transaction,
+/// batch description write behind one IPC call: one transaction,
 /// faces processed in CALL ORDER (each takes the next seq of the shared
 /// new group exactly as the sequential single calls did), and each
 /// owner's derived state recomputed once at the end instead of per face.
 pub fn set_face_descriptions(paths: &Paths, face_ids: &[i64], raw: &str) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
     let tx = con.transaction()?;
     let desc = normalize_description(raw);
     let mut touched: Vec<i64> = Vec::new();
-    // #252: O(1) membership — the old `touched.contains` was O(n) per face
-    // over the whole batch (O(n²) on a large --all description write)
+    // O(1) membership: the HashSet keeps dedup O(1) per face over the
+    // whole batch (a large --all description write touches many)
     let mut touched_set: HashSet<i64> = HashSet::new();
     for face_id in face_ids {
         if let Some(pid) = set_face_description_tx(&tx, *face_id, &desc)?
@@ -2837,14 +2829,14 @@ pub fn set_face_descriptions(paths: &Paths, face_ids: &[i64], raw: &str) -> Resu
         recompute_person(&tx, *pid, &settings)?;
     }
     tx.commit()?;
-    // #219 — the described faces changed; each touched owner's primary may
+    // the described faces changed; each touched owner's primary may
     // have been re-derived (names are untouched — no refresh_person_names).
     delta_after(paths, &con, v1, &touched, &[], face_ids, &[], Vec::new())
 }
 
 /// §4.5 — user-pinned primary face.
 pub fn set_primary_face(paths: &Paths, person_id: i64, face_id: i64) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let settings = get_settings(paths)?;
@@ -2866,13 +2858,13 @@ pub fn set_primary_face(paths: &Paths, person_id: i64, face_id: i64) -> Result<D
     )?;
     recompute_person(&tx, person_id, &settings)?;
     tx.commit()?;
-    // #219 — only the person row (primary pointer) changed.
+    // only the person row (primary pointer) changed.
     delta_after(paths, &con, v1, &[person_id], &[], &[], &[], Vec::new())
 }
 
 pub fn set_person_name(paths: &Paths, person_id: i64, name: &str) -> Result<Delta> {
     validate_person_name(name)?;
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
@@ -2896,21 +2888,20 @@ pub fn set_person_name(paths: &Paths, person_id: i64, name: &str) -> Result<Delt
         bail!("'{old_name}' is writer-owned (the RejectedN cluster family, #266) and cannot be renamed");
     }
     tx.execute("UPDATE persons SET name = ? WHERE id = ?", params![name.trim(), person_id])?;
-    // (#165): the retired `Unknown` group rows are gone since v1.7 — a
-    // rename keeps the person's rows exactly as they are (status seat or
-    // real path, #153)
+    // A rename keeps the person's rows exactly as they are (status
+    // seat or real path)
     refresh_person_names(&tx, person_id)?;
-    // #43 + #210: refcrop filenames/crops derive at read from the face,
+    // + refcrop filenames/crops derive at read from the face,
     // so a rename needs no rebuild — the recompute below is a no-op
     // (compare-and-skip) and stays for symmetry with assign_person
     recompute_person(&tx, person_id, &get_settings(paths)?)?;
     tx.commit()?;
-    // #219 — the person row changed and ALL its faces were re-named by
+    // the person row changed and ALL its faces were re-named by
     // refresh_person_names (person_face_ids).
     delta_after(paths, &con, v1, &[person_id], &[person_id], &[], &[], Vec::new())
 }
 
-/// #42 — normalise a group path on the write side: trim each segment and
+/// normalise a group path on the write side: trim each segment and
 /// drop empty ones; the empty result means ungrouped (no person_groups row).
 /// Without this, 'a | b' and 'a||b' would render as distinct, partly-empty
 /// tree branches depending on where they were typed.
@@ -2924,8 +2915,8 @@ fn normalize_group_path(path: &str) -> String {
 
 pub fn set_person_group(paths: &Paths, person_id: i64, path: &str) -> Result<Delta> {
     let path = normalize_group_path(path);
-    validate_group_path(&path)?; // #165: status seats are system-only
-    // #219 — the stamp before the write, for drift detection.
+    validate_group_path(&path)?; // status seats are system-only
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
@@ -2946,18 +2937,18 @@ pub fn set_person_group(paths: &Paths, person_id: i64, path: &str) -> Result<Del
         params![person_id, final_path],
     )?;
     tx.commit()?;
-    // #219 — only the person row (groups) changed.
+    // only the person row (groups) changed.
     delta_after(paths, &con, v1, &[person_id], &[], &[], &[], Vec::new())
 }
 
-/// §4.16 (#50/#165) — group paths are normalised (#42) and six segments
-/// are RESERVED: `Ungrouped` (the retired pseudo-group), `Unknown` (the
-/// retired group value), the three status seats `New`, `Accepted`,
+/// §4.16 — group paths are normalised and six segments
+/// are RESERVED: `Ungrouped`, `Unknown`, the three status seats `New`,
+/// `Accepted`,
 /// `Rejected` (§4.35: system-written — no typed path, dialog or drop may
 /// produce them; their branches carry no menu and accept no drops) and
-/// `Deleted` (#404: the derived §4.60 seat, which is not a group path).
+/// `Deleted` (the derived §4.60 seat, which is not a group path).
 fn validate_group_path(path: &str) -> Result<()> {
-    // #404 (§4.35/§4.60): `Deleted` is a reserved segment too — the
+    // (§4.35/§4.60): `Deleted` is a reserved segment too — the
     // derived seat is not a group path, so no person_group row may
     // spell it.
     const RESERVED: [&str; 6] =
@@ -2973,12 +2964,12 @@ fn validate_group_path(path: &str) -> Result<()> {
 /// `%`/`_`). Character-based, so multi-byte segments are safe.
 const BRANCH_OF: &str = "(path = ?1 OR (substr(path, 1, length(?1) + 1) = ?1 || '|'))";
 
-/// §4.16 (#50) — rename/move a group branch: rewrite the path prefix of
+/// §4.16 — rename/move a group branch: rewrite the path prefix of
 /// every person whose group path is inside the branch (the branch itself
 /// or any sub-branch). `new_path` empty ⇒ the whole subtree drops to
 /// Ungrouped (rows deleted). A branch cannot be moved inside itself.
 /// Membership only — faces, names, statuses, primaries untouched.
-/// #193 (§4.16): a clash with an existing branch is a MERGE, never an
+/// (§4.16): a clash with an existing branch is a MERGE, never an
 /// error — a person in both the source (branch or sub-branch) and the
 /// destination path would duplicate their `(person_id, path)` key under
 /// the rewrite; the clashing source rows are dropped (the person keeps
@@ -2997,7 +2988,7 @@ pub fn rename_group(paths: &Paths, old_path: &str, new_path: &str) -> Result<Del
     if new == old || new.starts_with(&format!("{old}|")) {
         bail!("a branch cannot be moved inside itself");
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     // every person in the branch has their group path rewritten.
@@ -3009,7 +3000,7 @@ pub fn rename_group(paths: &Paths, old_path: &str, new_path: &str) -> Result<Del
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
     let tx = con.transaction()?;
-    // The emptiness check runs BEFORE the rewrite (#193): an all-clashing
+    // The emptiness check runs BEFORE the rewrite: an all-clashing
     // branch loses every row in the merge and rewrites none — still a
     // successful rename, never “no persons in that group”.
     let before: i64 = tx.query_row(
@@ -3029,7 +3020,7 @@ pub fn rename_group(paths: &Paths, old_path: &str, new_path: &str) -> Result<Del
             params![old],
         )?;
     } else {
-        // #193: drop the clashing source rows first — the person keeps the
+        // drop the clashing source rows first — the person keeps the
         // single destination row — then rewrite the rest (the destination
         // rows are never in the old branch: `new` is neither `old` nor
         // inside/outside a prefix of it, so the EXISTS is stable while the
@@ -3057,11 +3048,11 @@ pub fn rename_group(paths: &Paths, old_path: &str, new_path: &str) -> Result<Del
         )?;
     }
     tx.commit()?;
-    // #219 — the persons in the branch have new group paths (person rows).
+    // the persons in the branch have new group paths (person rows).
     delta_after(paths, &con, v1, &affected, &[], &[], &[], Vec::new())
 }
 
-/// §4.16 (#50/#165) — delete a group branch: the `person_groups` rows of
+/// §4.16 — delete a group branch: the `person_groups` rows of
 /// the whole subtree go away; persons left without any row fall to their
 /// status seat (§4.35 — seated before the rows drop). Structure below
 /// the branch is not preserved — re-group via move/rename. Faces, names,
@@ -3075,7 +3066,7 @@ pub fn delete_group(paths: &Paths, path: &str) -> Result<Delta> {
     if is_status_seat(&path) {
         bail!("status branches are system furniture (#165, §4.35) — delete is refused");
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     // every person in the branch has their group path rewritten/dropped.
@@ -3096,15 +3087,15 @@ pub fn delete_group(paths: &Paths, path: &str) -> Result<Delta> {
         bail!("no persons in that group");
     }
     tx.commit()?;
-    // #219 — the persons in the branch have new group paths (person rows).
+    // the persons in the branch have new group paths (person rows).
     delta_after(paths, &con, v1, &affected, &[], &[], &[], Vec::new())
 }
 
-/// §4.16 (#50/#165) — move persons to a (possibly new) group: each
+/// §4.16 — move persons to a (possibly new) group: each
 /// person's group path is replaced with the target; empty ⇒ the person
 /// falls to their status seat (§4.35). Works for any persons, wherever
 /// they live (rows in the status branches included — writer-owned
-/// persons are refused, §4.35/#266). Faces, names, statuses, primaries untouched.
+/// persons are refused, §4.35). Faces, names, statuses, primaries untouched.
 pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> Result<Delta> {
     let ids: HashSet<i64> = person_ids.iter().copied().collect();
     if ids.is_empty() {
@@ -3113,12 +3104,12 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
     let id_list: Vec<i64> = ids.iter().copied().collect();
     let path = normalize_group_path(group);
     validate_group_path(&path)?;
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // #220 — the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch (B-M4): the guard reads the name from the same
+    // the per-pid existence COUNT + system-person guard is one
+    // IN-cluster fetch: the guard reads the name from the same
     // rows, so it needs no extra query.
     let list = ids_list(&id_list);
     let present: Vec<(i64, String)> = {
@@ -3136,9 +3127,9 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
     if moved == 0 {
         bail!("none of the selected persons exist any more");
     }
-    // #283 (N4): the common case (a real target path) is TWO set-based
-    // statements for the whole selection (the old per-pid loop was 2×N);
-    // insert-first: the final row lands before the old rows drop — §4.35
+    // the common case (a real target path) is TWO set-based
+    // statements for the whole selection; insert-first: the final row
+    // lands before the old rows drop — §4.35
     if !path.is_empty() {
         tx.execute(
             &format!(
@@ -3169,11 +3160,11 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
         }
     }
     tx.commit()?;
-    // #219 — the moved persons have new group paths (person rows).
+    // the moved persons have new group paths (person rows).
     delta_after(paths, &con, v1, &id_list, &[], &[], &[], Vec::new())
 }
 
-/// §4.16 (#157, v3.59/#165) — tree D&D move for the §9 multi-row world:
+/// §4.16 (,) — tree D&D move for the §9 multi-row world:
 /// **one membership re-homes**. Dropping a person row from placement
 /// `from` onto branch `to` removes the `from` row (when the person has
 /// it — every placement is one stored row) and files the person into
@@ -3182,9 +3173,9 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
 /// present). **Filing drops the person's status seat** (§4.35/§4.18:
 /// filing replaces the seat). A person dragged from a branch they are
 /// not in (another member of the dragged selection) is simply filed into
-/// `to`. `to = ""` removes only the dragged membership — when it was the
-/// last, the person falls to their status seat (§4.35; the Ungrouped
-/// drop target is retired, #165). `from = to` is a no-op: the person is
+/// `to`. `to = ""` removes only the dragged membership — when it was
+/// the last, the person falls to their status seat (§4.35). `from = to`
+/// is a no-op: the person is
 /// already rendered under the target.
 pub fn move_persons_between_groups(
     paths: &Paths,
@@ -3202,12 +3193,12 @@ pub fn move_persons_between_groups(
     if !to.is_empty() {
         validate_group_path(&to)?;
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // #220 — the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch (B-M4): the guard reads the name from the same
+    // the per-pid existence COUNT + system-person guard is one
+    // IN-cluster fetch: the guard reads the name from the same
     // rows, so it needs no extra query.
     let list = ids_list(&id_list);
     let present: Vec<(i64, String)> = {
@@ -3225,8 +3216,8 @@ pub fn move_persons_between_groups(
     if moved == 0 {
         bail!("none of the selected persons exist any more");
     }
-    // #283 (N4): set-based — one statement per shape over the whole
-    // selection (the old loop was 2–3 statements per person)
+    // set-based — one statement per shape over the whole
+    // selection
     if from != to {
         tx.execute(
             &format!(
@@ -3274,23 +3265,23 @@ pub fn move_persons_between_groups(
         )?;
     }
     tx.commit()?;
-    // #219 — the moved persons have new group paths (person rows).
+    // the moved persons have new group paths (person rows).
     delta_after(paths, &con, v1, &id_list, &[], &[], &[], Vec::new())
 }
 
 pub fn set_person_note(paths: &Paths, person_id: i64, note: &str) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let con = connect(paths)?;
     con.execute(
         "UPDATE persons SET note = ? WHERE id = ?",
         params![if note.trim().is_empty() { None } else { Some(note.trim()) }, person_id],
     )?;
-    // #219 — only the person row (note) changed.
+    // only the person row (note) changed.
     delta_after(paths, &con, v1, &[person_id], &[], &[], &[], Vec::new())
 }
 
-/// v2.0 (#400, gui-design §4.13/§4.60) — remove unwanted persons SOFTLY:
+/// gui-design §4.13/§4.60 — remove unwanted persons SOFTLY:
 /// each row becomes `persons.state='deleted'`; its faces stay linked (not
 /// re-homed, rejected or discarded) and its `person_groups`/`person_refcrops`
 /// rows survive for an undelete. The snapshot hides the person's faces and
@@ -3302,7 +3293,7 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     if ids.is_empty() {
         bail!("no persons selected");
     }
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
@@ -3342,9 +3333,9 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
 }
 
 /// §4.6 — manually promote a confirmed face into refcrops (survives rebuilds).
-/// #210: the row is metadata only — crop and filename derive at read.
+/// the row is metadata only — crop and filename derive at read.
 pub fn add_refcrop(paths: &Paths, person_id: i64, face_id: i64) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
@@ -3396,7 +3387,7 @@ pub fn add_refcrop(paths: &Paths, person_id: i64, face_id: i64) -> Result<Delta>
                 |r| r.get(0),
             )?;
             // §4.6 invariant: a crop-less face cannot become a refcrop
-            // (the crop itself derives at read — schema v1.8)
+            // (the crop itself derives at read — schema)
             preview.context("face has no preview")?;
             tx.execute(
                 "INSERT INTO person_refcrops (person_id, face_id, description, pinned, seq)
@@ -3406,21 +3397,21 @@ pub fn add_refcrop(paths: &Paths, person_id: i64, face_id: i64) -> Result<Delta>
         }
     }
     tx.commit()?;
-    // #219 — only person_refcrops changed (metadata, not in the
+    // only person_refcrops changed (metadata, not in the
     // snapshot); the frontend tracks refcrops via refcropEpoch. The delta
     // carries the new stamp only.
     delta_after(paths, &con, v1, &[], &[], &[], &[], Vec::new())
 }
 
 pub fn remove_refcrop(paths: &Paths, person_id: i64, face_id: i64) -> Result<Delta> {
-    // #219 — the stamp before the write, for drift detection.
+    // the stamp before the write, for drift detection.
     let v1 = data_version(paths)?;
     let con = connect(paths)?;
     con.execute(
         "DELETE FROM person_refcrops WHERE person_id = ? AND face_id = ?",
         params![person_id, face_id],
     )?;
-    // #219 — only person_refcrops changed (metadata, not in the
+    // only person_refcrops changed (metadata, not in the
     // snapshot); the delta carries the new stamp only.
     delta_after(paths, &con, v1, &[], &[], &[], &[], Vec::new())
 }
@@ -3439,7 +3430,7 @@ fn l2_vectors(con: &Connection, face_ids: &[i64]) -> Result<Vec<Vec<f32>>> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut map: HashMap<i64, Vec<f32>> = HashMap::new();
     for (fid, blob) in rows {
-        // #45/#320: a blob whose length is not a multiple of 4 is
+        // a blob whose length is not a multiple of 4 is
         // corrupt — as_chunks::<4> would silently drop the trailing
         // bytes and every subsequent similarity from that face would
         // be wrong. Treat it like the bin case in
@@ -3483,7 +3474,7 @@ pub struct AppearanceGroup {
     pub clusters: Vec<Vec<ClusterFace>>,
 }
 
-/// #211 — display-side cluster cache. Key: (db path, person, threshold
+/// display-side cluster cache. Key: (db path, person, threshold
 /// bits); value: (fingerprint of the input rows, clusters, hits served
 /// since the last compute). The fingerprint covers exactly the rows the
 /// clustering consumes (membership, id, confidence, primary flag,
@@ -3492,14 +3483,14 @@ pub struct AppearanceGroup {
 /// (e.g. a provisional→confirmed verdict) hits. Bounded crudely by
 /// clearing — the GUI only ever asks for the anchored person's clusters;
 /// the map is a per-process working set, not a store.
-/// cache key: (database path, person id, threshold bits) — the #211
+/// cache key: (database path, person id, threshold bits) — the
 /// fingerprint lives in the value, not the key
 type ClusterKey = (PathBuf, i64, u64);
 /// cache value: (fingerprint, groups, hit count)
 type ClusterValue = (String, Vec<AppearanceGroup>, usize);
 
 struct ClusterCache {
-    /// #249 — recency order: front = most-recently-used, back = evicted
+    /// recency order: front = most-recently-used, back = evicted
     /// first. The old full-clear on the 257th distinct key degenerated to
     /// recompute-every-time once more than 256 persons were browsed; the
     /// LRU keeps the hot set.
@@ -3548,7 +3539,7 @@ mod cluster_cache_tests {
         (format!("{i}"), Vec::new(), 0)
     }
 
-    /// #249 — a full cache evicts the coldest entry, not everything: a
+    /// a full cache evicts the coldest entry, not everything: a
     /// recently-touched entry survives, a never-touched one goes.
     #[test]
     fn evicts_cold_not_hot() {
@@ -3567,7 +3558,7 @@ mod cluster_cache_tests {
         assert!(c.map.contains_key(&key(999)), "new entry present");
     }
 
-    /// #249 — a recompute of an existing key (stale fingerprint) replaces
+    /// a recompute of an existing key (stale fingerprint) replaces
     /// the value and promotes it, without adding a duplicate order entry.
     #[test]
     fn recompute_promotes_not_duplicates() {
@@ -3579,7 +3570,7 @@ mod cluster_cache_tests {
     }
 }
 
-/// #318 — poison recovery like `pool_lock` (see there); the cache is
+/// poison recovery like `pool_lock` (see there); the cache is
 /// disposable, so a recovered guard can only serve a stale-but-valid
 /// cache, never a brick.
 fn cluster_lock() -> Result<std::sync::MutexGuard<'static, Option<ClusterCache>>> {
@@ -3605,7 +3596,7 @@ fn cluster_fingerprint(rows: &[(i64, f64, bool, String)]) -> String {
     out
 }
 
-/// #211 — introspection for the tests: how often the cached clusters for
+/// introspection for the tests: how often the cached clusters for
 /// (person, threshold) have been served since the last (re)compute.
 #[doc(hidden)]
 pub fn cluster_cache_hits(paths: &Paths, person_id: i64, threshold: f64) -> usize {
@@ -3621,16 +3612,16 @@ pub fn cluster_cache_hits(paths: &Paths, person_id: i64, threshold: f64) -> usiz
 /// §4.9 — display-side grouping of one person's faces: partitioned by
 /// appearance (distinct description), then single-linkage around the
 /// primary face *within* each appearance. Rejected/discarded excluded.
-/// #211: results are cached per (person, threshold) behind the input
+/// results are cached per (person, threshold) behind the input
 /// fingerprint above.
 pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Result<Vec<AppearanceGroup>> {
     let con = connect(paths)?;
     let faces: Vec<(i64, f64, bool, String)> = {
         let mut st = con.prepare(
-            // NULL-safe (#80): persons.primary_face_id is nullable — a
+            // NULL-safe: persons.primary_face_id is nullable — a
             // freshly imported/harvested person, or one whose faces are all
             // rejected — and `id = NULL` is NULL, not 0, which broke
-            // r.get::<_, i64>.  coalesce keeps 1/0 semantics.
+            // r.get::<_, i64>. coalesce keeps 1/0 semantics.
             "SELECT id, confidence, COALESCE(id = (SELECT primary_face_id FROM persons WHERE id = ?), 0) AS is_primary,
                     COALESCE(description, '')
                FROM faces
@@ -3650,7 +3641,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
     if faces.is_empty() {
         return Ok(Vec::new());
     }
-    // #211 — cache hit? (the fingerprint is derived from the rows just
+    // cache hit? (the fingerprint is derived from the rows just
     // read, so this costs one string build, not another query pass)
     let key = (paths.db.clone(), person_id, threshold.to_bits());
     let fp = cluster_fingerprint(&faces);
@@ -3673,7 +3664,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
     }
     let primary = faces.iter().find(|(_, _, p, _)| *p).map(|(id, _, _, _)| *id)
         .or_else(|| {
-            // #149: NaN confidence must not panic — Equal is as good a
+            // NaN confidence must not panic — Equal is as good a
             // fallback rank as any for corrupt data
             faces.iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
                 .map(|(id, _, _, _)| *id)
@@ -3683,9 +3674,9 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
 
     // reference = primary face's vector (fallback: highest-confidence face)
     let ref_idx = faces.iter().position(|(id, _, _, _)| Some(*id) == primary).unwrap_or(0);
-    // #149: a length-valid blob can still decode to non-finite
+    // a length-valid blob can still decode to non-finite
     // components; a non-finite cosine (NaN/±inf) is "no similarity
-    // evidence", exactly like the #41 missing-embedding 0.0 — this also
+    // evidence", exactly like the missing-embedding 0.0 — this also
     // keeps every stored similarity finite so `partial_cmp` irreflexivity
     // can never trip a comparison unwrap below.
     let clean = |s: f64| if s.is_finite() { s } else { 0.0 };
@@ -3696,7 +3687,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
             if Some(id) == primary {
                 1.0
             } else if vectors[i].is_empty() {
-                // #41: no embedding ⇒ no similarity evidence — 0.0, not the
+                // no embedding ⇒ no similarity evidence — 0.0, not the
                 // 1.0 that made the GUI claim '≥ 100% similar to primary'
                 // for faces it could not measure
                 0.0
@@ -3720,7 +3711,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
         // single-linkage: each face joins the first cluster with a member at ≥ threshold
         let mut clusters: Vec<Vec<usize>> = Vec::new();
         let mut order = members;
-        // #149: NaN must not panic the command — Equal is fine for corrupt data
+        // NaN must not panic the command — Equal is fine for corrupt data
         order.sort_by(|&a, &b| sims[b].partial_cmp(&sims[a]).unwrap_or(std::cmp::Ordering::Equal));
         for i in order {
             let mut joined = false;
@@ -3763,7 +3754,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
                 .collect(),
         })
         .collect();
-    // #211: remember the result under its input fingerprint
+    // remember the result under its input fingerprint
     if let Ok(mut guard) = cluster_lock() {
         let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });
         cache.put(key, (fp, out.clone(), 0));
@@ -3783,7 +3774,7 @@ pub struct Refcrop {
 
 pub fn get_refcrops(paths: &Paths, person_id: i64) -> Result<Vec<Refcrop>> {
     let con = connect(paths)?;
-    // #210/#212: the rows are metadata — the filename derives from the
+    // the rows are metadata — the filename derives from the
     // face and the crop pixels load through the binary image pipeline
     // (face/<face_id>); a crop-less face is never a refcrop (§4.6)
     let mut st = con.prepare(
@@ -3820,11 +3811,10 @@ pub fn get_refcrops(paths: &Paths, person_id: i64) -> Result<Vec<Refcrop>> {
 
 #[cfg(test)]
 mod poison_recovery_tests {
-    // #318 — a panic while a DB call holds the lock used to brick the
-    // WHOLE database surface for the process's lifetime ("database
-    // pool lock poisoned" on every command until restart). All three
-    // lock helpers now recover via into_inner: the app degrades to
-    // logging + retrying the panicking call, never to a dead DB.
+    // A panic while a DB call holds the lock must not brick the WHOLE
+    // database surface for the process's lifetime. All three lock
+    // helpers recover via into_inner: the app degrades to logging +
+    // retrying the panicking call, never to a dead DB.
     use super::{CLUSTER_CACHE, POOL, PROBE, Paths, cluster_lock, connect, pool_lock, probe_lock};
 
     /// poison POOL/PROBE/CLUSTER_CACHE: a thread locks + panics while
