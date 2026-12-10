@@ -46,7 +46,7 @@ section below points to its manual chapter instead of repeating it.
 | Harvest import | `scripts/import_harvested.py` | attaches harvested persons to existing faces in a **copy** of `faces.db` (`docs/scripts-design.md` §9) |
 | Annotation snapshot | `scripts/annotation_snapshot.py` | export/restore manual annotations across drop & recreate |
 | Rebuild verify | `scripts/compare_rebuild.py` | verify a rebuilt `faces.db` against the pre-rebuild baseline + `ann.json` (counts, annotation diffs, v2.0 invariants; `docs/scripts-design.md`) |
-| Status-group fix | `scripts/fix_status_groups.py` | data fix: upgrades a v1.6 `faces.db` in place to the v1.7 status-group layout (`docs/gui-design.md` §4.35) — historical; the current schema is reached via Annotation snapshot (export → recreate → restore) |
+| Status-group fix | `scripts/fix_status_groups.py` | data fix: upgrades a v1.6 `faces.db` in place to the v1.7 status-group layout (`docs/gui-design.md` §4.35) — it reaches v1.7 only; the current schema is reached via annotation snapshot (export → recreate → restore) |
 | Staging schema | `database/harvest_schema.sql` | harvest staging DB, created by `harvest_legacy.py` |
 | GUI | repo root (Tauri 2 + React + TS, Rust backend in `src-tauri/`) | review/naming/annotation; serves images from DB BLOBs, no Python at runtime |
 | Config | `.env` (paths, repo checkout) — `config/whotrc.json` (GUI settings; created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use) | |
@@ -60,7 +60,7 @@ section below points to its manual chapter instead of repeating it.
   Refer [InsightFace](https://github.com/deepinsight/insightface/blob/master/python-package/README.md).
   The import scripts locate the venv's site-packages under `lib/python*/` or
   `lib64/python*/` (some platforms, e.g. Fedora, install packages into the
-  `lib64` half) and prefer the directory that contains `insightface` (#276).
+  `lib64` half) and prefer the directory that contains `insightface`.
 - Node 22+, Rust (Tauri prerequisites: webkit2gtk-4.1, gtk3).
 - Paths (data, config, insightface, input directories) live in `.env` —
   copy the committed `env.sample` template and adjust. `${VAR}` references
@@ -86,7 +86,7 @@ mkdir -p ../insightface && python3 -m venv ../insightface/insight_env
 
 ## Scripts
 
-**Console output** (all four scripts, `docs/scripts-design.md` §10): a
+**Console output** (all scripts, `docs/scripts-design.md` §10): a
 startup header is printed immediately, status updates follow while the
 script works (plus a 10 s heartbeat during long silent phases), and a
 final summary always closes the run — errors go to stderr and are never
@@ -105,9 +105,8 @@ suppressed).
 
 Flags: `--dry-run` (detect only, no writes), `--all` (also import faceless
 images), `--recursive`, `--gpu` (opt in to the MIGraphX GPU provider —
-**CPU is the default**: MIGraphX has hung this machine's AMD GPU and taken
-the desktop session down with it; `--cpu` is still accepted as a
-no-op), `--threshold F` (cosine similarity, default 0.40), `--create-db` (build the
+**CPU is the default**: MIGraphX has hung GPUs and taken desktop
+sessions down with it; `--cpu` is still accepted as a no-op), `--threshold F` (cosine similarity, default 0.40), `--create-db` (build the
 database named by `FACES_DB` in `.env` from `database/schema.sql`, creating
 missing parent directories; refuses an existing non-empty database and
 exits 1; `ROLL_DIR` is optional with it — omit it to create only, pass it to
@@ -148,7 +147,7 @@ Two steps, both safe by construction:
 2. **`scripts/import_harvested.py`** merges that staging DB into a
    **vacuumed copy** of `faces.db` (`data/faces-<YYYYmmdd-HHMMSS>.db` — the
    original is never written). Harvested rectangles are matched to existing
-   faces by IoU ≥ 0.60 (configurable) on images identified by **exact
+   faces by IoU ≥ 0.50 (configurable) on images identified by **exact
    BLAKE3 equality**; `UnknownN` clusters are merged on unanimous evidence;
    links stay `provisional` for you to confirm in the GUI. Open the app
    against the copy (e.g. a symlink) and promote it only if you like the
@@ -165,8 +164,7 @@ python3 scripts/harvest_legacy.py --out "${HARVEST_DB}" \
 
 # 2) import — always dry-run first, then the real thing
 python3 scripts/import_harvested.py "${HARVEST_DB}" --dry-run
-python3 scripts/import_harvested.py "${HARVEST_DB}" \
-    --min-overlap 0.60
+python3 scripts/import_harvested.py "${HARVEST_DB}"
 ```
 
 Harvest flags: `--sources` (comma list of the canonical names printed by
@@ -180,7 +178,7 @@ DB is created under
 `~/.cache/whot/harvest/`.
 
 Import flags: `--faces-db` (default `FACES_DB` from `.env`),
-`--min-overlap` (IoU threshold, default 0.60), `--overwrite` (also touch
+`--min-overlap` (IoU threshold, default 0.50), `--overwrite` (also touch
 faces you already confirmed/rejected — they become provisional again),
 `--dry-run` (full pipeline, no copy, no writes).
 
@@ -265,9 +263,10 @@ Ch. 5 is the per-control reference (every mode, pane, button, dialog,
 glyph and keyboard shortcut). In short:
 
 - **Top bar** — modes `Review / Rolls / Person`, the database-wide face
-  totals, the `Show` status filter `All | New | Accepted | Rejected`,
-  refresh ↻, `?` shortcuts and ⚙ settings (with `environment…`).
+  totals, refresh ↻, `?` shortcuts, ⚙ settings (with `environment…`)
+  and About.
 - **Left pane** — the person tree over `person_groups.path` with the
+  tree's status filter `All | New | Accepted | Rejected` (§4.10) and the
   system status branches `New` / `Accepted` / `Rejected` (§4.35);
   right-click menus on rows, branches and cards; dragging a row onto a
   branch re-homes that one membership.
@@ -276,8 +275,8 @@ glyph and keyboard shortcut). In short:
   appearance and similarity; Rolls mirrors the pictures' filesystem
   paths. Double-clicking a card or thumbnail opens the annotated
   full-size image with the `‹ n/m ›` stepper (§4.39, rule 46).
-- **Rule bar** (bottom) — the selection's `Apply / Accept / Undo / Edit…
-  / Reject` actions.
+- **Rule bar** (bottom) — the selection's `Edit… / Accept / Reject`
+  actions.
 
 The review flows themselves — naming an `UnknownN` cluster (accepts and
 names it), assigning faces to an existing or new person, rejecting into
@@ -306,43 +305,43 @@ rules are `docs/gui-design.md` §4, architecture is
   first_import_id, last_import_id}], imports: [{id, path, started_at}],
   settings {cluster_threshold, refcrop_n, face_filter, cluster_group,
   merge_name_distance, merge_suffix_aliases} }`
-- `get_data_version() → number` — #208 the cheap change stamp (the
+- `get_data_version() → number` — the cheap change stamp (the
   snapshot's `version` column); equal to the last-seen stamp ⇒ the GUI
   skips its focus/visibility reload
 - `get_image_batch(kind, ids) → bytes` — raw JPEG bytes (no base64) in
-  the framed `WHOTIMG` container (#212): kind = `face` (`faces.preview`),
+  the framed `WHOTIMG` container: kind = `face` (`faces.preview`),
   `thumb` (`images.thumbnail`) or `preview` (`images.preview`); images
-  without a blob are omitted. #227: a batch never carries more than
+  without a blob are omitted. A batch never carries more than
   32 MiB of blob payload (single oversized images always served whole);
   deferred ids come back through a follow-up request (the frontend
   re-requests anything a truncated batch left out, and only a single-id
   miss is cached as "no blob")
 - `get_refcrops(person_id) → [{seq, description, pinned, face_id, filename}]
   grouped by appearance (§4.6)` — metadata rows; the crop pixels load
-  through `get_image_batch("face", …)` (#210/#212)
+  through `get_image_batch("face", …)`
 - `open_image(image_id) → ()` — open the image's **first actual
   location** (primary, then alias set) with the system viewer; the
   unique temp copy of `images.preview` is the fallback **only when no
   location is recorded at all** (BLOB-only images) — when ≥ 1 recorded
   location exists but none exists on disk (moved / unmounted volume) the
   command is refused and the error toast names the looked-at paths
-  (#285; opener plugin; gui-design §3; `image_viewer` in whotrc.json
-  overrides the system viewer, #273)
+  (opener plugin; gui-design §3; `image_viewer` in whotrc.json
+  overrides the system viewer)
 - `open_roll(image_id) → ()` — open the directory containing the image
   file (parent of `images.primary_path`; the recursive roll import may
   place it in a subdirectory below the roll root `imports.path`) in the
   system file manager (opener plugin; gui-design §3 context menus;
-  `directory_viewer` in whotrc.json overrides the default manager, #273)
+  `directory_viewer` in whotrc.json overrides the default manager)
 - `open_dir(path) → ()` — open an **arbitrary directory** in the system
   file manager (opener plugin; the Rolls tree branch menu's *Open roll
   path*, gui-design §4.36; `directory_viewer` in whotrc.json overrides
-  the default manager, #273). A stale (moved/deleted) path is a
-  rejection — the caller's error toast names the path (#144)
+  the default manager). A stale (moved/deleted) path is a
+  rejection — the caller's error toast names the path
 - `open_image_file(path) → ()` — open a **written image file** in the
   image viewer (the annotated export's *open after export*, gui-design
-  §4 rule 51, #300; `image_viewer` in whotrc.json overrides the system
-  viewer, #273). A stale (moved/deleted) path is a rejection — the
-  caller's error toast names the path (#144); it never fails the
+  §4 rule 51; `image_viewer` in whotrc.json overrides the system
+  viewer). A stale (moved/deleted) path is a rejection — the
+  caller's error toast names the path; it never fails the
   export, which already succeeded
 - `person_face_clusters(person_id, threshold) →
   [{description, clusters: [[{face_id, sim}]]}]` — appearance partitions,
@@ -355,12 +354,13 @@ rules are `docs/gui-design.md` §4, architecture is
 - `get_import_status(since) → { running, killed, exitCode, elapsed,
   nextSince, lines }` — the import pane's stdout poll: lines
   `[since..]` of the combined stdout/stderr buffer + process state
-- `get_import_info() → String` — the resolved `FACES_DB` path for
-  the pane's read-only header
+- `get_import_info() → {dbPath, dbExists}` — the resolved `FACES_DB`
+  path and whether a usable database exists, for the pane's read-only
+  header
 
 **Mutations** (each ends with refcrops recompute + primary backfill for all
 affected persons; all return an error string on constraint violation).
-#219: each returns a `Delta` `{ version, drifted, persons?, faces?,
+Each returns a `Delta` `{ version, drifted, persons?, faces?,
 images?, removed[] }` — the touched rows + the new change stamp — which
 the GUI applies locally instead of re-fetching `get_snapshot()` (a
 `drifted` delta means an external write interleaved and the GUI
@@ -370,28 +370,29 @@ full-refreshes instead).
   person's status seat, §4.35; a rename keeps the person's current group
   path; assignment **claims** rejected faces — §4.35)
 - `accept_faces(face_ids)` — §4.3 (never un-rejects; §4.35)
-- `reject_faces(face_ids)` — §4.2 (moves the face to the system person
-  `Rejected`; §4.35)
+- `reject_faces(face_ids)` — §4.2 (re-homes the face onto its
+  `RejectedN` cluster person; §4.35)
 - `rotate_image(image_id, delta)` / `rotate_face(face_id, delta)` /
   `rotate_images(image_ids, delta)` — display rotation in 90° steps
-  (§4.32; the plural is #209's one-call batch for the thumbnail-scope
+  (§4.32; the plural is the one-call batch for the thumbnail-scope
   multi-image rotate, same per-image semantics)
 - `set_face_description(face_id, description)` /
   `set_face_descriptions(face_ids, description)` — §4.4 (the plural is
-  #209's one-call batch: the sequential per-face `seq` re-assignment
+  the one-call batch: the sequential per-face `seq` re-assignment
   happens inside its transaction, in call order)
 - `set_primary_face(person_id, face_id)` — §4.5
 - `set_person_name(person_id, name)` / `set_person_group(person_id, path)` /
   `set_person_note(person_id, note)`
 - `add_refcrop(person_id, face_id)` (manual, pinned) /
   `remove_refcrop(person_id, face_id)`
-- `remove_persons(person_ids)` — §4.13 (reject + move to `Rejected` +
-  delete, no undo)
+- `remove_persons(person_ids)` — §4.13/§4.60 (soft delete:
+  `persons.state='deleted'`; faces stay linked; the `RejectedN` family
+  is writer-owned and cannot be removed)
 - `rename_group(old_path, new_path)` / `delete_group(path)` /
   `move_persons_to_group(person_ids, group)` /
   `move_persons_between_groups(person_ids, from_group, to_group)` —
   §4.16 group membership: prefix rewrite / subtree drop to status seats
-  (§4.35) / per-person replace / #157's drag-and-drop placement (per
+  (§4.35) / per-person replace / the drag-and-drop placement (per
   person: drop the `from_group` row if present, file into `to_group`,
   every other membership kept; `from_group == to_group` is a no-op,
   `to_group = ''` ungroups that one membership only); all normalised;
@@ -429,23 +430,22 @@ whot/
       ConfirmDialog.tsx  ContextMenu.tsx              # rectangles on full-size
       MergeIntoDialog.tsx  MergeSimilarDialog.tsx     # images) and the dialogs
       FaceMergeDialog.tsx  AddGroupDialog.tsx         # (Edit, Group, Confirm,
-      ContextConfirmDialog.tsx  guards.tsx            # MergeInto, MergeSimilar,
-      ConfirmRemoveDialog.tsx  HelpDialog.tsx         # FaceMerge, AddGroup, the
-      ImportPane.tsx  FirstRun.tsx  GroupListEditor.tsx  # §4.36 first-run,
-      EnvDialog.tsx                                   # the environment dialog
-      NameTypeahead.tsx  PathTypeahead.tsx            # the §4.41 guards); the
-      SuggestInput.tsx  SettingsPopover.tsx           # toasts + full-image bar
-      ErrorNotice.tsx  FullImageBar.tsx               # close the set
-      TopBar.tsx  CenterToolbar.tsx  DialogHost.tsx  # #331: the App render
-      TreeDialogs.tsx                               # subtrees (extracted)
+      ConfirmRemoveDialog.tsx  HelpDialog.tsx         # MergeInto, MergeSimilar,
+      ImportPane.tsx  FirstRun.tsx  GroupListEditor.tsx  # FaceMerge, AddGroup, the
+      EnvDialog.tsx                                   # §4.36 first-run screen,
+      NameTypeahead.tsx  PathTypeahead.tsx            # the environment dialog,
+      SuggestInput.tsx  SettingsPopover.tsx           # the group-list editor, the
+      ErrorNotice.tsx  FullImageBar.tsx               # typeaheads, settings, toasts
+      TopBar.tsx  CenterToolbar.tsx  DialogHost.tsx  # + the full-image bar; the
+      TreeDialogs.tsx                               # App render subtrees
     viewFilters.ts  reviewFlow.ts  stage.ts  faceDrop.ts  stepFlow.ts   # pure logic
     sections.ts  detailView.ts  commit.ts  deltas.ts  menus.ts          # §4.44 pure extractions
     paneState.ts  clickPair.ts  appKeys.ts  descTags.ts  verdictFlip.ts # §4.44 pure + verdict rules
     useFaceDrag.ts  useSelectionState.ts  useSnapshotSync.ts  useMergeFlow.ts  reviewVerdicts.ts  # §4.44 hooks
     gridMount.ts  personSig.ts  treeIndex.ts  rollsTree.ts  scrollPlace.ts  # view/grid logic
-    treeKeys.ts                                                   # the APG tree-key handler (#333)
+    treeKeys.ts                                                   # the APG tree-key handler
     groupList.ts  imageSelect.ts  nameCluster.ts  personNames.ts  autoText.ts  # helpers
-    imageBatch.ts  lruCache.ts  importPoll.ts  prefetch.ts  rotation.ts  hooks.ts  # helpers
+    imageBatch.ts  lruCache.ts  importPoll.ts  rotation.ts  hooks.ts           # helpers
     overlays.tsx                   # one overlay registry (Esc/keys)
     styles.css
     *.test.ts                      # vitest unit tests (`npm test`)
@@ -464,9 +464,8 @@ whot/
     annotation_snapshot.py         # annotation export/restore across drop&recreate
     harvest_legacy.py              # scripts-design §8: read-only archival harvester
     import_harvested.py            # scripts-design §9: attach harvested persons (copy-only)
-    legacy/                        # archived importers, superseded by harvest_legacy.py
   database/
-    schema.sql                     # faces.db DDL (v1.9)
+    schema.sql                     # faces.db DDL (v2.0)
     harvest_schema.sql             # staging DDL for harvest_legacy.py (v1.2)
   test/
     test_*.py                      # Python unit tests (import + harvest helpers)
@@ -541,12 +540,12 @@ processes before (and, for ones this run spawned, after) the GUI suite.
   Ch. 2 re-import, Ch. 3 legacy recovery, Ch. 4 sharing with darktable,
   digiKam and Lap, Ch. 5 reference, Ch. 6 installation (Linux)
 - `docs/manual-design.md` — the manual's governing design document
-  (v2.0): audience, style rules, terminology, chapter briefs
+  (v2.2): audience, style rules, terminology, chapter briefs
 - `docs/gui-design.md` — GUI design document (versioned; the primary design doc — app version tracks it)
 - `docs/scripts-design.md` — Python tooling: §8 harvest, §9 harvest import
 - `docs/schema-design.md` — `faces.db` DDL design: identities, version gate, drop & recreate
 - `docs/backend-design.md` — Rust backend architecture (`lib.rs`/`db.rs`)
-- `test/gui-mock/README.md` — the mocked-backend GUI contract harness (`C1`–`C70`, C17 retired, + `R1`–`R2`)
+- `test/gui-mock/README.md` — the mocked-backend GUI contract harness (`C1`–`C84`, C17 retired, + `R1`–`R3`)
 
 ## License
 
