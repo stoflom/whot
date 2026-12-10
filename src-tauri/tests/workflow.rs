@@ -170,7 +170,7 @@ fn full_workflow() {
 
 /// manual pins must survive refcrop recomputation (design §4.6).
 /// The pinned face (conf .85) is *inside* the auto top-N, which is exactly
-/// the case where the old INSERT OR REPLACE evicted the pin row.
+/// the case where INSERT OR REPLACE evicts the pin row.
 #[test]
 fn pin_survives_recompute() {
     let p = fixture_paths("pin");
@@ -1408,7 +1408,7 @@ fn status_seats_and_system_person_guards_165() {
         db::set_person_name(&p, 1, "Rejected4294967296").is_err(),
         "the family is reserved past u32::MAX — i64 bounds (#319)"
     );
-    // the non-family names that the old GLOB alone would have matched
+    // the non-family names that the GLOB alone would match
     // are ordinary persons — creatable (validation must not reserve them)
     db::set_person_name(&p, 1, "Rejected123abc")
         .expect("a non-digit tail is not family (#319)");
@@ -1528,7 +1528,7 @@ fn has_schema_probes_usable_database_185() {
     std::fs::remove_file(&p.db).unwrap();
     assert!(!db::has_schema(&p), "a missing file is not a database");
     // the probe is read-only — it must NOT create the file as a
-    // side effect (the old Connection::open left an empty faces.db behind)
+    // side effect (Connection::open would leave an empty faces.db behind)
     assert!(!p.db.exists(), "the probe must not create a missing database");
     // an empty file — Connection::open creates exactly this on a failed
     // first load, so file-existence alone must never gate the offer
@@ -1569,7 +1569,7 @@ fn data_version_probe_does_not_create_database_321() {
 /// batch image rotation: one call rotates every image and
 /// cascades to the crops exactly like the single command (§4.32); a
 /// repeated id rotates once; a missing image rolls the whole batch back
-/// (the old per-image loop applied the prefix before failing).
+/// (a per-image loop would apply the prefix before failing).
 #[test]
 fn rotate_images_batch_cascades_209() {
     let p = fixture_paths("rotbatch");
@@ -2131,7 +2131,7 @@ fn delta_drift_flags_stale_prewrite_219() {
 }
 
 // ----------------------------------------------------------------
-// docs/legacy/performance-review.md §6.3 N3 — the delta protocol's coverage edges. The
+// the delta protocol's coverage edges. The
 // `base` stamp makes staleness exact (an external write BEFORE the
 // command's pre-read is visible to the GUI), and every deletion the
 // command performed rides `removed` (the §4.27 sweep, the legacy
@@ -2239,7 +2239,7 @@ fn split_legacy_rides_delta_281() {
 }
 
 /// `rotate_images` is one set-based statement pair for the
-/// whole batch (the old per-image loop was 3 statements × N): the
+/// whole batch (a per-image loop would be 3 statements × N): the
 /// write-phase statement count is constant in the image count. Also
 /// pins the in-tx delta face read: every face of every rotated
 /// image is in the delta.
@@ -2277,9 +2277,9 @@ fn rotate_images_write_phase_is_constant_281() {
     let _ = d1;
 }
 
-/// (N4) — the §9 multi-row moves are set-based: the write phase is
-/// constant in the selection size (the old loop was 2–3 statements per
-/// person: DELETE from-membership + INSERT to + seat drop).
+/// the §9 multi-row moves are set-based: the write phase is
+/// constant in the selection size (a per-person loop would be 2–3
+/// statements: DELETE from-membership + INSERT to + seat drop).
 #[test]
 fn move_persons_write_phase_is_constant_283() {
     let count = |name: &str, ids: &[i64]| -> usize {
@@ -2305,10 +2305,10 @@ fn move_persons_write_phase_is_constant_283() {
 }
 
 // ----------------------------------------------------------------
-// docs/legacy/performance-review.md §3.2 B-M2/B-M3/B-M4 — write-path N+1. The
-// acceptance line: a reject batch over F faces must not run more than
-// 2·F statements (the old per-face MAX+UPDATE loop ran exactly 2 per
-// face, before even counting the per-person existence checks).
+// write-path N+1. The acceptance line: a reject batch over F faces
+// must not run more than 2·F statements (a per-face MAX+UPDATE loop
+// would run exactly 2 per face, before even counting the per-person
+// existence checks).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -2319,8 +2319,8 @@ static STMT_SEEN: AtomicUsize = AtomicUsize::new(0);
 /// armed. Only the fixture's own pooled connection carries the trace, so
 /// parallel tests on other fixtures never fire it.
 /// Counts the statements of the WRITE PHASE only — from `BEGIN` to
-/// `COMMIT`. That is the window the old per-face MAX+UPDATE loop lived in
-/// (B-M2); the per-person name refresh after commit is a fixed cost per
+/// `COMMIT`. That is the window a per-face MAX+UPDATE loop lives in;
+/// the per-person name refresh after commit is a fixed cost per
 /// person, not a per-face one.
 fn counting_trace(sql: &str) {
     if sql.starts_with("BEGIN") {
@@ -2400,10 +2400,10 @@ fn reject_count_fixture(name: &str, first_id: i64, descs: &[&str]) -> usize {
     seen
 }
 
-/// a reject batch must not scale with its FACE count (B-M2,
-/// statement-level instrument): the same two description groups with 5
-/// and with 15 faces may add at most one write-phase statement (the old
-/// per-face MAX+UPDATE loop adds exactly 2 per face — 20 here).
+/// a reject batch must not scale with its FACE count (statement-level
+/// instrument): the same two description groups with 5 and with 15
+/// faces may add at most one write-phase statement (a per-face
+/// MAX+UPDATE loop adds exactly 2 per face — 20 here).
 #[test]
 fn reject_batch_no_per_face_scaling_220() {
     let small = reject_count_fixture("stmtsmall220", 101, &["", "", "", "glasses", "glasses"]);

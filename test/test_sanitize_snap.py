@@ -1,7 +1,7 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""#236/#237 — the dump sanitizer: the gui-mock snapshot carries no personal data.
+"""the dump sanitizer: the gui-mock snapshot carries no personal data.
 
 Contract: test/gui-mock/README.md -> "Sanitization". The sanitizer is a
 pure function over the dumped snapshot structure; the tests use a small
@@ -99,7 +99,7 @@ class TestSanitizeSnap(unittest.TestCase):
         self.assertIn("Rejected7", names)
 
     def test_rejected_cluster_family_stays_verbatim(self):
-        # #266: every `RejectedN` cluster person is writer-owned and
+        # every `RejectedN` cluster person is writer-owned and
         # structural — none may be rewritten (nor feed the token corpus)
         names = [p["name"] for p in self.out["persons"]]
         self.assertIn("Rejected7", names)

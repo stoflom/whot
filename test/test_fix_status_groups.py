@@ -1,11 +1,11 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for scripts/fix_status_groups.py (#165, gui-design §4.35).
+"""Unit tests for scripts/fix_status_groups.py (gui-design §4.35).
 
 Run: python3 -m unittest discover -s test
 Builds a v1.6-shaped faces.db from database/schema.sql, seeds the legacy
-layout (retired `Unknown` rows, owned + unowned rejected faces, stale
+layout (`Unknown` rows, owned + unowned rejected faces, stale
 derived state) and checks the upgrade end to end: what moves, what seats,
 what is asserted, that it is idempotent, and that every refusal path
 leaves the database untouched.
@@ -34,8 +34,8 @@ def make_v16(path: Path) -> None:
     (owned + unowned), a stale primary and a stale pin at a rejected face."""
     con = sqlite3.connect(path)
     con.executescript(SCHEMA.read_text())
-    # the v1.6/1.7 layout carried two derived columns the v1.8 schema
-    # drops (#210: crop/filename derive at read) — restore them here
+    # the migration-source layout carried two derived columns the current
+    # schema drops (crop/filename derive at read) — restore them here
     con.execute("ALTER TABLE person_refcrops ADD COLUMN filename TEXT NOT NULL DEFAULT ''")
     con.execute("ALTER TABLE person_refcrops ADD COLUMN crop BLOB")
     con.execute("UPDATE schema_version SET version = '1.6'")
@@ -43,11 +43,11 @@ def make_v16(path: Path) -> None:
         "INSERT INTO images(id, content_hash, width, height, primary_path, state, created_at)"
         " VALUES (1, printf('%064d', 1), 100, 100, '/a.jpg', 'scanned', 'now')")
     people = [
-        (1, "Unknown7"),   # mixed      → seat New
+        (1, "Unknown7"),   # mixed → seat New
         (2, "Unknown8"),   # all confirmed → seat Accepted
         (3, "Alice"),      # filed (Family|X), owns a rejected face
         (4, "Bob"),        # Unknown + Family|Y → keeps the real group
-        (5, "Dana"),       # groupless  → seat by state
+        (5, "Dana"),       # groupless → seat by state
     ]
     for pid, name in people:
         con.execute(
@@ -126,7 +126,7 @@ class FixStatusGroupsTest(unittest.TestCase):
         self.assertEqual(
             [r["name"] for r in moved], ["Rejected-1", "Rejected-2"],
             "seq/name re-derived per §4.7")
-        # retired Unknown rows are gone; seats written by state; filings kept
+        # `Unknown` rows are gone; seats written by state; filings kept
         self.assertEqual(
             self.q("SELECT COUNT(*) AS n FROM person_groups"
                    " WHERE path = 'Unknown' OR path LIKE 'Unknown|%'")[0]["n"], 0)
@@ -146,7 +146,7 @@ class FixStatusGroupsTest(unittest.TestCase):
                          ["primary_face_id"], 6)
         self.assertEqual(
             self.q("SELECT COUNT(*) AS n FROM person_refcrops WHERE face_id = 5")[0]["n"], 0)
-        # the invariants the script asserts (#165/§4.35)
+        # the invariants the script asserts (§4.35)
         self.assertEqual(
             self.q("SELECT COUNT(*) AS n FROM persons p WHERE NOT EXISTS"
                    " (SELECT 1 FROM person_groups g WHERE g.person_id = p.id)")[0]["n"], 0)

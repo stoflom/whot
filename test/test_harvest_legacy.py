@@ -1,11 +1,11 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for scripts/harvest_legacy.py (design §8, staging schema v1.0).
+"""Tests for scripts/harvest_legacy.py (design §8, staging schema).
 
 Run: python3 -m unittest discover -s test
 Builds fixture sources (sidecars, digiKam DBs, Lightroom catalog) in a temp
-dir — no local data, no archive access.  Checks the invariants H1-H4:
+dir — no local data, no archive access. Checks the invariants H1-H4:
 sources stay byte-identical and untouched, faces.db is refused, only a new
 staging DB is written, and provenance (source, refs, picked, run + time,
 fs path, certainly-resolved BLAKE3 hashes) lands on every row.
@@ -26,10 +26,10 @@ import dbutil  # noqa: E402
 import harvest_legacy as hl  # noqa: E402
 import pathmap  # noqa: E402
 
-# ---- local-config isolation (#112): main() reads the real project .env
+# ---- local-config isolation: main() reads the real project .env
 # (now via dbutil.load_env), so the operator's PATH_MAP would rewrite the
 # fixtures' D:/LIVE paths and defeat the "nothing mapped" coverage
-# scenarios (or hard-error when the referenced file is missing).  Local
+# scenarios (or hard-error when the referenced file is missing). Local
 # config must never decide a test's outcome; tests exercise the path map
 # explicitly (pathmap.parse_path_map / harvest(path_map=...)), never
 # through .env.
@@ -57,7 +57,7 @@ def _has(module: str) -> bool:
         return False
 
 
-# the same self-skip pattern as test_import_roll's decoder class (#310):
+# the same self-skip pattern as test_import_roll's decoder class:
 # harvest hashes images by default (H3) and the script hard-errors with a
 # clear message when blake3 is absent — the five HarvestFixture classes
 # that run with hashing skip instead of erroring (test_no_hash_flag rides
@@ -129,7 +129,7 @@ def build_digikam(path: Path, pics: Path) -> None:
     INSERT INTO Images VALUES (12, NULL, 'dup.jpg', 1, 0, NULL, 42, NULL, 0);
     INSERT INTO ImageTags VALUES (10, 3);
     INSERT INTO ImageTags VALUES (11, 3);
-    INSERT INTO ImageTags VALUES (10, 4);   -- 'Places': not a person, gated
+    INSERT INTO ImageTags VALUES (10, 4); -- 'Places': not a person, gated
     INSERT INTO ImageTagProperties VALUES
       (10, 3, 'tagRegion', '<rect x="10" y="20" width="30" height="40"/>');
     INSERT INTO ImageTagProperties VALUES
@@ -275,7 +275,7 @@ class ParserTests(unittest.TestCase):
         self.assertIsNone(iw)
 
     def test_mpri_not_captured(self):
-        """v1.1/§9: person presence without a rectangle is never harvested,
+        """§9: person presence without a rectangle is never harvested,
         even when the sidecar carries MPRI display names."""
         self.assertEqual(list(hl.sidecar_face_data(MPRI)), [])
 
@@ -307,7 +307,7 @@ class ParserTests(unittest.TestCase):
         INSERT INTO Tags VALUES (1, 0, 'People');
         INSERT INTO Tags VALUES (2, 1, 'Family');
         INSERT INTO Tags VALUES (3, 2, 'John Smith');
-        INSERT INTO Tags VALUES (4, 4, 'Cycle');       -- pid points at self
+        INSERT INTO Tags VALUES (4, 4, 'Cycle'); -- pid points at self
         """)
         paths = hl._digikam_tag_paths(con)
         self.assertEqual(paths[3], "People|Family|John Smith")
@@ -374,7 +374,7 @@ class StagingLifecycleTests(unittest.TestCase):
             con.close()
 
     def test_mpri_source_refused(self):
-        """v1.1: sidecars-mpri is no longer canonical."""
+        """sidecars-mpri is not canonical."""
         con = hl.create_staging(self.base / "s.db")
         try:
             with self.assertRaises(hl.StagingError):
@@ -390,7 +390,7 @@ class EndToEndTests(HarvestFixture):
     def test_stats_and_provenance(self):
         stats = self.run_harvest()
         # sidecars: one mwgrs face per image sidecar (c.PEF.xmp carries the
-        # attribute-form region); the MPRI name in a.jpg.xmp is ignored (v1.1)
+        # attribute-form region); the MPRI name in a.jpg.xmp is ignored
         self.assertEqual(stats["faces"], 2)
         self.assertNotIn("presence", stats)
         # digiKam faces: a.jpg by path, b.PEF by name-size, dup.jpg ambiguous
@@ -542,11 +542,11 @@ class EndToEndTests(HarvestFixture):
         self.assertNotIn("Kat Booi", names)      # lr-sidecars disabled
 
 
-# ------------------------------------------ path map & coverage (#83/#85)
+# ------------------------------------------ path map & coverage
 
 @unittest.skipUnless(_HAS_BLAKE3, "blake3 not installed (pip install blake3) — #310")
 class PathMapHarvestTests(HarvestFixture):
-    """§8.6: the path-map file feeds LR roots and the index (#85)."""
+    """§8.6: the path-map file feeds LR roots and the index."""
 
     def test_unmapped_lr_roots_are_sampled(self):
         """Run with NO lr-root mapping: the catalog root is remembered
@@ -590,8 +590,8 @@ class PathMapHarvestTests(HarvestFixture):
 
 @unittest.skipUnless(_HAS_BLAKE3, "blake3 not installed (pip install blake3) — #310")
 class CoverageWarningTests(HarvestFixture):
-    """§8.6 (#83): >20% unusable => prominent stderr warning, never
-    -q-suppressed, naming the unmapped roots (#85)."""
+    """§8.6: >20% unusable => prominent stderr warning, never
+    -q-suppressed, naming the unmapped roots."""
 
     def run_main(self, *args):
         import contextlib, io
@@ -638,7 +638,7 @@ class CoverageWarningTests(HarvestFixture):
 
 @unittest.skipUnless(_HAS_BLAKE3, "blake3 not installed (pip install blake3) — #310")
 class ResumeTests(HarvestFixture):
-    """--resume rerun over an existing staging DB (§8.7, #104): recorded
+    """--resume rerun over an existing staging DB (§8.7): recorded
     hashes are reused, already-hashed full paths are never read again,
     rows converge."""
 
@@ -705,7 +705,7 @@ class ResumeTests(HarvestFixture):
         e = self.q(f"SELECT * FROM images"
                    f" WHERE path='{self.pics / 'e.jpg'}'")[0]
         self.assertEqual(len(e["content_hash"]), 64)
-        # the previously recorded hash is untouched (COALESCE)
+        # the existing hash is untouched (COALESCE)
         self.assertEqual(self.q(
             f"SELECT content_hash FROM images"
             f" WHERE path='{a_path}'")[0]["content_hash"],
@@ -745,7 +745,7 @@ class ResumeTests(HarvestFixture):
 
 @unittest.skipUnless(_HAS_BLAKE3, "blake3 not installed (pip install blake3) — #310")
 class ExifRotationTests(HarvestFixture):
-    """#118 (v5.2): the harvested EXIF display rotation (H3 gate)."""
+    """ the harvested EXIF display rotation (H3 gate)."""
 
     def _jpeg(self, name: str, orientation: int | None) -> Path:
         from PIL import Image

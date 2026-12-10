@@ -1528,7 +1528,7 @@ fn recompute_refcrops(con: &Connection, person_id: i64, n: i64) -> Result<()> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     // rn-order within each group; skip seq slots held by pins of that
     // group; a preview-less face cannot become a refcrop but keeps
-    // its rank slot, so the numbering leaves the same gaps as before
+    // its rank slot, so the numbering leaves the same gaps
     let mut next: HashMap<String, i64> = HashMap::new();
     let mut want: Vec<(i64, String, i64)> = Vec::new(); // (face_id, group, seq)
     for (face_id, group, has_preview, rn) in rows {
@@ -2334,7 +2334,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
         }
     }
     // NOTE: affected must include the *old* owners — after the UPDATEs above the
-    // faces no longer point at them, so querying faces would miss them and they
+    // faces point away from them, so querying faces would miss them and they
     // would keep stale primary_face_id pointers (UNIQUE violation).
     let mut affected: Vec<i64> = old_persons.iter().copied().collect();
     if !affected.contains(&target) {
@@ -2675,7 +2675,7 @@ pub fn rotate_image(paths: &Paths, image_id: i64, delta: i64) -> Result<Delta> {
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // N4: the single-image rotation is the batch with one id —
+    // the single-image rotation is the batch with one id —
     // same set-based shape (one statement per table), same
     // not-found refusal
     let face_ids = rotate_images_tx(&tx, &[image_id], delta)?;

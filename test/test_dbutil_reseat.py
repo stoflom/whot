@@ -1,11 +1,10 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-# dbutil's shared §4.35 re-seat — the ONE implementation (#335).
-# reseat_persons used to have a divergent bulk copy in import_roll.py
-# (same rule cited, no insert-first, no reject-bin guard); the unify-on-
-# dbutil form routes the set through reseat_person. These tests pin the
-# semantics the bulk copy could drift on.
+# dbutil's shared §4.35 re-seat — the ONE implementation.
+# reseat_persons is the ONE §4.35 re-seat implementation; these tests
+# pin the semantics a divergent bulk copy could drift on (insert-first
+# ordering, the reject-bin guard).
 # Run: python3 -m pytest test/test_dbutil_reseat.py
 import sqlite3
 import sys
@@ -70,7 +69,7 @@ class ReseatPersonsTest(unittest.TestCase):
 
     def test_filed_and_rejectbin_seats_are_never_touched(self):
         """A real group is never re-seated; a reject-bin person (the
-        #266 RejectedN family) is never re-seated — even with
+         RejectedN family) is never re-seated — even with
         provisional faces in hand."""
         con = db()
         person(con, 1, "Filed")

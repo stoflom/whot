@@ -1,7 +1,7 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for scripts/pathmap.py and the coverage threshold (#83/#85).
+"""Tests for scripts/pathmap.py and the coverage threshold.
 
 Run: python3 -m unittest discover -s test
 Pure functions only — no harvest or import run needed.
@@ -21,7 +21,7 @@ import dbutil  # noqa: E402
 
 SAMPLE = """
 # legacy root -> local root
-D:/images/PicFiles   = /run/media/testuser/Seagate Expansion Drive/LIVE/PICTURES/PicFiles
+D:/images/PicFiles = /run/media/testuser/Seagate Expansion Drive/LIVE/PICTURES/PicFiles
 D:/LIVE = /run/media/testuser/Seagate Expansion Drive/LIVE
 \\\\NAS\\photos = /mnt/nas/photos
 """
@@ -91,7 +91,7 @@ class PathMapTests(unittest.TestCase):
 
 
 class ExcludeTests(PathMapTests):
-    """#86 (§8.6 v4.1): '!' marks catalog prefixes as deliberately ignored."""
+    """ (§8.6): '!' marks catalog prefixes as deliberately ignored."""
 
     EXCL_SAMPLE = SAMPLE + "!D:/LIVE/PICTURES/PicFiles/SourcePictures\n"
 
@@ -126,7 +126,7 @@ class ExcludeTests(PathMapTests):
 
 
 class UnmappedBreakdownTests(unittest.TestCase):
-    """#86: harvest.unmapped_breakdown — subtree grouping + in-scope split
+    """harvest.unmapped_breakdown — subtree grouping + in-scope split
     (pure function, no harvest needed)."""
 
     def entries(self):
@@ -172,7 +172,7 @@ class UnmappedBreakdownTests(unittest.TestCase):
 
 
 class CoverageThresholdTests(unittest.TestCase):
-    """§8.6: >20% unusable => warning percent, else None (#83)."""
+    """§8.6: >20% unusable => warning percent, else None."""
 
     def test_below_threshold_is_none(self):
         self.assertIsNone(dbutil.coverage_pct(1, 10))     # exactly 10%? no: 1/10=10%

@@ -1,13 +1,13 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for scripts/cli_console.py and the §10 console contract (#79).
+"""Tests for scripts/cli_console.py and the §10 console contract.
 
 Run: python3 -m unittest discover -s test
 No heavy deps: exercises Console primitives, the heartbeat, the -q
 flag of all four scripts (import_roll only up to the empty-directory
 exit, which runs before any model load), and the §10.3 one-full-path-
-per-item verdict contract (#94) over import_roll's whole file loop
+per-item verdict contract over import_roll's whole file loop
 (Detector/plan_image/blake3_hex patched, temp project DB).
 """
 from __future__ import annotations
@@ -33,9 +33,9 @@ import harvest_legacy as hl  # noqa: E402
 import import_harvested as ih  # noqa: E402
 import import_roll as ir  # noqa: E402
 
-REAL_ROOT = ir.PROJECT_ROOT        # captured before any test patches it (#94)
+REAL_ROOT = ir.PROJECT_ROOT        # captured before any test patches it
 
-# ---- local-config isolation (#112): hl.main()/ih.main() read the real
+# ---- local-config isolation: hl.main()/ih.main() read the real
 # project .env (now via dbutil.load_env), so the operator's PATH_MAP (a
 # present file, a missing file, any content) must never decide a
 # console-contract test's outcome.
@@ -177,7 +177,7 @@ class ImportRollConsoleTests(unittest.TestCase):
 
     def run_main(self, *args):
         # isolation: main() checks the DATABASE before scanning the roll
-        # dir (#90 — a missing DB must not be misreported as something
+        # dir (— a missing DB must not be misreported as something
         # else), so these tests must not depend on the repo's
         # data/faces.db existing: run against a miniature project root
         # whose .env pins FACES_DB at an existing empty file (never
@@ -306,7 +306,7 @@ class AnnotationSnapshotConsoleTests(unittest.TestCase):
         self.assertIn("no database at", err.getvalue())  # error, not silenced
 
 
-# ------------------------------------------- §10.3 one full path per item (#94)
+# ------------------------------------------- §10.3 one full path per item
 
 class ItemOutputContractTests(unittest.TestCase):
     """import_roll's file loop prints `[i/N] <full path>` once; the verdict

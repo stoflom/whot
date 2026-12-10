@@ -1,7 +1,7 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""The SPDX header contract (#386): every source/script file in the repo
+"""The SPDX header contract: every source/script file in the repo
 carries the licence header near the top.
 
 The header is the SPDX.txt pair (copyright + SPDX-License-Identifier) in

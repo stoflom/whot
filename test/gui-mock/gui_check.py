@@ -5,16 +5,16 @@
 """WhoT GUI contract checks against the mocked Tauri backend (test/gui-mock).
 
 Requires:
-    1. npm run build                  (dist/ current)
-    2. python3 dump_snap.py           (snap.json current)
-    3. python3 server.py &            (mock server up, default :8123)
-    4. a display                      (WebKitGTK default; headless boxes
+    1. npm run build (dist/ current)
+    2. python3 dump_snap.py (snap.json current)
+    3. python3 server.py & (mock server up, default :8123)
+    4. a display (WebKitGTK default; headless boxes
                                        need Xvfb — Firefox runs without)
 
 Then:
-    python3 gui_check.py [PORT]              # WebKitGTK (default, #170)
-    WHOT_GUI_DRIVER=firefox python3 gui_check.py   # Firefox (skill needed)
-    #   skill path: WHOT_FIREFOX_SKILL (default ~/.pi/agent/skills/firefox-testing)
+    python3 gui_check.py [PORT] # WebKitGTK (default)
+    WHOT_GUI_DRIVER=firefox python3 gui_check.py # Firefox (skill needed)
+    # skill path: WHOT_FIREFOX_SKILL (default ~/.pi/agent/skills/firefox-testing)
 
 Each check starts from a fresh page load, which reloads /snap.json, so the
 in-memory mock state is clean per check. Interaction uses trusted input
@@ -22,63 +22,62 @@ in-memory mock state is clean per check. Interaction uses trusted input
 window key listeners.
 
 Checks (contract refs: docs/gui-design.md):
-  C1  the Edit dialog's Accept commits DIRECTLY to the DB (§4.24,
-      v27.0/#396 — the staged preview is gone: no Apply, no stage strip)
-  C2  'a' accepts the selection directly — one commit level (§4.30)
-  C3  bar Accept commits the selection (§4.30 — reference path)
-  C4  no-op Accept shows feedback (#103)
-  C5  context switches are dialog-free — there is no live set left to
-      protect (v27.0/#396 retires the #123 stage model)
-  C6  Esc closes the Edit dialog (the stage level is gone, Q8)
-  C7  one-face section keeps its select-all interaction (#120)
-  C8  tree badge counts ignore the face-status filter (#129)
-  C9  dialog action rows sit above the typeahead fields (#131)
-  C10 no-op Accept is an info toast: no buttons, auto-clears on next action (#132)
-  C11 post-merge focus: the centre pane opens the merged target (#133)
-  C12 face drag onto a person row: confirmed merge into that person (#135)
+  C1 the Edit dialog's Accept commits DIRECTLY to the DB (§4.24,
+      the staged preview is gone: no Apply, no stage strip)
+  C2 'a' accepts the selection directly — one commit level (§4.30)
+  C3 bar Accept commits the selection (§4.30 — reference path)
+  C4 no-op Accept shows feedback
+  C5 context switches are dialog-free — there is no live set left to
+      protect
+  C6 Esc closes the Edit dialog (there is no stage level)
+  C7 one-face section keeps its select-all interaction
+  C8 tree badge counts ignore the face-status filter
+  C9 dialog action rows sit above the typeahead fields
+  C10 no-op Accept is an info toast: no buttons, auto-clears on next action
+  C11 post-merge focus: the centre pane opens the merged target
+  C12 face drag onto a person row: confirmed merge into that person
   C13 face drag onto a face card: copies the shown description onto the
-      whole payload; empty-description cards refuse the drop (#136)
-  C15 served stylesheet fully parsed + merge dialog honours #126:
-      86vh cap, scrolling list, pinned action row (v3.34/#137)
-  C16 the tree's status filter prunes the tree person list (#152,
-      §4.10 — #389: tree-local; sees C8 updated accordingly)
+      whole payload; empty-description cards refuse the drop
+  C15 served stylesheet fully parsed + merge dialog honours
+      86vh cap, scrolling list, pinned action row
+  C16 the tree's status filter prunes the tree person list (
+      §4.10 — tree-local; sees C8 updated accordingly)
   C18 Rolls pane mirrors the filesystem path hierarchy; the tree's
-      status filter prunes NOTHING here (#161, v3.60, #389)
-  C19 a committed description edit (§4.24, v27.0/#396: the dialog's
-      Accept writes the DB) regroups the Description-mode sections (#155)
+      status filter prunes NOTHING here
+  C19 a committed description edit (§4.24 — the dialog's Accept
+      writes the DB) regroups the Description-mode sections
   C20 a person with SEVERAL group rows renders under EVERY path
-      (§4.16, #156, v3.56 — stepped once; branch bulk-ops dedupe)
+      (§4.16 — stepped once; branch bulk-ops dedupe)
   C21 the status filter is a TREE-LOCAL control and lives in the Person
       Tree's pinned header as a compact seg (All/New/Accepted/Rejected)
-      (#158, v3.57 → #389, v26.0 §3/§4.10): topbar select gone,
+      (§3/§4.10): topbar select gone,
       centre-toolbar select gone, the view-local cluster-group seg
       stays in the person view
-  C22 a draining verdict keeps the anchor (#388, rule 57 — retires the
-      §4.30 exhaust advance, #159): the tree selection and the right
+  C22 a draining verdict keeps the anchor (rule 57 — retires the
+      §4.30 exhaust advance): the tree selection and the right
       pane stay on the drained person; no 'no more persons to review'
-  C23 person-tree D&D re-homes ONE membership (§4.16, #157, v3.59):
+  C23 person-tree D&D re-homes ONE membership (§4.16):
       dragged-from row removed, target filed (INSERT OR IGNORE), other
       memberships kept; src==dst drop is a no-op
   C24 the theme is dark: :root sets color-scheme dark and the tree's
-      filter input renders its text in the theme text colour (#158
-      follow-up — WebKit's light-scheme defaults washed control text
-      out against the dark panel; the old top-bar select carried that
-      wound, the select is gone with #389)
+      filter input renders its text in the theme text colour
+      (WebKit's light-scheme defaults wash control text out against
+      the dark panel)
   C25 the Merge Similar Persons dialog has a visible cancel button in
-      its action row — it closes the dialog with nothing applied (#160,
-      v3.61 — Esc worked but was invisible); v12.7/#286: the tree's
-      trigger is the icon-only ⧉ button (wording in the tooltip) and
+      its action row — it closes the dialog with nothing applied;
+      the tree's trigger is the icon-only ⧉ button (wording in the
+      tooltip) and
       the tree route's dialog keeps the `Merge Similar Persons` title
-  C26 the Rolls pinned path-filter row (#162, v3.62): typed folder
+  C26 the Rolls pinned path-filter row: typed folder
       becomes the tree root (branches = its children), typed image file
       opens full-image (root kept), invalid path shows a hint (root
       kept), browse… picks a folder via the mocked native picker, empty
       input roots at '/'
-  C27 the centre toolbar is view-scoped (#163, v3.63/v3.64): Rolls
+  C27 the centre toolbar is view-scoped: Rolls
       renders no toolbar at all (nav + seg gone, full grid height) and
       ←/→ are inert there (no person-view yank); Review keeps nav only;
       the person view keeps nav + seg
-  C28 'Add group…' lives on person rows only (#164, v3.65): branch
+  C28 'Add group…' lives on person rows only: branch
       menu keeps rename/move + delete but no add entry, the root empty
       space offers no menu at all, and the person dialog ADDS the typed
       path as another membership (current groups kept; Move keeps
@@ -86,35 +85,35 @@ Checks (contract refs: docs/gui-design.md):
   C29 the All filter includes rejected: the reject-bin person
       (`RejectedN` family) and its branch list under All while it holds
       faces (as well as under Rejected), and the tree seg's tooltip
-      spells the tree-local contract out (#165, §4.10, #305, #389)
+      spells the tree-local contract out (§4.10)
   C30 the dialog's Accept commits the field edits AND accepts the
-      scope's faces — the whole selection, not just one card (#166,
-      §4.30/§4.24, v27.0/#396)
-  C31 the Rolls import pane (#167, §4.36): committing a real,
+      scope's faces — the whole selection, not just one card (
+      §4.30/§4.24)
+  C31 the Rolls import pane (§4.36): committing a real,
       not-yet-imported directory (typed or via browse…) opens the pane in
       the RIGHT pane (DetailPane gone, rolls tree still interactive) with
-      the per-roll toggles + threshold (--recursive PRE-CHECKED, #169),
+      the per-roll toggles + threshold (--recursive PRE-CHECKED),
       the create-db+dry-run refusal, start → stdout viewport fills from
       the polled status, exit 0 shown; a non-directory path keeps the
-      plain #162 hint (no pane)
-  C32 the right pane follows the full image (#171, §4.37): card
+      plain hint (no pane)
+  C32 the right pane follows the full image (§4.37): card
       double-click → focus mode + the card's person in the right pane;
       rect click switches the pane to the rect's person while focus mode
       AND the Review tab stay put (selection toggles); the import pane
       (§4.36) keeps the right-pane slot through open + rect click, and
       closing it reveals the person anchored underneath; a NULL
       person_id (injected) leaves the anchor untouched
-  C33 the person pane's group list + Update person (#172/#173, §4.38):
+  C33 the person pane's group list + Update person (§4.38):
       the pane lists every membership with an × per row; × stages a
       removal and Add group stages a membership (the mock is NOT
       touched until commit); Update person sits directly above Remove
       person and commits the staged set via move_persons_between_groups;
       a seated person's list is EMPTY (the status seat is never a row,
-      §4.35/#233); renaming the
+      §4.35); renaming the
       pane person to a KNOWN person re-anchors the pane on the merge
       target and lists ITS groups; the system person Rejected sees the
       list read-only with no Update button
-  C34 Modes — the Rolls branch thumbnails (#174, §4.39): the centre is
+  C34 Modes — the Rolls branch thumbnails (§4.39): the centre is
       a pure hierarchy (no inline .img-grid); a header click toggles AND
       selects the branch; the right pane lists the branch's DIRECT images
       only (non-recursive — thumb paths all sit at the branch, header
@@ -126,110 +125,108 @@ Checks (contract refs: docs/gui-design.md):
       the right pane (§4.37), '← rolls' returns to the hierarchy with
       the branch's thumbs intact; a branch with no direct images shows
       the drill hint
-  C35 Rolls layout while browsing (#174 follow-up, §4.39): entering
+  C35 Rolls layout while browsing (follow-up, §4.39): entering
       Rolls gives the centre an explicit width equal to the LEFT pane's
       (the right pane flexes — most of the window for the thumbnails);
       dragging the centre|right divider clamps the centre to 10%..70% of
       the window (never past window − left − 200px), double-click
       restores the left-following default, and opening an image restores
       the normal layout (right pane back to its fixed width)
-  C36 the Review lock is RETIRED (#175/§4.40 → #389, v26.0 §3/§4.40):
+  C36 there is no Review lock (§3/§4.40):
       no padlock, no select, no disabled control in the top bar — the
       mode selector is the only mode surface; a verdict in PERSON view
       with focus open never advances the context and never closes the
-      focus split, and the anchor never moves (#388, rule 57)
-  C37 Person mode stickiness + status colours (#176, §4.41 → #389/#390,
-      v26.0): the Person tab is clickable without an anchor → a PLAIN
-      mode switch (the #176 picker dialog retired with #390 — the right
-      pane shows the status Overview, rule 57); the top bar carries the
-      DB-wide status totals
-      (#179 — ★ new, ✓ accepted, ✕ rejected); and the status scheme is
+      focus split, and the anchor never moves (rule 57)
+  C37 Person mode stickiness + status colours (§4.41): the Person
+      tab is clickable without an anchor → a PLAIN mode switch (the
+      right pane shows the status Overview, rule 57); the top bar
+      carries the DB-wide status totals
+      (— ★ new, ✓ accepted, ✕ rejected); and the status scheme is
       one colour everywhere it renders — the top-bar count chips and
       the tree status branches resolve to the same rgb (New = orange,
-      Accepted = green, Rejected = gray; #202/#365)
-  C38 verdict icon shortcuts (#177, §4.42): the card tick accepts ONE
+      Accepted = green, Rejected = gray;)
+  C38 verdict icon shortcuts (§4.42): the card tick accepts ONE
       card as-is (mock: only that face flips to confirmed — the §4.14
       card scope); the cluster header's ✓ flips the WHOLE group's faces
       to confirmed and ✕ rejects them all; the bottom bar's selection
-      shortcuts carry the icons — v27.4/#412 (§4.61): icon-only,
+      shortcuts carry the icons (§4.61): icon-only,
       button.ok reads '✓', button.reject '✕', button.bad '🗑'
   C48 branch rename onto a path the same person already holds is a
-      SILENT MERGE, not a UNIQUE-constraint crash (#193, §4.16): the
+      SILENT MERGE, not a UNIQUE-constraint crash (§4.16): the
       person keeps one row at the destination, the rest of the branch
       rewrites normally, no error toast
-  C49 stepping after the anchor leaves the step list (#194,
-      §4.25/§4.41 → #389): a filter switch or a verdict drain prunes
+  C49 stepping after the anchor leaves the step list (
+      §4.25/§4.41): a filter switch or a verdict drain prunes
       the anchor — the centre KEEPS rendering its faces (the
-      tree-local filter hides nothing; the filter-named empty states
-      are retired) — and › continues from the LAST anchored position
+      tree-local filter hides nothing) — and › continues from the LAST
+      anchored position
       (clamped), not the list start; faceless shells get their own
       hint
-  C50 merge-confirmation chips are selectable (#196, §4.28): clicking
+  C50 merge-confirmation chips are selectable (§4.28): clicking
       a source chip prefills the "Merge into" input (same resolution
       as the typeahead), styles it selected and drops it from the
       moving set (summary math matches typing); the other chip moves
       the target; Esc leaves the data untouched
   C51 a scope switch keeps every field the user already touched in the
-      Edit dialog session (#197, §4.24) — the typed description
+      Edit dialog session (§4.24) — the typed description
       survives Card → Selection, the untouched name re-bases, and the
       desc placeholder becomes the mixed-scope hint
-  C52 the Edit prefill is what the card shows (#199, §4.24): a
+  C52 the Edit prefill is what the card shows (§4.24): a
       description committed via the dialog's Accept prefills the
-      reopened dialog (v27.0/#396: the card shows the committed value)
+      reopened dialog (the card shows the committed value)
   C53 the top bar shows the whot mark (public/whot.svg, loaded) beside
       the title, and the page declares the same svg as the favicon
-      (#198, §4.9)
+      (§4.9)
   C54 no design/issue references in rendered UI strings — no §4.x or
       #NNN in any title/placeholder/label or visible text across the
       fresh All view, the person context menu, the group dialog, the
       merge-into confirmation, the merge-similar dialog, the Edit
-      dialog, a no-op toast and the Rolls pane (#195, §4.43)
+      dialog, a no-op toast and the Rolls pane (§4.43)
   C55 Review is sticky — › steps the anchor INSIDE Review: the Review
-      tab stays active and the step index moves on after a step (#200,
-      §4.40 → #389: the lock's legs are retired)
+      tab stays active and the step index moves on after a step
+      (§4.40)
   C56 New = orange — the top-bar count chip and the card badge render
-      --warn, never the reject red (#202, §4.41 → #389: the Show
-      option's colour is gone with the select)
+      --warn, never the reject red (§4.41)
   C57 a film-roll crop click in the focus split moves the right pane
-      to that face's person, split and tab untouched (#201, §4.37)
+      to that face's person, split and tab untouched (§4.37)
   C58 Review keeps its scroll — leave to Person and return: the centre
-      is back at the saved place, not the top (#203, §4.40)
+      is back at the saved place, not the top (§4.40)
   C59 a tree select re-anchors Review — the tab stays Review, the grid
       lands on the clicked person's section and › continues from there
-      (#200 reopened, §4.40 → #389: the lock's legs are retired)
+      (§4.40)
   C60 closing the focus split returns the centre grid to its saved
-      scroll place, not the top (#203 reopened, §4.40)
+      scroll place, not the top (reopened, §4.40)
   C61 a verdict made on a full-view film-roll card lands IN PLACE
-      (#388, rule 57): the face flips, the split stays open, the anchor
+      (rule 57): the face flips, the split stays open, the anchor
       and the Review tab stay put — even when the person drains
-  C62 a verdict costs exactly ONE ipc data transfer (#219): the mutation
+  C62 a verdict costs exactly ONE ipc data transfer: the mutation
       delta lands locally — the mock's invocation counter sees the
       accept_faces call but NO further get_snapshot re-fetch
-  C72 the Edit dialog's own Accept commits typed text (#307, v19.0):
+  C72 the Edit dialog's own Accept commits typed text:
       type a name + description with TRUSTED key input, click the
       dialog's Accept directly (no Apply, no Enter) — the typed text is
       committed and the dialog closes (Accept = Enter-then-click)
-  C73 the Edit dialog's Note field (#307, v19.0): the note prefill is
+  C73 the Edit dialog's Note field: the note prefill is
       the owners' note (a scope spanning two persons with different
       notes opens the field 'various'); a '|' add-mode Accept appends
       the text to EACH person's existing note — each keeps its own
       (the base notes are seeded via the person pane's Note field —
       a write path that leaves the faces untouched)
-  C74 the Edit dialog's add-group row flush (#307): a typed path with
+  C74 the Edit dialog's add-group row flush: a typed path with
       NO Enter and NO 'Add group' click is committed by a direct dialog
       Accept — the blur-proof buttons never blur the row, so the pending
       draft stages before the commit (its live DOM value)
   C80 a tree select on a DEEP, LARGE-face person sticks: after the scroll
       poll settles the section is still mounted and top-aligned (or
-      bottom-clamped, #352) — the reveal hold keeps the place across the
-      window-slide/measurement churn (#370, rule 31)
+      bottom-clamped) — the reveal hold keeps the place across the
+      window-slide/measurement churn (rule 31)
   C81 the focus film roll owns its window: a deep centre place neither
-      blanks nor slices the roll — it opens at the image's top (#373)
+      blanks nor slices the roll — it opens at the image's top
   C82 the film roll scrolls in its OWN window: scrolling past the initial
-      window mounts the rest (the roll's scroll re-derives it) (#373)
-  R1  layout geometry: heading above cards in every section (#120),
-      empty labels are dimmed hints with normal row height (#119)
-  R2  selection-toggle render time (informational, §4.31/#109)
+      window mounts the rest (the roll's scroll re-derives it)
+  R1 layout geometry: heading above cards in every section,
+      empty labels are dimmed hints with normal row height
+  R2 selection-toggle render time (informational, §4.31)
 
 Exit code 0 iff all C-checks and the R1 layout rule pass.
 """
@@ -241,7 +238,7 @@ import sys
 import threading
 import time
 
-# #170: driver choice — WebKitGTK (the engine Tauri ships, #168) is the
+# driver choice — WebKitGTK (the engine Tauri ships) is the
 # default; Firefox stays available via WHOT_GUI_DRIVER=firefox. The
 # WebKit tester lives in this directory (test infra belongs to the repo);
 # the Firefox tester is the personal firefox-testing skill, resolved from
@@ -347,7 +344,7 @@ def click_safe(t, el):
 
 def click_rect(t, el):
     """Overlay-rect click with an intercept fallback. The mock's
-    preview is a 13×16 placeholder JPEG (#212), so every .face-rect
+    preview is a 13×16 placeholder JPEG, so every .face-rect
     renders ~4×4 and the rects of one image stack on the same point;
     Marionette (Firefox) hit-tests the element centre and refuses the
     click whenever a sibling rect paints above the target (the selected
@@ -360,7 +357,7 @@ def click_rect(t, el):
         js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))", el)
 
 
-# #214/#364 — the centre surfaces are WINDOWED now (gui-design rule
+# the centre surfaces are WINDOWED now (gui-design rule
 # 31): only the sections in and just beyond the viewport are in the
 # DOM, and the window slides with the scroll place — a deep target is
 # NOT reachable by growing a prefix any more. A check may address any
@@ -377,7 +374,7 @@ _GRID_MARKERS = (".face-card[", ".face-section[")
 _SCAN_CONTAINERS = (".center-scroll", ".film-roll", ".right")
 
 
-# #364: the review grid's section order is derivable from the snapshot
+# the review grid's section order is derivable from the snapshot
 # (sections.ts: Unknown* persons first, then ascending person id; the
 # grid lists the persons holding a face of the reviewed status) — the
 # helper below re-derives it so a scroll-reach can find a target's
@@ -555,7 +552,7 @@ def _grid_grow(t, value, cycles=120):
 
 
 def install_grid_grow(t):
-    """Wrap t.find_element with the #214 scroll-reach (driver-agnostic)."""
+    """Wrap t.find_element with the scroll-reach (driver-agnostic)."""
     orig = t.find_element
 
     def find_element(by, value, timeout=10):
@@ -567,7 +564,7 @@ def install_grid_grow(t):
     return t
 
 
-# #225 — the branch thumbs window in-pane now (the right pane is the
+# the branch thumbs window in-pane now (the right pane is the
 # scroll container): before a pane_state read that asserts the FULL
 # listing, scroll-reach the sentinel so the mounted prefix grows to the
 # branch's direct-image count (the same accommodation install_grid_grow
@@ -590,13 +587,13 @@ def _thumbs_grow(t, cycles=16):
 
 def fresh(t):
     """fresh page = fresh in-memory mock state; wait for the grid to render"""
-    # #297 (rule 50): localStorage SURVIVES a Selenium page reload, so a
+    # (rule 50): localStorage SURVIVES a Selenium page reload, so a
     # "fresh" boot must explicitly clear the session blob and reload once
-    # — otherwise a persisted place/mode from an earlier check would
+    # otherwise a persisted place/mode from an earlier check would
     # leak into the next one and the baseline (Review, tree filter All) drifts.
     # The second clear guards a late 300 ms save from the FIRST boot
     # landing between the clear and the second boot's synchronous read.
-    # #355: clear on the CURRENT page BEFORE the first navigate too.
+    # clear on the CURRENT page BEFORE the first navigate too.
     # The first boot (page A) reads the blob AT ITS INIT — if it booted
     # from a leaked blob (the previous check's mode!), its debounced
     # full-state save (300 ms, includes `mode`) can fire AFTER the
@@ -633,9 +630,8 @@ def fresh(t):
     while time.time() < deadline:
         n = js(t, "return document.querySelectorAll('.face-card').length")
         if n:
-            # #389 (v26.0, §4.40): the #188 Review entry pin is GONE
-            # (the lock is retired — nothing fires on mode entry any
-            # more), and fresh's session wipe leaves the tree filter at
+            # (§4.40): there is no Review entry pin — nothing fires on
+            # mode entry, and fresh's session wipe leaves the tree filter at
             # its seed default (All). Force the baseline explicitly
             # anyway: a leaked/persisted filter must never tilt the
             # next check (set_show_filter's retry covers the refetch).
@@ -682,8 +678,8 @@ def dialog_open(t):
 
 def edit_and_accept(t, name):
     """open the first card's Edit dialog, set the name, Accept — the
-    direct commit (v27.0/#396: Accept writes the DB, there is no Apply
-    stage level anymore)."""
+    direct commit (Accept writes the DB, there is no Apply stage
+    level)."""
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
     if name:
@@ -705,7 +701,7 @@ def blur(t):
 # ---------------------------------------------------------------- checks
 
 def c1_edit_accept_commits_directly(t):
-    """v27.0 (#396, §4.24): the Edit dialog's Accept commits DIRECTLY —
+    """§4.24: the Edit dialog's Accept commits DIRECTLY —
     the name write lands in the mock the moment the dialog closes, and
     there is no Apply, no stage strip, nothing pending. Accept also
     accepts the chosen scope (§4.30): the face comes out confirmed."""
@@ -723,7 +719,7 @@ def c1_edit_accept_commits_directly(t):
 
 
 def c2_a_key_accepts_directly(t):
-    """v27.0 (#396, §4.30): 'a' accepts the selection in ONE step —
+    """§4.30: 'a' accepts the selection in ONE step —
     there is no stage level between the key and the commit."""
     fresh(t)
     fid = first_card_id(t)
@@ -740,7 +736,7 @@ def c2_a_key_accepts_directly(t):
 
 def c3_bar_accept_commits_selection(t):
     """§4.30: the bottom bar's Accept commits the SELECTION — the
-    reference path (no dialog, no stage: v27.0/#396)."""
+    reference path (no dialog, no stage:)."""
     fresh(t)
     fid = first_card_id(t)
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']").click()
@@ -754,7 +750,7 @@ def c3_bar_accept_commits_selection(t):
 
 
 def c4_noop_accept_feedback(t):
-    """#103 (v27.0/#396, §4.24): Accept with no changed field raises
+    """ (§4.24): Accept with no changed field raises
     the 'nothing to apply' toast (the scope is still accepted —
     §4.30: Accept with no changes still accepts the scope)."""
     fresh(t)
@@ -768,15 +764,15 @@ def c4_noop_accept_feedback(t):
 
 
 def c5_context_switch_dialog_free(t):
-    """v27.0 (#396): the #123 stage model is retired with the staged
-    preview — there is no live set left to drop-or-accept, so a context
+    """there is no staged preview and no live set to drop-or-accept, so
+    a context
     change (another person in the tree) NEVER asks; the switch simply
     happens."""
     fresh(t)
     cards = t.find_elements(By.CSS_SELECTOR, ".face-card")
     idA = cards[0].get_attribute("data-face-id")
     idB = cards[1].get_attribute("data-face-id")
-    cards[0].click()  # plain click sets the range anchor (#69) and selects A
+    cards[0].click()  # plain click sets the range anchor and selects A
     time.sleep(0.5)
     # in-context selection change: silent, the selection extends
     modclick(t, Keys.SHIFT, cards[1])
@@ -816,8 +812,8 @@ def c5_context_switch_dialog_free(t):
 
 
 def c6_esc_closes_edit_dialog(t):
-    """Q8 (v27.0/#396): Esc closes the Edit dialog — the stage level is
-    gone, so there is no second 'clear the stage' step anymore."""
+    """Esc closes the Edit dialog — there is no stage level, so there
+    is no second 'clear the stage' step."""
     fresh(t)
     t.find_element(By.CSS_SELECTOR, ".face-card .card-edit").click()
     time.sleep(0.6)
@@ -842,7 +838,7 @@ def r1_layout(t):
       const name = c0 && c0.querySelector('.face-img .card-label.name');
       const img = c0 && c0.querySelector('.face-img');
       const grid = document.querySelector('.face-section .face-grid');
-      // #120: no compact one-row sections anymore — the heading always
+      // no compact one-row sections anymore — the heading always
       // sits on its own row ABOVE the cards in every section
       const noSingleClass = document.querySelectorAll('.face-section.single').length === 0;
       const headingAbove = secs.every(s => {
@@ -851,8 +847,7 @@ def r1_layout(t):
         if (!c) return true;
         return h.bottom <= c.getBoundingClientRect().top + 2;
       });
-      // #119: empty labels — dimmed hint text (never a 3rem-padded row:
-      // the old .empty collision rendered them ~98px tall)
+      // empty labels — dimmed hint text (never a 3rem-padded row)
       const empties = [...document.querySelectorAll('.card-label.is-empty, .rule-label.is-empty')];
       const emptyRows = empties.map(e => Math.round(e.getBoundingClientRect().height));
       const emptyHeightsOk = empties.length > 0 && emptyRows.every(h => h > 0 && h <= 30);
@@ -862,7 +857,7 @@ def r1_layout(t):
       const emptiesDimmed = refColor != null && empties.every(e => getComputedStyle(e).color === refColor);
       // card labels carry per-field classes; the heading's rule labels are
       // identified by position inside .rule (name, group, desc, Edit…)
-      // #130: the empty-description hint is the neutral word 'description'
+      // the empty-description hint is the neutral word 'description'
       // (the feature example stayed as the Edit dialog placeholder only)
       const hintDesc = [...document.querySelectorAll('.card-label.desc.is-empty, .rule .rule-label:nth-child(3).is-empty')]
         .every(e => e.textContent === 'description');
@@ -916,7 +911,7 @@ def r2_toggle_perf(t):
 
 def c7_single_section_selectall(t):
     fresh(t)
-    # #120: one-face sections are plain .face-section now — find one by
+    # one-face sections are plain .face-section now — find one by
     # its position in .face-sections (no .single class to select on)
     pos = js(t, """return (() => {
       const secs = [...document.querySelectorAll('.face-section')];
@@ -928,9 +923,9 @@ def c7_single_section_selectall(t):
         record("C7 one-face section select-all", True,
                "no one-face sections in view — vacuous")
         return
-    # #358: the grid mounts a bounded window inside a spacer — the
+    # the grid mounts a bounded window inside a spacer — the
     # sections are nested inside .grid-window (position:absolute), so the
-    # parent selector is no longer a direct child.
+    # parent selector is not a direct child.
     sel = f".face-sections .face-section:nth-of-type({pos['i'] + 1})"
     cb = t.find_element(By.CSS_SELECTOR, f"{sel} .select-all input")
     cb.click()
@@ -945,7 +940,7 @@ def c7_single_section_selectall(t):
 
 
 def tree_badges(t):
-    """name|total|provisional per tree person, sorted — filter-invariant (#129)"""
+    """name|total|provisional per tree person, sorted — filter-invariant"""
     return js(t, """
       return [...document.querySelectorAll('.tree-person')].map(p =>
         (p.querySelector('.tree-name')?.textContent ?? '').trim() + '|' +
@@ -956,20 +951,20 @@ def tree_badges(t):
 
 
 def _tree_seg_js():
-    """#389 (v26.0, §4.10): the tree's status filter seg — the ACTIVE
+    """ (§4.10): the tree's status filter seg — the ACTIVE
     button's data-value ('all' when nothing is active). The filter is
     TREE-LOCAL: it prunes the tree's person list only."""
     return "document.querySelector('.tree-seg button.active')?.dataset.value ?? 'all'"
 
 
-# #205: the drag checks' subject pickers may only choose faces the
+# the drag checks' subject pickers may only choose faces the
 # CURRENT centre view actually renders. Both checks run the person view
-# (below), where #389 (v26.0 §4.10) made EVERY face render whatever the
+# (below), where (§4.10) made EVERY face render whatever the
 # tree's filter — the drag-source set is the cluster/description
 # branch's (mock.js person_face_clusters mirrors db.rs: non-rejected,
 # non-discarded; the Rejected section is display-only, never a drag
 # source), so `vis` mirrors that predicate exactly — filter-
-# independent now (the old global-filter term is gone).
+# independent.
 _VIS_JS = (
     "const vis = f => f.link_status !== 'rejected'"
     "                 && f.state !== 'discarded';\n"
@@ -980,7 +975,7 @@ def go_person_mode(t):
     """§4.40 Review is sticky — a tree click only re-anchors, so the
        drag checks leave Review through the Person tab (third nav
        button). The caller anchors a person first; without one the tab
-       is still a plain mode switch (#390 — the picker dialog is gone,
+       is still a plain mode switch (— the picker dialog is gone,
        the right pane shows the status Overview). Idempotent."""
     js(t, "[...document.querySelectorAll('.topbar nav button')][2].click();")
 
@@ -988,14 +983,14 @@ def go_person_mode(t):
 def person_grid_ready(t, pid, want_ids, timeout=15):
     """True once the Person tab is active, that person is the tree
        anchor, and every wanted face card renders — the person-mode
-       clusters arrive over IPC, so this polls. #205: the subject checks
+       clusters arrive over IPC, so this polls. the subject checks
        wait on the ACTUAL render; the review grid's cards must never
        satisfy this."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         ready = js(t, r"""
           const active = document.querySelector('.topbar nav .active')?.textContent.trim() ?? '';
-          // #365: the selection is model state on .tree-scroll — the
+          // the selection is model state on .tree-scroll — the
           // windowed tree may not carry the selected row
           const v = document.querySelector('.tree-scroll')
             ?.getAttribute('data-selected-person');
@@ -1012,12 +1007,11 @@ def person_grid_ready(t, pid, want_ids, timeout=15):
 
 
 def set_show_filter(t, value):
-    """flip the TREE-LOCAL status filter (#389, v26.0 §4.10) to `value`
+    """flip the TREE-LOCAL status filter (§4.10) to `value`
     and wait for the seg to land on it. The filter prunes the tree's
     person list only — grids, overlay and Rolls never prune.
 
-    # #389 (v26.0, §4.40): the old #188 Review entry pin is retired —
-    # nothing fires on mode entry to fight the dispatch any more; the
+    # (§4.40): nothing fires on mode entry to fight the dispatch; the
     # retry loop only covers the async refetch landing late."""
     for _ in range(4):
         js(t, f"""
@@ -1033,10 +1027,10 @@ def set_show_filter(t, value):
 
 
 def c8_tree_counts_ignore_filter(t):
-    """#129: badge VALUES stay raw totals across the status filter.
-    #152 makes presence itself filter-relative — a shrinking list is
+    """badge VALUES stay raw totals across the status filter.
+     makes presence itself filter-relative — a shrinking list is
     expected — so only persons listed under BOTH filters are compared.
-    #365: the windowed tree mounts one window, not the whole list — the
+    the windowed tree mounts one window, not the whole list — the
     comparison runs with the tree filtered to ONE discovered person with
     a new face, so every row stays mounted under both filter values and
     the two windows are identical."""
@@ -1046,7 +1040,7 @@ def c8_tree_counts_ignore_filter(t):
       const prov = new Set(window.__MOCK_SNAP.faces
         .filter(f => f.link_status === 'provisional' && f.person_id != null)
         .map(f => f.person_id));
-      // #365: the name filter matches SUBSTRINGS — a pick whose name is a
+      // the name filter matches SUBSTRINGS — a pick whose name is a
       // substring of another person's name matches several persons and
       // overflows the mount window (rule 31), so the All-side read would
       // be truncated and the comparison false. Pick a UNIQUE substring.
@@ -1076,7 +1070,7 @@ def c8_tree_counts_ignore_filter(t):
 
 
 def tree_person_ids(t):
-    """Distinct person ids in tree display order — #156: a multi-group
+    """Distinct person ids in tree display order — a multi-group
     person renders under every path, so raw row order holds duplicates."""
     return js(t, """
       const out = []; const seen = new Set();
@@ -1107,7 +1101,7 @@ def settled_tree_ids(t, tries=40, streak=3):
 
 
 def tree_filter(t, value):
-    """#365: set the tree's name filter. The windowed tree mounts ~one
+    """set the tree's name filter. The windowed tree mounts ~one
     window of rows, so the filter is the reliable way to bring specific
     rows into the DOM ("" clears it again)."""
     js(t, r"""
@@ -1121,10 +1115,10 @@ def tree_filter(t, value):
 
 
 def reveal_tree_person(t, pid):
-    """#365: bring a person's rows into the mounted window via the name
+    """bring a person's rows into the mounted window via the name
     filter.
 
-    #413: the filtered list can STILL overflow the mount window — the
+    the filtered list can STILL overflow the mount window — the
     filter matches SUBSTRINGS (personMatchesFilter), so a short name
     matches many persons ('Unknown5' matches 1,072 on the post-rebuild
     snapshot) and the window mounts only its first slice. When the row
@@ -1149,7 +1143,7 @@ def reveal_tree_person(t, pid):
 
 
 def scroll_tree_until(t, code, *args, max_steps=250):
-    """#365: scroll .tree-scroll until `code` (JS over the live DOM) is
+    """scroll .tree-scroll until `code` (JS over the live DOM) is
     truthy. The window only carries a contiguous slice, so two rows far
     apart in the list never mount at the same time — gestures needing
     both interleave the scroll (dragstart … scroll … drop)."""
@@ -1165,7 +1159,7 @@ def scroll_tree_until(t, code, *args, max_steps=250):
 
 
 def scroll_to_mount(t, code, *args):
-    """#413: scroll .tree-scroll from the TOP until `code` (JS over the
+    """scroll .tree-scroll from the TOP until `code` (JS over the
     live DOM) is truthy. The step budget derives from the LIVE
     scrollHeight: the post-rebuild snapshot's full tree is ~213k px tall
     and scroll_tree_until's fixed 250 steps (~113k px) cover barely half
@@ -1175,7 +1169,7 @@ def scroll_to_mount(t, code, *args):
     # the window re-derives on the scroll event — give React a beat to
     # re-render BEFORE the first check: a stale window (still showing the
     # pre-reset slice) misses the top rows and the scroll then only moves
-    # AWAY from them (observed in C39 phase C, #413)
+    # AWAY from them (observed in C39 phase C)
     time.sleep(0.25)
     budget = js(t, """
       const s = document.querySelector('.tree-scroll');
@@ -1185,7 +1179,7 @@ def scroll_to_mount(t, code, *args):
 
 
 def select_tree_person(t, pid):
-    """#365/#413: mount a person's row in the windowed tree and CLICK it
+    """mount a person's row in the windowed tree and CLICK it
     (the anchor click).
 
     The name filter brings the row into the window; the measured-height
@@ -1212,9 +1206,9 @@ def select_tree_person(t, pid):
 
 
 def c16_filter_prunes_tree(t):
-    """#152 (§4.10) → #389 (v26.0, §4.10): with the tree's filter on
+    """ (§4.10): with the tree's filter on
     New, persons without a provisional face are not listed; All lists
-    everyone again (incl. faceless shells). #365: the tree mounts a
+    everyone again (incl. faceless shells). the tree mounts a
     bounded window, not the whole list — the contract is asserted over
     the MOUNTED window: no non-provisional person is listed under New,
     the pruned list is non-vacuous, and All restores the identical
@@ -1247,7 +1241,7 @@ def c16_filter_prunes_tree(t):
 
 
 def c29_show_rejected_bin_165(t):
-    """#165/§4.10, #305 → #389 (v26.0, §4.10): the All filter includes
+    """ (§4.10): the All filter includes
     rejected — the reject-bin person (the `RejectedN` cluster family)
     and its branch list under All while it holds faces, as well as under
     Rejected, and the tree seg's tooltip spells the tree-local contract
@@ -1263,10 +1257,10 @@ def c29_show_rejected_bin_165(t):
     """)
     tip_ok = "prunes the tree only" in tip
 
-    # #266: the legacy single bin `Rejected` is retired (one-shot split);
-    # the cluster family `RejectedN` is the reject bin now — the check
+    # the legacy single bin `Rejected` is gone; the cluster family
+    # `RejectedN` is the reject bin — the check
     # discovers a real cluster person from the (sanitized) dump
-    # #408: the discovery counts VISIBLE rejected faces only — a bin
+    # the discovery counts VISIBLE rejected faces only — a bin
     # whose rejected faces are all discarded is invisible to the tree
     # (and the app is right to prune it), so it can never pass this check
     cluster = js(t, r"""
@@ -1281,7 +1275,7 @@ def c29_show_rejected_bin_165(t):
                False, f"no non-empty RejectedN cluster in the dump; tooltip ok={tip_ok}")
         return
     legacy = js(t, "return !!window.__MOCK_SNAP.persons.find(p => p.name === 'Rejected')")
-    # #365: the windowed tree mounts ~one window of rows — pin the name
+    # the windowed tree mounts ~one window of rows — pin the name
     # filter to the cluster so its branch + rows stay mounted under every
     # status value (the name filter is orthogonal to §4.10 pruning)
     tree_filter(t, cluster)
@@ -1297,7 +1291,7 @@ def c29_show_rejected_bin_165(t):
             ? document.querySelectorAll(`.tree-person[data-person-id='${rej.id}']`).length
             : 0;
           return {branch: branchNode, rows: rows, rejRows: rejRows,
-                  // #408: visible rejected faces only (discarded rows
+                  // visible rejected faces only (discarded rows
                   // are hidden from every read path)
                   snapRejected: window.__MOCK_SNAP.faces
                     .filter(f => f.link_status === 'rejected'
@@ -1306,7 +1300,7 @@ def c29_show_rejected_bin_165(t):
 
     set_show_filter(t, "all")
     all_state = tree_state()
-    # All (#305): the Rejected status branch renders with the discovered
+    # All: the Rejected status branch renders with the discovered
     # cluster person's row under it
     all_ok = (all_state["branch"] and all_state["rows"] >= 1
               and all_state["rejRows"] >= 1)
@@ -1333,7 +1327,7 @@ def c29_show_rejected_bin_165(t):
 
 
 def c30_dialog_accept_takes_selection(t):
-    """#166 (→ v27.0/#396): the dialog's Accept commits the field edits
+    """ the dialog's Accept commits the field edits
     over the WHOLE scope and accepts the scope's faces — select two
     cards, edit with scope Selection: both carry the description and
     both come out confirmed (§4.30/§4.24)."""
@@ -1341,7 +1335,7 @@ def c30_dialog_accept_takes_selection(t):
     pick = js(t, r"""
       const vis = f => f.person_id != null && (f.state ?? '') !== 'discarded'
                      && f.link_status !== 'rejected';
-      // #365: SMALLEST person FIRST — a huge person's late cluster IPC
+      // SMALLEST person FIRST — a huge person's late cluster IPC
       // re-groups the grid mid-gesture (the edit dialog then never opens;
       // C13's race), and the Ctrl-A count below needs every card mounted.
       const cands = [];
@@ -1360,10 +1354,10 @@ def c30_dialog_accept_takes_selection(t):
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
     js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person tab
     time.sleep(0.8)
-    reveal_tree_person(t, pick["pid"])  # #365: the window may not carry the row
+    reveal_tree_person(t, pick["pid"])  # the window may not carry the row
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['pid']}']").click()
-    tree_filter(t, "")  # #365: restore the full tree before the centre reads
+    tree_filter(t, "")  # restore the full tree before the centre reads
     time.sleep(0.8)
     js(t, r"""
       const s = document.querySelector('.center-toolbar .seg') ?? document.querySelector('.seg');
@@ -1422,11 +1416,11 @@ def c30_dialog_accept_takes_selection(t):
 
 
 def c18_rolls_path_tree(t):
-    """#161 (v3.60) + #174 (§4.39): the Rolls pane is a filesystem-path
+    """ + (§4.39): the Rolls pane is a filesystem-path
     tree — branch headers mirror the primary_path segments (collapsed at
     start), every directory branch (and its ancestors) renders once
-    expanded, the CENTRE renders no thumbnails (#174 — images live as
-    the right pane's branch thumbs). #389 (v26.0, §4.10): the tree's
+    expanded, the CENTRE renders no thumbnails (— images live as
+    the right pane's branch thumbs). (§4.10): the tree's
     status filter prunes NOTHING here — every image lists whatever its
     faces' statuses (faceless images included)."""
     fresh(t)
@@ -1454,14 +1448,14 @@ def c18_rolls_path_tree(t):
         if not n:
             break
     time.sleep(0.5)
-    # #174: the centre is a pure hierarchy — no inline grids/thumbs
+    # the centre is a pure hierarchy — no inline grids/thumbs
     center = js(t, r"""
       return {grids: document.querySelectorAll('.rolls .img-grid').length,
               thumbs: document.querySelectorAll('.rolls .img-thumb').length};
     """)
     pure = center["grids"] == 0 and center["thumbs"] == 0
     # every DIRECTORY branch renders: the rel-path of each header title
-    # equals the ancestors-closure of the image directories (#280: the
+    # equals the ancestors-closure of the image directories (the
     # title now carries the ABSOLUTE path + the counts rollup — the
     # '/'-joined segment path lives in data-rel)
     def header_paths():
@@ -1483,9 +1477,9 @@ def c18_rolls_path_tree(t):
 
     headers = header_paths()
     open_ok = sorted(headers) == expected_dirs("window.__MOCK_SNAP.images")
-    # #389 (v26.0, §4.10): the tree's status filter is TREE-LOCAL — the
+    # (§4.10): the tree's status filter is TREE-LOCAL — the
     # Rolls path tree prunes nothing: filter=New lists the IDENTICAL
-    # branch set (the old pruning oracle is retired)
+    # branch set
     set_show_filter(t, "provisional")
     time.sleep(0.8)
     headers_new = header_paths()
@@ -1500,7 +1494,7 @@ def c18_rolls_path_tree(t):
 
 
 def c19_committed_desc_regroups(t):
-    """#155 (v3.55 → v27.0/#396): in Description mode (cluster-group
+    """ in Description mode (cluster-group
     toggle), a committed description edit (the dialog's Accept writes
     the DB, §4.24) regroups the sections — the face moves under its new
     description in the mock and in the grid at once."""
@@ -1525,10 +1519,10 @@ def c19_committed_desc_regroups(t):
     set_show_filter(t, "all")  # the §4.10 pruning must not hide the target
     js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person tab
     time.sleep(0.8)
-    reveal_tree_person(t, pick["pid"])  # #413: the window may not carry the row
+    reveal_tree_person(t, pick["pid"])  # the window may not carry the row
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['pid']}']").click()
-    tree_filter(t, "")  # #413: restore the full tree
+    tree_filter(t, "")  # restore the full tree
     time.sleep(0.8)
     seg = js(t, """
       // the cluster-group seg lives in the person view's center toolbar
@@ -1567,7 +1561,7 @@ def c19_committed_desc_regroups(t):
     old_a = header_for(pick["a"])
 
     # commit the desc change on the card scope — the dialog's Accept
-    # writes the DB directly (v27.0/#396) and accepts the card (§4.30)
+    # writes the DB directly and accepts the card (§4.30)
     t.find_element(By.CSS_SELECTOR,
                    f".face-card[data-face-id='{pick['a']}'] .card-edit").click()
     time.sleep(0.6)
@@ -1600,11 +1594,11 @@ def c19_committed_desc_regroups(t):
 
 
 def c20_multi_group_renders_everywhere(t):
-    """#156 (§4.16, v3.56): a person with SEVERAL person_groups rows
+    """ (§4.16): a person with SEVERAL person_groups rows
     renders under EVERY listed path — the §9 harvest importer leaves
-    multiple rows (additive shell groups, #128), and the old groups[0]
-    placement made such a person unfindable in the branch the user filed
-    them under."""
+    multiple rows (additive shell groups), and a groups[0]-only
+    placement would make such a person unfindable in the branch the
+    user filed them under."""
     fresh(t)
     set_show_filter(t, "all")  # the §4.10 pruning must not interfere
     pick = js(t, """
@@ -1622,14 +1616,13 @@ def c20_multi_group_renders_everywhere(t):
         record("C20 multi-group renders under every path (#156)", True,
                "no multi-group person in the dump — vacuous")
         return
-    # #365: the windowed tree mounts one window — filter to the person so
+    # the windowed tree mounts one window — filter to the person so
     # EVERY placement mounts (the filtered list never truncates)
     reveal_tree_person(t, pick["pid"])
     rows = js(t, """
       return [...document.querySelectorAll('.tree-person')]
         .filter(x => x.getAttribute('data-person-id') === String(arguments[0]))
-        // #369: placement identity = the row's full branch path attribute
-        // (the old DOM climb walked the unwindowed .tree-children nesting)
+        // placement identity = the row's full branch path attribute
         .map(x => x.getAttribute('data-group-path') ?? '');
     """, pick["pid"])
     # each distinct group row → one placement, whose enclosing leaf name
@@ -1751,7 +1744,7 @@ def c11_merge_focuses_target(t):
     # suggestion list stays open — under Firefox it overlays the action
     # row and the button's hit-test refuses the click
     # (ElementClickIntercepted). Escape with the list open only closes
-    # the list (#92 — the dialog itself stays); then the click is clean.
+    # the list (— the dialog itself stays); then the click is clean.
     inp.send_keys(Keys.ESCAPE)
     time.sleep(0.4)
     merge_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
@@ -1785,7 +1778,7 @@ def c11_merge_focuses_target(t):
 def drag_face(t, src_sel, dst_sel):
     """Simulate an HTML5 drag of a face card (src_sel) onto a drop target
        (dst_sel). Trusted WebDriver mouse events do not raise HTML5 DnD
-       reliably (headless Firefox never did; #170 keeps the suite
+       reliably (headless Firefox never did; keeps the suite
        engine-neutral), so the drag events are dispatched with a
        shimmed dataTransfer — React's root listeners pick them up.
        Returns 'dropped' (the target highlighted on dragover), 'refused'
@@ -1835,7 +1828,7 @@ def drag_face(t, src_sel, dst_sel):
 def c12_face_drag_merges_into_person(t):
     fresh(t)
     set_show_filter(t, "all")
-    # #205: status-aware subjects — only faces the CURRENT centre view
+    # status-aware subjects — only faces the CURRENT centre view
     # renders may back the drag (a fully reviewed dump hides most faces
     # from the review grouping). The check runs the PERSON view below:
     # a tree click alone only re-anchors Review (§4.40 sticky), the
@@ -1942,7 +1935,7 @@ def c12_face_drag_merges_into_person(t):
 
 
 def c14_drag_sources(t):
-    # v3.33 (rule 34 implementation notes): the face crop and the tree
+    # (rule 34 implementation notes): the face crop and the tree
     # avatar must NOT be native drag sources — a press on the image would
     # start an image/URL drag (copy-only) that WebKit never drops back
     # into the app; the card div and the person row are the sources
@@ -1964,7 +1957,7 @@ def c14_drag_sources(t):
       if (!row?.draggable) bad.push('tree-person not draggable');
       return bad;
     """)
-    # #165/§4.35 + #266, #305 → #389: the reject-bin rows (the
+    # §4.35 + → the reject-bin rows (the
     # writer-owned `RejectedN` cluster family) are listed under All and
     # Rejected, and are never drag sources
     set_show_filter(t, "rejected")
@@ -1984,13 +1977,13 @@ def c14_drag_sources(t):
 def c13_face_drag_copies_description(t):
     fresh(t)
     set_show_filter(t, "all")
-    # #205: status-aware subjects — the drag needs cards the CURRENT
+    # status-aware subjects — the drag needs cards the CURRENT
     # centre view renders. The check runs the PERSON view below (a tree
     # click alone only re-anchors Review — §4.40 sticky; the Person tab
     # is the way out), so only persons whose RENDERABLE faces hold a
     # described/empty pair qualify.
     cands = js(t, _VIS_JS + r"""
-      // #365: model-driven candidate walk — the windowed tree mounts
+      // model-driven candidate walk — the windowed tree mounts
       // ~one window of rows, so the list comes from the snapshot.
       // SMALLEST first: every card of a small person mounts in one
       // window and stays co-mounted through the drag — a 600-face
@@ -2037,9 +2030,8 @@ def c13_face_drag_copies_description(t):
         return
     pick = None
     for cand in cands:
-        # #365: mount the row via the name filter (the windowed DOM
-        # never guarantees the mount) and click it by data-person-id —
-        # the old index-into-mounted-rows walk drifted with the window
+        # mount the row via the name filter (the windowed DOM
+        # never guarantees the mount) and click it by data-person-id
         tree_filter(t, cand["person"])
         row = t.find_element(By.CSS_SELECTOR,
                              f".tree-person[data-person-id='{cand['pid']}']")
@@ -2107,11 +2099,11 @@ def c13_face_drag_copies_description(t):
 
 
 def c15_merge_dialog_scroll(t):
-    # v3.34 (#137): a truncated rule + duplicate block in styles.css (since
-    # 631a90e/#67) desynced the CSS parser — the sheet stopped after the
-    # typeahead section, so #126's cap/scroll CSS never applied. Two locks:
+    # a truncated rule + duplicate block in styles.css (since
+    # 631a90e) desynced the CSS parser — the sheet stopped after the
+    # typeahead section, so the cap/scroll CSS never applied. Two locks:
     # the sheet must parse to its final rule, and the open dialog must
-    # honour #126 (capped, scrolling list, action row in the viewport)
+    # honour (capped, scrolling list, action row in the viewport)
     fresh(t)
     parse_bad = js(t, r"""
       const sheet = [...document.styleSheets][0];
@@ -2153,7 +2145,7 @@ def c15_merge_dialog_scroll(t):
 
 
 def c21_show_filter_in_topbar(t):
-    """:0158 (v3.57) → #389 (v26.0, §3/§4.10): the status filter is a
+    """ (§3/§4.10): the status filter is a
     TREE-LOCAL control and lives in the Person Tree's pinned header — a
     compact segmented control (All/New/Accepted/Rejected) in the header's
     second row. The top bar carries NO status filter any more, and the
@@ -2186,7 +2178,7 @@ def c21_show_filter_in_topbar(t):
 
 
 def c22_draining_verdict_keeps_anchor(t):
-    """#388 (gui-design v26.0, rule 57 — retires #159/§4.30's exhaust
+    """ (gui-design rule 57 — retires §4.30's exhaust
     advance): a verdict that DRAINS the displayed person never
     navigates. After accepting the person's whole review section the
     tree selection and the right pane STAY on them (the badges and the
@@ -2236,7 +2228,7 @@ def c22_draining_verdict_keeps_anchor(t):
     acc[0].click()
     time.sleep(2.5)
     landed = js(t, r"""
-      // #413: the windowed tree may not MOUNT the selected row after the
+      // the windowed tree may not MOUNT the selected row after the
       // re-render — the selection is MODEL state on .tree-scroll (the
       // same contract person_grid_ready reads), never a DOM row
       const model = document.querySelector('.tree-scroll')
@@ -2266,18 +2258,18 @@ def c22_draining_verdict_keeps_anchor(t):
 
 
 def c23_dnd_moves_one_membership(t):
-    """#157 (§4.16, v3.59, owner ruling): dragging a person row onto a
+    """ (§4.16,, owner ruling): dragging a person row onto a
     branch re-homes THAT membership — remove the dragged-from row, file
     into the target (INSERT OR IGNORE), keep every other membership.
 
-    Corpus-agnostic (#238): the scenario is DISCOVERED in the loaded
+    Corpus-agnostic: the scenario is DISCOVERED in the loaded
     snapshot — a person with ≥ 2 memberships, one source membership g,
     and distinct real branches o / o2 to file onto (preferred: a child
     of g, then its parent, then any other branch). With no such person
     in the dump the check records a vacuous pass-with-caveat, as the
     other discovery-based checks do."""
 
-    # #365: the windowed tree mounts a contiguous slice — the source row
+    # the windowed tree mounts a contiguous slice — the source row
     # and the target branch may sit far apart, so the drag is split in
     # two: dragstart on the (scrolled-to) source, then the tree is
     # scrolled to the target and dragover/drop land there. The drag
@@ -2345,7 +2337,7 @@ def c23_dnd_moves_one_membership(t):
             `.tree-person[data-person-id='${arguments[0]}']`)].length;
         """, pid)
 
-    # --- discovery (corpus-agnostic, #238): a person with ≥ 2
+    # --- discovery (corpus-agnostic): a person with ≥ 2
     # memberships, a source membership g, and distinct real branches
     # o / o2 to file onto (preferred: a child of g, then its parent, then
     # any other branch). With no such person in the dump the check is
@@ -2382,12 +2374,12 @@ def c23_dnd_moves_one_membership(t):
     expect_a = sorted(set(before) - {g} | {o})
 
     def run_drag(target, reset=True):
-        """#365: mount-source → dragstart → mount-target → dragover/drop;
+        """mount-source → dragstart → mount-target → dragover/drop;
         returns the drag result. reset=False skips the fresh boot — phase
         C reads its baseline AFTER the fresh and BEFORE the drag, so the
         reset must not sit between them.
 
-        #413: BOTH ends mount through the filter, never a full-tree
+        BOTH ends mount through the filter, never a full-tree
         scroll — the post-rebuild snapshot's tree is ~213k px tall (a
         fixed scroll budget cannot reach a deep source row), while the
         name filter ALSO matches group paths (personMatchesFilter), so
@@ -2416,7 +2408,7 @@ def c23_dnd_moves_one_membership(t):
     r = run_drag(o)
     time.sleep(1.6)
     after = groups_of(t, pid)
-    reveal_tree_person(t, pid)  # #365: every placement mounts under the filter
+    reveal_tree_person(t, pid)  # every placement mounts under the filter
     placed = placements(t, pid)
     a_ok = (r.get("src") and r.get("dst") and sorted(after) == expect_a
             and placed == len(expect_a))
@@ -2435,7 +2427,7 @@ def c23_dnd_moves_one_membership(t):
         detail_b = (f"cross-move {g}→{o2}: → {after} (want {expect_b})")
 
     # --- C: no-op — drag g onto its own branch (src == dst): nothing
-    # changes, every membership row remains. #365: the baseline is read
+    # changes, every membership row remains. the baseline is read
     # AFTER the fresh boot and BEFORE the drag (run_drag's reset would
     # otherwise roll the tree back underneath the baseline).
     fresh(t)
@@ -2444,7 +2436,7 @@ def c23_dnd_moves_one_membership(t):
     r = run_drag(g, reset=False)
     time.sleep(1.6)
     after_c = groups_of(t, pid)
-    reveal_tree_person(t, pid)  # #365: every placement mounts under the filter
+    reveal_tree_person(t, pid)  # every placement mounts under the filter
     placed_c = placements(t, pid)
     c_ok = (r.get("src") and r.get("dst") and after_c == before_c
             and placed_c == len(before_c))
@@ -2455,14 +2447,13 @@ def c23_dnd_moves_one_membership(t):
 
 
 def c24_dark_scheme_native_controls(t):
-    """#158 follow-up (v3.59.1) → #389 (v26.0, §3): the theme is dark —
+    """ (§3): the theme is dark —
     :root must declare color-scheme: dark so native form controls
     (scrollbars, the tree's filter input) render dark-scheme, and the
     tree's filter input's text must be the theme text colour. WebKit's
-    light-scheme defaults washed control text out against the dark
-    panel — the old top-bar select carried that wound; the select is
-    gone with #389 and the tree's search input is the native control
-    that carries the contract now."""
+    light-scheme defaults wash control text out against the dark panel;
+    the tree's search input is the native control that carries the
+    contract."""
     fresh(t)
     r = js(t, """
       const scheme = getComputedStyle(document.documentElement).colorScheme;
@@ -2485,14 +2476,14 @@ def c24_dark_scheme_native_controls(t):
 
 
 def c25_merge_dialog_cancel_button(t):
-    """#160 (v3.61): the Merge Similar Persons action row ends with a
+    """ the Merge Similar Persons action row ends with a
     visible secondary 'cancel' button — enabled regardless of the
     selection, and clicking it closes the dialog with nothing applied
     (the dismiss Esc/overlay-click already offered, but invisibly)."""
     fresh(t)
-    # v12.7 (#286): the tree button is icon-only (⧉) with the wording in
+    # the tree button is icon-only (⧉) with the wording in
     # the tooltip; the tree route's dialog keeps the original title
-    # (v13.0/#287's anchored route has its own title, C65)
+    # (the anchored route has its own title, C65)
     icon = js(t, r"""
       const b = document.querySelector('button.merge-open');
       if (!b) return null;
@@ -2546,7 +2537,7 @@ def c25_merge_dialog_cancel_button(t):
 
 
 def c26_rolls_path_filter(t):
-    """#162 (v3.62): the Rolls pane's pinned path-filter row — a typed
+    """ the Rolls pane's pinned path-filter row — a typed
     folder becomes the root the hierarchy branches from, a typed image
     path opens that image full-image (root untouched), an invalid path
     is refused with a dim hint (root kept), and browse… feeds the
@@ -2586,7 +2577,7 @@ def c26_rolls_path_filter(t):
           return [...kids].sort();
         """, root)
 
-    # corpus-agnostic roots (#238): the dump is sanitized, so no literal
+    # corpus-agnostic roots: the dump is sanitized, so no literal
     # machine path may be pinned — discover a real directory prefix (one
     # whose child segments are non-empty) and a real image file from the
     # loaded snapshot.
@@ -2645,7 +2636,7 @@ def c26_rolls_path_filter(t):
     set_path(img_path)
     detail = js(t, r"""
       const d = document.querySelector('.image-detail');
-      // #275 one-bar markup: the path lives in the full-image bar
+      // one-bar markup: the path lives in the full-image bar
       return d ? (d.querySelector('.full-image-bar .full-image-path')?.textContent ?? null) : null;
     """)
     js(t, "[...document.querySelectorAll('.image-detail .full-image-bar button.secondary')].find(b => b.textContent.includes('rolls'))?.click();")
@@ -2681,12 +2672,12 @@ def c26_rolls_path_filter(t):
 
 
 def c27_center_toolbar_view_matrix(t):
-    """#163 (v3.63/v3.64): the centre toolbar is view-scoped — browsing
+    """ the centre toolbar is view-scoped — browsing
     Rolls renders NO toolbar at all (nav cluster + Description/Accuracy
-    seg both gone; the grid gets the pane's full height; #235/rule 46
+    seg both gone; the grid gets the pane's full height; /rule 46
     adds the one exception: a FULL image open in Rolls, C63) and ←/→
     person stepping is inert there (stepPerson always lands in the
-    person view — it used to yank a rolls browser away); Review keeps
+    person view); Review keeps
     the nav cluster without the seg; the person view keeps both (seg =
     §4.9)."""
     fresh(t)  # lands on Review
@@ -2726,9 +2717,9 @@ def c27_center_toolbar_view_matrix(t):
 
 
 def c28_add_group_person_rows_only(t):
-    """#164 (v3.65): 'Add group…' lives on person rows only — the branch
+    """ 'Add group…' lives on person rows only — the branch
     menu keeps Rename/move + Delete but no add entry, the tree root's
-    empty space offers no menu at all (#54 superseded), and the person
+    empty space offers no menu at all (superseded), and the person
     dialog ADDS the typed path as another membership: every current
     group is kept (Move to group… keeps the replace-all semantics)."""
     fresh(t)
@@ -2741,8 +2732,8 @@ def c28_add_group_person_rows_only(t):
         js(t, "document.body.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))")
         time.sleep(0.3)
 
-    # 1) branch menu — a REAL branch (discovered, #238): no Add, keeps
-    # rename/delete. #413: the windowed tree mounts only the top rows —
+    # 1) branch menu — a REAL branch (discovered): no Add, keeps
+    # rename/delete. the windowed tree mounts only the top rows —
     # at boot that is the 'New' seat branch — so the branch is brought
     # into the DOM through the filter (which ALSO matches group paths),
     # scrolled to like a person reveal, and only then menued.
@@ -2774,9 +2765,9 @@ def c28_add_group_person_rows_only(t):
     branch_items = ctx_labels()
     close_menu()
     branch_closed = js(t, "return document.querySelectorAll('.ctx-menu').length") == 0
-    tree_filter(t, "")  # #413: restore the full tree before the root check
+    tree_filter(t, "")  # restore the full tree before the root check
 
-    # 2) root empty space — no menu at all. #365: the tree body is
+    # 2) root empty space — no menu at all. the tree body is
     # .tree-scroll (the fixed .tree-header is the other .person-tree
     # child) — the root empty space IS the scroll body
     js(t, r"""
@@ -2789,12 +2780,12 @@ def c28_add_group_person_rows_only(t):
     # 3) person row — 'Add group…' → dialog → typed path becomes ANOTHER membership
     picked = js(t, r"""
       const snap = window.__MOCK_SNAP;
-      // #365: the name filter matches SUBSTRINGS — pick a UNIQUE-substring
+      // the name filter matches SUBSTRINGS — pick a UNIQUE-substring
       // name so the filtered list stays ONE person; the new placement's
       // row must then mount to be counted (rule 31).
       const p = snap.persons.find(x =>
         (x.groups?.length ?? 0) > 0 && x.counts?.total > 0 && !/^Unknown/.test(x.name) &&
-        // #165: pick a REAL group — filing drops a status seat, which this
+        // pick a REAL group — filing drops a status seat, which this
         // check's keep-all assertion does not model
         x.groups.some(g => !['New', 'Accepted', 'Rejected'].includes(g)) &&
         !snap.persons.some(y => y.id !== x.id && y.name &&
@@ -2804,7 +2795,7 @@ def c28_add_group_person_rows_only(t):
       return {id: p.id, groups: p.groups.slice()};
     """)
     if picked is not None:
-        # #365: the window may not carry the row — mount it via the name
+        # the window may not carry the row — mount it via the name
         # filter, then open its context menu
         reveal_tree_person(t, picked["id"])
         js(t, r"""
@@ -2843,7 +2834,7 @@ def c28_add_group_person_rows_only(t):
     """)
     time.sleep(1.4)
     if picked is not None:
-        # #365: re-mount every placement under the (unique) name filter —
+        # re-mount every placement under the (unique) name filter —
         # the new branch is filed at the tree END, outside the window
         reveal_tree_person(t, picked["id"])
     after = js(t, r"""
@@ -2875,14 +2866,14 @@ def c28_add_group_person_rows_only(t):
 
 
 def c31_rolls_import_pane(t):
-    """#167/#186 (§4.36): a real, not-yet-imported directory committed in
+    """ (§4.36): a real, not-yet-imported directory committed in
     the Rolls path filter (typed AND via browse…) opens the import pane in
     the right pane — DetailPane gone, the rolls tree still interactive —
-    with the per-roll toggles MINUS --create-db (#186: a usable database
+    with the per-roll toggles MINUS --create-db (a usable database
     exists in this flow, so the checkbox could only fail; the combo
     refusal now lives in C47's first-run pane where it is offered), start
     filling the stdout viewport from the polled mock status, and exit 0
-    shown; a non-directory path keeps the plain #162 hint."""
+    shown; a non-directory path keeps the plain hint."""
     fresh(t)
     set_show_filter(t, "all")
     # seed one "real" directory holding 3 not-yet-imported images
@@ -2913,9 +2904,9 @@ def c31_rolls_import_pane(t):
         dir: p.querySelector('.import-path')?.textContent ?? null,
         db: [...p.querySelectorAll('.import-path')][1]?.textContent ?? null,
         toggles,
-        // #186: --create-db is GONE here — a usable database exists
+        // --create-db is absent here — a usable database exists
         createDbAbsent: !labels.some(l => l.textContent.includes('--create-db')),
-        // #169: --recursive starts CHECKED — the probe that opened the
+        // --recursive starts CHECKED — the probe that opened the
         // pane found its images below the top level
         recursiveDefault: (() => {
           const l = labels.find(x => x.textContent.includes('--recursive'));
@@ -2944,8 +2935,8 @@ def c31_rolls_import_pane(t):
       };
     """)
 
-    # 3) a non-directory path keeps the plain #162 hint (no pane opens);
-    #    close the pane first (§4.36: only × closes it)
+    # 3) a non-directory path keeps the plain hint (no pane opens);
+    # close the pane first (§4.36: only × closes it)
     js(t, "[...document.querySelectorAll('.import-head button')].find(b => b.textContent.includes('×'))?.click();")
     time.sleep(0.3)
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # re-render rolls
@@ -2958,10 +2949,10 @@ def c31_rolls_import_pane(t):
       };
     """)
 
-    # #278 order: --reimport sits between --all and --gpu (hidden when no
+    # order: --reimport sits between --all and --gpu (hidden when no
     # usable DB exists — that case is C47's first-run pane)
     exp_toggles = ["--dry-run", "--all", "--reimport", "--gpu",
-                   "--recursive", "--threshold"]  # #186: no --create-db
+                   "--recursive", "--threshold"]  # no --create-db
     ok = (
         pane.get("open") and pane.get("detailGone")
         and pane.get("dir") == "/mnt/rolls/new-roll"
@@ -2992,12 +2983,11 @@ def c31_rolls_import_pane(t):
 # passes reliably — a full-suite abort at C32 is a known harness flake,
 # not an app regression.
 #
-# #389 (v26.0, §4.10): the old #188 entry-pin interaction is moot — the
-# pin is retired, and the overlay renders EVERY face of the image
+# (§4.10): the overlay renders EVERY face of the image
 # whatever the tree's filter ("no filter hides a face anywhere"), so
-# phase B's Review re-entry needs no filter restoration any more.
+# phase B's Review re-entry needs no filter restoration.
 def c32_full_image_follows_person(t):
-    """#171 (§4.37): the right pane follows the full image —
+    """ (§4.37): the right pane follows the full image —
     card double-click opens focus mode AND shows that card's person in
     the right pane (Overview → person); a rect click switches the pane
     to the rect's person while focus mode AND the Review tab stay put
@@ -3034,8 +3024,8 @@ def c32_full_image_follows_person(t):
         const cand = {cardId: cid, cardPid: f.person_id, cardName: pname(f.person_id),
                       otherFace: other.id, otherPid: other.person_id,
                       otherName: pname(other.person_id)};
-        if (!overlap(f, other)) return cand;   // disjoint — clean click
-        fallback ??= cand;                      // overlapping — last resort
+        if (!overlap(f, other)) return cand; // disjoint — clean click
+        fallback ??= cand; // overlapping — last resort
       }
       return fallback;
     """)
@@ -3103,9 +3093,8 @@ def c32_full_image_follows_person(t):
     import_open = view_state()
 
     js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
-    # #389 (v26.0, §4.10): no filter restoration on re-entry — the pin
-    # is retired and the overlay renders every face of the image whatever
-    # the tree's filter (the old Show → All dispatch is gone)
+    # (§4.10): no filter restoration on re-entry — the overlay
+    # renders every face of the image whatever the tree's filter
     card2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['cardId']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", card2)
     time.sleep(0.3)
@@ -3165,7 +3154,7 @@ def c32_full_image_follows_person(t):
       const f = window.__MOCK_SNAP.faces.find(x => x.id === arguments[0]);
       f.person_id = null;
       f.name = 'NULLGUARD';
-      window.dispatchEvent(new Event('focus'));   // F12-style snapshot reload
+      window.dispatchEvent(new Event('focus')); // F12-style snapshot reload
     """, pick["cardId"])
     refreshed = False
     for _ in range(20):
@@ -3200,13 +3189,13 @@ def c32_full_image_follows_person(t):
 
 
 def c33_person_group_list_update(t):
-    """#172/#173 (§4.38): the person pane's group list + Update person —
+    """ (§4.38): the person pane's group list + Update person —
     the pane lists every membership; × stages a removal (the row leaves
     the staged display, the mock untouched) and Add group stages a new
     membership; the staged set commits via the Update person button
     (directly above Remove person) through move_persons_between_groups;
     a seated person's list is EMPTY — the status seat is never a row
-    (the dimmed empty hint shows, §4.35/#233); renaming the pane person
+    (the dimmed empty hint shows, §4.35); renaming the pane person
     to a KNOWN person re-anchors the pane on the merge target and lists
     ITS groups; the system person Rejected sees the list read-only with
     no Update button."""
@@ -3249,7 +3238,7 @@ def c33_person_group_list_update(t):
         return False
 
     def select_person(pid):
-        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
+        select_tree_person(t, pid)  # mount-poll + re-reveal
 
     # ── phase A: a multi-group person lists every membership ───────────
     pick = js(t, r"""
@@ -3301,7 +3290,7 @@ def c33_person_group_list_update(t):
     staged_clear = wait_for(lambda: not any(r["staged"] for r in rows()))
 
     # ── phase C: a seated person's list is EMPTY (the status seat is
-    #    never a row — §4.35/#233 display rule) ────────────────────────
+    # never a row — §4.35 display rule) ────────────────────────
     seat_pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const SEATS = ['New', 'Accepted', 'Rejected'];
@@ -3389,7 +3378,7 @@ def c33_person_group_list_update(t):
 
 
 def c34_rolls_branch_thumbnails(t):
-    """#174 (§4.39): Modes — the Rolls centre is a pure hierarchy and
+    """ (§4.39): Modes — the Rolls centre is a pure hierarchy and
     the right pane holds the SELECTED branch's images: a header click
     toggles AND selects; the thumbs are the branch's DIRECT images only
     (non-recursive), selection survives a mode round-trip and clears on
@@ -3434,7 +3423,7 @@ def c34_rolls_branch_thumbnails(t):
 
     def drill(path):
         """open every ancestor (click only when closed) and ALWAYS click
-        the LAST segment — a click toggles AND selects (#174), so an
+        the LAST segment — a click toggles AND selects, so an
         already-open target still gets selected (and, yes, collapsed —
         the right pane reads the state, not the open set)"""
         segs = [s for s in path.strip('/').split('/') if s]
@@ -3463,7 +3452,7 @@ def c34_rolls_branch_thumbnails(t):
         return True
 
     def pane_state():
-        _thumbs_grow(t)  # #225: the thumbs window — grow before the read
+        _thumbs_grow(t)  # the thumbs window — grow before the read
         return js(t, r"""
           const thumbs = [...document.querySelectorAll('.rolls-thumbs .img-thumb')];
           return {
@@ -3474,7 +3463,7 @@ def c34_rolls_branch_thumbnails(t):
             centerGrids: document.querySelectorAll('.rolls .img-grid').length,
             centerThumbs: document.querySelectorAll('.rolls .img-thumb').length,
             selHdr: document.querySelector('.roll-header.selected .roll-path')?.textContent.trim() ?? null,
-            // #280: the counts rollup lives in the path tooltip now
+            // the counts rollup lives in the path tooltip now
             // ("path — N img · N new · N ✓ · N ✕") — keep the counts part
             selCounts: (document.querySelector('.roll-header.selected .roll-path')?.title ?? '').split(' — ')[1] ?? null,
             detail: !!document.querySelector('.image-detail'),
@@ -3497,7 +3486,7 @@ def c34_rolls_branch_thumbnails(t):
     direct = [i for i in js(t, "return window.__MOCK_SNAP.images.map(x => x.primary_path)")
               if os.path.dirname(i) == pick["withKids"]]
     rollup_n = int(b["selCounts"].split()[0]) if b["selCounts"] else -1
-    # #225: the pane mounts a BOUNDED window of the listing — the check
+    # the pane mounts a BOUNDED window of the listing — the check
     # is the window contract: the mounted titles are the FIRST N of the
     # branch's filename order (the app's byFilename), N bounded by the
     # listing. In a visible session the window grows on scroll/IO; in
@@ -3517,9 +3506,8 @@ def c34_rolls_branch_thumbnails(t):
     # ── mode round-trip: the branch selection is session state ────────
     js(t, "document.querySelectorAll('.topbar nav button')[0]?.click();")  # Review
     time.sleep(0.8)
-    # #389 (v26.0, §4.10/§4.40): the old pin-race dance is moot — the
-    # #188 entry pin is retired (nothing fires on mode entry), and the
-    # status filter is tree-local: Rolls is never pruned, so the thumbs
+    # (§4.10/§4.40): nothing fires on mode entry, and the status
+    # filter is tree-local: Rolls is never pruned, so the thumbs
     # this check reads cannot be affected by any filter state.
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
     time.sleep(0.8)
@@ -3555,7 +3543,7 @@ def c34_rolls_branch_thumbnails(t):
         """, two_ids)
 
     # ── phase D: a DIFFERENT branch clears the selection, and its
-    #    drill hint (the branch has no direct images) ──────────────────
+    # drill hint (the branch has no direct images) ──────────────────
     # (drilling to a non-ancestor-of-target path keeps the opened
     # ancestors intact for the re-drill below; the last segment is
     # always clicked — toggle + select)
@@ -3579,7 +3567,7 @@ def c34_rolls_branch_thumbnails(t):
     dblclick(t, tgt)
     time.sleep(1.0)
     e2 = pane_state()
-    # #275 one-bar markup: the detail's close/back lives in .full-image-bar
+    # one-bar markup: the detail's close/back lives in .full-image-bar
     back = t.find_element(By.CSS_SELECTOR, ".image-detail .full-image-bar button.secondary")
     back.click()
     time.sleep(0.8)
@@ -3588,7 +3576,7 @@ def c34_rolls_branch_thumbnails(t):
     ok = (
         a["centerGrids"] == 0 and a["centerThumbs"] == 0            # centre pure
         and drilled and b["selHdr"] == base                          # branch selected
-        and thumbs_prefix_ok and len(direct) > 0                     # direct children… (#225 window)
+        and thumbs_prefix_ok and len(direct) > 0                     # direct children… (window)
         and rollup_n > len(direct)                                   # …≠ the rollup (non-recursive)
         and all(os.path.dirname(p) == pick["withKids"] for p in b["thumbs"])
         and after_trip["thumbs"] == b["thumbs"]                      # survives a mode round-trip
@@ -3616,7 +3604,7 @@ def c34_rolls_branch_thumbnails(t):
 
 
 def c35_rolls_layout(t):
-    """#174 follow-up (§4.39): browsing Rolls gives the centre an
+    """ follow-up (§4.39): browsing Rolls gives the centre an
     explicit width that starts at the LEFT pane's width (the right pane
     flexes — most of the window for the thumbnails); the centre|right
     divider drags the centre clamped to 10%..70% of the window (never
@@ -3704,22 +3692,20 @@ def c35_rolls_layout(t):
 
 
 def c36_review_lock(t):
-    """#175 rewritten by #188 (§4.40) → #389 (v26.0, §3/§4.40): the
-    Review lock is RETIRED — the mode selector is the only mode surface:
+    """ (§3/§4.40): there is no Review lock — the mode
+    selector is the only mode surface:
     no padlock indicator, no disabled control anywhere in the top bar,
-    and nothing fires on mode entry (the #188 entry pin is gone — the
-    status filter is tree-local, §4.10, and Review is the pending set by
-    its own definition, §4.30). What survives of the old check is its
-    verdict witness: a verdict made OUTSIDE Review — person view with
+    and nothing fires on mode entry (the status filter is tree-local,
+    §4.10, and Review is the pending set by its own definition, §4.30).
+    The verdict witness: a verdict made OUTSIDE Review — person view with
     the focus split open — must NOT advance the context and NOT close
-    the focus (#175 any-view mark is dead) and the anchor never moves
-    (#388, rule 57). The retired legs are the lock's own: the padlock
-    span, the disabled select, the value-kept-on-exit and the pin."""
+    the focus (any-view mark is dead) and the anchor never moves
+    (rule 57)."""
     fresh(t)   # All baseline (fresh forces it; no pin fires any more)
 
-    # ── phase 1: the lock is GONE — no padlock, no select, no disabled
-    #    control in the top bar; the tab bar is the only mode surface
-    #    (§4.40 v26.0) ─────────────────────────────────────────────────
+    # ── phase 1: there is no lock — no padlock, no select, no disabled
+    # control in the top bar; the tab bar is the only mode surface
+    # (§4.40) ─────────────────────────────────────────────────
     p1 = js(t, r"""
       return {
         lock: !!document.querySelector('.lock-btn'),
@@ -3734,8 +3720,8 @@ def c36_review_lock(t):
              and p1["tab"].startswith("Review"))
 
     # ── phase 2: the verdict witness — exit via Person, open focus on
-    #    a new face, Accept: focus STAYS open, the tab stays Person,
-    #    the anchor is unchanged and the verdict itself lands ──────────
+    # a new face, Accept: focus STAYS open, the tab stays Person,
+    # the anchor is unchanged and the verdict itself lands ──────────
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const two = snap.persons.find(p => p.name !== 'Rejected' &&
@@ -3752,7 +3738,7 @@ def c36_review_lock(t):
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Person" in b.text][0].click()
     time.sleep(0.8)
-    reveal_tree_person(t, pick["twoId"])  # #365: mount the row
+    reveal_tree_person(t, pick["twoId"])  # mount the row
     click_safe(t, t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['twoId']}']"))
     time.sleep(0.8)
     # open focus on EXACTLY the new face targeted below (the roll lists
@@ -3778,9 +3764,8 @@ def c36_review_lock(t):
     if accept:
         accept[0].click()
         time.sleep(1.5)
-    # #389 (v26.0, §4.10): no filter flip any more — the old check had
-    # to restore Show → All so a drained row re-rendered under the
-    # global filter; the tree-local All lists everyone, and the anchor
+    # (§4.10): no filter flip — the tree-local All lists everyone, and
+    # the anchor
     # is MODEL state on .tree-scroll regardless of the mounted window
     p2 = js(t, r"""
       const v = document.querySelector('.tree-scroll')
@@ -3800,9 +3785,9 @@ def c36_review_lock(t):
     ok = (p1_ok
           and accepted
           and focus_before                      # focus opened
-          and p2["focus"]                       # …and STAYS open (#175 gone)
+          and p2["focus"]                       # …and STAYS open (gone)
           and p2["tab"].startswith("Person")    # no hand-over anywhere
-          and p2["selected"] == pick["twoId"]   # anchor unchanged (#388)
+          and p2["selected"] == pick["twoId"]   # anchor unchanged
           and two_after["status"] == "confirmed")   # the verdict itself lands
           # (the accept may DRAIN two — ≥2-new persons are not in
           # every corpus; the no-advance contract doesn't care)
@@ -3819,8 +3804,8 @@ def c36_review_lock(t):
 
 def status_totals(t):
     """ground truth: DB-wide status totals over the whole mock snapshot
-       (#179 — what the top bar's chips must read).
-       #408: the count runs through the SNAPSHOT VISIBILITY rule — the
+       (— what the top bar's chips must read).
+       the count runs through the SNAPSHOT VISIBILITY rule — the
        same one the backend/mock apply on every read path (visibleFaces
        in mock.js, the snapshot queries in db.rs): discarded faces and
        the faces of soft-deleted persons are hidden, so they never
@@ -3840,7 +3825,7 @@ def status_totals(t):
 
 
 def topbar_totals(t):
-    """the rendered top-bar status chips (#179) — null when absent"""
+    """the rendered top-bar status chips — null when absent"""
     return js(t, r"""
       const c = document.querySelector('.status-counts');
       return c ? {title: c.getAttribute('title') ?? '',
@@ -3852,24 +3837,22 @@ def topbar_totals(t):
 
 def chip_texts(total):
     """the chip strings a set of status totals must render as
-    (#179; v12.2 #279 — the New chip read '? N' until ? became the help
-    button, then moved to '★ N')"""
+    (the New chip reads '★ N')"""
     return (f"★ {total['provisional']}",
             f"✓ {total['confirmed']}",
             f"✕ {total['rejected']}")
 
 
 def c37_person_sticky_colors(t):
-    """#176 (§4.41) → #389/#390 (v26.0, §3/§4.10/§4.41): the Person tab
-    is clickable without an anchor and is a PLAIN mode switch — the
-    #176 picker dialog and the 'No new faces' guard both retired with
-    #390 (the right pane shows the status Overview, rule 57); the top
-    bar shows the DB-WIDE status totals (#179 — anchored or not they
+    """ (§3/§4.10/§4.41): the Person tab
+    is clickable without an anchor and is a PLAIN mode switch (the
+    right pane shows the status Overview, rule 57); the top bar
+    shows the DB-WIDE status totals (anchored or not they
     read the whole database, never just the person); and the status
     colour scheme is ONE colour everywhere it renders — the count chips
     and the tree status branches resolve to the same rgb per status
-    (New orange, Accepted green, Rejected gray; #202/#365). The status
-    seats are DISCOVERY-based (#380): a seat the corpus does not
+    (New orange, Accepted green, Rejected gray;). The status
+    seats are DISCOVERY-based: a seat the corpus does not
     occupy has no rows to render, so its branch leg is skipped as a
     noted caveat — an OCCUPIED seat with no rendered branch still
     fails."""
@@ -3890,9 +3873,9 @@ def c37_person_sticky_colors(t):
         return js(t, r"return (document.querySelector('.topbar nav button.active')?.textContent ?? '').trim().split(/\s+/)[0] ?? '';")
 
     # ── phase 1: the Person tab without an anchor is a PLAIN mode
-    #    switch (#390, #391 decision 9 — the #176 picker dialog is
-    #    gone): no dialog, the tree filter is untouched, and the right
-    #    pane shows the status Overview (rule 57) ────────────────────
+    # switch (decision 9 — the picker dialog is
+    # gone): no dialog, the tree filter is untouched, and the right
+    # pane shows the status Overview (rule 57) ────────────────────
     person_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
                   if "Person" in b.text][0]
     not_disabled = js(t, """
@@ -3902,19 +3885,15 @@ def c37_person_sticky_colors(t):
     """)
     person_btn.click()
     time.sleep(1.0)
-    d1 = dialog()  # must stay None — the picker dialog is retired (#390)
+    d1 = dialog()  # must stay None — there is no picker dialog
     p1 = {"filter": seg_filter(), "tab": tab_active(),
           "overview": js(t, r"""
             const h = document.querySelector('.dp-summary h3');
             return h ? h.textContent.trim() : null;
           """)}
 
-    # ── phase 2: the top-bar totals are DB-wide (#179) even with no
-    #    anchor — they must read the whole database ───────────────────
-    #    (#389: the old 'No new faces' guard phase is retired — the
-    #    tree-local filter never hides a face, so no Show change can
-    #    empty the anchored person's view; the guard is dead code
-    #    until #390 removes it)
+    # ── phase 2: the top-bar totals are DB-wide even with no
+    # anchor — they must read the whole database ───────────────────
     counts = topbar_totals(t)
     want = status_totals(t)
     counts_ok = (counts is not None
@@ -3922,11 +3901,11 @@ def c37_person_sticky_colors(t):
                  and counts['title'] == "totals in the database")
 
     # ── phase 3: one colour scheme everywhere it renders ─────────────
-    # #365: the status branches sit deep in the top-level order — the
+    # the status branches sit deep in the top-level order — the
     # windowed tree only mounts them at the TOP once every branch is
     # rolled up (⌃); clear any name filter first (⌃ is disabled while
     # a filter is set)
-    tree_filter(t, "")  # clear any name filter (#365: ⌃ is disabled while one is set)
+    tree_filter(t, "")  # clear any name filter (⌃ is disabled while one is set)
     js(t, "document.querySelector('.tree-actions-row button')?.click()")  # ⌃
     time.sleep(0.8)
 
@@ -3936,7 +3915,7 @@ def c37_person_sticky_colors(t):
           return el ? getComputedStyle(el).color : null;
         """, sel)
 
-    # #380: the status seats are ordinary group paths (§4.35) — the
+    # the status seats are ordinary group paths (§4.35) — the
     # system writes them when a person sits in one, and an EMPTY seat
     # has no rows to render. The branch leg is therefore discovery-based
     # like the rest of the corpus-agnostic suite (C23's rule): seat
@@ -3950,10 +3929,8 @@ def c37_person_sticky_colors(t):
       return {new: n('New'), accepted: n('Accepted'), rejected: n('Rejected')};
     """)
 
-    # #389 (v26.0, §4.10/§4.41): no filter switch, no select leg — the
-    # chips and the tree status branches render under the All baseline
-    # whatever the filter (the old loop switched Show per status to
-    # colour the select's closed value — the select is gone, and the
+    # (§4.10/§4.41): no filter switch — the chips and the tree status
+    # branches render under the All baseline whatever the filter (the
     # chips/branches are filter-independent CSS)
     scheme_rgbs = {}
     seat_caveats = []
@@ -3980,7 +3957,7 @@ def c37_person_sticky_colors(t):
                  and len({d["chip"] for d in scheme_rgbs.values()}) == 3)  # distinct
 
     ok = (not_disabled
-          and d1 is None                                       # no picker dialog (#390)
+          and d1 is None                                       # no picker dialog
           and p1["filter"] == "all" and p1["tab"].startswith("Person")
           and p1["overview"] == "Overview"                     # status Overview (rule 57)
           and counts_ok and colors_ok)
@@ -3992,7 +3969,7 @@ def c37_person_sticky_colors(t):
 
 
 def c38_verdict_icons(t):
-    """#177 (§4.42): the verdict icon shortcuts — the card's ✓ accepts
+    """ (§4.42): the verdict icon shortcuts — the card's ✓ accepts
     ONE card as-is (the §4.14 card scope: only that face flips in the
     mock), the cluster header's ✓/✕ verdict the WHOLE group (every face
     of the section confirms / rejects), and the bottom bar's selection
@@ -4041,8 +4018,8 @@ def c38_verdict_icons(t):
     time.sleep(1.5)
     group_ok = all(s.endswith(":confirmed") for s in statuses(a["prov"]))
 
-    # #388 (rule 57): the tick + section ✓ can DRAIN a's person — the
-    # anchor never moves (the §4.30 hand-over is retired), so the grid
+    # (rule 57): the tick + section ✓ can DRAIN a's person — the
+    # anchor never moves, so the grid
     # stays put. The re-entry below is a harmless no-op safeguard.
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Review" in b.text][0].click()
@@ -4064,7 +4041,7 @@ def c38_verdict_icons(t):
         .map(b => b.textContent.trim());
       return {ok: btn('ok'), reject: btn('reject'), bad: btn('bad')};
     """)
-    # v27.4 (#412, §4.61): the bar's table actions are icon-only —
+    # §4.61: the bar's table actions are icon-only —
     # ✓ accept (class ok), ✕ reject (class reject), 🗑 delete (class bad)
     bar_ok = bar["ok"] == ["✓"] and bar["reject"] == ["✕"] and bar["bad"] == ["🗑"]
 
@@ -4076,7 +4053,7 @@ def c38_verdict_icons(t):
 
 
 def c39_rename_seated_person(t):
-    """#178 (§4.1): a status seat never reaches assign_person. Phase A:
+    """ (§4.1): a status seat never reaches assign_person. Phase A:
     an unfiled UnknownN (seat New) renamed through the pane's Update
     person to a NEW name — no 'reserved group name' error, the id and
     the pane anchor survive, the claim confirms the faces and the seat
@@ -4113,9 +4090,9 @@ def c39_rename_seated_person(t):
             """)
 
     def select_person(pid):
-        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
+        select_tree_person(t, pid)  # mount-poll + re-reveal
 
-    # ── phase A: an unfiled UnknownN renamed in place (the #178 repro) ──
+    # ── phase A: an unfiled UnknownN renamed in place (the repro) ──
     apick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const p = snap.persons.find(x => /^unknown/i.test(x.name) && x.counts.total > 0
@@ -4146,8 +4123,8 @@ def c39_rename_seated_person(t):
       const fs = window.__MOCK_SNAP.faces.filter(f => want.has(f.id));
       return fs.length === arguments[1] && fs.every(f => f.link_status === 'confirmed');
     """, apick["faces"], apick["total"])
-    # #365: the rename moved the person under a NEW name — the phase-A
-    # filter (old name) no longer matches; re-mount the row first
+    # the rename moved the person under a NEW name — the phase-A
+    # filter (old name) does not match; re-mount the row first
     reveal_tree_person(t, apick["id"])
     a_anchor = js(t, r"""
       const el = document.querySelector('.dp-person .typeahead input');
@@ -4248,7 +4225,7 @@ def c39_rename_seated_person(t):
 
 
 def c40_db_status_totals(t):
-    """#179 (§4.41): the top bar's status totals are DB-wide and live —
+    """ (§4.41): the top bar's status totals are DB-wide and live —
     present with NO anchor and equal to the whole snapshot, unchanged by
     the Show filter and by the mode (Rolls), and updated by verdicts
     (one card accept: ? −1 / ✓ +1; one card reject: ? −1 / ✕ +1)."""
@@ -4304,9 +4281,9 @@ def c40_db_status_totals(t):
               and after_acc["provisional"] == base["provisional"] - 1
               and after_acc["confirmed"] == base["confirmed"] + 1)
 
-    # #388 (rule 57): the accept may have drained that person — the
-    # anchor never moves and Review is never left (the §4.30 hand-over
-    # is retired); the re-entry below is a harmless no-op safeguard
+    # (rule 57): the accept may have drained that person — the
+    # anchor never moves and Review is never left; the re-entry below
+    # is a harmless no-op safeguard
     active = js(t, r"""
       return (document.querySelector('.topbar nav button.active')?.textContent ?? '')
         .trim().split(/\s+/)[0] ?? '';
@@ -4355,7 +4332,7 @@ def c40_db_status_totals(t):
 
 
 def c41_verdict_never_anchors(t):
-    """#388 (gui-design v26.0, rule 57 — retires #189/§4.41 'focus
+    """ (gui-design rule 57 — retires §4.41 'focus
     follows the verdict'): a verdict NEVER moves the anchor. Phase A —
     a grid-only verdict made with NO anchor (a ctrl-click extension, the
     one card interaction that never anchors): the person drains, the
@@ -4382,7 +4359,7 @@ def c41_verdict_never_anchors(t):
 
     def tree_sel():
         return js(t, r"""
-          // #413: the windowed tree may not MOUNT the selected row — the
+          // the windowed tree may not MOUNT the selected row — the
           // selection is MODEL state on .tree-scroll (the same contract
           // person_grid_ready reads), never a DOM row
           const v = document.querySelector('.tree-scroll')
@@ -4421,7 +4398,7 @@ def c41_verdict_never_anchors(t):
                "need a person with exactly one new face — vacuous")
         return
     started = {"tab": tab(), "anchor0": tree_sel(), "overview0": overview()}
-    # #214: scroll-reach the card (the mount prefix may hide it)
+    # scroll-reach the card (the mount prefix may hide it)
     _grid_grow(t, f".face-card[data-face-id='{pick['fid']}']")
     card = t.find_element(By.CSS_SELECTOR,
                           f".face-card[data-face-id='{pick['fid']}']")
@@ -4504,7 +4481,7 @@ def c41_verdict_never_anchors(t):
 
 
 def c42_edit_label_everywhere(t):
-    """#180 (§4.24): ONE label — 'Edit…' — for every opener of the shared
+    """ (§4.24): ONE label — 'Edit…' — for every opener of the shared
     Edit dialog: the rule-bar button, the face-card button and the
     cluster-header button read 'Edit…', the face context menu item reads
     'Edit…' ('Edit… (N selected)' for a multi-scope), the dialog title
@@ -4592,7 +4569,7 @@ def c42_edit_label_everywhere(t):
 
 
 def c43_single_only_menu_items(t):
-    """#182 (§4.14): one-item-only context-menu entries grey out when the
+    """ (§4.14): one-item-only context-menu entries grey out when the
     scope exceeds one item — the face menu's 'Open full image'
     (2-card scope), the thumbnail menu's 'Open image' + 'Open full image
     (focused)' (2-thumb scope) and the tree person menu's one-person
@@ -4602,7 +4579,7 @@ def c43_single_only_menu_items(t):
 
     Each phase also asserts the SELECTION SURVIVES the right-click:
     WebKitGTK fires a spurious left click on the just-right-clicked
-    element right after the contextmenu (#191), and on every selectable
+    element right after the contextmenu, and on every selectable
     its plain-click path replaces the multi-selection with the clicked
     item — the face/thumbnail menus bake their items at contextmenu time
     so they still look multi-scope while the selection underneath is
@@ -4643,7 +4620,7 @@ def c43_single_only_menu_items(t):
     time.sleep(0.6)
     a_multi = item("Open full image")
     a_scope = item("Accept")          # scope-wide: enabled in BOTH states
-    # #191: the spurious post-right-click click must not collapse the
+    # the spurious post-right-click click must not collapse the
     # 2-card selection (the menu items are baked at contextmenu time,
     # so only the selection state betrays the collapse)
     a_sel = js(t, "return [...document.querySelectorAll('.face-card')]"
@@ -4718,7 +4695,7 @@ def c43_single_only_menu_items(t):
         time.sleep(0.6)
         b_open = item("Open image")
         b_rot = item("Rotate 90° CW")     # scope-wide: stays enabled
-        # #191: the 2-thumb selection must survive the right-click
+        # the 2-thumb selection must survive the right-click
         # (the '· N selected' header is the visible witness)
         b_sel = js(t, "return (document.querySelector('.rolls-thumbs-head')"
                       "?.textContent) || ''")
@@ -4729,9 +4706,9 @@ def c43_single_only_menu_items(t):
         time.sleep(0.6)
         b_open_s = item("Open image")
         close_menu()
-        # #271: the thumbnail menu's 'Open full image (focused)' entry
-        # is GONE — focus open stays reachable from the card (its
-        # §4.14 one-item rule died with the entry itself)
+        # the thumbnail menu's 'Open full image (focused)' entry
+        # is absent — focus open stays reachable from the card (its
+        # §4.14 one-item rule goes with it)
         b_ok = (drilled
                 and b_open["found"] and b_open["disabled"]
                 and b_rot["found"] and not b_rot["disabled"]
@@ -4742,10 +4719,10 @@ def c43_single_only_menu_items(t):
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Review" in b.text][0].click()
     time.sleep(1.0)
-    # #406: the provisional status filter lists ONLY persons holding a
+    # the provisional status filter lists ONLY persons holding a
     # pending face, so the first mounted rows are ALWAYS valid picks —
-    # the picker can no longer run vacuous on the confirmed-heavy first
-    # window (#61 biggest-cluster-first put no provisional-bearing
+    # the picker cannot run vacuous on the confirmed-heavy first
+    # window (biggest-cluster-first put no provisional-bearing
     # person in the mount window at scrollTop 0)
     set_show_filter(t, "provisional")
     pids = js(t, r"""
@@ -4754,7 +4731,7 @@ def c43_single_only_menu_items(t):
         .filter(id => (window.__MOCK_SNAP.persons.find(p => p.id === id)?.counts.provisional ?? 0) > 0)
         .slice(0, 2);
     """)  # persons WITH pending faces — 'Select their pending faces' is
-         # then disabled only by the multi-scope (#182), never by content
+         # then disabled only by the multi-scope, never by content
     c_ok = None
     # the detail is built inside the branch — the record f-string below
     # must never dereference the menu-item locals on the vacuous path
@@ -4775,7 +4752,7 @@ def c43_single_only_menu_items(t):
         c_ren = item("Rename…")
         c_pend = item("Select their pending faces")
         c_move = item(f"Move 2 persons to group…")   # scope-wide: enabled
-        # #191: the 2-row selection must survive the right-click (the
+        # the 2-row selection must survive the right-click (the
         # menu re-renders from it, so a collapse would also break the
         # scope labels above — assert the state directly as well);
         # rows mark the anchor with 'selected' and multi-membership with
@@ -4818,7 +4795,7 @@ def c43_single_only_menu_items(t):
 
 
 def c44_rotate_image_cascades(t):
-    """#183 (§4.32): rotating the IMAGE cascades the delta to every crop
+    """ (§4.32): rotating the IMAGE cascades the delta to every crop
     on it — the focus header's ⟳ button advances images.rotation AND
     every face of that image by +90 in the mock — while a CROP rotation
     never touches the image (the face menu's 'Rotate crop 90° CW' moves
@@ -4908,10 +4885,10 @@ def c44_rotate_image_cascades(t):
 
 
 def c45_face_menu_add_group(t):
-    """#184 (§4.18): the face menu's 'Add group…' — a scope over N
+    """ (§4.18): the face menu's 'Add group…' — a scope over N
     DISTINCT persons reads 'Add group to N persons…' and the
     GroupDialog adds the typed path as ANOTHER membership to all N (the
-    #164 add semantics — every real group kept); a single-person scope
+     add semantics — every real group kept); a single-person scope
     reads plain 'Add group…'. Both pick persons are FILED (real group)
     so the kept-membership assertion is exact."""
     fresh(t)
@@ -5018,12 +4995,12 @@ def c45_face_menu_add_group(t):
 
 
 def c46_edit_dialog_group_list(t):
-    """#181 (§4.38): a KNOWN name fronts the person's group list in the
+    """ (§4.38): a KNOWN name fronts the person's group list in the
     Edit dialog — the shared rows (× removal, add row); the edits stage
     locally and Accept commits them AFTER the name (a list-only Accept
     runs the chain too), landing on the SURVIVING person (the merge
     target when the name merges); a NEW name keeps the single Group
-    field. #233 (§4.35 display rule): a SEEDED person's list is empty
+    field. (§4.35 display rule): a SEEDED person's list is empty
     (the status seat is never a row), and Enter in the add input is
     'add new group' — the staged preview shows only the new group (the
     seat is replaced) and Accept commits exactly it."""
@@ -5049,7 +5026,7 @@ def c46_edit_dialog_group_list(t):
         """, list(exclude))
 
     def open_dialog(fid):
-        """the card's Edit… button — #364: the window can slide between
+        """the card's Edit… button — the window can slide between
         the call-site scroll and this click (the mapping corrects as
         heights measure), so re-scroll and retry until the dialog is up"""
         for _ in range(4):
@@ -5121,7 +5098,7 @@ def c46_edit_dialog_group_list(t):
         """, pid)
 
     # ── phase A: known (prefilled) name → the list; a list-only Accept
-    #    commits × the row + the added path ────────────────────────────
+    # commits × the row + the added path ────────────────────────────
     a = pick_filed()
     if not a:
         record("C46 Edit dialog group list (#181/§4.38)", True,
@@ -5195,10 +5172,10 @@ def c46_edit_dialog_group_list(t):
                 and c_after == ["Ck46|G3"]
                 and merged_face == a["pid"])   # the face landed on the TARGET
 
-    # ── phase D (#233, §4.35 display rule): a SEEDED person — the list
-    #    is empty (the status seat is never a row), Enter in the add
-    #    input stages JUST 'add new group', the preview shows only the
-    #    new group (the seat is replaced) and Accept commits exactly it
+    # ── phase D (§4.35 display rule): a SEEDED person — the list
+    # is empty (the status seat is never a row), Enter in the add
+    # input stages JUST 'add new group', the preview shows only the
+    # new group (the seat is replaced) and Accept commits exactly it
     d = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const SEATS = ['New', 'Accepted', 'Rejected'];
@@ -5207,7 +5184,7 @@ def c46_edit_dialog_group_list(t):
         if (f.link_status !== 'provisional' || f.person_id == null) continue;
         const p = byId.get(f.person_id);
         if (!p || !/^unknown/i.test(p.name)) continue;
-        if (!p.groups.every(g => SEATS.includes(g))) continue;   // seat only
+        if (!p.groups.every(g => SEATS.includes(g))) continue; // seat only
         return {fid: f.id, pid: p.id, name: p.name, groups: p.groups.slice()};
       }
       return null;
@@ -5243,9 +5220,9 @@ def c46_edit_dialog_group_list(t):
 
 
 def c47_first_run_no_database(t):
-    """#185/#186 (§4.36): with NO usable database the app shows the
+    """ (§4.36): with NO usable database the app shows the
     first-run dialog instead of the raw error — 'No database yet' with
-    Retry + Open import pane + environment… (#303, rule 52); the offer
+    Retry + Open import pane + environment… (rule 52); the offer
     picks a folder natively and
     shows the STANDALONE import pane with --create-db pre-checked
     (--dry-run then refused by the existing combo rule), × returns to
@@ -5272,7 +5249,7 @@ def c47_first_run_no_database(t):
         notice: dlg.querySelector('pre.notice')?.textContent ?? '',
       };
     """)
-    # #384 (rule 56): the shipped NOTICE.txt is displayed on the dialog
+    # (rule 56): the shipped NOTICE.txt is displayed on the dialog
     notice_ok = ("Copyright 2026 C Lombard" in d["notice"]
                  and "Modified versions must clearly indicate" in d["notice"])
     d_ok = (d["title"] == "No database yet"
@@ -5305,7 +5282,7 @@ def c47_first_run_no_database(t):
     """)
     pane_ok = (pane_up and p is not None
                and p["dir"] == "/mnt/rolls/first-roll"
-               and p["hasCreateDb"] and p["createDbChecked"] is True)  # #185 pre-checked
+               and p["hasCreateDb"] and p["createDbChecked"] is True)  # pre-checked
 
     # the combo rule — reachable HERE (the option exists with no DB):
     # create-db pre-checked ⇒ --dry-run is refused up front
@@ -5348,7 +5325,7 @@ def c47_first_run_no_database(t):
 
 
 def c48_branch_rename_clash_merges(t):
-    """#193 (§4.16, v3.87): renaming a branch onto a path that the SAME
+    """ (§4.16): renaming a branch onto a path that the SAME
     person already holds is a SILENT MERGE, not a UNIQUE-constraint
     crash — the person keeps one row at the destination, the rest of the
     branch rewrites normally, no error toast, the tree re-renders. Setup:
@@ -5419,7 +5396,7 @@ def c48_branch_rename_clash_merges(t):
         return
     pid, g, X = pick["id"], pick["g"], "ClashC48"
 
-    # #365: the windowed tree — every step hit-tests rows and branch
+    # the windowed tree — every step hit-tests rows and branch
     # headers by their full path (data-group-path), and the name filter
     # keeps the subject's rows mounted across the re-renders
     reveal_tree_person(t, pid)
@@ -5436,8 +5413,8 @@ def c48_branch_rename_clash_merges(t):
     clash_ready = (isinstance(staged, list) and set(staged) == {g, X})
 
     # 2) rename the whole G branch onto the held path — the clash.
-    # #369: the branch header is hit-tested by its FULL path attribute
-    # (the old headerOf DOM climb walked the unwindowed tree; leaf names
+    # the branch header is hit-tested by its FULL path attribute
+    # (a headerOf DOM climb walked the unwindowed tree; leaf names
     # repeat across nesting, so the full path is the only safe key)
     js(t, r"""
       const n = [...document.querySelectorAll('.tree-node')]
@@ -5451,7 +5428,7 @@ def c48_branch_rename_clash_merges(t):
 
     after = groups_of(t, pid)
     toast = js(t, "return document.querySelector('.toast[role=alert]')?.textContent ?? null")
-    # #365: re-mount the subject's rows (the filter survived the rename,
+    # re-mount the subject's rows (the filter survived the rename,
     # but the tree re-rendered around it)
     reveal_tree_person(t, pid)
     src_gone = js(t, r"""
@@ -5475,11 +5452,11 @@ def c48_branch_rename_clash_merges(t):
 
 
 def c49_step_from_empty_state(t):
-    """#194 (§4.25/§4.41, v3.87) → #389 (v26.0, §4.10/§4.41): the
-    filter-named empty states ('No New faces to show…') and the §4.41
-    guard are RETIRED — the tree-local filter never empties the anchored
+    """ (§4.10/§4.41): there are no filter-named empty states
+    ('No New faces to show…') and no §4.41 guard — the tree-local filter
+    never empties the anchored
     person's view (every face renders whatever the filter), so the
-    centre is never empty for a person with faces and #390 simplifies
+    centre is never empty for a person with faces and simplifies
     the hint helper. What survives of the contract: (A) a filter switch
     prunes the anchor OUT of the step list (nav-pos '–/N') while the
     centre KEEPS rendering the anchor's faces — and › continues from
@@ -5516,7 +5493,7 @@ def c49_step_from_empty_state(t):
         return js(t, "return document.querySelectorAll('.face-card').length")
 
     # ── A: a filter switch prunes the anchor — the centre keeps
-    #    rendering its faces; › from last position ────────────────────
+    # rendering its faces; › from last position ────────────────────
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -5527,7 +5504,7 @@ def c49_step_from_empty_state(t):
         if (!seen.has(id)) { seen.add(id); ids.push(id); }
       }
       const snap = window.__MOCK_SNAP;
-      for (let i = 1; i < ids.length; i++) {          // i ≥ 1 so last-pos ≠ 0
+      for (let i = 1; i < ids.length; i++) { // i ≥ 1 so last-pos ≠ 0
         const fs = snap.faces.filter(f => f.person_id === Number(ids[i]));
         if (fs.length > 0 && fs.every(f => f.link_status === 'provisional'))
           return {id: ids[i], idx: i};
@@ -5541,22 +5518,21 @@ def c49_step_from_empty_state(t):
     t.find_element(By.CSS_SELECTOR,
                    f".tree-person[data-person-id='{pick['id']}']").click()
     time.sleep(1.0)
-    # switch to the Person tab (the anchor holds a new face — the #176
-    # guard dialogs retired with #390; a plain mode switch)
+    # switch to the Person tab (the anchor holds a new face —
+    # a plain mode switch)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
      if "Person" in b.text][0].click()
     time.sleep(1.0)
     # filter → Accepted: the tree prunes the anchor (it holds no
-    # confirmed face) — but the centre is NOT empty (#389: the
-    # tree-local filter never hides a face; the old §4.41 guard retired
-    # with #390), so no empty-state hint renders
+    # confirmed face) — but the centre is NOT empty (the
+    # tree-local filter never hides a face), so no empty-state hint renders
     set_show_filter(t, "confirmed")
     time.sleep(1.4)
     hint_a = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
     faces_a = face_count(t)
     pos_a = nav_pos(t)
     newlist_a = step_ids(t)
-    # #389: the centre keeps rendering the anchor's (provisional) faces
+    # the centre keeps rendering the anchor's (provisional) faces
     hint_a_ok = (hint_a is None and faces_a > 0)
     # nav-pos reads '–/N' while the anchor is out of the list
     pruned_a = pos_a is not None and pos_a.startswith("–")
@@ -5576,7 +5552,7 @@ def c49_step_from_empty_state(t):
         const id = String(el.getAttribute('data-person-id'));
         if (!seen.has(id)) { seen.add(id); ids.push(id); }
       }
-      for (let i = 1; i < ids.length; i++) {          // i ≥ 1 so last-pos ≠ 0
+      for (let i = 1; i < ids.length; i++) { // i ≥ 1 so last-pos ≠ 0
         const fs = snap.faces.filter(f => f.person_id === Number(ids[i]));
         if (fs.length === 1 && fs[0].link_status === 'provisional')
           return {id: ids[i], idx: i};
@@ -5602,16 +5578,16 @@ def c49_step_from_empty_state(t):
           window.__C49seg = !!b;
         """)
         time.sleep(0.8)
-        # accept the anchor's single new face from the Person view (#177 ✓)
-        # — one face ⇒ exactly one section ⇒ one section-accept button
+        # accept the anchor's single new face from the Person view (✓)
+        # one face ⇒ exactly one section ⇒ one section-accept button
         js(t, r"""
           const b = document.querySelector('.face-section .sec-accept');
           if (b) b.click();
           window.__C49 = !!b;
         """)
         time.sleep(2.2)
-        # #389/#390: no guard dialog (the §4.41 sticky-person guard
-        # retired) and no empty state — the drain prunes the anchor
+        # no guard dialog (there is no §4.41 sticky-person guard)
+        # and no empty state — the drain prunes the anchor
         # from the step list (the filter is New; the drained person holds
         # no provisional face any more) while the centre KEEPS rendering
         # the anchor's now-confirmed face
@@ -5630,7 +5606,7 @@ def c49_step_from_empty_state(t):
         detail_b = (f"drained {pick2['id']} (idx {pick2['idx']}) → pruned={pruned_b} "
                     f"faces={faces_b}; › landed {landed_b} want {want_b} (list {len(newlist_b)})")
 
-    # ── C: a faceless shell's own hint (the §4.41 guard is retired) ──
+    # ── C: a faceless shell's own hint (there is no §4.41 guard) ──
     fresh(t)
     set_show_filter(t, "all")
     shell = js(t, r"""
@@ -5662,7 +5638,7 @@ def c49_step_from_empty_state(t):
 
 
 def c50_merge_chips_pick_target(t):
-    """#196 (§4.28): the merge-confirmation chips are selectable. Enter
+    """ (§4.28): the merge-confirmation chips are selectable. Enter
     through the person context menu over a two-person selection
     (`Merge 2 persons into…`), so the dialog carries two source chips.
     Clicking a chip prefills the "Merge into" input with that person's
@@ -5784,9 +5760,9 @@ def c50_merge_chips_pick_target(t):
 
 
 def c51_scope_switch_keeps_typed_fields(t):
-    """#197 (§4.24): a scope switch keeps every field the user already
+    """ (§4.24): a scope switch keeps every field the user already
     touched in this dialog session; untouched fields re-base on the new
-    scope's prefill. #230 routes the open: Edit… on a card inside a
+    scope's prefill. routes the open: Edit… on a card inside a
     multi-face selection opens at scope SELECTION — a 2-face selection
     spanning two descriptions opens the mixed field (empty value + the
     'various' placeholder). Type a description, switch to the Card
@@ -5895,9 +5871,9 @@ def c51_scope_switch_keeps_typed_fields(t):
         selActive: sel ? sel.className.includes('active') : null,
       };
     """)
-    # #230: the card-in-selection opens at Selection scope — the mixed
+    # the card-in-selection opens at Selection scope — the mixed
     # two-desc selection reads the empty value + the mixed hint; the
-    # switch to Card keeps the TYPED desc (#197) and re-bases the
+    # switch to Card keeps the TYPED desc and re-bases the
     # untouched name (same person → same value, never cleared)
     ok = (st1["desc"] == "" and st1["descPh"] == "various — type to set all"
           and st1["name"] == pick["name"] and st1["selActive"] is True
@@ -5914,8 +5890,8 @@ def c51_scope_switch_keeps_typed_fields(t):
 
 
 def c52_committed_desc_prefills_reopened_dialog(t):
-    """#199 (§4.24 → v27.0/#396): the prefill is what the card SHOWS —
-    the committed value (there is no staged overlay anymore). Commit a
+    """ (§4.24): the prefill is what the card SHOWS —
+    the committed value (there is no staged overlay). Commit a
     description via the dialog's Accept, reopen the Edit dialog on the
     same card: the field opens with the COMMITTED value."""
     fresh(t)
@@ -6001,7 +5977,7 @@ def c52_committed_desc_prefills_reopened_dialog(t):
 
 
 def c53_header_logo_and_favicon(t):
-    """#198 (§4.9): the top bar shows the whot mark (public/whot.svg,
+    """ (§4.9): the top bar shows the whot mark (public/whot.svg,
     22px, actually loaded) beside the title, and the page declares the
     same svg as the favicon."""
     fresh(t)
@@ -6027,7 +6003,7 @@ def c53_header_logo_and_favicon(t):
 
 
 def c54_no_refs_in_ui_strings(t):
-    """#195 (§4.43): user-facing strings carry no design/issue
+    """ (§4.43): user-facing strings carry no design/issue
     references. Walk every rendered title/placeholder/label attribute
     and every visible text node in the states that hold such strings —
     the fresh All view (top-bar tooltips, rule bar, cards), the person
@@ -6155,10 +6131,10 @@ def c54_no_refs_in_ui_strings(t):
 
 
 def c55_review_sticky_on_step(t):
-    """#200 (§4.40) → #389 (v26.0, §4.40): Review is sticky — ›
+    """ (§4.40): Review is sticky — ›
     advances the anchor INSIDE Review: the Review tab stays active and
     the step index moves on after a step (the Rolls/Person tab clicks
-    are the only exit). The old legs are gone with the lock (#389):
+    are the only exit). The old legs are gone with the lock:
     the Show select's disabled state and the padlock latch."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
@@ -6204,10 +6180,10 @@ def c55_review_sticky_on_step(t):
 
 
 def c56_new_is_orange(t):
-    """#202 (§4.41) → #389 (v26.0, §4.41): New = orange — the top-bar
+    """ (§4.41): New = orange — the top-bar
     count chip and the face-card badge render --warn; red (--bad) stays
     the reject language. The Show option's colour is gone with the
-    select (#389); the tree status branches carry the scheme too (C37
+    select; the tree status branches carry the scheme too (C37
     pins them against the chips)."""
     fresh(t)
     st = js(t, r"""
@@ -6241,9 +6217,9 @@ def c56_new_is_orange(t):
 
 
 def c57_split_crop_click_follows_person(t):
-    """#201 (§4.37): a film-roll crop click in the focus split moves
+    """ (§4.37): a film-roll crop click in the focus split moves
     the right pane to that face's person — the same plain-anchor rule
-    as the overlay rects (#171). The split and the active tab stay
+    as the overlay rects. The split and the active tab stay
     put."""
     fresh(t)
     set_show_filter(t, "all")
@@ -6294,7 +6270,7 @@ def c57_split_crop_click_follows_person(t):
     crop.click()
     time.sleep(0.7)
     st = js(t, r"""
-      // #365: the selection is model state on .tree-scroll — the window
+      // the selection is model state on .tree-scroll — the window
       // may not carry the selected row
       const v = document.querySelector('.tree-scroll')
         ?.getAttribute('data-selected-person');
@@ -6320,7 +6296,7 @@ def c57_split_crop_click_follows_person(t):
 
 
 def c58_review_keeps_scroll(t):
-    """#203 (§4.40): Review keeps its scroll — scroll the review grid,
+    """ (§4.40): Review keeps its scroll — scroll the review grid,
     leave to Person, return to Review: the centre is back at the saved
     place, not at the top (the toolbar index and the visible place must
     never disagree)."""
@@ -6357,16 +6333,16 @@ def c58_review_keeps_scroll(t):
 
 
 def c59_tree_select_reanchors_review(t):
-    """#200 reopened (gui-design v3.93, §4.40): Review is sticky — a
+    """ reopened (gui-design, §4.40): Review is sticky — a
     person-tree select during Review RE-ANCHORS the review (the clicked
     person becomes the review focus: the tree selection and the step
     index point at them, the grid scrolls to their section — top-aligned,
     or clamped at the document bottom when the section is the last one,
-    #352) instead of switching into Person mode, and the review continues
+    ) instead of switching into Person mode, and the review continues
     from there (stepping walks off the new anchor). The Rolls/Person tab
-    clicks remain the only exit. #352: the check is boot-shape-agnostic —
-    it asserts against the layout the app actually produced (the #188
-    Show-pin boot race is gone with #389 — no pin fires on entry, so the
+    clicks remain the only exit. the check is boot-shape-agnostic —
+    it asserts against the layout the app actually produced (the
+    Show-pin boot race is gone with — no pin fires on entry, so the
     tree is never boot-pruned; the clamp shape stays a defensive leg)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
@@ -6381,7 +6357,7 @@ def c59_tree_select_reanchors_review(t):
         """)
 
     def anchor():
-        # #365: the selection is model state on .tree-scroll — the
+        # the selection is model state on .tree-scroll — the
         # windowed tree may not carry the selected row
         return js(t, r"""
           const v = document.querySelector('.tree-scroll')
@@ -6390,7 +6366,7 @@ def c59_tree_select_reanchors_review(t):
         """)
 
     pick = js(t, r"""
-      // #365: model-driven pick — the windowed tree mounts only the
+      // model-driven pick — the windowed tree mounts only the
       // visible rows, so the candidate list comes from the snapshot in
       // the REVIEW SECTION order (sections.ts: UnknownN first, then
       // person id ascending — the order the grid reveals in): the middle
@@ -6423,7 +6399,7 @@ def c59_tree_select_reanchors_review(t):
         return
     p0 = navpos()
     a0 = anchor()
-    # #365: mount the target row via the name filter (the windowed DOM
+    # mount the target row via the name filter (the windowed DOM
     # never guarantees the mount), click, then clear the filter again —
     # the step list (nav-pos n) must be back to the full tree before the
     # assertions run
@@ -6437,7 +6413,7 @@ def c59_tree_select_reanchors_review(t):
     tree_filter(t, "")  # back to the full tree before the assertions
     st = js(t, r"""
       const active = document.querySelector('.topbar nav button.active');
-      // #365: the anchor is model state on .tree-scroll; the section is
+      // the anchor is model state on .tree-scroll; the section is
       // keyed by the picked person (the windowed tree may not carry it)
       const sel = document.querySelector('.tree-scroll');
       const sec = document.querySelector(
@@ -6462,10 +6438,10 @@ def c59_tree_select_reanchors_review(t):
     # TOPS out at the viewport top when it can reach it — the bottom-most
     # sections CANNOT (nothing below to scroll past), so the browser clamps
     # at the document bottom and the section rests off-target by its own
-    # overshoot. #352: the review sections order by person id (UnknownN
+    # overshoot. the review sections order by person id (UnknownN
     # first), NOT tree/step order — the clamp branch is defensive now
-    # (#389: the entry pin is gone, the tree is never boot-pruned, so
-    # the #214 prefix grow leaves ≥4 sections below the target and
+    # (the entry pin is gone, the tree is never boot-pruned, so
+    # the prefix grow leaves ≥4 sections below the target and
     # top-align always holds); the measured constants varied with
     # section height/viewport (512 px on the issue reporter's machine,
     # 196 px here) — the clamp does not. Assert per shape.
@@ -6488,7 +6464,7 @@ def c59_tree_select_reanchors_review(t):
                   and scroll_ok)
     # the review CONTINUES from there: stepping walks off the new anchor
     # (the step index must point at it — a stale index would not land
-    # one past the displayed one). #255: a focused tree node owns its
+    # one past the displayed one). a focused tree node owns its
     # arrow keys (expand/collapse) and the global stepper never fires
     # behind it — Firefox focuses the clicked row, WebKit does not;
     # blur the row first so the plain-arrow step path (§4.22) runs.
@@ -6512,7 +6488,7 @@ def c59_tree_select_reanchors_review(t):
 
 
 def c60_split_close_restores_grid_scroll(t):
-    """#203 reopened (gui-design v3.93, §4.40): the review grid's saved
+    """ reopened (gui-design, §4.40): the review grid's saved
     place survives the full image — double-click a card (split opens),
     scroll the focus view to a different place (the container scroll
     while the image is open is the focus view's own and must never
@@ -6593,11 +6569,11 @@ def c60_split_close_restores_grid_scroll(t):
         focus_at = js(t, r"""
           const el = document.querySelector('.center-scroll');
           const h = el.scrollHeight - el.clientHeight;
-          if (h <= 10) return null;           // not scrollable (yet)
+          if (h <= 10) return null; // not scrollable (yet)
           const cur = el.scrollTop;
           el.scrollTop = h;
-          if (el.scrollTop === cur) el.scrollTop = 0;  // the other extreme
-          el.dispatchEvent(new Event('scroll'));  // (gate must ignore it)
+          if (el.scrollTop === cur) el.scrollTop = 0; // the other extreme
+          el.dispatchEvent(new Event('scroll')); // (gate must ignore it)
           return el.scrollTop;
         """)
         if focus_at is not None:
@@ -6619,13 +6595,12 @@ def c60_split_close_restores_grid_scroll(t):
 
 
 def c61_full_view_verdict_lands_in_place(t):
-    """#388 (gui-design v26.0, rule 57 — retires v3.93's advance on a
-    full-view verdict): a ✓ made on a film-roll card is a review verdict
+    """ (gui-design rule 57 — a full-view verdict never advances the
+    anchor): a ✓ made on a film-roll card is a review verdict
     that lands IN PLACE — the face flips, the split stays open, the
     anchor and the Review tab stay put — even when the accept DRAINS
-    the person (the fall-through and the hand-over are retired; the
-    lock's legs are gone with #389, and C36 pins the same no-advance
-    contract outside Review)."""
+    the person (there is no fall-through and no hand-over, and C36
+    pins the same no-advance contract outside Review)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review
@@ -6731,7 +6706,7 @@ def run_guarded(holder, name, fn, timeout=600):
     restarted once, and the check retried in the fresh session. A
     check that wedges twice is recorded as an environment failure
     rather than hanging the suite. A raising check is RECORDED as a
-    failure — the suite runs to the end (#364: one deep-target check
+    failure — the suite runs to the end (one deep-target check
     must not abort the regression run)."""
     for attempt in (1, 2):
         box = {}
@@ -6763,11 +6738,11 @@ def run_guarded(holder, name, fn, timeout=600):
 
 
 def c62_one_ipc_transfer_per_action(t):
-    """#219 acceptance: exactly one IPC data transfer per user action.
+    """ acceptance: exactly one IPC data transfer per user action.
 
     The mock counts every invoke (window.__MOCK_CALLS__, fresh per page
     load). A Review accept must land its delta locally (accept_faces's
-    response IS the one transfer) — the pre-#219 path followed it with a
+    response IS the one transfer) — the pre- path followed it with a
     full get_snapshot re-fetch (plus commitPending's duplicate)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
@@ -6800,12 +6775,12 @@ def c62_one_ipc_transfer_per_action(t):
 
 
 def c63_rolls_image_stepping(t):
-    """#235 (rule 46): in Rolls mode, a FULL IMAGE open carries the
+    """ (rule 46): in Rolls mode, a FULL IMAGE open carries the
     centre's shared ‹ n/m › nav cluster — over the selected branch's
     listed images (the right pane's own thumbnails, list and order):
     › opens the next image in the film roll, ‹ the previous, ←/→ do the
     same, the buttons disable at the list ends, and the mode stays
-    Rolls. Browsing (no image open) still renders no toolbar (#163)."""
+    Rolls. Browsing (no image open) still renders no toolbar."""
     fresh(t)
     set_show_filter(t, "all")
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")  # Rolls
@@ -6818,9 +6793,8 @@ def c63_rolls_image_stepping(t):
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const dirOf = (p) => { const i = p.lastIndexOf("/"); return i <= 0 ? "/" : p.slice(0, i); };
-      // #389 (v26.0, §4.10): Rolls lists EVERY image whatever the tree's
-      // filter — the old listedImages term is gone (the filter is
-      // tree-local), so no per-face filtering here
+      // (§4.10): Rolls lists EVERY image whatever the tree's
+      // filter (the filter is tree-local), so no per-face filtering here
       const listed = new Set(snap.images.map((im) => im.id));
       const base = (p) => { const i = p.lastIndexOf("/"); return i === -1 ? p : p.slice(i + 1); };
       const by = new Map();
@@ -6846,7 +6820,7 @@ def c63_rolls_image_stepping(t):
 
     def drill(path):
         """open every ancestor (click only when closed) and ALWAYS click
-        the LAST segment — a click toggles AND selects (#174), so an
+        the LAST segment — a click toggles AND selects, so an
         already-open target still gets selected (C34's drill)"""
         segs = [s for s in path.strip("/").split("/") if s]
         for i, seg in enumerate(segs):
@@ -6880,7 +6854,7 @@ def c63_rolls_image_stepping(t):
 
     def bar_state():
         return js(t, r"""
-          // #275 one-bar markup: while a full image is open the centre
+          // one-bar markup: while a full image is open the centre
           // toolbar is gone — the bar above the image carries everything
           const tl = document.querySelector('.image-detail .full-image-bar');
           const btns = tl ? [...tl.querySelectorAll('button.ghost')] : [];
@@ -6925,7 +6899,7 @@ def c63_rolls_image_stepping(t):
         return s["meta"] is not None and path in s["meta"]
     ok = (
         browse_bar is False
-        # v11.4/#275: the counter is LABELLED — `n/m images` now
+        # the counter is LABELLED — `n/m images`
         and s1["bar"] is True and s1["pos"] == f"1/{m} images"
         and s1["prev"] is False and s1["next"] is True and on(s1, pick["paths"][0])
         and s1["tab"] == "Rolls"
@@ -6946,16 +6920,16 @@ def c63_rolls_image_stepping(t):
 
 
 def c64_roll_branch_reimport_recursive(t):
-    """#280 (v12.4, §4.36+§4.39) + #284 (v12.5, §4.36): the branch
+    """ (§4.36+§4.39) + (§4.36): the branch
     header icon row — the counts rollup moved into the roll-path
     tooltip ('<abs> — N img · N new · N ✓ · N ✕', the recursive raw
     totals) and the space carries ⇩ (opens the import pane on the
     branch with Re-import PRE-CHECKED — the pane is not a toggle) and
     the per-branch recursive grid toggle (☐/☑, aria-pressed); ticked,
     the branch's grid lists every descendant image and the grid head
-    notes it; the header context menu carries the v12.5 open routes
+    notes it; the header context menu carries the open routes
     first (Open roll keeps the branch selected AND open; Open roll
-    path invokes open_dir on the branch path) then the v12.4 pair
+    path invokes open_dir on the branch path) then the pair
     (Re-import… + ☐/☑ Include sub-branch images); neither icon
     triggers the header's own toggle+select click."""
     fresh(t)
@@ -7051,7 +7025,7 @@ def c64_roll_branch_reimport_recursive(t):
               rejected: fs.filter(f => f.link_status === 'rejected').length};
     """, pick["dir"])
 
-    # #225: the thumbs pane mounts a BOUNDED window of the listing —
+    # the thumbs pane mounts a BOUNDED window of the listing —
     # the count assertions are the window contract: the mounted titles
     # are the FIRST N of the branch's filename order (the app's
     # byFilename over the direct — or, ticked, the recursive — listing),
@@ -7105,10 +7079,10 @@ def c64_roll_branch_reimport_recursive(t):
             and len(exp_recursive) == pick["direct"] + pick["deeper"]
             and "incl. sub-branches" in (s1["head"] or ""))
 
-    # ── phase C: the context menu carries the v12.5 open routes first
-    #    (Open roll, Open roll path, #284) then the v12.4 pair;
-    #    Re-import… opens the pane with Re-import PRE-CHECKED on the
-    #    branch ──────────────────────────────────────────────────────────
+    # ── phase C: the context menu carries the open routes first
+    # (Open roll, Open roll path) then the pair;
+    # Re-import… opens the pane with Re-import PRE-CHECKED on the
+    # branch ──────────────────────────────────────────────────────────
     # Open roll: the branch stays selected AND the menu's open route
     # RE-OPENS it — collapse the branch first (the header toggle does
     # not deselect), so 'false → true' pins the ensure-open behaviour
@@ -7183,12 +7157,12 @@ def c64_roll_branch_reimport_recursive(t):
 
 
 def c65_person_pane_merge_similar(t):
-    """#287 (v13.0, §4.28): the person detail pane's *Merge similar* —
+    """ (§4.28): the person detail pane's *Merge similar* —
     the §4.28 triage anchored to the focused person: the dialog is
     titled `Similar to “<name>”` and lists only that person's cluster
     (the anchor itself among the members) or the named empty state;
     the button sits below Remove person and is DISABLED (greyed out,
-    v13.1/#289 — not hidden) for system persons (UnknownN/RejectedN —
+    not hidden) for system persons (UnknownN/RejectedN —
     refused merge targets)."""
     fresh(t)
     set_show_filter(t, "all")
@@ -7196,7 +7170,7 @@ def c65_person_pane_merge_similar(t):
     time.sleep(1.2)
 
     def select_person(pid):
-        select_tree_person(t, pid)  # #413: mount-poll + re-reveal
+        select_tree_person(t, pid)  # mount-poll + re-reveal
 
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
@@ -7221,8 +7195,8 @@ def c65_person_pane_merge_similar(t):
     a_ok = bool(pos and pos.get("present") and pos.get("afterRemove"))
 
     # ── phase B: the anchored dialog — the title names the focused
-    #    person; only their cluster is listed (the anchor among the
-    #    members) or the named empty state ────────────────────────────
+    # person; only their cluster is listed (the anchor among the
+    # members) or the named empty state ────────────────────────────
     t.find_element(By.CSS_SELECTOR, ".dp-merge-similar").click()
     time.sleep(1.2)
     dlg = js(t, r"""
@@ -7250,7 +7224,7 @@ def c65_person_pane_merge_similar(t):
     c_ok = js(t, "return document.querySelector('.merge-dialog') == null")
 
     # ── phase D: a system person (UnknownN) gets the button DISABLED
-    #    (v13.1/#289 — always rendered, greyed out, why-tooltip) ─────
+    # (always rendered, greyed out, why-tooltip) ─────
     sys_pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const m = snap.persons.find(p => /^unknown/i.test(p.name));
@@ -7272,11 +7246,11 @@ def c65_person_pane_merge_similar(t):
 
 
 def c66_refcrop_image_menu(t):
-    """#288 (v14.0, §3): the person detail pane's reference images
+    """ (§3): the person detail pane's reference images
     (refcrops) are interactive — the right-click menu carries
     Select in grid / Open full image / Open roll / Open roll path /
     Remove reference face (the open routes greyed while the image has
-    no roll, #272/#274); the double-click runs Select (the face lands
+    no roll); the double-click runs Select (the face lands
     single-selected in the centre grid)."""
     fresh(t)
     set_show_filter(t, "all")
@@ -7309,17 +7283,17 @@ def c66_refcrop_image_menu(t):
                "no confirmed face on a named person in the seed — vacuous")
         return
 
-    reveal_tree_person(t, pick["id"])  # #413: the window may not carry the row
+    reveal_tree_person(t, pick["id"])  # the window may not carry the row
     row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", row)
     time.sleep(0.3)
     row.click()
     time.sleep(1.0)
 
-    # ── #356: the refcrop context menu renders asynchronously under
-    #    Firefox — the dispatch returns before React flushes the state
-    #    update, so the menu's items must be polled for, not read in the
-    #    same tick (WebKit flushes synchronously and passes regardless)
+    # ── the refcrop context menu renders asynchronously under
+    # Firefox — the dispatch returns before React flushes the state
+    # update, so the menu's items must be polled for, not read in the
+    # same tick (WebKit flushes synchronously and passes regardless)
     def open_menu_and_wait(timeout=5.0):
         dispatched = js(t, r"""
           const rc = document.querySelector('.refcrop');
@@ -7352,7 +7326,7 @@ def c66_refcrop_image_menu(t):
     time.sleep(0.4)
 
     # ── phase B: the double-click runs Select — the face lands
-    #    SINGLE-selected in the centre grid (a card click's semantics)
+    # SINGLE-selected in the centre grid (a card click's semantics)
     b = js(t, r"""
       const rc = document.querySelector('.refcrop');
       if (!rc) return null;
@@ -7378,7 +7352,7 @@ def c66_refcrop_image_menu(t):
     c_ok = c_ok and c_sel == [str(pick["faceId"])]
 
     # ── phase D: Remove reference face drops the row (the mock's ×
-    #    suppression) and closes the menu
+    # suppression) and closes the menu
     d_before = js(t, "return document.querySelectorAll('.refcrop').length")
     d = None
     if d_before >= 1 and open_menu_and_wait():
@@ -7401,8 +7375,8 @@ def c66_refcrop_image_menu(t):
 
 
 def c67_glyph_vocabulary(t):
-    """#290 (v14.1, §4.49; v27.4/#412): the glyph vocabulary patrol —
-    the retired reject glyph ✗ (U+2717) never renders in the UI: ✕
+    """ (§4.49;): the glyph vocabulary patrol —
+    the reject glyph ✗ (U+2717) never renders in the UI: ✕
     (U+2715) is the reject mark and × (U+00D7) the one close/clear/
     drop X (§4.61), and no person-pane avatar renders
     a '?' placeholder ('?' is reserved for the help screen, §4.48;
@@ -7422,7 +7396,7 @@ def c67_glyph_vocabulary(t):
         record("C67 glyph vocabulary patrol (#290)", True,
                "no named person in the seed — vacuous")
         return
-    reveal_tree_person(t, pick["id"])  # #413: the window may not carry the row
+    reveal_tree_person(t, pick["id"])  # the window may not carry the row
     row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", row)
     time.sleep(0.3)
@@ -7446,7 +7420,7 @@ def c67_glyph_vocabulary(t):
 
 
 def c68_session_persistence(t):
-    """#297 (rule 50, v15.0): the session state survives an app restart —
+    """ (rule 50): the session state survives an app restart —
     the Review grid's scroll place is written to the ONE session blob
     (throttled 300 ms), and a REAL page reload (localStorage survives —
     that is the contract) lands the grid back on that place."""
@@ -7488,7 +7462,7 @@ def c68_session_persistence(t):
 
 
 def c69_export_annotated_entry_points(t):
-    """#298 (rule 51, v16.0): the annotated-image export — the ONE
+    """ (rule 51): the annotated-image export — the ONE
     bar's ⤓ button (beside the stored rotations) AND the full-image
     context menu's 'Export annotated image…' entry each open the ONE
     export dialog (file type / max dimension / save path, prefilled
@@ -7567,7 +7541,7 @@ def c69_export_annotated_entry_points(t):
 
 
 def c70_export_open_after_tick(t):
-    """#300 (rule 51, v17.0): the annotated export's *open after
+    """ (rule 51): the annotated export's *open after
     export* tick box — present and OFF by default; a CHECKED export
     invokes `open_image_file` after the successful save (the mock
     counts the call), an UNCHECKED one does not; the dialog closes
@@ -7661,7 +7635,7 @@ def c70_export_open_after_tick(t):
 
 
 def c71_env_dialog(t):
-    """#303 (rule 52, v18.2): the environment dialog — the settings
+    """ (rule 52): the environment dialog — the settings
     popover's `environment…` button opens it (the first-run entry is
     pinned in C47); the header contract (repo mode, settings file, db
     path, the .env override warning); the prefill from the resolved
@@ -7714,7 +7688,7 @@ def c71_env_dialog(t):
                  and header["warn"])               # the .env overrides warning
 
     # the prefill: FACES_DB from the seeded env, PATH_MAP empty with
-    # the optional-source placeholder (#306: the no-default harvesting
+    # the optional-source placeholder (the no-default harvesting
     # paths say "will be ignored if empty", never "required"),
     # UNKNOWN_KEY not editable (still 13 rows)
     fields = js(t, """
@@ -7786,7 +7760,7 @@ def c71_env_dialog(t):
 
 
 def c72_edit_accept_typed_text(t):
-    """#307 (v19.0): typing into the Edit dialog and clicking the dialog's
+    """ typing into the Edit dialog and clicking the dialog's
     OWN Accept commits the typed text — Accept must act as if Enter was
     pressed in the focused field first (no Apply, no Enter in between).
     Trusted key + trusted click, the exact engine path the bug rode."""
@@ -7814,7 +7788,7 @@ def c72_edit_accept_typed_text(t):
 
 
 def c73_edit_note_field(t):
-    """#307 (v19.0): the Edit dialog's Note field — the prefill is the
+    """ the Edit dialog's Note field — the prefill is the
     owners' note (two persons with different notes ⇒ the 'various'
     placeholder), and a `|` add-mode dialog Accept appends the text to
     EACH person's existing note (per-distinct-owner writes, resolved
@@ -7848,7 +7822,7 @@ def c73_edit_note_field(t):
     def anchor(pid, fid):
         """re-anchor the review on the person (the grid window follows)
         until the target card is rendered — retried: the re-anchor
-        scroll + grid re-render take a beat. #365: the tree row must be
+        scroll + grid re-render take a beat. the tree row must be
         mounted for the re-anchor click — the name filter brings it in"""
         reveal_tree_person(t, pid)
         for _ in range(8):
@@ -7862,7 +7836,7 @@ def c73_edit_note_field(t):
         """the person pane's Note field (DetailPane, §4.37): tree-click
         the person, type into the Note textarea, blur = commit — the
         app's own set_person_note path WITHOUT touching any face"""
-        reveal_tree_person(t, pid)  # #365: mount the row first
+        reveal_tree_person(t, pid)  # mount the row first
         js(t, f"document.querySelector(\".tree-person[data-person-id='{pid}']\")?.click();")
         time.sleep(1.0)
         ta = t.find_element(
@@ -7904,7 +7878,7 @@ def c73_edit_note_field(t):
     if count != "2":
         record("C73 Edit dialog Note field (#307)", False, f"selection = {count}, want 2")
         return
-    t.find_element(By.CSS_SELECTOR, ".rulebar button.edit").click()  # §4.61/#412: ✎
+    t.find_element(By.CSS_SELECTOR, ".rulebar button.edit").click()  # §4.61: ✎
     time.sleep(0.8)
     note = t.find_element(By.CSS_SELECTOR, ".edit-dialog .input-note")
     ph = note.get_attribute("placeholder") or ""
@@ -7927,7 +7901,7 @@ def c73_edit_note_field(t):
 
 
 def c74_dialog_group_add_flush(t):
-    """#307 (v19.0): typing a path into the Edit dialog's add-group row
+    """ typing a path into the Edit dialog's add-group row
     and clicking Accept DIRECTLY (no Enter, no 'Add group' button)
     commits the membership — Accept acts as Enter in the focused field
     first: the blur-proof buttons never blur the row, so the pending
@@ -7954,9 +7928,9 @@ def c74_dialog_group_add_flush(t):
         record("C74 dialog add-group flush (#307)", True,
                "no filed person in the seed — vacuous")
         return
-    # #413: the window may not carry the row — mount it via the name
-    # filter before the anchor click (the old optional-chain click
-    # silently no-op'd when the row was unmounted)
+    # the window may not carry the row — mount it via the name
+    # filter before the anchor click (an optional-chain click
+    # silently no-ops when the row is unmounted)
     reveal_tree_person(t, pick["pid"])
     js(t, f"document.querySelector(\".tree-person[data-person-id='{pick['pid']}']\").click();")
     time.sleep(1.2)
@@ -7977,7 +7951,7 @@ def c74_dialog_group_add_flush(t):
     opened = js(t, r"""
       const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
       if (!c) return false;
-      // #412: the card's Edit is the icon-only ✎ (class card-edit),
+      // the card's Edit is the icon-only ✎ (class card-edit),
       // never an 'Edit…' text label
       const b = c.querySelector('.card-edit');
       if (!b) return false;
@@ -8007,7 +7981,7 @@ def c74_dialog_group_add_flush(t):
     untouched = js(t, r"""
       return (window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.groups ?? []).slice();
     """, pick["pid"]) == pick["groups"]
-    # direct dialog Accept — #412 (§4.61): the action buttons are
+    # direct dialog Accept (§4.61): the action buttons are
     # icon-only (✓ …), found by class, never by an 'Accept' text label
     t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
     time.sleep(1.5)
@@ -8022,7 +7996,7 @@ def c74_dialog_group_add_flush(t):
 
 
 def c75_export_numbered_tick(t):
-    """#353 (rule 51, v21.0): the annotated export's numbered-legend
+    """ (rule 51): the annotated export's numbered-legend
     tick box — present (after *open after export*), OFF by default,
     and a CHECKED export still saves the file and closes the dialog.
     The canvas composite itself has no DOM presence; its pure parts
@@ -8093,7 +8067,7 @@ def c75_export_numbered_tick(t):
 
 
 def c76_roll_branch_hides_import_pane(t):
-    """v21.1 (#357): a branch click HIDES the import pane (the selected
+    """a branch click HIDES the import pane (the selected
     branch's thumbnails open while the pane stays mounted + polling) —
     the chip ('View the import dialog again') reveals it again on the
     same directory, and × closes it entirely (no host, no chip)."""
@@ -8242,7 +8216,7 @@ def c76_roll_branch_hides_import_pane(t):
 
 
 def c77_tree_window_bounded(t):
-    """#365/#369 (rule 31, gui-design v23.0): the person tree mounts a
+    """ (rule 31, gui-design): the person tree mounts a
     bounded window — with thousands of persons the DOM carries only the
     window rows inside a tall estimated spacer, and scrolling to the far
     end keeps the mount bounded while the window reaches the last rows."""
@@ -8278,7 +8252,7 @@ def c77_tree_window_bounded(t):
 
 
 def c78_tree_keyboard_past_window(t):
-    """#365/#369: the model-driven keyboard walk — ArrowDown past the
+    """the model-driven keyboard walk — ArrowDown past the
     mounted window edge scrolls the tree and keeps the focus on a
     mounted row (the window-then-focus contract)."""
     fresh(t)
@@ -8325,7 +8299,7 @@ def c78_tree_keyboard_past_window(t):
 
 
 def c79_tree_rollup_filter_window(t):
-    """#365/#369: roll-up/roll-down and the name filter keep the window
+    """roll-up/roll-down and the name filter keep the window
     bounded AND correct — roll-up mounts only the top-level branches
     (no person rows), roll-down restores a bounded window, and the name
     filter mounts exactly the matching rows."""
@@ -8371,9 +8345,9 @@ def c79_tree_rollup_filter_window(t):
 
 
 def c80_deep_large_reveal_sticks(t):
-    """#370 (gui-design v23.1, rule 31): a tree select on a DEEP,
+    """ (gui-design rule 31): a tree select on a DEEP,
     LARGE-face person must STICK — the reveal scroll lands the section
-    top-aligned (or bottom-clamped, #352), and it is STILL there and
+    top-aligned (or bottom-clamped), and it is STILL there and
     aligned after the scroll poll has settled. Pre-hold, the poll's
     window re-derivation slid over a not-yet-mounted section (its
     estimate swapped for its natural height), shifting the mounted
@@ -8388,7 +8362,7 @@ def c80_deep_large_reveal_sticks(t):
     pick = js(t, r"""
       // corpus-agnostic: the review section order (sections.ts —
       // UnknownN first, then person id ascending). The DEEP-LARGE
-      // candidate follows the #370 mechanism: deep (back third — the
+      // candidate follows the mechanism: deep (back third — the
       // reveal window is pure estimate territory), large itself, AND
       // three large neighbours before it — the two sections above the
       // target are overestimated enough to slip the poll's anchor below
@@ -8461,7 +8435,7 @@ def c80_deep_large_reveal_sticks(t):
       };
     """, pick["id"])
     # the same alignment contract as C59: top-aligned when reachable,
-    # the #352 bottom clamp when the section is the last ones
+    # the bottom clamp when the section is the last ones
     if st["offset"] is None or st["scrollTop"] is None or st["maxScroll"] is None:
         ok = False
     else:
@@ -8480,7 +8454,7 @@ def c80_deep_large_reveal_sticks(t):
 
 
 def c81_film_roll_owns_window(t):
-    """#373 (gui-design v23.4): the film roll is its OWN windowed surface.
+    """ the film roll is its OWN windowed surface.
     Pre-fix the roll shared the centre grid's single `win` — derived from
     .center-scroll (overflow:hidden in focus mode; the roll scrolls
     .film-roll instead). A deep centre place sliced or BLANKED the roll:
@@ -8555,7 +8529,7 @@ def c81_film_roll_owns_window(t):
 
 
 def c82_film_roll_window_scrolls(t):
-    """#373 (gui-design v23.4): the film roll scrolls in its OWN window.
+    """ the film roll scrolls in its OWN window.
     Pre-fix the roll had no scroll clock of its own: sections past the
     shared window's end never mounted — the user scrolled into empty space
     (the spacer still reported their estimated height). The roll's own
@@ -8693,19 +8667,18 @@ def c82_film_roll_window_scrolls(t):
 
 
 def c83_person_pane_open_faces_back(t):
-    """#382 (v24.0, rule 54): the person pane's right-click menu —
+    """ (rule 54): the person pane's right-click menu —
     Open faces in centre panel — opens the anchored person's faces in
     the centre's person view (the view a tree click produces; no new
     view type), and the toolbar's ← back button restores the view left
     behind EXACTLY: the Rolls image detail with the pane's anchor kept
-    (#388, rule 57 — opening an image never re-anchors; the old first-
-    crop guess is retired). The saved view
+    (rule 57 — opening an image never re-anchors). The saved view
     is one-deep and in-memory: a tab switch clears it, and a person view
     entered any other way has no back button. The text-field /
     refcrop-row right-clicks keep their own menus (vitest pins those)."""
     fresh(t)
     set_show_filter(t, "all")
-    # #388 (rule 57): opening a Rolls image no longer re-anchors the pane
+    # (rule 57): opening a Rolls image does not re-anchor the pane
     # on the image's first crop — anchor one person explicitly first (a
     # person WITH faces, so the pane menu's Open-faces entry is live)
     anchored = js(t, r"""
@@ -8728,7 +8701,7 @@ def c83_person_pane_open_faces_back(t):
 
     # ── discovery: a branch with an image that qualifies for the flow —
     # it has faces AND its first crop names a person (the discovery
-    # keeps its old shape; the crop no longer drives the anchor — #388).
+    # keeps its shape; the crop does not drive the anchor).
     # Candidates are ordered by
     # filename so the earliest ones are the likeliest to be mounted in
     # the bounded thumbs window.
@@ -8767,7 +8740,7 @@ def c83_person_pane_open_faces_back(t):
 
     def drill(path):
         """open every ancestor (click only when closed) and ALWAYS click
-        the LAST segment — a click toggles AND selects (#174), so an
+        the LAST segment — a click toggles AND selects, so an
         already-open target still gets selected (C34's drill)"""
         segs = [s for s in path.strip("/").split("/") if s]
         for i, seg in enumerate(segs):
@@ -8798,7 +8771,7 @@ def c83_person_pane_open_faces_back(t):
         record("C83 person pane Open faces + ← back (#382)", False,
                f"drill to {pick['branch']!r} failed")
         return
-    _thumbs_grow(t)  # #225: the thumbs window — grow before the read
+    _thumbs_grow(t)  # the thumbs window — grow before the read
 
     # ── the target: the earliest candidate MOUNTED in the thumbs window
     target = js(t, r"""
@@ -8822,7 +8795,7 @@ def c83_person_pane_open_faces_back(t):
         """)
 
     def open_pane_menu():
-        """right-click the person pane and poll for the menu (#356:
+        """right-click the person pane and poll for the menu (
         Firefox flushes the state update a tick late)"""
         dispatched = js(t, r"""
           const dp = document.querySelector('.dp-person');
@@ -8843,7 +8816,7 @@ def c83_person_pane_open_faces_back(t):
     def open_image():
         """double-click the target thumbnail (the DOM dispatch — the
         pointer-layer double_click deadlocks the X11 forwarding) and
-        wait for the image detail + the pane (its anchor kept, #388)"""
+        wait for the image detail + the pane (its anchor kept)"""
         ok = js(t, r"""
           const title = arguments[0];
           const th = [...document.querySelectorAll('.rolls-thumbs .img-thumb')]
@@ -8864,7 +8837,7 @@ def c83_person_pane_open_faces_back(t):
         return False
 
     # ── phase A: the Rolls image detail, the pane keeping its anchor
-    #    (#388), and the pane's menu carries the ONE entry, enabled
+    #, and the pane's menu carries the ONE entry, enabled
     if not open_image():
         record("C83 person pane Open faces + ← back (#382)", False,
                f"the image detail / anchored person never rendered ({target!r})")
@@ -8877,7 +8850,7 @@ def c83_person_pane_open_faces_back(t):
     """) if menu_open else None
 
     # ── phase B: the entry opens the person view; the toolbar gains
-    #    the ← back button FIRST in the left cluster
+    # the ← back button FIRST in the left cluster
     entered = False
     if menu_open:
         js(t, "document.querySelector('.ctx-menu .ctx-item')?.click();")
@@ -8903,8 +8876,8 @@ def c83_person_pane_open_faces_back(t):
     """) if entered else None
 
     # ── phase C: ← back restores the image detail EXACTLY — no toolbar
-    #    there (rule 46: the full image carries its own bar), the pane
-    #    still anchored on the same person, the Rolls tab still active
+    # there (rule 46: the full image carries its own bar), the pane
+    # still anchored on the same person, the Rolls tab still active
     returned = False
     if b and b["first"] == "← back":
         js(t, "document.querySelector('.center-toolbar .toolbar-left button')?.click();")
@@ -8923,8 +8896,8 @@ def c83_person_pane_open_faces_back(t):
     """) if returned else None
 
     # ── phase D: the saved view is one-deep — re-entering works, but a
-    #    tab switch clears it: Review and a fresh Person tab show no
-    #    back button (the cleared view never resurrects)
+    # tab switch clears it: Review and a fresh Person tab show no
+    # back button (the cleared view never resurrects)
     reentered = False
     if c and not c["toolbar"]:
         if open_pane_menu():
@@ -8969,7 +8942,7 @@ def c83_person_pane_open_faces_back(t):
 
 
 def c84_about_screen(t):
-    """#383 (rule 55, v25.0): the About screen — the top-bar About button
+    """ (rule 55): the About screen — the top-bar About button
     opens a dialog carrying the ABOUT.txt statement and the app version
     from package.json, and the close button dismisses it."""
     fresh(t)
@@ -9004,7 +8977,7 @@ def c84_about_screen(t):
 
 
 def r3_tree_commit_ms(t):
-    """#365/#369: interaction latency on the multi-thousand-person tree —
+    """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
     click (re-anchor + pane) and a filter keystroke (re-flatten + window)
     are timed to the next paint. Informational — recorded, never gating
@@ -9056,12 +9029,12 @@ def r3_tree_commit_ms(t):
 
 
 def c85_delete_discards_selection(t):
-    """§4.58 (#397): the bar's Delete permanently discards the selection —
+    """§4.58: the bar's Delete permanently discards the selection —
     one command sets `state='discarded'` + `link_status='rejected'` (the
     reject half re-homes onto the Rejected cluster person); NO
     confirmation dialog (§4.30: the bar acts on the selection directly).
     The faces leave the grid and the status totals (the chips read the
-    snapshot, which no longer holds them), and the face menu carries the
+    snapshot, which does not hold them), and the face menu carries the
     same action. Discarded faces stay out of the served snapshot (the
     mock filters them like the backend's `state != 'discarded'` queries).
     The backend half (re-home invariant, no resurrection, empty errors)
@@ -9095,7 +9068,7 @@ def c85_delete_discards_selection(t):
         """, fid)
 
     def del_button():
-        # §4.61 (#412): the bar's Delete is the icon-only 🗑 (class bad)
+        # §4.61: the bar's Delete is the icon-only 🗑 (class bad)
         return t.find_elements(By.CSS_SELECTOR, ".rulebar button.bad")
 
     def discard_ok(fid):
@@ -9169,7 +9142,7 @@ def c85_delete_discards_selection(t):
 
 
 def c86_enter_accepts_but_stays_open(t):
-    """#398 (§4.24): {Enter} in the Edit dialog's name field is
+    """ (§4.24): {Enter} in the Edit dialog's name field is
     ACCEPT-BUT-STAY-OPEN — the commit lands (the face is assigned the
     typed person) and the dialog KEEPS its mounted fields, with the
     prefills re-based on the committed state (the group list fronts the
@@ -9228,10 +9201,10 @@ def c86_enter_accepts_but_stays_open(t):
 
 
 def c87_revert_restores_provisional(t):
-    """§4.59 (#399): the rule bar's Revert and the face menu's Revert
+    """§4.59: the rule bar's Revert and the face menu's Revert
     restore a face to its import-time provisional link — person_id →
     provisional_person_id, link_status → 'provisional' — the DB-based undo
-    that replaces the retired GUI staging (#396). No confirmation dialog
+    that replaces the GUI staging. No confirmation dialog
     (§4.30: the bar/menu act on the selection directly). The setup points
     a mounted face's provisional_person_id at ANOTHER existing person (the
     state a past reassignment leaves: person_id ≠ provisional_person_id),
@@ -9339,7 +9312,7 @@ def c87_revert_restores_provisional(t):
 
 
 def c88_person_soft_delete(t):
-    """v27.0 (#400, §4.60): removing a person SOFT-deletes it —
+    """§4.60: removing a person SOFT-deletes it —
     persons.state='deleted'. The person leaves its real groups for the
     DERIVED `Deleted` seat (never a group path — the person_groups rows
     survive for an undelete), its faces leave the grids/counts (hidden,
@@ -9378,7 +9351,7 @@ def c88_person_soft_delete(t):
     # small, fast delta whose row the name filter can always re-mount
     pick = js(t, """
       const sys = (n) => /^(rejected|unknown)/i.test(String(n).trim());
-      // #408: the full visibility rule — discarded rows AND the faces
+      // the full visibility rule — discarded rows AND the faces
       // of soft-deleted persons are hidden from every read path
       const del = new Set(window.__MOCK_SNAP.persons
         .filter(p => p.state === 'deleted').map(p => p.id));
@@ -9445,8 +9418,8 @@ def c88_person_soft_delete(t):
 
 
 def c89_delete_every_surface(t):
-    """#411 (v27.3, §4.58): Delete is reachable from EVERY face surface
-    — the face card's action row (the §4.14 effective scope: a lone card
+    """ (§4.58): Delete is reachable from EVERY face surface
+    the face card's action row (the §4.14 effective scope: a lone card
     discards just that card), the cluster header (the WHOLE group —
     ✓/✕ parity) and the Edit dialog (its current scope). Every surface
     runs the one doDelete command: mock row ends `state='discarded'` +
@@ -9607,7 +9580,7 @@ def main():
         except Exception:
             pass
         # the driver is its own process-group leader (start_new_session)
-        # — sweep the whole family (MiniBrowser + WebProcess/NetworkProcess
+        # sweep the whole family (MiniBrowser + WebProcess/NetworkProcess
         # helpers); a bare kill() orphans them and they pile up across runs
         try:
             os.killpg(proc.pid, signal.SIGKILL)

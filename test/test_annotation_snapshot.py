@@ -1,7 +1,7 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for scripts/annotation_snapshot.py (schema v1.6 export/restore).
+"""Tests for scripts/annotation_snapshot.py (export/restore).
 
 Run: python3 -m unittest discover -s test
 Builds old/new databases from database/schema.sql — no local data needed.
@@ -95,7 +95,7 @@ class RoundTripTest(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_restore_sweep_uses_the_canonical_rejected_matcher_319(self):
-        """#319: the restore sweep must apply the SAME canonical family
+        """the restore sweep must apply the SAME canonical family
         matcher as db.rs — `Rejected<digits>` in i64 range is family
         (an empty shell sweeps, even past u32::MAX, which the old
         u32-based backend validator let users create), while a
@@ -146,7 +146,7 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(data["pins"][0]["group"], "glasses")
 
     def test_export_excludes_discarded_faces_397(self):
-        """#397/§4.58 — Delete is permanent: a discarded face (and any
+        """§4.58 — Delete is permanent: a discarded face (and any
         pin on it) must never reach the export, so export → recreate →
         restore cannot resurrect it. Without the state filter the face
         slips through (discarded faces are `rejected`, so the
@@ -222,7 +222,7 @@ class RoundTripTest(unittest.TestCase):
             "SELECT description, pinned, seq FROM person_refcrops WHERE person_id = ?",
             (alice[0],)).fetchone()
         self.assertEqual(pin, ("glasses", 1, 1), "pin restored with its group")
-        # #37: Unknown1 lost all three faces -> shell deleted; #165: the
+        # Unknown1 lost all three faces -> shell deleted; the
         # rejected face of Unknown2 homes on the system person as well,
         # so that shell loses its last face and is swept (§4.27)
         self.assertEqual(
@@ -252,10 +252,10 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(pin, ("glasses", 1))
 
     def test_export_reads_v17_source(self):
-        """The documented upgrade path (#210): export must read a v1.7
+        """The documented upgrade path: export must read a v1.7
         source — rows carrying the derived filename/crop columns — as
         readily as the current schema, while restore targets the
-        recreated v1.9 side."""
+        recreated database."""
         con = sqlite3.connect(self.old)
         con.executescript(
             "ALTER TABLE person_refcrops ADD COLUMN filename TEXT NOT NULL DEFAULT '';"
@@ -282,7 +282,7 @@ class RoundTripTest(unittest.TestCase):
             ansi.do_restore(ansi.do_export(self.old), self.new)
 
     def test_restore_keeps_rejectedn_cluster_bins_266(self):
-        """#266: a v8-era snapshot records each rejected face's cluster
+        """a v8-era snapshot records each rejected face's cluster
         bin owner (`RejectedN`); restore replays it — the insightface
         cluster association travels through the snapshot. An EMPTY
         recorded bin is swept (§4.27 extends to the family)."""
@@ -360,7 +360,7 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(data, again)
 
     def test_restore_housekeeping_primary_refcrops_shells(self):
-        """#37 — restore writes faces directly, so it must also do the
+        """restore writes faces directly, so it must also do the
         derived-state maintenance: machine primary, auto refcrops, and
         deletion of the UnknownN shells the moves emptied."""
         data = {

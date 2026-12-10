@@ -5,7 +5,7 @@
 
 Run: python3 -m unittest discover -s test
 Builds a fixture faces.db from database/schema.sql and a harvest staging DB
-via harvest_legacy (schema v1.2) — no local data, no archive access.
+via harvest_legacy (schema) — no local data, no archive access.
 Covers invariants J1-J5: copy-only writes, exact-BLAKE3 image identity,
 provisional-only links (unless --overwrite), IoU matching in decode space
 (incl. inversion mapping), whole-cluster merges on unanimous evidence,
@@ -26,7 +26,7 @@ import dbutil                     # noqa: E402
 import harvest_legacy as hl       # noqa: E402
 import import_harvested as ih     # noqa: E402
 
-# ---- local-config isolation (#112): main() reads the real project .env
+# ---- local-config isolation: main() reads the real project .env
 # (now via dbutil.load_env), so the operator's PATH_MAP would run the rescue
 # pass against fixtures that state "no path map here" (or hard-error when the
 # file is missing). Local config must never decide a test's outcome.
@@ -53,7 +53,7 @@ H2 = "b" * 64                      # content hash of image 2 (staging only)
 
 
 def build_faces_db(path: Path) -> None:
-    """faces.db v1.9 fixture: two images, an UnknownN cluster, a known
+    """faces.db fixture: two images, an UnknownN cluster, a known
     person, an unowned face."""
     con = sqlite3.connect(path)
     con.executescript(SCHEMA.read_text())
@@ -178,11 +178,11 @@ class GeometryTests(unittest.TestCase):
             (400.0, 600.0, 2000.0, 1500.0))
 
     def test_convert_normalized_scales_by_db_dims(self):
-        # #115 (v5.1): a normalised box is a fraction of the photo — it is
-        # always scaled by the db decode dims. Under the old stDim
-        # preference the same call (source stDim 6000x4500, db 4000x3000 —
-        # a same-photo export at a different size) would have returned
-        # (3000.0, 2250.0, 600.0, 450.0): misplaced in decode space.
+        # a normalised box is a fraction of the photo — it is
+        # always scaled by the db decode dims. A stDim preference would
+        # return (3000.0, 2250.0, 600.0, 450.0) for the same call (source
+        # stDim 6000x4500, db 4000x3000 — a same-photo export at a
+        # different size): misplaced in decode space.
         self.assertEqual(
             ih.convert_box(0.5, 0.5, 0.1, 0.1, "normalized", 4000, 3000),
             (2000.0, 1500.0, 400.0, 300.0))
@@ -203,7 +203,7 @@ class GeometryTests(unittest.TestCase):
         self.assertIsNone(ih.convert_box(0, 0, 1, 1, "degrees", 100, 100))
 
     def test_convert_rotation_pixels(self):
-        # #118 (v5.2): RAW-space boxes on a rotated EXIF file. The db
+        # RAW-space boxes on a rotated EXIF file. The db
         # stores the DISPLAYED (decode) dims — equal to the RAW dims for a
         # square file — and convert_box maps raw->display first:
         # 90 CW: (x,y,w,h) -> (H-y-h, x, h, w); 180: (W-x-w, H-y-h);
@@ -219,7 +219,7 @@ class GeometryTests(unittest.TestCase):
             (20, 60, 40, 30))
 
     def test_convert_rotation_normalized_uses_raw_dims(self):
-        # #118 (v5.2): a 90°-rotated photo lands in the db as displayed
+        # a 90°-rotated photo lands in the db as displayed
         # 200x100 (RAW 100x200); a normalised box is a fraction of the RAW
         # dims, so it scales by the SWAPPED decode dims before mapping
         self.assertEqual(
@@ -228,7 +228,7 @@ class GeometryTests(unittest.TestCase):
             (130.0, 50.0, 20.0, 10.0))
 
     def test_convert_rotation_then_inversion(self):
-        # #118 (v5.2): rotation first (RAW -> display), inversion after —
+        # rotation first (RAW -> display), inversion after —
         # it is expressed in display space
         self.assertEqual(
             ih.convert_box(10, 20, 30, 40, "pixels", 100, 100, "lr", rotation=90),
@@ -243,7 +243,7 @@ class GeometryTests(unittest.TestCase):
         self.assertIsNone(ih.strip_group_root("People"))
 
     def test_strip_group_root_drops_name_leaf(self):
-        """§9.4 v2.1 (#80): staging paths end in the person's own name;
+        """§9.4: staging paths end in the person's own name;
         faces.db group paths never do — the leaf is dropped."""
         self.assertEqual(ih.strip_group_root("People|Family|John Smith",
                                              "John Smith"), "Family")
@@ -254,7 +254,7 @@ class GeometryTests(unittest.TestCase):
         # name directly under the root -> ungrouped
         self.assertIsNone(ih.strip_group_root("People|John Smith",
                                               "John Smith"))
-        # §9.4 v4.0 (#87): the name-leaf drop is case-insensitive too
+        # §9.4: the name-leaf drop is case-insensitive too
         self.assertEqual(
             ih.strip_group_root("People|family|JOHN SMITH", "john smith"),
             "family")
@@ -322,10 +322,9 @@ class LifecycleTests(Fixture):
         self.assertEqual(list(self.base.glob("faces-*.db")), [])
 
     def test_dry_run_rotated_staging_writes_nothing(self):
-        """#244: with EXIF rotations present, planning used to land them
-        inline — crashing the --dry-run on its read-only connection.
-        Rotations are now recorded in the plan, so the dry run completes
-        without writes and the real run still lands them (§9.2)."""
+        """with EXIF rotations present, planning records them in the
+        plan (never inline), so the --dry-run completes without writes on
+        its read-only connection and the real run lands them (§9.2)."""
         img = self.s_image(H1, rotation=90)
         # RAW-space rectangle that maps exactly onto db face f1 at 90°
         self.s_face(img, "John Smith", 10, 70, 20, 20)
@@ -374,7 +373,7 @@ class ScenarioTests(Fixture):
                         " JOIN persons p ON p.id=pg.person_id"
                         " WHERE p.name='John Smith'")
         self.assertEqual([g["path"] for g in groups],
-                         ["Family"])   # root+name-leaf stripped (§9.4 v2.1)
+                         ["Family"])   # root+name-leaf stripped (§9.4)
 
     def test_cluster_merges_unmatched_faces_too(self):
         """§9.5: as if the user assigned the whole group — an unmatched
@@ -429,7 +428,7 @@ class ScenarioTests(Fixture):
         self.assertEqual(row["link_status"], "provisional")
 
     def test_contested_face_left_untouched(self):
-        """§9.3 v4.0 (#87): ONE db face claimed by TWO different persons —
+        """§9.3: ONE db face claimed by TWO different persons —
         IoU never picks the person. The face stays, all claimants are
         logged, and contest-only claimants are not created."""
         img = self.s_image(H1)
@@ -455,7 +454,7 @@ class ScenarioTests(Fixture):
         self.assertIn("left with Unknown7", det[0])
 
     def test_different_faces_in_cluster_decide_separately(self):
-        """§9.3 v4.0: two DIFFERENT whot faces, one claim each — each face
+        """§9.3: two DIFFERENT whot faces, one claim each — each face
         decides alone; the cluster's undecided mates do not co-move."""
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 10, 10, 20, 20)   # claims f1
@@ -512,7 +511,7 @@ class ScenarioTests(Fixture):
         self.assertEqual(row["name"], "John Smith")
 
     def test_claim_reseats_origin_and_leaves_filed_groups(self):
-        """#165/§4.35: a claim takes faces AWAY — the origin's status seat
+        """§4.35: a claim takes faces AWAY — the origin's status seat
         re-derives (New → Accepted; a still-pending origin stays New),
         while a filed person's real group is never touched and each new
         claimant is seated by state."""
@@ -520,17 +519,17 @@ class ScenarioTests(Fixture):
         con.executescript(f"""
             INSERT INTO persons(id, name, state, created_at) VALUES
               (20, 'SeatedX', 'created', '{NOW}'),
-              (21, 'FiledY',  'created', '{NOW}'),
-              (22, 'MixedZ',  'created', '{NOW}');
+              (21, 'FiledY', 'created', '{NOW}'),
+              (22, 'MixedZ', 'created', '{NOW}');
             INSERT INTO person_groups VALUES (20, 'New'), (21, 'Family|X'), (22, 'New');
             INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status, state,
                               origin, name, seq, confidence, created_at) VALUES
-              (10, 2, 100,  10, 20, 20, 20, 'provisional', 'detected', 'insightface', 'SeatedX-1', 1, 0.85, '{NOW}'),
-              (11, 2, 140,  10, 20, 20, 20, 'confirmed',   'detected', 'insightface', 'SeatedX-2', 2, 0.80, '{NOW}'),
-              (12, 2, 100,  60, 20, 20, 21, 'provisional', 'detected', 'insightface', 'FiledY-1',  1, 0.85, '{NOW}'),
-              (13, 2, 140,  60, 20, 20, 21, 'confirmed',   'detected', 'insightface', 'FiledY-2',  2, 0.80, '{NOW}'),
-              (14, 2, 100, 110, 20, 20, 22, 'provisional', 'detected', 'insightface', 'MixedZ-1',  1, 0.85, '{NOW}'),
-              (15, 2, 140, 110, 20, 20, 22, 'provisional', 'detected', 'insightface', 'MixedZ-2',  2, 0.80, '{NOW}');
+              (10, 2, 100, 10, 20, 20, 20, 'provisional', 'detected', 'insightface', 'SeatedX-1', 1, 0.85, '{NOW}'),
+              (11, 2, 140, 10, 20, 20, 20, 'confirmed', 'detected', 'insightface', 'SeatedX-2', 2, 0.80, '{NOW}'),
+              (12, 2, 100, 60, 20, 20, 21, 'provisional', 'detected', 'insightface', 'FiledY-1', 1, 0.85, '{NOW}'),
+              (13, 2, 140, 60, 20, 20, 21, 'confirmed', 'detected', 'insightface', 'FiledY-2', 2, 0.80, '{NOW}'),
+              (14, 2, 100, 110, 20, 20, 22, 'provisional', 'detected', 'insightface', 'MixedZ-1', 1, 0.85, '{NOW}'),
+              (15, 2, 140, 110, 20, 20, 22, 'provisional', 'detected', 'insightface', 'MixedZ-2', 2, 0.80, '{NOW}');
             """)
         con.commit()
         con.close()
@@ -609,7 +608,7 @@ class ScenarioTests(Fixture):
         self.assertEqual(row["name"], "John Smith")
 
     def test_same_person_many_rects_dedup_to_one_move(self):
-        """§9.3 v4.0 (#87): several rects of the SAME person on one db
+        """§9.3: several rects of the SAME person on one db
         face are agreement — exactly one move; the rects are claims, not
         competitors."""
         img = self.s_image(H1)
@@ -628,10 +627,10 @@ class ScenarioTests(Fixture):
         # case-insensitive agreement -> one person, first source's spelling
         self.assertEqual({r["name"] for r in rows}, {"John Smith"})
 
-    # ---------------------------------------------------- #80 regressions
+    # ---------------------------------------------------- regressions
 
     def test_name_leaf_only_path_gets_status_seat(self):
-        """§9.4 v2.1 (#80): 'People|<name>' leaves no group above the
+        """§9.4: 'People|<name>' leaves no group above the
         person -> ungrouped, never a same-named twig in the tree."""
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 10, 10, 20, 20,
@@ -641,10 +640,10 @@ class ScenarioTests(Fixture):
         groups = self.q("SELECT path FROM person_groups pg"
                         " JOIN persons p ON p.id=pg.person_id"
                         " WHERE p.name='John Smith'")
-        self.assertEqual(groups, [{"path": "New"}])  # #165/§4.35: seated
+        self.assertEqual(groups, [{"path": "New"}])  # §4.35: seated
 
     def test_harvested_persons_get_machine_primary(self):
-        """§9.5 v2.1 (#80): the §4.5 machine rule backfills every empty
+        """§9.5: the §4.5 machine rule backfills every empty
         primary in the copy — the person view must not rely on NULL."""
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 10, 10, 20, 20)
@@ -659,7 +658,7 @@ class ScenarioTests(Fixture):
                              "machine primary backfilled (§4.5 rule)")
 
     def test_reuse_matches_gui_group_after_correction(self):
-        """§9.4 v2.1 (#80): a harvested 'People|Family|John Smith'
+        """§9.4: a harvested 'People|Family|John Smith'
         matches a GUI person grouped 'Family' (before the correction the
         trailing name leaf defeated the reuse rule)."""
         con = sqlite3.connect(self.faces_db)
@@ -677,7 +676,7 @@ class ScenarioTests(Fixture):
         self.assertEqual(rep.counters.get("persons_created", 0), 0)
 
     def test_rotation_landed_on_matched_image(self):
-        """#118 (v5.2): the harvested EXIF rotation maps the box AND is
+        """ the harvested EXIF rotation maps the box AND is
         landed on the matched db image — first write wins, a user-set
         GUI rotation is never overridden."""
         img = self.s_image(H1, rotation=90)
@@ -715,7 +714,7 @@ class ScenarioTests(Fixture):
                                 " WHERE name='John Smith'")[0]["id"])
 
     def test_faceless_shell_name_reuse(self):
-        """#128 (v5.2): a same-named person with ZERO faces is a shell —
+        """ a same-named person with ZERO faces is a shell —
         the harvested faces link to it, the name is reused (no 'X N'),
         and the harvested groups are appended to the shell."""
         con = sqlite3.connect(self.faces_db)
@@ -744,8 +743,8 @@ class ScenarioTests(Fixture):
         self.assertEqual([x["path"] for x in g], ["Family"])
 
     def test_person_with_faces_is_not_a_shell(self):
-        """#128 (v5.2): a same-named person WITH faces is not a shell —
-        the suffixed generation is still created (the pre-#128 rule)."""
+        """ a same-named person WITH faces is not a shell —
+        the suffixed generation is still created (the pre- rule)."""
         img2 = self.s_image(H2, w=200, h=200)
         self.st.group(self.st.person("Mary"), "People|Friends|Mary", self.sid)
         self.s_face(img2, "Mary", 120, 120, 30, 30)   # unowned f5
@@ -757,7 +756,7 @@ class ScenarioTests(Fixture):
         self.assertEqual(names, {"Mary", "Mary 2"})
 
 
-# ------------------------------------------------- idempotent re-runs (#82)
+# ------------------------------------------------- idempotent re-runs
 
 class IdempotencyTests(Fixture):
     """§9.8: a second identical run converges — no X-3 snowball, no seq
@@ -774,7 +773,7 @@ class IdempotencyTests(Fixture):
         # her staged face matches the unowned provisional f5 on image 2,
         # and her group set differs from GUI-Mary's (none) -> first run
         # must mint 'Mary 2' (state='imported'), which the second run
-        # has to recognise as its own generation (#82)
+        # has to recognise as its own generation
         img2 = self.s_image(H2, w=200, h=200)
         self.st.group(self.st.person("Mary"), "People|Friends|Mary", self.sid)
         self.s_face(img2, "Mary", 120, 120, 30, 30)
@@ -841,7 +840,7 @@ class IdempotencyTests(Fixture):
         self.assertIn("KeepMe", names, "user person untouched")
 
     def test_whot_spelling_wins_case_insensitive_reuse(self):
-        """§9.4 v4.0 (#87): claims spelled 'john smith'/'JOHN SMITH'
+        """§9.4: claims spelled 'john smith'/'JOHN SMITH'
         reuse the whot person 'John Smith' — whot's spelling wins,
         no new person, existing derived labels untouched."""
         con = sqlite3.connect(self.faces_db)
@@ -865,7 +864,7 @@ class IdempotencyTests(Fixture):
         self.assertEqual([x["path"] for x in g], ["Family"])  # untouched
 
     def test_first_source_spelling_wins_for_new_person(self):
-        """§9.4 v4.0 (#87): no whot match -> one new person, spelled as
+        """§9.4: no whot match -> one new person, spelled as
         the FIRST source (lowest staging person id) stated it."""
         img = self.s_image(H1)
         # s_face creates staging persons in call order: 'john smith' is
@@ -886,7 +885,7 @@ class IdempotencyTests(Fixture):
         # ... spelled as the first source said it
         self.assertEqual(names[0], "john smith")
         # its group is first-source spelling too — and the name-leaf was
-        # dropped by §9.4 v2.1, so just 'Family' (spelled by the first source,
+        # dropped by §9.4, so just 'Family' (spelled by the first source,
         # which happens to be capitalised here)
         g = self.q("""SELECT pg.path FROM person_groups pg
                       JOIN persons p ON p.id=pg.person_id
@@ -894,7 +893,7 @@ class IdempotencyTests(Fixture):
         self.assertEqual([x["path"] for x in g], ["Family"])
 
     def test_case_insensitive_own_generation_reuse(self):
-        """#82 + §9.4 v4.0: claims spelled 'john smith' recognise the
+        """ + §9.4: claims spelled 'john smith' recognise the
         previous run's 'John Smith 2' (state='imported') — no ' 3'."""
         # a GUI 'John Smith' with DIFFERENT groups forces the suffix
         con = sqlite3.connect(self.faces_db)
@@ -923,7 +922,7 @@ class IdempotencyTests(Fixture):
         self.assertEqual(names2, names1)          # no 'John Smith 3'
 
     def test_loose_rect_cannot_override_agreement(self):
-        """§9.3 v4.0 (#87): a large loose rect adds a claim but can never
+        """§9.3: a large loose rect adds a claim but can never
         overturn agreement of the other sources."""
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 10, 10, 20, 20)   # tight, IoU 1.0
@@ -940,7 +939,7 @@ class IdempotencyTests(Fixture):
         self.assertTrue(all(r["name"] == "John Smith" for r in rows))
 
     def test_confirmed_face_claims_ignored(self):
-        """§9.3 rule 1 (#87): confirmed whot faces keep whot's work."""
+        """§9.3 rule 1: confirmed whot faces keep whot's work."""
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 50, 50, 20, 20)   # on f2 (provisional)
         img2 = self.s_image(H2, w=200, h=200)
@@ -990,11 +989,11 @@ class IdempotencyTests(Fixture):
         self.assertIsNone(ch1, "staging DB untouched by the overlay (H1)")
 
 
-# --------------------------------------- coverage warning & paths (#83/#85)
+# --------------------------------------- coverage warning & paths
 
 class CoverageWarningImportTests(Fixture):
-    """§8.6 (#83): >20% unusable staging faces => stderr warning, never
-    -q-suppressed; #85: full stated paths, one line per image."""
+    """§8.6: >20% unusable staging faces => stderr warning, never
+    -q-suppressed; full stated paths, one line per image."""
 
     def run_main(self, *args):
         import contextlib, io
@@ -1030,7 +1029,7 @@ class CoverageWarningImportTests(Fixture):
         self.assertNotIn("rescue", out)         # (no path map here anyway)
 
     def test_details_carry_full_path_once_per_image(self):
-        """#85: hash-missing / image-not-in-db details name the full
+        """hash-missing / image-not-in-db details name the full
         stated path, deduplicated per image — not per face."""
         # two hashless images with stated paths; image A has two faces
         a = self.s_image(None, path="/old/moved/first.JPG")

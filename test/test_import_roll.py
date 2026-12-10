@@ -5,8 +5,8 @@
 
 Run: python3 -m unittest discover -s test
 No insightface/cv2/rawpy needed: load_env, numbering, assign_seq,
-assign_missing_primaries, associate, the schema gate, the #89 decode
-normalisation and fallback chain (fake cv2/rawpy modules) and the #90
+assign_missing_primaries, associate, the schema gate, the decode
+normalisation and fallback chain (fake cv2/rawpy modules) and the
 database helpers are exercised. Tests needing the *real* decoders
 (cv2/Pillow/tifffile) skip themselves when those are absent — CI
 installs numpy only.
@@ -72,7 +72,7 @@ class LoadEnvTest(unittest.TestCase):
         self.assertEqual(env["C"], "one/two/three")
         self.assertEqual(env["D"], "spaced")
 
-    def test_process_env_fallback(self):           # F15 / #15
+    def test_process_env_fallback(self):           # F15
         os.environ["WHOT_TEST_PROC_VAR"] = "procval"
         p = write_env("X=${WHOT_TEST_PROC_VAR}/pics\nY=${WHOT_UNDEFINED_42}/x\n")
         try:
@@ -91,7 +91,7 @@ class UnknownNumberingTest(unittest.TestCase):
         names = ["Unknown1", "Unknown3", "Unknownish", "Alice"]
         self.assertEqual(ir._next_unknown_number_for(names), 4)
 
-    def test_non_numeric_ignored(self):            # #46
+    def test_non_numeric_ignored(self):
         self.assertEqual(ir._next_unknown_number_for(["Unknown", "unknownX"]), 1)
 
     def test_empty(self):
@@ -100,13 +100,13 @@ class UnknownNumberingTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- seq / primary
 
-# #220: assign_seq keys on description_key (schema v1.9)
+# assign_seq keys on description_key (schema)
 SEQ_DDL = ("CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INT, "
            "description TEXT, description_key TEXT, seq INT)")
 
 
 class AssignSeqTest(unittest.TestCase):
-    def test_max_based_seq_is_gap_proof(self):     # F5 / #5
+    def test_max_based_seq_is_gap_proof(self):     # F5
         con = sqlite3.connect(":memory:")
         con.execute(SEQ_DDL)
         # Alice keeps seqs {1,3} after the GUI moved face seq 2 away
@@ -144,7 +144,7 @@ class AssignMissingPrimariesTest(unittest.TestCase):
         ir.assign_missing_primaries(con)
         self.assertEqual(con.execute("SELECT primary_face_id FROM persons").fetchone()[0], 11)
 
-    def test_skips_rejected_faces(self):           # F3 / #3
+    def test_skips_rejected_faces(self):           # F3
         con = self._db()
         con.execute("INSERT INTO persons VALUES (1,'Alice',NULL,0)")
         con.execute("INSERT INTO faces VALUES (10,1,'detected','rejected',0.95)")
@@ -176,7 +176,7 @@ class AssociateTest(unittest.TestCase):
 
     def test_unmatched_singletons_get_sequential_numbers(self):
         # orthogonal detections → two singleton clusters; numbering continues
-        # over existing_names (#45)
+        # over existing_names
         pairs = ir.associate([det(vec(1, 0, 0, 0)), det(vec(0, 1, 0, 0))],
                              [], [], 0.4, existing_names=["Unknown1", "Unknown2"])
         names = [p.name for _, p in pairs]
@@ -223,11 +223,11 @@ class SchemaCheckTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             ir.check_schema(con, Path(":memory:"))
         with self.assertRaises(SystemExit) as cm:   # empty table: its own
-            ir.check_schema(self._con(None), Path(":memory:"))  # message (#90)
+            ir.check_schema(self._con(None), Path(":memory:"))  # message
         self.assertIn("empty schema_version table", str(cm.exception.code))
         self.assertNotIn("does not match", str(cm.exception.code))
 
-    def test_messages_point_at_create_db(self):     # #90
+    def test_messages_point_at_create_db(self):
         with self.assertRaises(SystemExit) as cm:
             ir.check_schema(self._con("1.4"), Path("data/faces.db"))
         msg = str(cm.exception.code)
@@ -279,7 +279,7 @@ class AppearanceCorpusTest(unittest.TestCase):
         self.assertEqual((got.person_id, got.description), (1, ""))
 
     def test_discarded_faces_never_teach_397(self):
-        """#397/§4.58 — a discarded (Deleted) face is garbage: its vector
+        """§4.58 — a discarded (Deleted) face is garbage: its vector
         must not enter the matching corpus, even though it is confirmed.
         The filter is explicit in the query, not just implied by the
         discarded-implies-rejected invariant."""
@@ -313,7 +313,7 @@ class AppearanceCorpusTest(unittest.TestCase):
                 "INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status, "
                 "state, origin, description, name, seq, confidence, detected_in_import_id, "
                 "created_at, description_key) VALUES (?, 1, ?, ?, 10, 10, 1, 'confirmed', "
-                "'detected', 'insightface', ?, ?, ?, 0.9, 1, 't', ?)",  # key: v1.9 (#220)
+                "'detected', 'insightface', ?, ?, ?, 0.9, 1, 't', ?)",  # key: v1.9
                 (fid, x, y, "beard" if fid == 1 else None, desc_name, seq,
                  "beard" if fid == 1 else ""))
         for fid, v in ((1, vec(1.0, 0.0, 0.0, 0.0)), (2, vec(0.0, 1.0, 0.0, 0.0))):
@@ -336,10 +336,10 @@ class AppearanceCorpusTest(unittest.TestCase):
                          "inherited desc, group-scoped seq (beard had seq 1), derived label")
 
 
-# ---------------------------------------------------------------- CLI contract (#90/#91)
+# ---------------------------------------------------------------- CLI contract
 
 class ParserTest(unittest.TestCase):
-    def test_cpu_provider_is_the_default(self):          # #91
+    def test_cpu_provider_is_the_default(self):
         args = ir.build_parser().parse_args(["/tmp/roll"])
         self.assertFalse(args.gpu)
         self.assertFalse(args.cpu)
@@ -351,7 +351,7 @@ class ParserTest(unittest.TestCase):
         args = ir.build_parser().parse_args(["/tmp/roll", "--cpu"])
         self.assertFalse(args.gpu)                       # never switches the GPU on
 
-    def test_roll_dir_is_optional_with_create_db(self):  # #90
+    def test_roll_dir_is_optional_with_create_db(self):
         args = ir.build_parser().parse_args(["--create-db"])
         self.assertTrue(args.create_db)
         self.assertIsNone(args.roll_dir)
@@ -375,7 +375,7 @@ class ValidateArgsTest(unittest.TestCase):
         ir.validate_args(ap, ap.parse_args(["/tmp/roll"]))       # no raise
 
 
-# ---------------------------------------------------------------- decode (#89)
+# ---------------------------------------------------------------- decode
 
 def _has(module: str) -> bool:
     try:
@@ -465,7 +465,7 @@ def _fake_rawpy(thumb_raises: bool):
 
 
 class DecodeFallbackTest(unittest.TestCase):
-    """#89: any rawpy thumbnail error falls through to postprocess(), an
+    """any rawpy thumbnail error falls through to postprocess(), an
     unreadable file fails alone. Fake cv2/rawpy — no native deps needed."""
 
     def setUp(self):
@@ -507,10 +507,10 @@ class DecodeFallbackTest(unittest.TestCase):
 @unittest.skipUnless(all(_has(m) for m in ("cv2", "PIL", "tifffile")),
                      "needs the real decoders (cv2, Pillow, tifffile)")
 class RealDecoderFallbackTest(unittest.TestCase):
-    """Synthetic twins of the files that failed in the full #89 import."""
+    """Synthetic twins of the files that failed in the full import."""
 
     def test_tiff_with_exif_orientation_decodes_via_pillow(self):
-        # OpenCV refuses any TIFF carrying an Orientation tag (#89)
+        # OpenCV refuses any TIFF carrying an Orientation tag
         from PIL import Image
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "orient6.tif"
@@ -539,7 +539,7 @@ class RealDecoderFallbackTest(unittest.TestCase):
         self.assertEqual(int(img[0, 0, 0]), 137)
 
 
-# ---------------------------------------------------------------- database (#90)
+# ---------------------------------------------------------------- database
 
 class MissingDbMessageTest(unittest.TestCase):
     def test_missing_file_reports_not_found(self):
@@ -555,7 +555,7 @@ class MissingDbMessageTest(unittest.TestCase):
 
 
 class RollDirProblemTest(unittest.TestCase):
-    """#340: the up-front roll-dir gate — a nonexistent directory says so,
+    """the up-front roll-dir gate — a nonexistent directory says so,
     instead of the misleading post-scan 'no image files' summary."""
     def test_nonexistent_dir_is_the_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -575,7 +575,7 @@ class RollDirProblemTest(unittest.TestCase):
 
 class CreateDatabaseTest(unittest.TestCase):
     """--create-db: built from schema.sql, refuses a real database, replaces
-    the stray 0-byte file sqlite3.connect() leaves behind (#90)."""
+    the stray 0-byte file sqlite3.connect() leaves behind."""
 
     def _ui(self):
         return ir.cli_console.Console(quiet=True)
@@ -607,14 +607,14 @@ class CreateDatabaseTest(unittest.TestCase):
     def test_zero_byte_leftover_is_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "faces.db"
-            db.write_bytes(b"")                    # the #90 artifact
+            db.write_bytes(b"")                    # the artifact
             with redirect_stdout(io.StringIO()):
                 self.assertTrue(ir.create_database(db, self._ui()))
             self.assertGreater(db.stat().st_size, 0)
 
 
 class EnsurePersonTest(unittest.TestCase):
-    """ensure_person mints a fresh UnknownN seated in `New` — #165/§4.35:
+    """ensure_person mints a fresh UnknownN seated in `New` — §4.35:
     every person carries ≥ 1 group row from birth; filing an UnknownN
     remains the user's act."""
 
@@ -668,10 +668,10 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# ---------------------------------------------------------------- #90/#217 create-db
+# ---------------------------------------------------------------- create-db
 
 class CreateDatabaseTest(unittest.TestCase):
-    """--create-db (#90, #217): a usable database is never clobbered; a
+    """--create-db: a usable database is never clobbered; a
     schema-less placeholder counts as absent and is built on whatever its
     size — including the WAL-initialised file the app's failed first load
     leaves behind (the bug that made first-run imports refuse with
@@ -693,7 +693,7 @@ class CreateDatabaseTest(unittest.TestCase):
     def test_wal_placeholder_is_replaced_217(self):
         # exactly what db::connect leaves behind on a failed first load:
         # journal_mode = WAL writes a header BEFORE the schema gate refuses
-        # the file — 4096 bytes, not the 0-byte stray the old guard tolerated
+        # the file — 4096 bytes, not the 0-byte stray a guard might tolerate
         con = sqlite3.connect(self.db)
         con.execute("PRAGMA journal_mode = WAL")
         con.close()
@@ -746,10 +746,10 @@ class CreateDatabaseTest(unittest.TestCase):
         self.assertEqual(other.read_bytes(), junk)
 
 
-# ---------------------------------------------------------------- #276 venv discovery
+# ---------------------------------------------------------------- venv discovery
 
 class VenvSitePackagesTest(unittest.TestCase):
-    """#276: a venv may split site-packages over lib/ and lib64/ (Fedora
+    """a venv may split site-packages over lib/ and lib64/ (Fedora
     Python 3.15); the injection must hand the interpreter ALL halves."""
 
     def _root(self) -> Path:
@@ -808,7 +808,7 @@ class VenvSitePackagesTest(unittest.TestCase):
         self.assertIn("lib64/python*/site-packages", str(cm.exception.code))
 
 
-# ---------------------------------------------------------------- #277 IoU matching
+# ---------------------------------------------------------------- IoU matching
 
 class IouTest(unittest.TestCase):
     def test_identical_boxes(self):
@@ -829,7 +829,7 @@ def _det(box, emb):
 
 
 class MatchDetectionsTest(unittest.TestCase):
-    """1:1 greedy best-IoU assignment (the §9.3 rule, #277)."""
+    """1:1 greedy best-IoU assignment (the §9.3 rule)."""
 
     A = (0, 0, 20, 20)
     B = (10, 0, 20, 20)          # IoU(A, B) = 1/3 < 0.5
@@ -859,7 +859,7 @@ class MatchDetectionsTest(unittest.TestCase):
         self.assertEqual(ir.match_detections(dets, [self.A, self.B], 0.5), [0, None])
 
 
-# ---------------------------------------------------------------- #277 re-import
+# ---------------------------------------------------------------- re-import
 
 def _reimport_db() -> sqlite3.Connection:
     """Full-schema DB: image 1 with one face per scenario of §4.47.

@@ -11,7 +11,7 @@ Usage:
 
 Writes snap.json next to this script (gitignored).
 
-The output is SANITIZED by default (#236): no personal names, surnames,
+The output is SANITIZED by default: no personal names, surnames,
 notes or user-home paths survive — the documented contract lives in the
 README (test/gui-mock/README.md, "Sanitization"). `--raw` dumps the
 snapshot unsanitized for local debugging fidelity; never commit or
@@ -30,7 +30,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 # --- sanitization (the README "Sanitization" contract) -------------------
 
 # structural names that are not personal data and never rewritten
-# (#165 legacy bin `Rejected` + the #266 writer-owned cluster family
+# (legacy bin `Rejected` + the writer-owned cluster family
 # `RejectedN` — both stay verbatim)
 RESERVED_PERSON_NAMES = {"Rejected"}
 RESERVED_PERSON_RE = re.compile(r"^Rejected\d+$")

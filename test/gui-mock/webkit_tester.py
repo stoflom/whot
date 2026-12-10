@@ -1,13 +1,13 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-# WebKit tester for the WhoT gui-mock suite (#170).
+# WebKit tester for the WhoT gui-mock suite.
 #
 # Drop-in counterpart of the firefox-testing skill's FirefoxTester: the
 # suite only consumes navigate / execute_script / find_element(s) /
 # set_window_size and the raw driver (ActionChains), and everything below
 # start() is plain Selenium — so a Remote session against WebKitWebDriver
-# (the engine the Tauri app actually ships, #168) carries the whole suite.
+# (the engine the Tauri app actually ships) carries the whole suite.
 #
 # Unlike GeckoDriver (fetched by webdriver_manager), WebKitWebDriver is a
 # system binary (/usr/bin/WebKitWebDriver, package webkitgtk-driver);
@@ -16,7 +16,7 @@
 #
 # WebKit has no true headless mode: `headless=True` is accepted for API
 # parity and only asserts that a display exists (DISPLAY/WAYLAND_DISPLAY)
-# — headless boxes need Xvfb (README § Tests).
+# headless boxes need Xvfb (README § Tests).
 
 import os
 import signal
