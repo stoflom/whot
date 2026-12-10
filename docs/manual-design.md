@@ -1,11 +1,15 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.1** (#353 — Ch. 1 numbered annotated export; v1.0: the initial
-design; v2.0: added the installation chapter. Major.minor per `AGENTS.md`;
-major = new chapter or restructuring,
+**Version: 2.2**
+
+Revision history lives in the GitHub issues; the version above is bumped
+with every change and referenced in the closing comment of the issue(s)
+it implements.
+
+Major.minor per `AGENTS.md`: major = new chapter or restructuring,
 minor = change or correction of the manual design; a chapter revision that
-only fills in planned content does not bump this document — the chapter's own
-status line records its progress).
+only fills in planned content does not bump this document — the chapter's
+own status line records its progress.
 
 This document governs the **user manual**: a set of short, non-technical
 documents that teach a photo-collecting user — not a programmer — how to use
@@ -42,7 +46,7 @@ All manual files live in `docs/manual/`:
 | `docs/manual/06-installation.md` | Ch. 6 — Installation (Linux: package or sources) | Chapter 6 |
 
 Each chapter file opens with a one-line status note
-(`Status: outline — writing not started`) so progress is visible at a glance.
+(`Status: …`) so progress is visible at a glance.
 
 ## 3. Style rules
 
@@ -58,7 +62,7 @@ Each chapter file opens with a one-line status note
    then numbered how-to steps, then a short "good to know" list of rules the
    reader cannot change (reserved characters, what is undone/not undone).
 4. **Steps.** Imperative voice, one action per step, UI labels in the exact
-   wording the interface shows (e.g. `Show`, `↻ merge similar`).
+   wording the interface shows (e.g. `Add group…`, `⧉ Merge similar`).
 5. **Screenshots.** Every chapter lists its screenshots as
    `![TODO: description]` placeholders until real ones are captured.
 6. **Reserved character rule** (stated verbatim wherever descriptions are
@@ -108,19 +112,17 @@ Each chapter file opens with a one-line status note
   applications: darktable and digiKam (WhoT writes its person names into the
   pictures' sidecar files), Lap (WhoT updates a copy of its own database
   that Lap can read). What is written, what is not touched, how to verify.
-  **Implementation status (2026-11):** Lap export exists as preliminary
-  scripts in the separate `lap` workspace (`scripts/import_person_faces.py`;
-  `scripts/import_darktable_tags.py` is the *reverse* direction — darktable
-  tags/ratings into Lap — and belongs to Ch. 3's topic, not Ch. 4). Ch. 4's
-  Lap section is written against those scripts' user-visible behaviour only
-  (dated working copy, preview-before-commit, picture identity checked by
-  content, only named persons shared); it must be re-checked when the
-  scripts are finalised or integrated into this repository. The
-  darktable/Lightroom/digiKam sidecar *writer* is still outstanding — until
-  it ships, §4.2 stays a clearly marked *planned* section.
+  The Lap section is written against preliminary scripts in the separate
+  `lap` workspace (`scripts/import_person_faces.py`; `scripts/import_darktable_tags.py`
+  is the *reverse* direction — darktable tags/ratings into Lap — Ch. 3's
+  topic, not Ch. 4), against their user-visible behaviour only
+  (preview-before-commit, picture identity checked by content, only named
+  persons shared). The darktable/Lightroom/digiKam sidecar *writer* does
+  not ship yet — §4.2 stays a clearly marked *planned* section.
 - **Ch. 5 — Reference.** A field guide to every visible control: top bar
-  (tabs, `Show` filter, refresh, settings), left pane person tree (status
-  branches, drag and drop, right-click menus), centre pane's three modes
+  (mode tabs, status totals, refresh, help, settings, About), left pane
+  person tree (status branches, the tree's status filter, drag and drop,
+  right-click menus), centre pane's three modes
   (Review, Rolls, Person), detail pane, rule bar, full-size view with the
   face rectangles, and one short entry per dialog and message. Alphabetical
   or by screen area — by screen area, matching Ch. 0's tour.

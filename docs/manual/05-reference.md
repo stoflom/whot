@@ -70,7 +70,8 @@ header carries **⇩** (open the import pane on this branch, Ch. 2.2) and the
 ☐/☑ **include sub-branch pictures** toggle. The path box on top doubles as
 the import entry: typing or browsing to a folder WhoT does not know yet
 opens the import pane. Branch totals live in the header's tooltip and
-ignore the `Show` filter, which decides only what is listed.
+count every picture under the branch, whatever the person tree's status
+filter shows.
 
 **Person** — one person's faces, split into sections by appearance and
 similarity, so look-alikes stand out. The toolbar's `Description |

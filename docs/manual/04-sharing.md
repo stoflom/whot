@@ -1,8 +1,7 @@
 # Chapter 4 — Sharing your data: darktable, digiKam and Lap
 
-Status: Lap section written against the preliminary scripts in the separate
-`lap` workspace (to re-check when they are finalised); darktable/digiKam
-sidecar writing is outstanding — §4.2 stays marked *planned* until it ships.
+Status: written — awaiting review (Lap section against the preliminary
+`lap`-workspace scripts; §4.2 marked *planned* until sidecar writing ships).
 
 *What you will learn: how the face knowledge you built in WhoT travels to
 the applications you use for managing your picture collection.*
