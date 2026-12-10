@@ -72,7 +72,7 @@ export function buildTree(images: ImageRow[], root: string): DirNode {
   return tree;
 }
 
-/** per-image raw face counters. (v26.0, §4.10): the Show filter
+/** per-image raw face counters. (§4.10): the Show filter
     is tree-local — every image lists in the Rolls path tree and the
     branch thumbnails (faceless images included), so there is no
     filter-presence set to compute here anymore. */

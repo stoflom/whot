@@ -517,7 +517,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         # §4.5 invariant sweep (the backend's clear_stale_primary, applied
         # en bloc): the face pass re-homed faces between persons AFTER the
         # importer had set machine primaries, so some claims now name a
-        # face the claimer no longer owns — a backfill onto that face
+        # face the claimer does not own — a backfill onto that face
         # would abort the restore on UNIQUE persons.primary_face_id.
         con.execute(
             "UPDATE persons SET primary_face_id = NULL"

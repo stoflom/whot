@@ -28,7 +28,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
   const [threshold, setThreshold] = useState(settings.cluster_threshold);
   const [refcropN, setRefcropN] = useState(settings.refcrop_n);
   // → the popover's fields: the two system viewers are free-text
-  // program paths (v12.2 — show/edit them like the other entries)
+  // program paths (show/edit them like the other entries)
   const [imageViewer, setImageViewer] = useState(settings.image_viewer);
   const [directoryViewer, setDirectoryViewer] = useState(settings.directory_viewer);
   useEffect(() => {

@@ -1473,7 +1473,7 @@ export default function App() {
   // the refcrop *Select in grid* scroll — the same
   // grow-then-scroll as above, but it WAITS while the face is absent
   // (the Show-filter switch refetches the grid a beat later) and drops
-  // itself once the focused person no longer holds the face
+  // itself once the focused person does not hold the face
   useLayoutEffect(() => {
     if (focusFace == null) return;
     const idx = sectionsRef.current.findIndex((s) => s.faceIds.includes(focusFace));
@@ -1657,7 +1657,7 @@ export default function App() {
   // (§4.39): the selected branch's images for the right pane —
   // DIRECT children only (the directory of primary_path equals the
   // branch — never the recursion), filename order; `deeper` drives the
-  // drill hint. (v26.0, §4.39): EVERY image lists — the status
+  // drill hint. (§4.39): EVERY image lists — the status
   // filter is tree-local and prunes no thumbnail (faceless images
   // included)
   const branchThumbs = useMemo(() => {
@@ -2313,7 +2313,7 @@ export default function App() {
       // unconditionally — a failed accept (error toast from mutate) would
       // wipe the selection and point the cursor at a plan built from
       // pre-failure state. Everything below runs only on success.
-      // (v27.0/ commitEdit runs the field writes before calling
+      // commitEdit runs the field writes before calling
       // this — each its own mutate; a mid-run failure just toasts.)
       const ok = await verdictMutate(
         () => api.acceptFaces(ids),
@@ -2448,7 +2448,7 @@ export default function App() {
       // delta lands through acceptAndNext's mutate. A drifted delta falls
       // back to one full refresh.
       await flush();
-      // (v27.0 port): a committed description REGROUPS
+      // a committed description REGROUPS
       // the Description grid on the fresh snapshot — the scroll place is
       // stale post-regroup (the face lands in its new section), so the
       // first committed face is revealed: the window mounts its section

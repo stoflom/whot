@@ -136,7 +136,7 @@ describe("PersonTree APG tree (#255)", () => {
 
     const items = treeItems(container);
     // DOM order == display order: branch, its person, the nested branch, its person
-    // (v23.3: person rows carry the membership-unique `p:<id>@<groupPath>`)
+    // (person rows carry the membership-unique `p:<id>@<groupPath>`)
     expect(items.map((el) => el.getAttribute("data-tree-key"))).toEqual([
       "b:Family",
       "p:1@Family",
@@ -217,7 +217,7 @@ describe("PersonTree APG tree (#255)", () => {
   });
 });
 
-// (gui-design v23.0 rule 31): windowed rows keep their DOM identity
+// (gui-design rule 31): windowed rows keep their DOM identity
 // across window slides — branch rows carry a React key exactly like the
 // person rows. An unkeyed branch row is reconciled by array index, so
 // EVERY window slide remounts it: when the focused row is a branch, the
@@ -300,7 +300,7 @@ describe("PersonTree windowed rows (#371)", () => {
     // a multi-group person renders under EVERY path — before
     // the bare row key `p:9` repeated in the windowed array, and React's
     // key-map reconciliation over duplicate keys left the removed row
-    // mounted (C48's rename-merge counted two rows). Since v23.3 the row
+    // mounted (C48's rename-merge counted two rows). The row
     // key IS membership-unique (`p:9@G10` / `p:9@ClashC48`).
     function TwoGroups() {
       const [both, setBoth] = useState(true);

@@ -52,7 +52,7 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
     if (defaultTarget) setName(defaultTarget.name);
   }, [defaultTarget]);
 
-  // exact spelling first, then case-insensitive (v4.0 convention) —
+  // exact spelling first, then case-insensitive —
   // the confirmed target must be an EXISTING person: merging into a new
   // name is a rename, which "Rename selection to…" does instead
   // Esc cancels — the topmost dialog owns Esc (stacked review dialog

@@ -253,7 +253,7 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
 
   // keep exactly one visible header tabbable — seed the first on
   // mount, and if an expand/collapse / re-render leaves `focusedPath`
-  // pointing at a header that no longer renders, fall back to the first
+  // pointing at a header that does not render, fall back to the first
   // visible one. (The selector is scoped to `.roll-header`, so the
   // PersonTree's items never leak in even with both panes mounted.)
   useEffect(() => {

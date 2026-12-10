@@ -166,7 +166,7 @@ export default function EditDialog({
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
   // (§4.38): the group list's pending drafts (add row, inline
   // re-home) — Accept acts as Enter in the focused field first, so a
-  // typed-but-unstaged entry must stage before the commit (v19.0:
+  // typed-but-unstaged entry must stage before the commit:
   // the blur-proof buttons never blur it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
 

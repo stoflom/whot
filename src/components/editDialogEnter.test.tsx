@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// (v27.0, §4.24) — the edit dialog's {Enter} is ACCEPT-BUT-STAY-
+// (§4.24) — the edit dialog's {Enter} is ACCEPT-BUT-STAY-
 // OPEN: a field's Enter commits exactly like the Accept button but
 // keeps the dialog mounted and re-bases the prefills on the committed
 // state (the power-user loop — commit the current card/scope, keep

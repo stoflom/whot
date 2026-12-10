@@ -695,7 +695,7 @@ def match_detections(detections: list[Detection],
 
 def repair_stale_primaries(con: sqlite3.Connection, person_ids: set[int]) -> None:
     """After faces moved between persons, a source person's primary may
-    point at a face that no longer belongs to it. Recompute such a
+    point at a face that does not belong to it. Recompute such a
     primary with the machine rule (the same statement
     assign_missing_primaries uses; no eligible face → NULL) and clear
     the pinned flag — the user's pick moved with the face (§4.47).
@@ -732,7 +732,7 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
     on its STORED embedding — it takes the winning person at
     `link_status='provisional'` (a rejected face re-links even to the
     person it already carries: the re-scan is the user's deliberate
-    rework), or joins an existing/new UnknownN cluster exactly as before;
+    rework), or joins an existing/new UnknownN cluster;
     re-linking rewrites person_id/seq/name and keeps the face's own
     description, box, preview and confidence. A face re-matching the
     person it already has is a no-op (no seq churn). confirmed and

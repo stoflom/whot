@@ -72,7 +72,7 @@ interface Props {
       same visible order the tree renders (#31) */
   filter: string;
   onFilter: (v: string) => void;
-  /** (v26.0, §4.10): the TREE-LOCAL status filter — it prunes only
+  /** (§4.10): the TREE-LOCAL status filter — it prunes only
       this pane's person list (personTreeMembers); no other view is ever
       filtered by it. Owned by App (whotrc `face_filter`, persisted) */
   faceFilter: FaceFilter;
@@ -112,7 +112,7 @@ interface Props {
       person row is a merge-into target for it (null = no face drag).
       Rendered for the highlight/clear bookkeeping… */
   faceDragIds?: number[] | null;
-  /** …but ACCEPTANCE reads this ref at event time (v3.33 fix): the working
+  /** …but ACCEPTANCE reads this ref at event time: the working
       person-drag path is ref-driven for exactly this reason — a drop must
       not depend on a React re-render having landed mid-drag */
   faceDragRef?: { current: number[] | null };
@@ -365,7 +365,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   const dropPersonRef = useRef(dropPerson);
   dropPersonRef.current = dropPerson;
   // (rule 34): face drag in flight — the EVENT-TIME views read the
-  // ref (v3.33 fix: acceptance and the dropped payload come from the
+  // ref (acceptance and the dropped payload come from the
   // ref, mirroring how the person-drag path reads dragRef); the state
   // view only drives the clear-on-end effect below
   // the shared live-face-drag predicate (ONE definition, faceDrop.ts)
@@ -894,7 +894,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
 
   return (
     <div className="person-tree">
-      {/* gui-design 6.1 (v26.0, §3): the left-pane top
+      {/* gui-design 6.1 (§3): the left-pane top
           bar — three rows: the search input (flex) + Clear (×) on top,
           then the TREE-LOCAL status filter seg, then the roll controls +
           Merge Similar. The old *Review — N pending* button is gone: the
@@ -937,7 +937,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               ×
             </button>
           </div>
-          {/* (v26.0, §4.10): row 2 — the tree-local status filter:
+          {/* (§4.10): row 2 — the tree-local status filter:
               a compact segmented control. It decides ONLY which persons
               this tree lists (rule 10) — every face stays visible in
               every other view, and switching it never drops the
@@ -1026,7 +1026,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* (v26.0, §4.10): the filter's ONLY empty state — a short
+        {/* (§4.10): the filter's ONLY empty state — a short
             dim line when the status filter matches no person. The §4.41
             guard dialogs are gone with the global filter (#390 retires
             the remnants) */}

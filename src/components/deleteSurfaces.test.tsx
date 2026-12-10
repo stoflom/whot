@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// (v27.3, §4.58) — the Delete action is reachable from EVERY face
+// (§4.58) — the Delete action is reachable from EVERY face
 // surface: the face card's action row (the §4.14 effective scope — the
 // scope wiring itself lives in App and is pinned there), the cluster
 // header (the whole group, ✓/✕ parity) and the Edit dialog (its
