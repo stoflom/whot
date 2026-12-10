@@ -21,9 +21,9 @@ import type {
   ImportOptions,
   Refcrop,
 } from "./api";
-// #331: the dialog host subtree
+// the dialog host subtree
 import DialogHost from "./components/DialogHost";
-// §4.44 round 2 stage 4 (#295): the guard/confirm dialog surfaces —
+// §4.44 round 2 stage 4: the guard/confirm dialog surfaces —
 // the copy + button contracts as components, actions stay App-side
 import { FatalError } from "./components/ErrorNotice";
 import { FullImageBar } from "./components/FullImageBar";
@@ -86,14 +86,14 @@ import { useOverlayCount } from "./overlays";
 import FaceGrid, { type Section } from "./components/FaceGrid";
 import FaceOverlay from "./components/FaceOverlay";
 import PersonTree from "./components/PersonTree";
-// #223 (F-M1): the tree is built ONCE per treePersons change and shared
+// (): the tree is built ONCE per treePersons change and shared
 // with the pane; the step list walks the shared tree
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import { dirBranch } from "./rollsTree";
 import RollsPane from "./components/RollsPane";
 import RollsThumbs from "./components/RollsThumbs";
-// #331: the render subtrees — top bar, centre toolbar, bottom bar, the
-// dialog cluster (props are the existing values/callbacks, relocated)
+// the render subtrees — top bar, centre toolbar, bottom bar, the
+// dialog cluster (props are the values/callbacks)
 import TopBar from "./components/TopBar";
 import CenterToolbar from "./components/CenterToolbar";
 import ImportPane from "./components/ImportPane";
@@ -108,19 +108,19 @@ import {
   type ImageSel,
 } from "./imageSelect";
 import { faceMenuGroups, imageAreaMenuGroups, rollBranchMenuGroups, thumbMenuGroups } from "./menus";
-// §4.44 (gui-design v3.94): the centre-pane section derivations are the
+// §4.44: the centre-pane section derivations are the
 // pure, co-tested buildSections/sectionsForImageOf; App owns only the
-// identities (see the #98 rules there)
+// identities (see the rules there)
 import {
   buildSections,
   sectionsForImage as sectionsForImageOf,
   sectionsPersonKey,
 } from "./sections";
-// #382 (gui-design v24.0, rule 54): the right pane's Open-faces route —
+// (gui-design rule 54): the right pane's Open-faces route —
 // the pure liveness/staleness rules behind the centre toolbar's back
 // button (returnView.ts, co-tested); App owns the one-deep state
 import { returnViewLive, validateReturnView, type ReturnView } from "./returnView";
-// §4.44 round 2 (#291/#292): the detail derivations — pure/co-tested,
+// §4.44 round 2: the detail derivations — pure/co-tested,
 // App keeps only the useMemo bindings
 import {
   facesOfImage,
@@ -129,42 +129,42 @@ import {
   splitStepFor,
   stepIndexIn,
 } from "./detailView";
-// §4.44 stage 2 (#206): the pane layout rules + the #191 click-pair
+// §4.44 stage 2: the pane layout rules + the click-pair
 // guard — pure/co-tested, App owns only the wiring
 import { usePaneSizes, clampRollCenterFor } from "./paneState";
 import { useClickPairGuard } from "./clickPair";
-// §4.44 + #222 (F-H3): the review-verdict callbacks — the #98 identity
+// §4.44 + (F-H3): the review-verdict callbacks — the identity
 // rule lives in the hook (person anchor read via refs), co-tested
 import { useReviewVerdicts } from "./reviewVerdicts";
-// §4.44 round 2 stage 2 (#293): the face-selection layer — the sel
+// §4.44 round 2 stage 2: the face-selection layer — the sel
 // state + mirroring refs + the whole ref-driven handler family
 import { useSelectionState } from "./useSelectionState";
-// §4.44 round 2 stage 3 (#294): the backend sync layer — snapshot
-// state + the #219 delta transport + the #208 focus probe
+// §4.44 round 2 stage 3: the backend sync layer — snapshot
+// state + the delta transport + the focus probe
 import { useSnapshotSync } from "./useSnapshotSync";
-// #297 (rule 50): session persistence — the synchronous seed + the
+// (rule 50): session persistence — the synchronous seed + the
 // restore/save effects (App keeps only setter bindings)
 import { useSessionInitial, useSessionPersistence } from "./useSessionState";
-// §4.44 round 2 stage 5 (#296): the merge engine — triage + §4.28
-// confirmation + the #135 face-level path, co-tested
+// §4.44 round 2 stage 5: the merge engine — triage + §4.28
+// confirmation + the face-level path, co-tested
 import { useMergeFlow } from "./useMergeFlow";
 
 type Mode = "review" | "rolls" | "person";
 
-/** #219 — a mutation's result is a `Delta` (apply locally) vs `void`
+/** a mutation's result is a `Delta` (apply locally) vs `void`
     (config-only / non-DB command → full refresh). */
 function isDelta(x: unknown): x is Delta {
   return typeof x === "object" && x != null && "version" in x && "drifted" in x;
 }
 
-// #234 (rule 45): the shared empty in-flight set — a stable identity so
+// (rule 45): the shared empty in-flight set — a stable identity so
 // the grid's `inFlight` prop churns nothing while no verdict is pending
 const INFLIGHT_EMPTY: Set<number> = new Set();
 
 export default function App() {
-  // §4.44 round 2 stage 3 (#294): the backend sync layer — the snapshot
-  // state, the #219 delta transport, the #208 version probe + focus
-  // reload and the #185 first-run routing (useSnapshotSync.ts,
+  // §4.44 round 2 stage 3: the backend sync layer — the snapshot
+  // state, the delta transport, the version probe + focus
+  // reload and the first-run routing (useSnapshotSync.ts,
   // co-tested). `mutate` below binds applyDeltas/refresh as the one IPC
   // seam the other modules bind to.
   const {
@@ -179,28 +179,28 @@ export default function App() {
     applyDeltas,
     onImported,
   } = useSnapshotSync();
-  // #297 (rule 50): the synchronous session seed (localStorage needs no
+  // (rule 50): the synchronous session seed (localStorage needs no
   // snapshot — the ids are reconciled by useSessionPersistence below)
   const sessionInitial = useSessionInitial();
   const [mode, setMode] = useState<Mode>(() => sessionInitial.mode);
   const [personId, setPersonId] = useState<number | null>(() => sessionInitial.personId);
-  // #191 — the WebKitGTK right-click/left-click synthetic pair guard
+  // the WebKitGTK right-click/left-click synthetic pair guard
   // (the rule and its wiring live in clickPair.ts, §4.44 co-tested)
   useClickPairGuard();
   const [imageId, setImageId] = useState<number | null>(() => sessionInitial.imageId);
-  // #162: the Rolls path-filter root — session state so it survives tab
+  // the Rolls path-filter root — session state so it survives tab
   // switches (RollsPane unmounts when the view changes); '/' = whole tree
   const [rollRoot, setRollRoot] = useState<string>(() => sessionInitial.rollRoot);
-  // #274: latest-value ref — the menu callback reads it without churning
-  // its identity (the #228 rule)
+  // latest-value ref — the menu callback reads it without churning
+  // its identity (the rule)
   const rollRootRef = useRef(rollRoot);
   rollRootRef.current = rollRoot;
-  // #174 (§4.39): the selected branch of the Rolls path hierarchy —
+  // (§4.39): the selected branch of the Rolls path hierarchy —
   // session state like the root (survives mode switches): absolute
   // path, defaults to the root itself, re-validated when the root
   // changes (a selection outside the new root falls back to it)
   const [rollBranch, setRollBranch] = useState<string>(() => sessionInitial.rollBranch);
-  // #265: the open branches of the Rolls path hierarchy — session
+  // the open branches of the Rolls path hierarchy — session
   // state like the root (RollsPane unmounts while a roll's grid is
   // open; returning must show the tree the way it was)
   const [rollOpenSet, setRollOpenSet] = useState<Set<string>>(
@@ -214,7 +214,7 @@ export default function App() {
       return next;
     });
   }, []);
-  // v12.4 (#280)/§4.39: the per-branch recursive-grid state — ABSOLUTE
+  // §4.39: the per-branch recursive-grid state — ABSOLUTE
   // paths, session state like the open-set; the selected branch's grid
   // lists every descendant image while ticked
   const [rollRecursive, setRollRecursive] = useState<Set<string>>(
@@ -228,7 +228,7 @@ export default function App() {
       return next;
     });
   }, []);
-  // #174 (§4.39): the right-pane thumbnail selection — the §4.23
+  // (§4.39): the right-pane thumbnail selection — the §4.23
   // anchor pattern over images; clears when the branch selection
   // changes (a different thumb set)
   const [imgSel, setImgSel] = useState<ImageSel>(emptyImageSel());
@@ -240,9 +240,9 @@ export default function App() {
     );
     setImgSel(emptyImageSel());
   }, []);
-  // #167 (§4.36): the import pane's directory — session state in the
+  // (§4.36): the import pane's directory — session state in the
   // DetailPane's right-pane slot (survives tab switches); null = closed.
-  // v12.4 (#280): the branch re-import routes pre-check Re-import, so
+  // the branch re-import routes pre-check Re-import, so
   // the pane state carries optional initial options alongside the dir
   const [importDir, setImportDir] = useState<string | null>(
     () => sessionInitial.importDir
@@ -250,47 +250,47 @@ export default function App() {
   const [importInitial, setImportInitial] = useState<
     Partial<Omit<ImportOptions, "rollDir">> | null
   >(null);
-  // v21.1 (#357): the import pane's visibility while it is MOUNTED — a
+  // the import pane's visibility while it is MOUNTED — a
   // branch click hides it (the pane keeps its poll chain alive), the
   // reopen chip reveals it again. Never persisted — a boot restores the
   // pane OPEN (sessionInitial.importDir), the flag always starts false
   const [importPaneHidden, setImportPaneHidden] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number[] | null>(null);
-  // #98 (§4.31) — hover is a ref: the pointer crossing cards must never
+  // §4.31 — hover is a ref: the pointer crossing cards must never
   // re-render the app. The highlight is synced imperatively
   // (data-sync-hover on card + overlay rect) by the mousemove/scroll
-  // listener below. (The selection refs live in useSelectionState, #293.)
+  // listener below. (The selection refs live in useSelectionState.)
   const hoverRef = useRef<number | null>(null);
-  // #228 (F-L4): the menu callbacks read the selections through these
+  // (F-L4): the menu callbacks read the selections through these
   // refs so memo(RollsThumbs) is not re-rendered by a face/image
   // selection change via callback identity churn
   const imgSelRef = useRef<ImageSel>(emptyImageSel());
   imgSelRef.current = imgSel;
-  // #275 (v11.4): the full-image face step, defined below (it needs
+  // the full-image face step, defined below (it needs
   // splitRow) but read by useAppKeys above — the house latest-value
   // ref pattern (the key listener reads it at event time)
   const stepSplitFaceRef = useRef<(dir: 1 | -1) => void>(() => {});
-  // #98: sections handed to callbacks defined *before* them (the memoised
+  // sections handed to callbacks defined *before* them (the memoised
   // grid handlers) — same latest-value pattern as selRef/hoverRef
   const sectionsRef = useRef<Section[]>([]);
-  // #373: the film roll's sections — read by the roll's scroll/poll/resize
+  // the film roll's sections — read by the roll's scroll/poll/resize
   // handlers without re-subscribing them on every sections change
   const splitSectionsRef = useRef<Section[]>([]);
   const sectionsForImageRef = useRef<(imgId: number) => Section[]>(() => []);
   const [splitImageId, setSplitImageId] = useState<number | null>(
     () => sessionInitial.splitImageId
   );
-  // #200 reopened (gui-design v3.93, §4.40): the pending review
+  // reopened (gui-design, §4.40): the pending review
   // re-anchor scroll — a tree select during Review re-anchors the
   // review, and the grid scrolls to that person's section through a
   // layout effect (deterministic, post-commit; rAF is frame-starved
   // in occluded/automated WebKit and must not gate user-visible work)
   const [reanchor, setReanchor] = useState<{ pid: number } | null>(null);
-  // #358 (gui-design rule 31, v22.0): the centre grid's bounded window —
+  // (gui-design rule 31,): the centre grid's bounded window —
   // the grid never mounts the full list; it mounts only the sections in
   // and just beyond the viewport (gridMount.ts). App-owned so the
   // geometry survives grid unmounts: the §4.40 restore then lands on a
-  // window that covers the restored place. #225 (F-M4): the window
+  // window that covers the restored place. (): the window
   // covers every centre surface — review, person, image detail and the
   // focus film roll (the gui-mock harness scroll-reaches its subjects
   // the real way, so the in-view card contracts C12/C13 hold through
@@ -314,7 +314,7 @@ export default function App() {
     },
     []
   );
-  // #358 (gui-design rule 31): measured per-section heights — the
+  // (gui-design rule 31): measured per-section heights — the
   // ResizeObserver in FaceGrid reports each mounted section's real
   // height; unmounted sections fall back to the estimate. Drives every
   // later mapping (spacer height, window anchor).
@@ -324,12 +324,12 @@ export default function App() {
   }, []);
   // (the prefix memo sits next to the sections declaration — it is
   // defined below the window state but derived from the sections)
-  // #214: the accept-&-next reveal target (§4.30) — grown into the
+  // the accept-&-next reveal target (§4.30) — grown into the
   // mounted prefix first, then scrolled into view by the layout effect
   // below (post-commit; replaces the frame-dependent double-rAF, which
   // could never reach an unmounted card)
   const [revealFace, setRevealFace] = useState<number | null>(null);
-  // v14.0 (#288): the pane's refcrop *Select in grid* — the same
+  // the pane's refcrop *Select in grid* — the same
   // grow-then-scroll reveal, but it WAITS while the face is absent (the
   // Show-filter switch refetches the grid a beat later)
   const [focusFace, setFocusFace] = useState<number | null>(null);
@@ -337,7 +337,7 @@ export default function App() {
   // the centre shows the HIERARCHY (no image open, no focus split) —
   // the detail views need the full width again (§4.39)
   const rollsBrowse = mode === "rolls" && imageId == null && splitImageId == null;
-  // #34/#174 (§4.39) — the session pane widths and the Rolls browsing
+  // §4.39 — the session pane widths and the Rolls browsing
   // centre width: the state + drag logic live in paneState.ts (§4.44
   // co-tested clamp rule); App keeps the named handles it always had
   const { paneSizes, setPaneSizes, rollCenterPx, setRollCenter, startDrag } =
@@ -345,7 +345,7 @@ export default function App() {
       left: sessionInitial.paneLeft,
       right: sessionInitial.paneRight,
     });
-  // #255: keyboard resize for the pane dividers (the mouse drag is
+  // keyboard resize for the pane dividers (the mouse drag is
   // startDrag; the arrows step the SAME size the drag clamps to). The
   // divider owns its keys (data-owns-keys) so the global arrow-step
   // guard above bails while it is focused.
@@ -362,7 +362,7 @@ export default function App() {
       return;
     }
     if (rollsBrowse) {
-      // #174/§4.39: while browsing the centre|right divider drives the
+      // §4.39: while browsing the centre|right divider drives the
       // centre width, not the right pane
       setRollCenter((rc) =>
         clampRollCenterFor((rc ?? paneSizes.left) + (right ? -20 : 20), window.innerWidth, paneSizes.left)
@@ -373,27 +373,26 @@ export default function App() {
   };
   const [clusters, setClusters] = useState<AppearanceGroup[] | null>(null);
   const [refcrops, setRefcrops] = useState<Refcrop[]>([]);
-  // #53 (§4.17): most recently selected card — Ctrl-G's fallback target
+  // (§4.17): most recently selected card — Ctrl-G's fallback target
   // when nothing is hovered — lives in useSelectionState now (lastSelRef)
-  // (the merge engine state lives in useMergeFlow, §4.44 round 2 #296)
-  // #135/#136 (rule 34) + #260: face drag & drop — the machine is the
+  // (the merge engine state lives in useMergeFlow, §4.44 round 2)
+  // (rule 34) + face drag & drop — the machine is the
   // co-tested `useFaceDrag` hook (below): the payload + drop-target
   // state, the refs that mirror them, and the five grid handlers. A
   // drag must not churn the grid memo while it is in flight, so the
-  // handlers read the live values through refs (the #98 identity rule).
-  // #135: a face drag dropped on a person row — face-level merge
+  // handlers read the live values through refs (the identity rule).
+  // a face drag dropped on a person row — face-level merge
   // confirmation (the §4.28 person-level dialog moves whole persons)
-  // #184 (§4.18): the face menu's 'Add group…' — the dialog over every
+  // (§4.18): the face menu's 'Add group…' — the dialog over every
   // DISTINCT person of the scope (the tree owns its own instance for
   // person rows)
   const [faceAddGroup, setFaceAddGroup] = useState<{ ids: number[] } | null>(null);
-  // #298 (rule 51): the annotated-image export — the dialog targets
+  // (rule 51): the annotated-image export — the dialog targets
   // the invoked image's row (its faces are the §4.10 visible pass,
   // computed beside the dialog's render)
   const [exportImage, setExportImage] = useState<ImageRow | null>(null);
-  // #101 (§4.24): grid editing lives in one dialog; v27.0 (#396): the
-  // dialog commits DIRECTLY to the DB — there is no pending set, no
-  // staged preview and no context-change guard to feed
+  // (§4.24): grid editing lives in one dialog; the dialog commits
+  // DIRECTLY to the DB
   const [edit, setEdit] = useState<{
     defaultScope: StageScope;
     card: number[];
@@ -402,20 +401,20 @@ export default function App() {
   } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
-  // #398 (§4.24): the accept-but-stay-open rebase — {Enter} in an edit
+  // (§4.24): the accept-but-stay-open rebase — {Enter} in an edit
   // dialog field commits and KEEPS the dialog open; the tick signals
   // the effect below to re-base the dialog's prefills on the committed
   // state once the commit's deltas have rendered (the refs are fresh
   // by the time effects run). The Accept button closes the dialog, so
   // the rebase is a no-op there (edit is null)
   const [rebaseTick, setRebaseTick] = useState(0);
-  // #132 (§4.26): guidance/info — expected no-ops, quiet toast, no Copy,
+  // (§4.26): guidance/info — expected no-ops, quiet toast, no Copy,
   // auto-goes-away on the next user action (any click or keystroke)
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // #31: the tree's text filter (declared early — stepIds needs it, #125)
+  // the tree's text filter (declared early — stepIds needs it)
   const [filter, setFilter] = useState<string>(() => sessionInitial.treeFilter);
-  // #297 (rule 50): the tree's collapsed set — lifted out of PersonTree so
+  // (rule 50): the tree's collapsed set — lifted out of PersonTree so
   // it persists across restarts. The toggle is identity-stable (a plain
   // setter wrapper) so memo(PersonTree) is not churned by a toggle.
   const [treeCollapsed, setTreeCollapsed] = useState<Set<string>>(
@@ -426,15 +425,15 @@ export default function App() {
     []
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // #303 (rule 52) — the environment dialog: the settings popover's
+  // (rule 52) — the environment dialog: the settings popover's
   // entry and the first-run screen's entry both open the SAME dialog
   const [envOpen, setEnvOpen] = useState(false);
-  // v12.2 (#279) — the ? help screen (top-bar ghost button beside ⚙)
+  // the ? help screen (top-bar ghost button beside ⚙)
   const [helpOpen, setHelpOpen] = useState(false);
-  // #383 (rule 55) — the About screen (top-bar button: ABOUT.txt + version)
+  // (rule 55) — the About screen (top-bar button: ABOUT.txt + version)
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  // #132: the info toast survives the action that raised it and clears on
+  // the info toast survives the action that raised it and clears on
   // the NEXT user action — capture phase, so it beats any child handler
   useEffect(() => {
     if (info == null) return;
@@ -447,7 +446,7 @@ export default function App() {
     };
   }, [info]);
 
-  // #282 (N1): the id maps key on the ARRAYS, not the whole snapshot — a
+  // (N1): the id maps key on the ARRAYS, not the whole snapshot — a
   // person-only delta (group/note/name) rebuilds neither, so the handler
   // chain that reads them through refs (below) keeps its identity and
   // memo(FaceCard) skips untouched cards on those mutations too
@@ -459,7 +458,7 @@ export default function App() {
     () => new Map((snap?.persons ?? []).map((p) => [p.id, p])),
     [snap?.persons]
   );
-  // #282 (N1): the #98 identity rule — handlers that only READ the id
+  // (N1): the identity rule — handlers that only READ the id
   // maps do so through this ref (the pendingRef pattern), so their
   // identities never churn with a delta and memo(FaceCard) skips every
   // untouched card on a verdict.
@@ -468,7 +467,7 @@ export default function App() {
 
   // ------------------------------------------------------------ selection
 
-  // #52 (§4.15): the split follows the selection — it closes itself when
+  // (§4.15): the split follows the selection — it closes itself when
   // the selection moves to a different image and stays open while the new
   // selection is on the image it already shows; manual opens always win
   const closeSplitForFaces = useCallback(
@@ -480,8 +479,8 @@ export default function App() {
     [splitImageId]
   );
 
-  // #201 (§4.37) — a crop click in the focus split follows the same
-  // plain-anchor rule as the overlay rects (#171): the right pane moves
+  // §4.37 — a crop click in the focus split follows the same
+  // plain-anchor rule as the overlay rects: the right pane moves
   // to the clicked face's person; a NULL person_id leaves it as it was
   const followCrop = useCallback(
     (id: number) => {
@@ -492,9 +491,9 @@ export default function App() {
     [splitImageId]
   );
 
-  // §4.44 round 2 stage 2 (#293): the face-selection layer — the sel
+  // §4.44 round 2 stage 2: the face-selection layer — the sel
   // state + its mirroring refs and the whole ref-driven handler family
-  // (useSelectionState.ts, co-tested). Identity per #98: a selection
+  // (useSelectionState.ts, co-tested). Identity per a selection
   // change churns no callback identity; the injected view-context
   // reactions keep the churn they always had. `imgSel` (the §4.23
   // right-pane thumb selection) stays App-owned above — its branch
@@ -524,15 +523,15 @@ export default function App() {
     splitImageId,
   });
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
-  // #99 (§4.10) / #389 (v26.0): the TREE-LOCAL status filter — it
+  // (§4.10) / the TREE-LOCAL status filter — it
   // decides only which persons the left pane's tree lists
   // (personTreeMembers); no other view, rectangle, thumbnail strip or
   // the selection is ever filtered by it
   const faceFilter = (snap?.settings.face_filter ?? "all") as FaceFilter;
-  // #297 (rule 50): the persistence — the ONE restore effect (ids
-  // validated against the snapshot; the #176 boot-guard key pre-seeded)
+  // (rule 50): the persistence — the ONE restore effect (ids
+  // validated against the snapshot; the boot-guard key pre-seeded)
   // and the throttled save of the whole persisted set. Setters only —
-  // no callback churn (#98).
+  // no callback churn.
   useSessionPersistence({
     snapRef,
     mode,
@@ -555,29 +554,29 @@ export default function App() {
   });
   const clusterGroup = snap?.settings.cluster_group ?? "accuracy";
   const clusterThreshold = snap?.settings.cluster_threshold ?? 0.4;
-  // #127/#128 → #152, #165, #305 (§4.10); scoped tree-local by #389:
+  // → (§4.10); scoped tree-local by
   // the status filter decides the tree's person presence — All means
   // every face, including rejected: persons holding ≥ 1 face (any
-  // status) stay (plus the faceless shells, #127/#128), the reject-bin
+  // status) stay (plus the faceless shells), the reject-bin
   // persons `RejectedN` list under All while they hold faces
-  // (§4.35/#266); New/Accepted/Rejected list only persons holding ≥ 1
-  // face of that status; the listed badges stay raw totals (#129's
-  // badge rule — unchanged, only presence moved). #389 (rule 10): the
+  // (§4.35); New/Accepted/Rejected list only persons holding ≥ 1
+  // face of that status; the listed badges stay raw totals ('s
+  // badge rule — unchanged, only presence moved). (rule 10): the
   // pruning touches NOTHING else — the anchored person survives it
   // (rule 57) and no selection member is ever dropped by a switch;
-  // #403: the derived Deleted seat stays visible under every filter
+  // the derived Deleted seat stays visible under every filter
   const treePersons = useMemo(
     () => (snap ? personTreeMembers(snap.persons, snap.faces, faceFilter) : []),
     [snap, faceFilter],
   );
-  // #152: the selection survives its person dropping out of the tree —
-  // the detail pane keeps working off the unfiltered snapshot (#389:
+  // the selection survives its person dropping out of the tree —
+  // the detail pane keeps working off the unfiltered snapshot (
   // the person view shows ALL of their faces whatever the tree filter)
   const displayPerson = useMemo(
     () => (personId != null ? personsById.get(personId) ?? null : null),
     [personsById, personId]
   );
-  // #122: person id -> primary face's stored crop rotation (tree avatars)
+  // person id -> primary face's stored crop rotation (tree avatars)
   const primaryRot = useMemo(() => {
     const m = new Map<number, number>();
     if (!snap) return m;
@@ -586,28 +585,27 @@ export default function App() {
       if (p.primary_face_id != null) m.set(p.id, rot.get(p.primary_face_id) ?? 0);
     return m;
   }, [snap]);
-  // #31 — the review step list: the persons in the tree's current
-  // (filtered) display order; declared early — #125's exhaust check and
+  // the review step list: the persons in the tree's current
+  // (filtered) display order; declared early — the exhaust check and
   // doAccept/doReject need the index before their point of use.
-  // #223 (F-M1): the tree is built once per treePersons change (shared
+  // (): the tree is built once per treePersons change (shared
   // with the pane) and the step walk runs over it; the filter is
   // deferred so a keystroke does not re-walk synchronously (the pane
-  // defers its own copy the same way, #215)
+  // defers its own copy the same way)
   const tree = useMemo(() => buildTree(treePersons), [treePersons]);
   const deferredStepFilter = useDeferredValue(filter);
   const stepIds = useMemo(
     () => orderedVisiblePersonIdsFromTree(tree, treePersons, deferredStepFilter),
     [tree, treePersons, deferredStepFilter]
   );
-  // #283 (N6): the step index of the anchor — one O(n) scan per
-  // [stepIds, personId] change, not per render (the old inline indexOf
-  // ran on every App render)
+  // the step index of the anchor — one O(n) scan per
+  // [stepIds, personId] change, not per render
   const stepIdx = useMemo(
     () => (personId != null ? stepIds.indexOf(personId) : -1),
     [stepIds, personId]
   );
 
-  // #213: one person-data signature per snapshot — the cluster and
+  // one person-data signature per snapshot — the cluster and
   // refcrop effects below key on IT instead of the snapshot identity, so
   // a verdict on an unrelated person (or any unrelated mutation) no
   // longer re-fetches the anchored person's refcrop images or recomputes
@@ -620,11 +618,11 @@ export default function App() {
   );
 
   // similarity clusters for the person view (Accuracy mode only —
-  // Description mode needs no IPC at all, #99). #213: recomputed only
-  // when this person's clustering inputs move (the #211 backend cache
+  // Description mode needs no IPC at all). recomputed only
+  // when this person's clustering inputs move (the backend cache
   // catches the repeated reads)
   useEffect(() => {
-    let live = true;                  // #246: the fetch dies with the deps
+    let live = true;                  // the fetch dies with the deps
     if (
       mode === "person" &&
       personId != null &&
@@ -634,7 +632,7 @@ export default function App() {
       api
         .personFaceClusters(personId, clusterThreshold)
         .then((groups) => {
-          if (live) setClusters(groups);   // #246: stale fetches never land
+          if (live) setClusters(groups);   // stale fetches never land
         })
         .catch((e) => {
           if (live) setError(String(e));
@@ -642,16 +640,16 @@ export default function App() {
     } else {
       setClusters(null);
     }
-    return () => {      // #246: a person switch / view change revokes any
+    return () => {      // a person switch / view change revokes any
       live = false;     // in-flight fetch — person A's clusters can never
     };                  // render in person B's view
   }, [mode, personId, personSig, clusterGroup, clusterThreshold]);
 
-  // refcrops for the detail pane. #213: keyed on the person-data
+  // refcrops for the detail pane. keyed on the person-data
   // signature + the pin epoch (pin changes are invisible to the
   // snapshot, so doRefcrop/paneRemoveRefcrop bump the epoch)
   useEffect(() => {
-    let live = true;                  // #246: the fetch dies with the deps
+    let live = true;                  // the fetch dies with the deps
     if (personId == null || !personSig) {
       setRefcrops([]);
       return;
@@ -659,10 +657,10 @@ export default function App() {
     api
       .getRefcrops(personId)
       .then((crops) => {
-        if (live) setRefcrops(crops); // #246: stale fetches never land
+        if (live) setRefcrops(crops); // stale fetches never land
       })
       .catch((e) => {
-        // #246: errors surface like every other fetch — an emptied strip
+        // errors surface like every other fetch — an emptied strip
         // that pretends "no refcrops" hides a broken fetch
         if (live) setError(String(e));
       });
@@ -671,19 +669,19 @@ export default function App() {
     };
   }, [personId, personSig, refcropEpoch]);
 
-  // #25 — Esc closes the double-click image split
-  // #138: which overlays are open is ONE registry count, not a list of
+  // Esc closes the double-click image split
+  // which overlays are open is ONE registry count, not a list of
   // states — the ladder state list has drifted before (face-merge, tree
   // menus, group dialog were invisible to it)
-  // #258: the Esc stack + the global keydown dispatcher live in the
+  // the Esc stack + the global keydown dispatcher live in the
   // useAppKeys hook (src/appKeys.ts) — they run below, where every
   // input they take is in scope
   const overlayCount = useOverlayCount();
 
-  // #133: resolves to whether the operation AND the refresh succeeded —
+  // resolves to whether the operation AND the refresh succeeded —
   // callers may act only on success (errors are still surfaced as the
   // error toast, never thrown)
-  // #219: a mutating command returns a `Delta` — apply it locally
+  // a mutating command returns a `Delta` — apply it locally
   // instead of a full re-fetch (a `void` result, e.g. set_settings, and
   // a drifted delta fall back to the full refresh).
   const mutate = useCallback(
@@ -694,7 +692,7 @@ export default function App() {
         const result = await fn();
         const deltas = (Array.isArray(result) ? result : [result]).filter(isDelta);
         if (deltas.length > 0) {
-          // #281: in plan order against the live stamp — a drifted or
+          // in plan order against the live stamp — a drifted or
           // base-stale delta (external write before/mid-command) falls
           // back to one full refresh, the rest of the plan with it
           await applyDeltas(deltas);
@@ -710,17 +708,17 @@ export default function App() {
         setBusy(false);
       }
     },
-    // #334: setSel is a stable useState setter
+    // setSel is a stable useState setter
     [refresh, applyDeltas, setSel]
   );
 
-  // #122: rotations are server state — command, then refresh
+  // rotations are server state — command, then refresh
   const rotateImg = useCallback(
     (imageId: number, delta: number) => mutate(() => api.rotateImage(imageId, delta)),
     [mutate]
   );
-  // #174 (§4.39): rotate a whole thumbnail scope — one batched command
-  // (#209), one refresh
+  // (§4.39): rotate a whole thumbnail scope — one batched command
+  //, one refresh
   const rotateImages = useCallback(
     (ids: number[], delta: number) => mutate(() => api.rotateImages(ids, delta)),
     [mutate]
@@ -730,11 +728,10 @@ export default function App() {
     [mutate]
   );
 
-  // v27.0 (#396): the #123 drop-or-accept guard is GONE with the staged
-  // preview — nothing survives a context change any more (every edit is
-  // already in the DB), so a context change just runs. The seam stays
-  // (13 call sites) so a future guard has one place to land. (`changeSel`
-  // itself is useSelectionState's, #293.)
+  // Every edit is already in the DB, so a context change just runs —
+  // no drop-or-accept guard. The seam stays (13 call sites) so a future
+  // guard has one place to land. (`changeSel` itself is
+  // useSelectionState's.)
   const confirmContext = useCallback((action: () => void) => action(), []);
 
   // ------------------------------------------------------------ mutations
@@ -744,7 +741,7 @@ export default function App() {
       mutate(() => api.assignPerson(ids, name, group), true),
     [mutate]
   );
-  // #184 (§4.18/#164 semantics): ADD a membership — from='' deletes
+  // (§4.18 semantics): ADD a membership — from='' deletes
   // nothing, INSERT OR IGNORE files them, every current group is kept —
   // shared by the tree's person rows and the face menu's entry
   const addPersonsToGroup = useCallback(
@@ -752,33 +749,33 @@ export default function App() {
       void mutate(() => api.movePersonsBetweenGroups(ids, "", path)),
     [mutate]
   );
-  // #234 (rule 45) — optimistic verdicts: the flip and the in-flight
-  // bookkeeping live in one stable callback, so the #98/#222 identity
+  // (rule 45) — optimistic verdicts: the flip and the in-flight
+  // bookkeeping live in one stable callback, so the identity
   // chain doAccept/doReject → faceMenu → gridHandlers stays put. Every
   // render-value it needs is read via a latest-value ref (the
-  // pendingRef pattern). #388 (rule 57): the advance-target prefetch
+  // pendingRef pattern). (rule 57): the advance-target prefetch
   // died with the exhaust machinery — verdicts never navigate.
   const [inFlight, setInFlight] = useState<Set<number>>(INFLIGHT_EMPTY);
   const inFlightRef = useRef(inFlight);
   inFlightRef.current = inFlight;
-  // (snapRef is useSnapshotSync's mirror — #294)
+  // (snapRef is useSnapshotSync's mirror)
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  // #382 (rule 54): the one-deep "return to" view — saved when the
+  // (rule 54): the one-deep "return to" view — saved when the
   // person view opens from the right pane's context menu; the centre
   // toolbar's ← back restores it. In-memory only (not session state),
   // and the liveness effect below clears it on any navigation away.
   const [returnView, setReturnView] = useState<ReturnView | null>(null);
   const returnViewRef = useRef(returnView);
   returnViewRef.current = returnView;
-  // #98 identity rule — the entry callback below reads the view state
+  // identity rule — the entry callback below reads the view state
   // at event time through refs, so its identity stays stable
-  // (memo(DetailPane), #215)
+  // (memo(DetailPane))
   const imageIdRef = useRef(imageId);
   imageIdRef.current = imageId;
   const splitImageIdRef = useRef(splitImageId);
   splitImageIdRef.current = splitImageId;
-  // #382 (rule 54): the return view lives only while the centre still
+  // (rule 54): the return view lives only while the centre still
   // shows exactly the view it was saved for (returnViewLive) — any
   // navigation away (tree select, stepping, an image or full-image
   // open, a tab switch) replaces it; the back button never resurrects
@@ -819,7 +816,7 @@ export default function App() {
           setInFlight(inFlightRef.current);
         }
         if (!ok) {
-          // #325: guarded rollback — restores only the faces this
+          // guarded rollback — restores only the faces this
           // verdict flipped that no authoritative delta has since
           // touched
           if (prior && prior.size > 0)
@@ -828,11 +825,11 @@ export default function App() {
         return ok;
       });
     },
-    // #334: setSnap/setInFlight are stable setters; snapRef a stable mirror ref
+    // setSnap/setInFlight are stable setters; snapRef a stable mirror ref
     [mutate, setInFlight, setSnap, snapRef]
   );
-  // §4.44 + #222 (F-H3): the verdict callbacks live in reviewVerdicts.ts
-  // (hook module, co-tested) — the #98 identity rule is preserved there:
+  // §4.44 + (F-H3): the verdict callbacks live in reviewVerdicts.ts
+  // (hook module, co-tested) — the identity rule is preserved there:
   // facesById is read via a ref, so doAccept/doReject → faceMenu →
   // gridHandlers stay identity-stable across a tree select and
   // memo(FaceCard) skips untouched cards on every verdict
@@ -841,12 +838,12 @@ export default function App() {
     verdictMutate,
     setInfo,
   });
-  // §4.58 (#397): Delete is PERMANENT — one command discards the scope
+  // §4.58: Delete is PERMANENT — one command discards the scope
   // (state='discarded' + the reject half's re-home, one transaction);
   // the delta carries removedFaces and the grid/counts drop the rows on
   // the applied snapshot. No confirmation dialog (§4.30: the bar and the
   // menus act on the selection directly); the selection clears with the
-  // discard (the faces are gone). #98: `mutate` is stable, so doDelete's
+  // discard (the faces are gone). `mutate` is stable, so doDelete's
   // identity never churns — the faceMenu/gridHandlers chain stays put.
   const doDelete = useCallback(
     (ids: number[]) =>
@@ -855,14 +852,14 @@ export default function App() {
         : Promise.resolve(false),
     [mutate]
   );
-  // §4.59 (#399): Revert is the DB-based undo that replaces the retired
-  // GUI staging — one command restores the selection's import-time link
+  // §4.59: Revert is the DB-based undo — one command restores the
+  // selection's import-time link
   // (person_id → provisional_person_id, link_status → provisional, one
   // transaction; both the old owner and the target re-derive). No
   // confirmation dialog (§4.30). The selection is KEPT — unlike Delete's
   // permanent discard the faces stay (provisional), so there is nothing
   // to clear. A scope already on its provisional link is an informed
-  // no-op (the empty delta applies cleanly — never an error). #98:
+  // no-op (the empty delta applies cleanly — never an error).
   // `mutate` is stable, so doRevert's identity never churns.
   const doRevert = useCallback(
     (ids: number[]) =>
@@ -871,12 +868,12 @@ export default function App() {
         : Promise.resolve(false),
     [mutate]
   );
-  // #58 (§4.14): per-card inputs honour the same scope — editing the
+  // (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
   // selection; applied sequentially because each call re-assigns seq
   // within its new (person, description) group (§4.4) and concurrent
   // transactions could compute the same next seq
-  // #282 (N1): both read facesById through the ref — the identities
+  // (N1): both read facesById through the ref — the identities
   // never churn with a delta (they feed the gridHandlers memo)
   const doPrimary = useCallback(
     (id: number) => {
@@ -889,7 +886,7 @@ export default function App() {
     (id: number) => {
       const f = facesByIdRef.current.get(id);
       if (f && f.person_id != null)
-        // #213: pin changes are invisible to the snapshot signature —
+        // pin changes are invisible to the snapshot signature —
         // bump the epoch so the strip refetches
         void mutate(() => api.addRefcrop(f.person_id!, id)).then((ok) => {
           if (ok) setRefcropEpoch((n) => n + 1);
@@ -898,15 +895,15 @@ export default function App() {
     [mutate]
   );
 
-  // #35 — tree selection: click selects, ctrl/cmd toggles, shift extends
+  // tree selection: click selects, ctrl/cmd toggles, shift extends
   // over the tree's visible order; the anchor row stays the person shown.
-  // #62 — a tree select shifts the attention to that person, so the full
-  // image closes whether the person appears in it or not (§4.15); #52's
-  // person-relevance check is gone on purpose
-  // #215: stable identity (the memo(PersonTree) rule) — changes only
+  // a tree select shifts the attention to that person, so the full
+  // image closes whether the person appears in it or not (§4.15) — no
+  // person-relevance check
+  // stable identity (the memo(PersonTree) rule) — changes only
   // with the context it actually reads, never per selection toggle
   const handleTreeSelect = useCallback((id: number, e?: ReactMouseEvent) => {
-    // #123: a tree select shifts attention to another person — with a
+    // a tree select shifts attention to another person — with a
     // live pending set that is a context change (drop-or-accept)
     confirmContext(() => {
       if (splitImageId != null) setSplitImageId(null);
@@ -929,7 +926,7 @@ export default function App() {
         setSelPersons(new Set([id]));
         setPersonId(id);
         if (mode === "review") {
-          // #200 reopened (gui-design v3.93, §4.40): Review is sticky —
+          // reopened (gui-design, §4.40): Review is sticky —
           // a tree select re-anchors the review instead of yanking into
           // Person mode: the clicked person becomes the review focus
           // (the step index points at them; the split already closed
@@ -946,22 +943,22 @@ export default function App() {
         setImageId(null);
       }
     });
-    // #334: setSelPersons is a stable useState setter
+    // setSelPersons is a stable useState setter
   }, [confirmContext, splitImageId, stepIds, personId, mode, setSelPersons]);
   const doRemovePersons = useCallback((ids: number[]) => {
     if (ids.length > 0) setConfirmRemove(ids);
   }, []);
 
-  // renameGroup — the #153/#178/#165 rule now lives in
+  // renameGroup — the rule now lives in
   // groupList.renameGroupFor (§4.44: pure, co-tested; imported above as
   // `renameGroup`, so every call site keeps its meaning)
 
-  // rename-merge (v1.9/v1.11): EVERY GUI rename (tree, context menu,
+  // rename-merge: EVERY GUI rename (tree, context menu,
   // detail pane) routes through assign over all the person's faces — a
   // colliding name merges; the 'person already exists' error is
   // unreachable from the GUI. Returns the SURVIVING person's id — the
   // merge target when the name was taken — or null on failure, so the
-  // pane can re-anchor on who the faces now belong to (#172/§4.38)
+  // pane can re-anchor on who the faces now belong to (§4.38)
   const renameMerge = useCallback(
     async (id: number, n: string): Promise<number | null> => {
       if (!snap) return null;
@@ -984,14 +981,14 @@ export default function App() {
   );
   const renameOrMerge = useCallback(
     (id: number, n: string) => {
-      // §4.38/#172: a rename-merge re-anchors the pane on the surviving
+      // §4.38/ a rename-merge re-anchors the pane on the surviving
       // person (the merge target) — the origin shell is deleted
       void renameMerge(id, n).then((t) => t != null && setPersonId(t));
     },
     [renameMerge]
   );
 
-  // #215: the remaining stable pane handlers (the memo(pane) identity
+  // the remaining stable pane handlers (the memo(pane) identity
   // rule — see gridHandlers below)
   const renameGroupCmd = useCallback(
     (oldPath: string, newPath: string) => mutate(() => api.renameGroup(oldPath, newPath)),
@@ -1003,7 +1000,7 @@ export default function App() {
   );
   const movePersonsCmd = useCallback(
     (ids: number[], path: string, src?: string) => {
-      // #157 (v3.59): a tree D&D drop carries the dragged placement's
+      // a tree D&D drop carries the dragged placement's
       // branch path — re-home THAT membership (remove the dragged-from
       // row when the person has it, file into the target; other
       // memberships kept). Same branch → no-op: the person already
@@ -1019,7 +1016,7 @@ export default function App() {
     [mutate]
   );
   // (openMergeDialog/openMergeSimilar/closeMergeDialog are useMergeFlow's
-  // — §4.44 round 2 #296; the setters keep the #215/#98 identity rule)
+  // §4.44 round 2; the setters keep the identity rule)
   const selectPendingFaces = useCallback(
     (id: number) => {
       if (!snap) return;
@@ -1045,11 +1042,10 @@ export default function App() {
     },
     [facesById, confirmContext]
   );
-  // #382 (rule 54): the right pane's Open-faces route — save the view
+  // (rule 54): the right pane's Open-faces route — save the view
   // being left for the back button, then open the person view (the exact
   // view a tree click produces; no new view type). A view-context change
-  // like any other — confirmContext is the direct-run seam (v27.0/#396:
-  // the #123 drop-or-accept dialog retired with the staged preview).
+  // like any other — confirmContext is the direct-run seam.
   // Reads at event time through refs so the identity stays stable.
   const paneOpenFaces = useCallback(
     (id: number) => {
@@ -1067,7 +1063,7 @@ export default function App() {
     },
     [confirmContext]
   );
-  // #382 (rule 54): the toolbar's ← back — restore the saved view
+  // (rule 54): the toolbar's ← back — restore the saved view
   // exactly, validated against the live snapshot (validateReturnView:
   // a stale image id drops to rolls browsing / the grid, never a
   // dangling detail)
@@ -1082,9 +1078,9 @@ export default function App() {
     setMode(target.mode);
     setPersonId(target.personId);
     // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
-    // the identity stable (#98/#215) and the dep list honest
+    // the identity stable and the dep list honest
   }, [snapRef]);
-  // v14.0 (#288): the pane's reference-image (refcrop) routes — the
+  // the pane's reference-image (refcrop) routes — the
   // centre grid's own handlers, addressed by face (the refcrop row
   // carries only the face_id; the image derives from it)
   const paneOpenRefcropImage = useCallback(
@@ -1097,7 +1093,7 @@ export default function App() {
   const paneRemoveRefcrop = useCallback(
     (fid: number) => {
       if (personId == null) return;
-      // #213: pin changes are invisible to the snapshot signature
+      // pin changes are invisible to the snapshot signature
       void mutate(() => api.removeRefcrop(personId, fid)).then((ok) => {
         if (ok) setRefcropEpoch((n) => n + 1);
       });
@@ -1105,7 +1101,7 @@ export default function App() {
     [personId, mutate]
   );
 
-  // #172/#173 (§4.38) — the person pane's Update person commit: the
+  // §4.38 — the person pane's Update person commit: the
   // pending name FIRST (the rename-merge helper, which may re-anchor),
   // then the pending note, then the staged group ops IN ORDER against
   // the surviving person; a failed name/note commit aborts the ops so
@@ -1115,7 +1111,7 @@ export default function App() {
       (async () => {
         const target = await renameMerge(id, name);
         if (target == null) return false;
-        // #209: the note and the list edits land in ONE mutate (one
+        // the note and the list edits land in ONE mutate (one
         // refresh per user action); a failure still aborts what follows
         // (a failed name/note never lets the ops land on a person the
         // merge just deleted)
@@ -1137,21 +1133,19 @@ export default function App() {
     [renameMerge, personsById, mutate]
   );
 
-  // #23/#99 — change the tree's status filter. #389 (v26.0, §4.10):
-  // the filter is TREE-LOCAL — switching it never drops faces from the
-  // selection and never drops staged ops (no face is hidden anywhere
-  // anymore); it only persists the new value for the tree. Identity-
-  // stable (the #98 rule)
+  // change the tree's status filter (§4.10): the filter is
+  // TREE-LOCAL — switching it never drops faces from the selection (no
+  // face is hidden anywhere); it only persists the new value for the
+  // tree. Identity-stable (the rule)
   const changeFaceFilter = useCallback((next: FaceFilter) => {
     if (!snap || next === snap.settings.face_filter) return;
     mutate(() => api.setSettings({ ...snap.settings, face_filter: next }));
   }, [snap, mutate]);
-  // v14.0 (#288) — *Select in grid* (also the refcrop row's
+  // *Select in grid* (also the refcrop row's
   // double-click): single-select (a card click), then the lazy grid
   // grows-then-scrolls it into view (the focusFace reveal below).
-  // #389 (v26.0, §4.10): the old "switch Show first" dance is gone —
-  // the tree's status filter hides nothing, every face renders in
-  // every view, so the face is always reachable as-is
+  // (§4.10): the tree's status filter hides nothing — every face
+  // renders in every view, so the face is always reachable as-is
   const paneSelectRefcrop = useCallback(
     (faceId: number) => {
       const snap = snapRef.current;
@@ -1160,22 +1154,21 @@ export default function App() {
       changeSel(new Set([faceId]));
       setFocusFace(faceId);
     },
-    // #334: snapRef is useSnapshotSync's stable mirror ref
+    // snapRef is useSnapshotSync's stable mirror ref
     [changeSel, snapRef]
   );
-  // #188 (§4.40) → #389 (v26.0, §4.40): the Review entry pin is GONE —
-  // the lock is retired: the status filter is tree-local (§4.10) and
-  // Review is the pending set by its own definition (§4.30), so there
-  // is nothing left to pin; `mode === "review"` drives the centre
-  // panel and nothing else (the mode selector is the only mode
-  // surface). The padlock indicator went with it (TopBar).
-  // #203 + reopened (gui-design v3.93, §4.40) + #264: the centre GRID
+  // (§4.40): there is no Review entry pin — the status filter is
+  // tree-local (§4.10) and Review is the pending set by its own
+  // definition (§4.30), so there is nothing to pin; `mode === "review"`
+  // drives the centre panel and nothing else (the mode selector is the
+  // only mode surface). No padlock indicator (TopBar).
+  // + reopened (gui-design, §4.40) + the centre GRID
   // keeps its scroll place in EVERY mode — the place is saved while the
   // grid is on screen (the hook's gate: not while the full image is
   // open, whose container scroll is the focus view's own) and restored
   // whenever the grid RETURNS — a mode switch or the full image closing
-  // — so the toolbar index and the visible place never disagree
-  // #297 (rule 50): the `mode` also persists the place across restarts.
+  // so the toolbar index and the visible place never disagree
+  // (rule 50): the `mode` also persists the place across restarts.
   // The key carries the loading state: on a boot restore the grid
   // mounts EMPTY (the snapshot has not landed) and a place beyond the
   // empty range clamps to 0 — re-keying when the content arrives
@@ -1186,7 +1179,7 @@ export default function App() {
     splitImageId == null,
     mode,
   );
-  // #358: the window slides with the scroll place — derived from the
+  // the window slides with the scroll place — derived from the
   // scroll position so the grid always covers the viewport + prefetch.
   // A light poll (not the native scroll event alone) keeps it correct
   // everywhere — including programmatic scrolls, which never fire a
@@ -1196,11 +1189,11 @@ export default function App() {
   // so an unmoved scroll place costs one ref compare.
   const heightsRef = useRef<SectionHeights>(sectionHeights);
   heightsRef.current = sectionHeights;
-  // #370 (gui-design v23.1, rule 31) — the reveal hold: after a reveal
+  // gui-design rule 31 — the reveal hold: after a reveal
   // has scrolled, the poll keeps the target mounted and in place while
-  // the window/measurement churn settles, then releases. #377 (v23.2):
+  // the window/measurement churn settles, then releases.
   // EVERY reveal path arms it — the re-anchor reveal in start mode
-  // (section top-aligned, or bottom-clamped #352), the accept-&-next and
+  // (section top-aligned, or bottom-clamped), the accept-&-next and
   // refcrop reveals in nearest mode (`faceId` set: the face stays
   // visible); user scroll input releases it. A ref — the hold drives
   // the poll, it is not render state.
@@ -1212,7 +1205,7 @@ export default function App() {
   } | null>(null);
   const onCenterScroll = (e: React.UIEvent<HTMLDivElement>) => {
     centerScroll.onScroll(e);
-    // #370: while a hold is active the hold owns the place — the scroll
+    // while a hold is active the hold owns the place — the scroll
     // events it writes itself (and any user scroll inside the hold) must
     // not re-derive the window underneath it
     if (revealHoldRef.current) return;
@@ -1227,11 +1220,11 @@ export default function App() {
         undefined,
         undefined,
         heightsRef.current,
-        sectionPrefixRef.current // #376: the memoised prefix — no per-tick rebuild
+        sectionPrefixRef.current // the memoised prefix — no per-tick rebuild
       )
     );
   };
-  // #374: the poll is a subscription to the SHARED clock (one chain for
+  // the poll is a subscription to the SHARED clock (one chain for
   // every windowed surface) — fast cadence during a burst (a scroll, a
   // window change, a hold), idle heartbeat otherwise, paused while the
   // document is hidden. The tick is the programmatic-scroll fallback;
@@ -1243,9 +1236,9 @@ export default function App() {
       if (el) {
         const hold = revealHoldRef.current;
         if (hold) {
-          // #370: the hold branch — keep the reveal target mounted and
+          // the hold branch — keep the reveal target mounted and
           // aligned instead of re-deriving the window from the place.
-          // #374: the hold owns the ticks — keep the cadence fast for its
+          // the hold owns the ticks — keep the cadence fast for its
           // whole life (the tick calibration is in 120 ms ticks)
           nudgeWindowPoll();
           hold.ticks += 1;
@@ -1256,7 +1249,7 @@ export default function App() {
           const idx = sec
             ? -1
             : sectionsRef.current.findIndex((s) => s.key === hold.key);
-          // #377: nearest holds (face reveals) track the FACE's
+          // nearest holds (face reveals) track the FACE's
           // visibility; start holds (re-anchor) keep the section
           // top-aligned
           const face =
@@ -1294,7 +1287,7 @@ export default function App() {
           );
           if (outcome === "release") revealHoldRef.current = null;
           else if (outcome === "remount") {
-            // #376: viewport-covered target window — the remount never
+            // viewport-covered target window — the remount never
             // leaves blank space below the hold target
             applyWindow(
               windowForTarget(
@@ -1307,7 +1300,7 @@ export default function App() {
             );
           } else if (outcome === "realign" && sec) {
             if (faceId != null) {
-              // #377: nearest realign — scroll the face back into view
+              // nearest realign — scroll the face back into view
               // with the same block the reveal used; a face that left
               // the model has nothing to hold (release early)
               if (
@@ -1320,7 +1313,7 @@ export default function App() {
             } else {
               // re-scroll to the section's LIVE DOM position — the exact
               // truth after any window-slide/measurement shift; the
-              // browser clamps at the document bottom (#352)
+              // browser clamps at the document bottom
               el.scrollTop += Math.round(
                 sec.getBoundingClientRect().top - el.getBoundingClientRect().top
               );
@@ -1340,7 +1333,7 @@ export default function App() {
                   undefined,
                   undefined,
                   heightsRef.current,
-                  sectionPrefixRef.current // #376
+                  sectionPrefixRef.current
                 )
               );
             }
@@ -1351,10 +1344,10 @@ export default function App() {
     return scheduleTick(tick);
     // centerScroll.ref is a stable ref object — dep for lint only
   }, [applyWindow, centerScroll.ref]);
-  // #374: viewport observation — a size change (maximise, divider drag,
+  // viewport observation — a size change (maximise, divider drag,
   // zoom) fires NO scroll event; the ResizeObserver re-derives the window
   // at the current place so the viewport never sits over unmounted space.
-  // The hold owns the place while it is armed (the #377 rule); a hidden
+  // The hold owns the place while it is armed (the rule); a hidden
   // surface costs nothing (the observer fires on the next layout).
   useLayoutEffect(() => {
     const el = centerScroll.ref.current;
@@ -1373,7 +1366,7 @@ export default function App() {
           undefined,
           undefined,
           heightsRef.current,
-          sectionPrefixRef.current // #376
+          sectionPrefixRef.current
         )
       );
     });
@@ -1381,7 +1374,7 @@ export default function App() {
     return () => ro.disconnect();
     // centerScroll.ref is a stable ref object — dep for lint only
   }, [applyWindow, centerScroll.ref]);
-  // #377: user scroll input wins over the hold — a deliberate wheel /
+  // user scroll input wins over the hold — a deliberate wheel /
   // pointer / key input on the scroll surface releases it at once, so a
   // user who takes over during a reveal is never fought (up to ~6 s
   // before). The hold's own realign is programmatic (scrollTop writes,
@@ -1404,18 +1397,18 @@ export default function App() {
     };
     // centerScroll.ref is a stable ref object — dep for lint only
   }, [centerScroll.ref]);
-  // #200 reopened (gui-design v3.93, §4.40): the tree re-anchor scroll —
+  // reopened (gui-design, §4.40): the tree re-anchor scroll —
   // layout effect (post-commit, pre-paint, no frame dependency); the
   // optional chain: a tree person without a review section (no face
   // under the review status) re-anchors without a scroll target.
-  // #214: grown into the mounted prefix first (the effect re-runs on the
+  // grown into the mounted prefix first (the effect re-runs on the
   // growth), then scrolled — one-shot, cleared after the attempt
   useLayoutEffect(() => {
     if (reanchor == null || mode !== "review") return;
     const key = `rev-${reanchor.pid}`;
     const idx = sectionsRef.current.findIndex((s) => s.key === key);
-    // #358: the window mounts the target before the scroll runs
-    // (#376: viewport-covered — the reveal never shows blank below)
+    // the window mounts the target before the scroll runs
+    // (viewport-covered — the reveal never shows blank below)
     if (idx >= 0 && (idx < win.start || idx >= win.end)) {
       applyWindow(
         windowForTarget(
@@ -1432,12 +1425,12 @@ export default function App() {
     document
       .querySelector(`.face-section[data-section-key="${key}"]`)
       ?.scrollIntoView({ block: "start" });
-    // #370: hold the reveal — the poll keeps this section mounted and
-    // top-aligned (or bottom-clamped, #352) while the window/measurement
+    // hold the reveal — the poll keeps this section mounted and
+    // top-aligned (or bottom-clamped) while the window/measurement
     // churn settles, then releases
     revealHoldRef.current = { key, stable: 0, ticks: 0 };
   }, [reanchor, mode, win, applyWindow]);
-  // #214: the accept-&-next reveal (§4.30) — the same grow-then-scroll
+  // the accept-&-next reveal (§4.30) — the same grow-then-scroll
   // pattern as the re-anchor above; one-shot
   useLayoutEffect(() => {
     if (revealFace == null) return;
@@ -1446,8 +1439,8 @@ export default function App() {
       setRevealFace(null); // gone — nothing to reveal
       return;
     }
-    // #358: the window mounts the target before the scroll runs
-    // (#376: viewport-covered — the reveal never shows blank below)
+    // the window mounts the target before the scroll runs
+    // (viewport-covered — the reveal never shows blank below)
     if (idx < win.start || idx >= win.end) {
       applyWindow(
         windowForTarget(
@@ -1463,7 +1456,7 @@ export default function App() {
     document
       .querySelector(`[data-face-id="${revealFace}"]`)
       ?.scrollIntoView({ block: "nearest" });
-    // #377: hold the reveal — nearest mode: the face stays visible
+    // hold the reveal — nearest mode: the face stays visible
     // while the window/measurement churn settles, then the hold
     // releases (the cap is absolute)
     const holdKey = sectionsRef.current[idx].key;
@@ -1477,7 +1470,7 @@ export default function App() {
     }
     setRevealFace(null);
   }, [revealFace, win, applyWindow]);
-  // v14.0 (#288): the refcrop *Select in grid* scroll — the same
+  // the refcrop *Select in grid* scroll — the same
   // grow-then-scroll as above, but it WAITS while the face is absent
   // (the Show-filter switch refetches the grid a beat later) and drops
   // itself once the focused person no longer holds the face
@@ -1495,8 +1488,8 @@ export default function App() {
       }
       return;
     }
-    // #358: the window mounts the target before the scroll runs
-    // (#376: viewport-covered — the reveal never shows blank below)
+    // the window mounts the target before the scroll runs
+    // (viewport-covered — the reveal never shows blank below)
     if (idx < win.start || idx >= win.end) {
       applyWindow(
         windowForTarget(
@@ -1512,7 +1505,7 @@ export default function App() {
     document
       .querySelector(`[data-face-id="${focusFace}"]`)
       ?.scrollIntoView({ block: "nearest" });
-    // #377: hold the reveal — nearest mode (see the accept-&-next above)
+    // hold the reveal — nearest mode (see the accept-&-next above)
     const holdKey = sectionsRef.current[idx].key;
     if (holdKey != null) {
       revealHoldRef.current = {
@@ -1523,16 +1516,16 @@ export default function App() {
       };
     }
     setFocusFace(null);
-  // #334: snapRef is useSnapshotSync's stable mirror ref
+  // snapRef is useSnapshotSync's stable mirror ref
   }, [focusFace, win, personId, snap, snapRef, applyWindow]);
-  // #99 (§4.9): persons-view cluster grouping — accuracy (default) or one
+  // (§4.9): persons-view cluster grouping — accuracy (default) or one
   // section per description; display-only, the selection is untouched
   const setClusterGroup = (next: ClusterGroup) => {
     if (!snap || next === snap.settings.cluster_group) return;
     mutate(() => api.setSettings({ ...snap.settings, cluster_group: next }));
   };
 
-  // #32 — tile context menus; full images keep the default webview menu (#33)
+  // tile context menus; full images keep the default webview menu
   const openMenu = useCallback((e: ReactMouseEvent, groups: MenuGroup[]) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1540,24 +1533,24 @@ export default function App() {
   }, []);
   const closeMenu = useCallback(() => setMenu(null), []);
 
-  // #101 (§4.24): the dialog engine — openEdit reads the sections via
+  // (§4.24): the dialog engine — openEdit reads the sections via
   // the latest-value ref (it only fires on events), so the memoised
   // grid handlers and faceMenu can share it without ordering traps
-  // #282 (N1): the maps are read through refs (identity-stable for the
+  // (N1): the maps are read through refs (identity-stable for the
   // memoised grid handlers / faceMenu below — see facesByIdRef)
   const prefillFor = useCallback(
     (ids: number[]): Prefill =>
-      // #199 (§4.24): the prefill is what the card SHOWS — v27.0
-      // (#396): the cards show the COMMITTED values, so the prefill IS
-      // the committed value (no staged overlay)
+      // (§4.24): the prefill is what the card SHOWS — the cards
+      // show the COMMITTED values, so the prefill IS the committed
+      // value
       prefillForFaces(
         ids,
         (id) => {
           const f = facesByIdRef.current.get(id);
           const p = f?.person_id != null ? personsByIdRef.current.get(f.person_id) : undefined;
-          // #165/§4.35/#266: the reject-bin persons' reserved name/seat
+          // §4.35/ the reject-bin persons' reserved name/seat
           // never prefills — a claim needs a typed name (untouched = no
-          // stage). #233 (§4.35 display rule): a status seat never
+          // stage). (§4.35 display rule): a status seat never
           // prefills either — the group prefill is the person's first
           // REAL group
           const system = p != null && isRejectedBin(p.name);
@@ -1565,7 +1558,7 @@ export default function App() {
             name: system ? "" : p?.name ?? "",
             group: system ? "" : firstRealGroup(p?.groups ?? []),
             desc: f?.description ?? "",
-            // #307 (v19.0): the owner's note prefills (uniform across the
+            // the owner's note prefills (uniform across the
             // scope, else the field opens mixed/empty)
             note: p?.note ?? "",
           };
@@ -1595,7 +1588,7 @@ export default function App() {
       // selection rules: inside keeps the selection, outside becomes the object
       if (reselect) changeSel(new Set(objIds));
       const selIds = reselect ? objIds : [...selRef.current];
-      // #147: never open the shared dialog without a concrete target —
+      // never open the shared dialog without a concrete target —
       // every scope would read "0 face(s)" and all its actions be no-ops
       if (selIds.length === 0) return;
       setEdit({
@@ -1609,17 +1602,17 @@ export default function App() {
         },
       });
     },
-    // #334: selRef/snapRef are stable refs (useSelectionState / useSnapshotSync)
+    // selRef/snapRef are stable refs (useSelectionState / useSnapshotSync)
     [changeSel, prefillFor, selRef, snapRef]
   );
 
-  // #282 (N1): the map read goes through the ref so the identity never
+  // (N1): the map read goes through the ref so the identity never
   // churns with a delta (faceMenu feeds the gridHandlers memo — a churn
   // re-renders every mounted section and its cards)
   const faceMenu = useCallback((id: number, e: ReactMouseEvent) => {
     const f = facesByIdRef.current.get(id);
     if (!f) return;
-    // #75 (cursor-as-target, generalises #74): with an empty selection
+    // (cursor-as-target, generalises): with an empty selection
     // the right-clicked card selects automatically — the menu then
     // visibly acts on it and the rule bar / A-R / Ctrl-G all agree
     if (selRef.current.size === 0) {
@@ -1628,7 +1621,7 @@ export default function App() {
       changeSel(new Set([id]));
     }
     // §4.44 stage 4: the composition is the pure faceMenuGroups; this
-    // wrapper feeds it the live values (refs — the #98 identity rule)
+    // wrapper feeds it the live values (refs — the identity rule)
     openMenu(e, faceMenuGroups({
       id,
       face: f,
@@ -1658,22 +1651,22 @@ export default function App() {
   }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete, doRevert,
       doPrimary, doRefcrop, splitImageId, openMenu, openEdit, changeSel,
       confirmContext, rotateFace,
-      // #334: the refs are stable (useSelectionState members)
+      // the refs are stable (useSelectionState members)
       anchorRef, lastSelRef, selRef]);
 
-  // #174 (§4.39): the selected branch's images for the right pane —
+  // (§4.39): the selected branch's images for the right pane —
   // DIRECT children only (the directory of primary_path equals the
   // branch — never the recursion), filename order; `deeper` drives the
-  // drill hint. #389 (v26.0, §4.39): EVERY image lists — the status
+  // drill hint. (v26.0, §4.39): EVERY image lists — the status
   // filter is tree-local and prunes no thumbnail (faceless images
   // included)
   const branchThumbs = useMemo(() => {
     if (!snap) return { images: [] as ImageRow[], deeper: false };
     const under = rollBranch === "/" ? "/" : `${rollBranch}/`;
-    // v12.4 (#280)/§4.39: the branch's recursive toggle — ticked lists
+    // §4.39: the branch's recursive toggle — ticked lists
     // every descendant image, not just the ones filed *at* the branch
     const recursive = rollRecursive.has(rollBranch);
-    // #333: the shared parent-directory parse (rollsTree.ts)
+    // the shared parent-directory parse (rollsTree.ts)
     const inBranch = recursive
       ? snap.images.filter((x) => x.primary_path.startsWith(under))
       : snap.images.filter((x) => dirBranch(x.primary_path) === rollBranch);
@@ -1694,12 +1687,12 @@ export default function App() {
       setImgSel((s) => clickImage(s, branchThumbs.images.map((x) => x.id), id, mods)),
     [branchThumbs]
   );
-  // #388 (rule 57): the Rolls image open no longer re-anchors the right
+  // (rule 57): the Rolls image open does not re-anchor the right
   // pane on the image's first crop — the pane keeps the displayed
-  // person until the user selects another (§4.37 On entry retired;
-  // face-context opens keep re-anchoring, §37)
-  // the thumbnail double-click / path-filter file entry: the #142 view-
-  // context change behind the #123 drop-or-accept dialog
+  // person until the user selects another (§4.37; face-context opens
+  // keep re-anchoring, §37)
+  // the thumbnail double-click / path-filter file entry: the view-
+  // context change behind the drop-or-accept dialog
   const openThumb = useCallback(
     (id: number) =>
       confirmContext(() => {
@@ -1708,9 +1701,9 @@ export default function App() {
       }),
     [confirmContext]
   );
-  // #235 (rule 46) — film-roll image stepping: ‹/› walk the selected
+  // (rule 46) — film-roll image stepping: ‹/› walk the selected
   // branch's listed images — the right pane's own thumbnails, list and
-  // order (imageStepTarget). A step is a view-context change (the #123
+  // order (imageStepTarget). A step is a view-context change (the
   // confirm, like openThumb) and explicit navigation ends focus mode
   // (§4.15); the new image opens at the top of the centre scroll.
   // Off-list open image / list end → null: the buttons are disabled.
@@ -1731,20 +1724,20 @@ export default function App() {
     [branchThumbs, imageId, splitImageId, confirmContext, centerScroll.ref],
   );
 
-  // #274 — full image → Rolls mode with the path tree opened and
+  // full image → Rolls mode with the path tree opened and
   // selected at the image's own branch (the dir-of-primary_path rule,
   // §4.22): the end state of clicking *Rolls* and expanding the tree
   // down to that branch. A root that would exclude the branch falls
   // back to the whole tree; every ancestor of the branch (relative
   // segment paths — the openSet keys) joins the open set, so the tree
   // is fully expanded at the target. Explicit navigation ends focus
-  // (§4.15): the #123 dialog guards the context change.
+  // (§4.15): the dialog guards the context change.
   const openRollBranch = useCallback(
     (id: number) =>
       confirmContext(() => {
         const img = snapRef.current?.images.find((i) => i.id === id);
         if (!img) return;
-        // #333: the shared parent-directory parse (rollsTree.ts)
+        // the shared parent-directory parse (rollsTree.ts)
         const branch = dirBranch(img.primary_path);
         const root = rollRootRef.current;
         const effRoot =
@@ -1768,10 +1761,10 @@ export default function App() {
         setImageId(null);
         if (splitImageId != null) setSplitImageId(null);
       }),
-    // #334: snapRef is useSnapshotSync's stable mirror ref
+    // snapRef is useSnapshotSync's stable mirror ref
     [confirmContext, changeRollRoot, splitImageId, snapRef]
   );
-  // v14.0 (#288) — the pane's refcrop *Open roll* / *Open roll path*
+  // the pane's refcrop *Open roll* / *Open roll path*
   // (the image's own routes, addressed by face); defined right below
   // openRollBranch (dep arrays read it eagerly — TDZ above)
   const paneOpenRefcropRoll = useCallback(
@@ -1788,15 +1781,15 @@ export default function App() {
     },
     [facesById]
   );
-  // v12.5 (#284): the branch menu's *Open roll* — select the branch
+  // the branch menu's *Open roll* — select the branch
   // (its grid lands in the right pane) and add it to the open-set when
   // closed; unlike the header click's toggle this never collapses an
   // open branch. A rendered branch's ancestors are already open (it is
   // visible in the tree), so the branch's own rel path suffices.
   // Identity-stable (setters stable, the root read through the ref —
-  // the #98 identity rule).
+  // the identity rule).
   const openRollAt = useCallback((absPath: string) => {
-    // v21.1 (#357): a branch click — the header's toggle+select — also
+    // a branch click — the header's toggle+select — also
     // hides the import pane (the thumbnails view opens); an *Open roll*
     // entry is the same end state
     setRollBranch(absPath);
@@ -1814,7 +1807,7 @@ export default function App() {
       setRollOpenSet((prev) => (prev.has(rel) ? prev : new Set(prev).add(rel)));
     }
   }, []);
-  // v21.1 (#357): a branch click — header click (toggle + select) and
+  // a branch click — header click (toggle + select) and
   // its keyboard equivalent (Enter/Space) — selects the branch AND
   // hides the import pane (thumbnails view opens). Kept mounted and
   // polling; the reopen chip reveals it. Identity-stable (the
@@ -1823,28 +1816,28 @@ export default function App() {
     setRollBranch(path);
     setImportPaneHidden(true);
   }, []);
-  // v12.4 (#280): the latest recursive state for the event-time menu
-  // read (the #98 identity rule — branchMenu must not churn per toggle)
+  // the latest recursive state for the event-time menu
+  // read (the identity rule — branchMenu must not churn per toggle)
   const rollRecursiveRef = useRef(rollRecursive);
   rollRecursiveRef.current = rollRecursive;
   // §4.36 branch route: the header ⇩ / the menu's Re-import… open the
   // import pane on the branch with Re-import pre-checked (every tree
   // branch holds imported images; the pane's own gating rules apply)
-  // #282 (N2): the functional update drops `splitImageId` from the
+  // (N2): the functional update drops `splitImageId` from the
   // deps — the identity stays put for the memo(RollsPane) prop check
   const reimportBranch = useCallback((path: string) => {
     setImportDir(path);
     setImportInitial({ reimport: true });
-    setImportPaneHidden(false); // v21.1 (#357): routes open the pane
+    setImportPaneHidden(false); // routes open the pane
     setImageId(null);
     setSplitImageId((cur) => (cur != null ? null : cur));
   }, []);
-  // #282 (N2): identity-stable (the setters are stable) — see the
+  // (N2): identity-stable (the setters are stable) — see the
   // RollsPane JSX note
   const onImportDir = useCallback((path: string) => {
     setImportDir(path);
     setImportInitial(null);
-    setImportPaneHidden(false); // v21.1 (#357): the trigger opens the pane
+    setImportPaneHidden(false); // the trigger opens the pane
   }, []);
   const branchMenu = useCallback(
     (e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, path: string) => {
@@ -1860,7 +1853,7 @@ export default function App() {
     },
     [openMenu, openRollAt, reimportBranch, toggleRollRecursive]
   );
-  // #298 (rule 51): the annotated-image export — the bar's ⤓ button
+  // (rule 51): the annotated-image export — the bar's ⤓ button
   // and the image-area menu's entry both open the ONE dialog on the
   // invoked image's row
   const openExport = useCallback(
@@ -1873,35 +1866,35 @@ export default function App() {
   const imageAreaMenu = useCallback(
     (e: ReactMouseEvent, imageId: number) => {
       if (!snap) return;
-      // #389 (v26.0 §4.10): EVERY face of the image — no status filter
+      // (§4.10): EVERY face of the image — no status filter
       const faces = snap.faces.filter((f) => f.image_id === imageId);
       openMenu(e, imageAreaMenuGroups({
         imageId,
         faces,
-        // #268: non-empty return = original not found, temp copy opened —
+        // non-empty return = original not found, temp copy opened —
         // quiet info toast (the success path is silent)
         openInViewer: (id) =>
           api
             .openImage(id)
             .then((msg) => { if (msg) setInfo(msg); })
             .catch((err) => setError(String(err))),
-        // #272: the surface image's importing roll (null = never imported)
+        // the surface image's importing roll (null = never imported)
         rollImportId:
           snap.images.find((i) => i.id === imageId)?.last_import_id ?? null,
-        // #274: Rolls mode with the tree opened at the image's branch
-        // (the #123 dialog lives in openRollBranch)
+        // Rolls mode with the tree opened at the image's branch
+        // (the dialog lives in openRollBranch)
         openRoll: openRollBranch,
-        // #272 (gui-design v11.1): the image's own directory in the file
-        // manager — a stale directory reaches the error toast (#144)
+        // the image's own directory in the file
+        // manager — a stale directory reaches the error toast
         openRollPath: (imageId) =>
           api.openRoll(imageId).catch((err) => setError(String(err))),
         rotateImage: rotateImg,
-        // #298 (rule 51): the export dialog's entry
+        // (rule 51): the export dialog's entry
         exportAnnotated: openExport,
         changeSel,
       }));
     },
-    // #228 (F-L4): sel read via selRef — the callback identity must not
+    // (F-L4): sel read via selRef — the callback identity must not
     // churn per face selection (it re-renders memo(RollsThumbs))
     [snap, openMenu, rotateImg, changeSel, openRollBranch, openExport]
   );
@@ -1910,7 +1903,7 @@ export default function App() {
     (image: ImageRow, e: ReactMouseEvent) => {
       if (!snap) return;
       const inBranch = new Set(branchThumbs.images.map((x) => x.id));
-      // #389 (v26.0 §4.10): EVERY face of the image — no status filter
+      // (§4.10): EVERY face of the image — no status filter
       const faces = snap.faces.filter((f) => f.image_id === image.id);
       openMenu(e, thumbMenuGroups({
         image,
@@ -1924,37 +1917,37 @@ export default function App() {
             setImageId(id);
           }),
         rotateImages,
-        // #268: non-empty return = original not found, temp copy opened —
+        // non-empty return = original not found, temp copy opened —
         // quiet info toast (the success path is silent)
         openInViewer: (id) =>
           api
             .openImage(id)
             .then((msg) => { if (msg) setInfo(msg); })
             .catch((err) => setError(String(err))),
-        // #272: branch images that have a roll (id → last_import_id)
+        // branch images that have a roll (id → last_import_id)
         rollImport: new Map(
           snap.images
             .filter((i) => i.last_import_id != null)
             .map((i): [number, number] => [i.id, i.last_import_id as number])
         ),
-        // #272 (gui-design v11.1): each image's own directory in the
-        // file manager — a stale directory reaches the error toast (#144)
+        // each image's own directory in the
+        // file manager — a stale directory reaches the error toast
         openRollPath: (imageId) =>
           api.openRoll(imageId).catch((err) => setError(String(err))),
         doAccept,
         changeSel,
       }));
     },
-    // #228 (F-L4): sel/imgSel read via refs (see imageAreaMenu)
-    // #334: selRef is useSelectionState's stable member
+    // (F-L4): sel/imgSel read via refs (see imageAreaMenu)
+    // selRef is useSelectionState's stable member
     [snap, branchThumbs, openMenu, confirmContext,
      rotateImages, doAccept, changeSel, selRef]
   );
 
   // ------------------------------------------------------------ sections
 
-  // #97/#98: one suggestion source per snapshot — stable identity.
-  // §4.60 (#400): deleted persons are out of sight — they never surface
+  // one suggestion source per snapshot — stable identity.
+  // §4.60: deleted persons are out of sight — they never surface
   // as name/group suggestions or merge candidates (the tree's `Deleted`
   // seat reads the raw snapshot, not this list).
   const personOptions = useMemo(
@@ -1962,15 +1955,15 @@ export default function App() {
     [snap],
   );
   const pathOptions = useMemo(() => groupPathOptions(personOptions), [personOptions]);
-  // #262 (§4.21): the description tag vocabulary — distinct tokens of
+  // (§4.21): the description tag vocabulary — distinct tokens of
   // the snapshot's face descriptions (pure, co-tested in descTags.ts)
   const descOptions = useMemo(() => descTagOptions(snap?.faces ?? []), [snap]);
 
-  // #135/#136 (rule 34) + #260: the face-drag machine — one hook owns the
+  // (rule 34) + the face-drag machine — one hook owns the
   // state/refs and the five identity-stable grid handlers (co-tested in
   // useFaceDrag.test.tsx). Placed after facesById/mutate so the handlers
   // read the current snapshot; the grid memo below re-binds only when
-  // facesById does (same churn the old inline handlers had).
+  // facesById does.
   const {
     faceDrag,
     faceDropTarget,
@@ -1983,10 +1976,10 @@ export default function App() {
     clearFaceDrag,
   } = useFaceDrag(selRef, facesByIdRef, mutate);
 
-  // #177 (§4.42): the accept path behind the ✓ — bound through a ref
-  // so this early memo (#98 identity rule) keeps a stable callback
+  // (§4.42): the accept path behind the ✓ — bound through a ref
+  // so this early memo (identity rule) keeps a stable callback
   const acceptFlowRef = useRef<(ids: number[]) => void>(() => {});
-  // #98 (§4.31): the card handlers are ONE memo — identity changes only
+  // (§4.31): the card handlers are ONE memo — identity changes only
   // when their inputs do (never per hover, never per selection change:
   // sel/hover/sections are read through refs), which is what lets
   // memo(FaceCard) skip untouched cards
@@ -1999,7 +1992,7 @@ export default function App() {
     onRangeSelect: rangeSelect,
     onOpen: (id: number) => {
       const f = facesById.get(id);
-      // #123: opening focus mode is a view-context change; #171/§4.37:
+      // opening focus mode is a view-context change; §4.37:
       // the right pane follows the opening face's person (NULL keeps
       // the previous anchor)
       if (f)
@@ -2011,30 +2004,30 @@ export default function App() {
     onToggleMany: toggleMany,
     onPrimary: doPrimary,
     onRefcrop: doRefcrop,
-    // #49/#101: the card's actions honour the effective scope — the
+    // the card's actions honour the effective scope — the
     // selection when the card is part of it (member-preserving), else
     // just the card; bottom-bar/keys never confirm (Q2/Q9)
     onReject: (id: number) => doReject(actionScope(id)),
-    // §4.58 (#397/#411): Delete is PERMANENT — the card's Delete runs
+    // §4.58: Delete is PERMANENT — the card's Delete runs
     // the effective scope (§4.14: the selection when the card is part
     // of one, else the card), the cluster header's runs the whole
     // group (§4.42 parity); both are the one doDelete command, no
     // confirmation dialog (§4.30)
     onDelete: (id: number) => doDelete(actionScope(id)),
-    // #177 (§4.42): ✓ on the card (bar semantics under the §4.14
+    // (§4.42): ✓ on the card (bar semantics under the §4.14
     // scope) and ✓/✕ on the cluster header (the whole group)
     onAccept: (id: number) => acceptFlowRef.current(actionScope(id)),
     onAcceptGroup: (ids: number[]) => acceptFlowRef.current(ids),
     onRejectGroup: (ids: number[]) => doReject(ids),
     onDeleteGroup: (ids: number[]) => doDelete(ids),
-    // #101: the grid's only editable surface — one dialog. #230 (§4.24):
+    // the grid's only editable surface — one dialog. (§4.24):
     // inside a multi-face selection the scope defaults to the whole
     // selection (the actionScope the card's accept/reject already
     // honour); a lone card stays Card
     onEditCard: (id: number) =>
       openEdit(actionScope(id).length > 1 ? "selection" : "card", { card: id }),
     onEditGroup: (ids: number[]) => openEdit("group", { group: ids }),
-    // #135/#136 (rule 34) + #260: the face-drag handlers are the
+    // (rule 34) + the face-drag handlers are the
     // identity-stable callbacks from useFaceDrag (co-tested) — they read
     // the live payload through refs, so the grid memo never churns while
     // a drag is in flight
@@ -2049,24 +2042,24 @@ export default function App() {
       onFaceDragLeave, onFaceDropOnCard]);
 
   // one section per person over an image's faces — the Rolls image
-  // detail and the #55 focus-mode film roll share it (§4.44: the rule
+  // detail and the focus-mode film roll share it (§4.44: the rule
   // is the pure sectionsForImage; this is the identity-stable wrapper)
   const sectionsForImage = useCallback(
     (imgId: number): Section[] => sectionsForImageOf(snap, personsById, imgId),
     [snap, personsById]
   );
 
-  // #98 (§4.31): memoised — computed once per snapshot/view/person/focus
+  // (§4.31): memoised — computed once per snapshot/view/person/focus
   // change (sectionsForImage is a stable useCallback, so the memo holds),
   // never per render. §4.44: the grouping rules are the pure
   // buildSections (sections.ts, co-tested); App owns only the identities.
-  // #222 (F-H3): the person inputs are value-gated through
+  // (F-H3): the person inputs are value-gated through
   // sectionsPersonKey — in Review the derivations never read the anchor,
   // so the memo keys on null there and a verdict advance / tree select
   // rebuilds nothing (section objects survive referentially, the
-  // O(total faces) regroup stays out of the verdict path). v27.0
-  // (#396): the grouping reads the COMMITTED descriptions — a direct
-  // commit regroups on the fresh snapshot.
+  // O(total faces) regroup stays out of the verdict path). The
+  // grouping reads the COMMITTED descriptions — a direct commit
+  // regroups on the fresh snapshot.
   const sectionsPerson = sectionsPersonKey(mode, personId);
   const sectionsPersonObj =
     sectionsPerson != null ? personsById.get(sectionsPerson) ?? null : null;
@@ -2087,25 +2080,25 @@ export default function App() {
      clusterGroup, sectionsForImage]
   );
   sectionsRef.current = sections;
-  // #358: the measured-height prefix — shared with FaceGrid (the spacer
+  // the measured-height prefix — shared with FaceGrid (the spacer
   // + window offsets) and the window derivation below
   const sectionPrefix = useMemo(
     () => estimatePrefix(sections, sectionHeights),
     [sections, sectionHeights]
   );
-  // #376: the poll/RO/scroll callbacks read the CURRENT prefix through a
+  // the poll/RO/scroll callbacks read the CURRENT prefix through a
   // ref — they are subscribed to the shared clock, not re-created per
   // render, and a stale prefix would derive the window over old heights
   const sectionPrefixRef = useRef(sectionPrefix);
   sectionPrefixRef.current = sectionPrefix;
-  // #358: the window is anchored to the SECTIONS, not to the scroll place —
+  // the window is anchored to the SECTIONS, not to the scroll place —
   // a sections change (a mode switch, a verdict regroup, an image detail)
   // re-derives the window around the current scroll place; the stale
   // window from the previous surface would otherwise leave the centre
   // pane empty (observed on the post-merge person view).
   const lastSectionsRef = useRef<Section[] | null>(null);
   useLayoutEffect(() => {
-    // #358: re-derive ONLY on a sections change. A height-only update (a
+    // re-derive ONLY on a sections change. A height-only update (a
     // measurement settling over an estimate) must NOT slide the window:
     // the shrink of the prefix under a stationary scrollTop would move the
     // DOM out from under the reader (the C59 −88 px re-anchor drift). The
@@ -2125,14 +2118,14 @@ export default function App() {
         undefined,
         undefined,
         sectionHeights,
-        sectionPrefix // #376: fresh for these deps — the memo and the
+        sectionPrefix // fresh for these deps — the memo and the
         // effect key on the same (sections, sectionHeights)
       )
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sections, sectionHeights, applyWindow]);
   sectionsForImageRef.current = sectionsForImage;
-  // #215: the focus film-roll sections — memoised per split image (the
+  // the focus film-roll sections — memoised per split image (the
   // inline sectionsForImage(splitRow.id) built a fresh array identity on
   // every App render, defeating memo(FaceGrid))
   const splitSections = useMemo(
@@ -2140,14 +2133,15 @@ export default function App() {
     [sectionsForImage, splitImageId]
   );
   splitSectionsRef.current = splitSections;
-  // #373 (gui-design v23.4): the film roll is its OWN windowed surface —
+  // the film roll is its OWN windowed surface —
   // its own window state, its own measured heights, its own scroll clock.
-  // It used to share the centre `win` (derived from .center-scroll —
-  // overflow:hidden in focus mode, the roll scrolls .film-roll instead):
-  // sections past win.end never mounted (the user scrolled into empty
-  // space), a deep centre place sliced or BLANKED the roll outright
-  // (start >= count → the FaceGrid clamp renders nothing), and the roll's
-  // compact cards (`.film-roll .face-card`, nowrap) seeded the detail
+  // Sharing the centre `win` would not work: it is derived from
+  // .center-scroll (overflow:hidden in focus mode — the roll scrolls
+  // .film-roll instead), so sections past win.end never mounted (the
+  // user scrolled into empty space) and a deep centre place sliced or
+  // BLANKED the roll outright (start >= count → the FaceGrid clamp
+  // renders nothing); the roll's compact cards (`.film-roll .face-card`,
+  // nowrap) seeded the detail
   // grid's prefix through the shared `img-<pid>` keys.
   const [splitWin, setSplitWin] = useState<GridWindow>({
     start: 0,
@@ -2155,21 +2149,21 @@ export default function App() {
   });
   const applySplitWindow = useCallback(
     (next: GridWindow) => {
-      nudgeWindowPoll(); // #374: a window change is activity
+      nudgeWindowPoll(); // a window change is activity
       setSplitWin((prev) =>
         next.start === prev.start && next.end === prev.end ? prev : next
       );
     },
     []
   );
-  // #373: the roll's measured heights — SCOPED to the roll: the centre's
+  // the roll's measured heights — SCOPED to the roll: the centre's
   // sectionHeights never see them and vice versa (the compact film-roll
   // card and the wrapping detail card share the `img-<pid>` keys but not
   // their heights)
   const [splitHeights, setSplitHeights] = useState<SectionHeights>({});
   const splitHeightsRef = useRef(splitHeights);
   splitHeightsRef.current = splitHeights;
-  // #376: the roll's memoised prefix (assigned after the memo below) —
+  // the roll's memoised prefix (assigned after the memo below) —
   // the scroll callbacks read the current one through the ref
   const splitPrefixRef = useRef<number[] | undefined>(undefined);
   const handleSplitMeasure = useCallback((key: string, px: number) => {
@@ -2178,7 +2172,7 @@ export default function App() {
     );
   }, []);
   const splitScrollRef = useRef<HTMLDivElement | null>(null);
-  // #373: the roll's own scroll clock — the roll IS the scroller in focus
+  // the roll's own scroll clock — the roll IS the scroller in focus
   // mode (.center-scroll is overflow:hidden there)
   const onSplitScroll = useCallback(() => {
     const el = splitScrollRef.current;
@@ -2193,11 +2187,11 @@ export default function App() {
         undefined,
         undefined,
         splitHeightsRef.current,
-        splitPrefixRef.current // #376
+        splitPrefixRef.current
       )
     );
   }, [applySplitWindow]);
-  // #373: a sections change (a new split image, a filter change)
+  // a sections change (a new split image, a filter change)
   // re-derives the roll's window at the roll's current place — the boot
   // floor keeps a first paint populated (the centre's rule)
   const lastSplitRef = useRef<Section[] | null>(null);
@@ -2213,11 +2207,11 @@ export default function App() {
         undefined,
         undefined,
         splitHeightsRef.current,
-        splitPrefixRef.current // #376
+        splitPrefixRef.current
       )
     );
   }, [splitSections, applySplitWindow]);
-  // #373/#374: the roll's poll + viewport observation — the same shared
+  // the roll's poll + viewport observation — the same shared
   // clock and ResizeObserver pattern as the centre grid, against the
   // roll's scroller. The ref only exists while the split is open, so both
   // effects key on `splitOpen`.
@@ -2237,7 +2231,7 @@ export default function App() {
           undefined,
           undefined,
           splitHeightsRef.current,
-          splitPrefixRef.current // #376
+          splitPrefixRef.current
         )
       );
     };
@@ -2258,16 +2252,16 @@ export default function App() {
           undefined,
           undefined,
           splitHeightsRef.current,
-          splitPrefixRef.current // #376/#379: use the film-roll prefix (0.4rem gap)
+          splitPrefixRef.current // use the film-roll prefix (0.4rem gap)
         )
       );
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, [splitOpen, applySplitWindow]);
-  // #358/#373: the film roll's prefix — measured against the ROLL's own
+  // the film roll's prefix — measured against the ROLL's own
   // heights, so its spacer and window offsets match the rendered sections
-  // #376: the roll renders the tightened 0.4rem section gap — its model
+  // the roll renders the tightened 0.4rem section gap — its model
   // charges the gap it actually renders with (a single 14px constant
   // let long rolls accumulate drift)
   const splitPrefix = useMemo(
@@ -2276,11 +2270,11 @@ export default function App() {
   );
   splitPrefixRef.current = splitPrefix;
 
-  // #96 (§4.30) — Review mode: accept advances the context; person and
+  // §4.30 — Review mode: accept advances the context; person and
   // focus mode route to the plain accept (context only ever moves by the
   // user's own hand there). The plan comes from the pre-accept sections,
   // which stay valid across the refresh — see reviewFlow.ts.
-  // #259: the gate + mode routing + advance dance are the pure
+  // the gate + mode routing + advance dance are the pure
   // routeAccept/reviewScope (commit.ts, co-tested); App binds the mark,
   // the verdict mutate and the focus follow in the same order.
   const acceptAndNext = useCallback(
@@ -2295,7 +2289,7 @@ export default function App() {
         hoverRef.current,
         sections
       );
-      // #165/§4.35: plain accept never un-rejects — a rejected-only scope
+      // §4.35: plain accept never un-rejects — a rejected-only scope
       // is inert with guidance (commitEdit passes claimed=true after a
       // NAME assignment stage has already done the claiming)
       if (route.kind === "inert") {
@@ -2303,7 +2297,7 @@ export default function App() {
         return;
       }
       if (route.kind === "plain") {
-        // #188/§4.40 + reopened (gui-design v3.93): the lock is the mode —
+        // §4.40 + reopened: the lock is the mode —
         // no any-view widening; the plain path applies only OUTSIDE Review
         // (a focus/rolls split is then its own context)
         await verdictMutate(
@@ -2315,11 +2309,11 @@ export default function App() {
         return;
       }
       const plan = acceptAdvancePlan(sections, route.actedKey, ids);
-      // #140: the selection rewrite / scroll-to-next used to run
-      // unconditionally — a failed accept (error toast from mutate) wiped
-      // the selection and pointed the cursor at a plan built from
+      // The selection rewrite / scroll-to-next must not run
+      // unconditionally — a failed accept (error toast from mutate) would
+      // wipe the selection and point the cursor at a plan built from
       // pre-failure state. Everything below runs only on success.
-      // (v27.0/#396: commitEdit runs the field writes before calling
+      // (v27.0/ commitEdit runs the field writes before calling
       // this — each its own mutate; a mid-run failure just toasts.)
       const ok = await verdictMutate(
         () => api.acceptFaces(ids),
@@ -2328,12 +2322,12 @@ export default function App() {
         false
       );
       if (!ok) return;
-      // #388 (rule 57): no focus-follow — the anchor is the user's. The
+      // (rule 57): no focus-follow — the anchor is the user's. The
       // section-level advance below moves the SELECTION, never the pane.
       const { selection, reveal } = reviewScope(plan);
       setSel(new Set(selection));
       if (reveal != null) {
-        // #214: post-commit reveal — the layout effect below grows the
+        // post-commit reveal — the layout effect below grows the
         // mounted prefix to the target section first, then scrolls
         // (replaces the frame-dependent double-rAF, which could never
         // reach an unmounted card)
@@ -2346,21 +2340,21 @@ export default function App() {
       sections,
       verdictMutate,
       facesById,
-      // #334: lastSelRef (useSelectionState's stable member) + setSel
+      // lastSelRef (useSelectionState's stable member) + setSel
       // (a stable useState setter)
       lastSelRef,
       setSel,
     ]
   );
 
-  // #388 (rule 57): the #125 person-exhausted fall-through is retired —
+  // (rule 57): no person-exhausted fall-through —
   // a verdict that drains the displayed person leaves the pane on it
   // (the person view simply shows fewer/no matching faces; the tree
   // badges tell the story). No mark, no advance, no navigation.
 
-  // #101 (§4.24) — v27.0 (#396): the direct-commit engine. The dialog
+  // §4.24 — the direct-commit engine. The dialog
   // opening half (prefillFor/openEdit) lives above faceMenu, which needs
-  // it too. #259: the routing is the PURE plan (commit.ts, co-tested);
+  // it too. the routing is the PURE plan (commit.ts, co-tested);
   // App binds it to the IPC in plan order.
   const stageOps = useCallback(
     async (st: Stage): Promise<Delta[]> => {
@@ -2386,7 +2380,7 @@ export default function App() {
     [facesById, personsById]
   );
 
-  /** v27.0 (#396) §4.24 — the DIRECT commit: the dialog's field stages
+  /** §4.24 — the DIRECT commit: the dialog's field stages
       write the DB through the #77 routing, #307's note ops and #181's
       group-list edits ride along, then the chosen scope is accepted (the
       §4.30 advance in Review; bar/keys: selection or cursor-as-target).
@@ -2398,11 +2392,11 @@ export default function App() {
   const commitEdit = useCallback(
     async (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => {
       const { claimed, acceptScope } = planEditCommit(stages, acceptIds);
-      // #219: collect the commit's deltas — they carry the fresh
+      // collect the commit's deltas — they carry the fresh
       // face→owner mapping (the claim/merge moves faces between persons),
       // so the group ops below need no full snapshot re-fetch.
       const deltas: Delta[] = [];
-      // #281: the plan's deltas apply in order against the live stamp
+      // the plan's deltas apply in order against the live stamp
       // (`applyDeltas` — a drifted/base-stale delta is one full refresh)
       const flush = () => applyDeltas(deltas);
       try {
@@ -2411,16 +2405,16 @@ export default function App() {
         }
       } catch (e) {
         // the applied prefix is in and lands; the error toast carries
-        // the failure — there is no staged remainder to re-run (v27.0)
+        // the failure — there is no staged remainder to re-run
         setError(`Edit commit failed: ${e}`);
-        await flush(); // #219: land the deltas that did apply
+        await flush(); // land the deltas that did apply
         return;
       }
-      // #307 (v19.0): the person-note ops — per DISTINCT owner, resolved
+      // the person-note ops — per DISTINCT owner, resolved
       // AFTER the field writes (the deltas above carry the fresh
       // face→owner mapping, so a same-commit assignment lands the note
       // on the surviving/created person). A failed write surfaces but
-      // does not abort the rest (the groupOps pattern, #209).
+      // does not abort the rest (the groupOps pattern).
       for (const op of planNoteOps(stages, deltas, facesById, personsById)) {
         try {
           deltas.push(await api.setPersonNote(op.personId, op.note));
@@ -2428,20 +2422,20 @@ export default function App() {
           setError(String(e));
         }
       }
-      // #181 (§4.38): the dialog's group-LIST edits — the name has
+      // (§4.38): the dialog's group-LIST edits — the name has
       // landed, so the scope's faces now name the SURVIVING person (the
       // merge target when the name was taken, the renamed/created one
       // otherwise); the owner comes from the commit's deltas (fresh) or
       // the pre-existing snap for untouched faces
       if (groupOps.length > 0) {
         const owners = ownersForGroupOps(acceptScope, deltas, facesById);
-        // #209: ONE call per op over ALL owners (the command is
+        // ONE call per op over ALL owners (the command is
         // per-person independent) — no refresh per call; the accept
         // below lands exactly one delta for the whole action. A failed
-        // op surfaces the error toast and does not abort the rest (the
-        // old per-mutate swallow-and-continue). A merge may have deleted
-        // some owners — one existing owner still applies the op for all
-        // (the old per-owner calls toasted on each deleted one).
+        // op surfaces the error toast and does not abort the rest. A
+        // merge may have deleted some owners — one existing owner still
+        // applies the op for all (per-owner calls would toast on each
+        // deleted one).
         for (const op of groupOps) {
           try {
             deltas.push(await api.movePersonsBetweenGroups(owners, op.from, op.to));
@@ -2450,16 +2444,15 @@ export default function App() {
           }
         }
       }
-      // #219: land the field + group-op deltas locally, then the accept
+      // land the field + group-op deltas locally, then the accept
       // delta lands through acceptAndNext's mutate. A drifted delta falls
       // back to one full refresh.
       await flush();
-      // #358/#155 (v27.0 port, #396): a committed description REGROUPS
+      // (v27.0 port): a committed description REGROUPS
       // the Description grid on the fresh snapshot — the scroll place is
       // stale post-regroup (the face lands in its new section), so the
       // first committed face is revealed: the window mounts its section
-      // and the view scrolls to it — the same grow-then-scroll contract
-      // the staged regroup's reveal used (the staged set is gone, the
+      // and the view scrolls to it — the grow-then-scroll contract (the
       // commit IS the regroup). Gated to the surface where the
       // description drives the grouping (person Description mode) —
       // elsewhere the commit cannot move the card.
@@ -2468,22 +2461,22 @@ export default function App() {
         if (st != null && st.faceIds[0] != null) setRevealFace(st.faceIds[0]);
       }
       await acceptAndNext(acceptScope, claimed);
-      // #398 (§4.24): signal the stay-open rebase — the effect below
+      // (§4.24): signal the stay-open rebase — the effect below
       // recomputes the (still-mounted) dialog's prefills from the fresh
       // snapshot; a no-op when the dialog closed (the Accept button)
       setRebaseTick((t) => t + 1);
     },
-    // #334: refresh removed — the body only lands deltas locally (flush)
+    // refresh removed — the body only lands deltas locally (flush)
     // and through acceptAndNext's mutate
     [acceptAndNext, stageOps, applyDeltas, facesById, personsById,
      mode, clusterGroup]
   );
 
-  // #398 (§4.24): the accept-but-stay-open rebase. Runs after the render
+  // (§4.24): the accept-but-stay-open rebase. Runs after the render
   // that landed the commit's deltas, so prefillFor reads the fresh
   // faces/persons — the group prefill (and through it the group list)
   // then reflects the person the scope just landed on. The dialog's own
-  // re-base effect (#197) picks the new prefills up and flows them into
+  // re-base effect picks the new prefills up and flows them into
   // every field (the dialog reset its touched flags on the stay commit)
   useEffect(() => {
     if (rebaseTick === 0) return;
@@ -2499,29 +2492,28 @@ export default function App() {
             },
           }
     );
-    // #334: prefillFor/selRef are stable (useCallback [] / latest-value
+    // prefillFor/selRef are stable (useCallback [] / latest-value
     // ref) — the tick is the only trigger
   }, [rebaseTick, prefillFor, selRef]);
 
-  // #177 (§4.42) — accept a scope EXACTLY like the bar accepts the
-  // selection: the accept (+ the §4.30 advance in Review). v27.0
-  // (#396): no pending set to commit first — the ref just bridges the
-  // definition order (faceMenu above, acceptAndNext below).
+  // §4.42 — accept a scope EXACTLY like the bar accepts the
+  // selection: the accept (+ the §4.30 advance in Review). The ref just
+  // bridges the definition order (faceMenu above, acceptAndNext below).
   acceptFlowRef.current = (ids: number[]) => void acceptAndNext(ids);
 
-  // #234 (rule 45): the bar's verdicts disable while any selected face
+  // (rule 45): the bar's verdicts disable while any selected face
   // is in flight (its optimistic flip / delta is pending)
   const barInFlight = useMemo(
     () => [...sel].some((id) => inFlight.has(id)),
     [sel, inFlight]
   );
 
-  // #31 — person stepping: ‹ › and ← → walk the persons in the tree's
+  // person stepping: ‹ › and ← → walk the persons in the tree's
   // current (filtered) display order (stepIds/stepIdx declared early —
-  // #125); the shortcut set is listed in the settings popover
-  // shared cursor position for the cursor-as-target rules (#74/#75/#76)
+  //); the shortcut set is listed in the settings popover
+  // shared cursor position for the cursor-as-target rules ()
   const mouseRef = useRef({ x: -1, y: -1 });
-  // #194 (§4.25): the LAST anchored person's position in the current step
+  // (§4.25): the LAST anchored person's position in the current step
   // list — the step base when the anchor has left the list (stepIdx -1,
   // e.g. a verdict drained it and §4.10 pruned it under the New filter) and
   // the cursor hit missed (the cursor is over the ‹ › buttons themselves).
@@ -2534,7 +2526,7 @@ export default function App() {
   }, [personId, stepIds]);
   const stepPerson = useCallback(
     (dir: 1 | -1) => {
-      // #76 — cursor-as-target (§4.25): with no selected person the
+      // cursor-as-target (§4.25): with no selected person the
       // person under the mouse cursor anchors the step (mouseRef is the
       // same ref object every render, so this closure never goes stale)
       let cursorIdx = -1;
@@ -2548,7 +2540,7 @@ export default function App() {
           ?.getAttribute("data-person-id");
         cursorIdx = v == null ? -1 : stepIds.indexOf(parseInt(v, 10));
       }
-      // #194 (§4.25): the base chain — anchored position, cursor, last
+      // (§4.25): the base chain — anchored position, cursor, last
       // anchored position (clamped), else the start/end fallback below
       const base = stepBase(stepIdx, cursorIdx, lastStepPosRef.current, stepIds.length);
       const next =
@@ -2559,14 +2551,14 @@ export default function App() {
           : Math.min(Math.max(base + dir, 0), stepIds.length - 1);
       const id = stepIds[next];
       if (id == null) return;
-      // #62 — attention shifted to the new person: the full image ends
+      // attention shifted to the new person: the full image ends
       // whether they appear in it or not (§4.15, same rule as a tree-row
-      // select; #52's relevance check dropped) — #123: stepping is a
+      // select; the relevance check dropped) — stepping is a
       // context change (drop-or-accept with a live set)
       confirmContext(() => {
         if (splitImageId != null) setSplitImageId(null);
         setPersonId(id);
-        // #200 (§4.40): Review is sticky — stepping advances the anchor
+        // (§4.40): Review is sticky — stepping advances the anchor
         // INSIDE Review; the mode switch runs only from another mode
         // (the Rolls/Person tab clicks are the only Review exit)
         if (mode !== "review") setMode("person");
@@ -2575,21 +2567,21 @@ export default function App() {
     },
     [stepIdx, stepIds, splitImageId, confirmContext, mode]
   );
-  // #194 (§4.41), #390 — the empty state says what to do next. #389 made
+  // §4.41 — the empty state says what to do next. made
   // the filter tree-local, so the only empty state a person view can
   // still show is the faceless shell (total 0): an anchored person with
   // faces always renders them. Person context only (Person mode +
   // anchored + shell); everywhere else the bare message stays (the grid
-  // falls back when the hint is undefined — #388 rule 57 no-anchor).
+  // falls back when the hint is undefined rule 57 no-anchor).
   const emptyHint =
     mode === "person" && selectedPerson && selectedPerson.counts.total === 0
       ? FACELESS_SHELL_HINT
       : undefined;
-  // #74 — section under the mouse cursor: Ctrl-G must work with the
+  // section under the mouse cursor: Ctrl-G must work with the
   // cursor anywhere inside a group, without a prior click/hover on one
   // of its cards — the cursor position is tracked, the DOM resolves it
   useEffect(() => {
-    // #98: one delegated listener feeds BOTH the cursor-as-target
+    // one delegated listener feeds BOTH the cursor-as-target
     // shortcuts (hoverRef) and the card ↔ overlay-rect highlight
     // (data-sync-hover) — no React state, no re-render per hover
     let last: number | null = null;
@@ -2613,7 +2605,7 @@ export default function App() {
         hit?.getAttribute("data-face-id") ?? hit?.getAttribute("data-overlay-face");
       sync(raw == null || Number.isNaN(parseInt(raw, 10)) ? null : parseInt(raw, 10));
     };
-    // #215: at most one recompute per frame — elementFromPoint plus the
+    // at most one recompute per frame — elementFromPoint plus the
     // querySelectorAll pair must not run per raw mousemove/scroll event
     let raf = 0;
     const schedule = () => {
@@ -2644,10 +2636,8 @@ export default function App() {
       ?.getAttribute("data-section-key");
     return key ? rendered.find((s) => s.key === key) : undefined;
   };
-  // #258: the hot keydown listener + Esc stack are the useAppKeys hook
-  // (src/appKeys.ts) — the ONE input object replaces the 15-property
-  // keyRef literal App used to write out twice; every guard is
-  // byte-for-byte the relocation's source
+  // the hot keydown listener + Esc stack are the useAppKeys hook
+  // (src/appKeys.ts) — the ONE input object, stored once per render
   useAppKeys(
     {
       overlayCount,
@@ -2679,9 +2669,9 @@ export default function App() {
     [snap]
   );
 
-  // #179 (§4.41): the top bar's DB-wide status totals — an overview of
+  // (§4.41): the top bar's DB-wide status totals — an overview of
   // the whole database, independent of mode/filter/selection; one pass
-  // per refreshed snapshot so every verdict lands (#98: memoised)
+  // per refreshed snapshot so every verdict lands (memoised)
   const statusTotals = useMemo(() => {
     const t = { provisional: 0, confirmed: 0, rejected: 0 };
     for (const f of snap?.faces ?? []) {
@@ -2692,13 +2682,13 @@ export default function App() {
     return t;
   }, [snap]);
 
-  // ------------------------------------------------- #88 Merge Similar Persons
+  // ------------------------------------------------- Merge Similar Persons
 
-  // §4.44 round 2 stage 5 (#296): the merge engine — the #88/#287 triage
-  // state, the shared §4.28 confirmation, the #135 face-level path, the
+  // §4.44 round 2 stage 5: the merge engine — the triage
+  // state, the shared §4.28 confirmation, the face-level path, the
   // refusals/no-ops, the one-transaction assign_person merges and the
-  // #133 re-anchor (useMergeFlow.ts, co-tested). The view reactions are
-  // injected deps; the callbacks churn at exactly the old rates (#98).
+  // re-anchor (useMergeFlow.ts, co-tested). The view reactions are
+  // injected deps; the callbacks churn only at the rate their deps change.
   const {
     mergeOpen,
     mergeAnchor,
@@ -2730,21 +2720,21 @@ export default function App() {
     openEdit,
   });
 
-  // #228 (F-L1): the focus/detail image rows and their face lists are
-  // memoised — the old inline `snap.faces.filter(...)` per render handed
-  // FaceOverlay a fresh array every time (and the two image lookups were
-  // linear scans per render); with stable identities memo(FaceOverlay)
-  // can skip when only unrelated state moved
-  // #291/#292 (§4.44 round 2): the detail derivations are the pure
+  // the focus/detail image rows and their face lists are
+  // memoised — an inline `snap.faces.filter(...)` per render would hand
+  // FaceOverlay a fresh array every time (and the two image lookups
+  // would be linear scans per render); with stable identities
+  // memo(FaceOverlay) can skip when only unrelated state moved
+  // (§4.44 round 2): the detail derivations are the pure
   // src/detailView.ts — the open image's row, the branch step index
   // (rule 46), the Show-filtered face lists (§4.10), the full-image-open
   // rule and the focus-bar face step composition. App keeps only these
-  // useMemo bindings — same deps, same churn rates (#98 untouched).
+  // useMemo bindings — same deps, same churn rates (untouched).
   const imgRow: ImageRow | undefined = useMemo(
     () => imageRowFor(snap, imageId),
     [snap, imageId]
   );
-  // #235 (rule 46) — the open image's position in the branch's listed
+  // (rule 46) — the open image's position in the branch's listed
   // roll (the cluster's `n` of `n/m`); -1 = not in the list (opened
   // from the path filter in another branch, or the Show filter no
   // longer lists it) → `–/m`, both buttons disabled
@@ -2764,14 +2754,14 @@ export default function App() {
     () => (imgRow ? facesOfImage(snap, imgRow.id) : []),
     [snap, imgRow]
   );
-  // #275 (gui-design v11.3) — a full image is up on either surface: the
+  // a full image is up on either surface: the
   // card-double-click split (focus pane) or the Rolls image detail.
   // While it is, the centre's own toolbar does not render: the single
   // bar above the image carries the mode's nav cluster instead
   const fullImageOpen = fullImageOpenFor(splitRow, mode, imageId, imgRow);
-  // #275 (gui-design v11.4) — the focus bar's FACE step: the right-pane
+  // the focus bar's FACE step: the right-pane
   // person's editable faces in the view's display order (person grid
-  // sections in Person, the pending faces in Review — #389) and the
+  // sections in Person, the pending faces in Review) and the
   // open image's position in that list — the pure rule is splitStepFor
   // (detailView.ts, co-tested over personFaceList/splitStepPos)
   const splitStep = useMemo(
@@ -2803,13 +2793,13 @@ export default function App() {
   stepSplitFaceRef.current = stepSplitFace;
 
   if (noDb) {
-    // #185 (§4.36): no usable database — the first-run screen owns the
+    // (§4.36): no usable database — the first-run screen owns the
     // whole flow incl. the dialog → import-pane switch (components/
     // FirstRun.tsx, §4.44 stage 3); App routes its outcomes onto the
     // loadError/noDb/error states exactly as the inline branch did
     return (
       <>
-        {/* #303: the first-run entry — the dialog renders as a sibling
+        {/* the first-run entry — the dialog renders as a sibling
             overlay on top of the first-run screen */}
         {envOpen && (
           <EnvDialog
@@ -2841,7 +2831,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {/* #331: the top bar subtree (TopBar.tsx) — props are the existing
+      {/* the top bar subtree (TopBar.tsx) — props are the existing
           values/callbacks, relocated; no behaviour change */}
       <TopBar
         mode={mode}
@@ -2877,21 +2867,21 @@ export default function App() {
             selectedIds={selPersons}
             onRemovePersons={doRemovePersons}
             onRename={renameOrMerge}
-            // #50 (§4.16) — group management: membership only, faces untouched
+            // §4.16 — group management: membership only, faces untouched
             onRenameGroup={renameGroupCmd}
             onDeleteGroup={deleteGroupCmd}
             onMovePersons={movePersonsCmd}
-            // #164 (§4.18): 'Add group…' on person rows — ADD a membership
+            // (§4.18): 'Add group…' on person rows — ADD a membership
             // (from='' deletes nothing, INSERT OR IGNORE files them; every
-            // current group is kept); #184 shares it with the face menu
+            // current group is kept); shares it with the face menu
             onAddGroup={addPersonsToGroup}
             onError={setError}
             onOpenMerge={openMergeDialog}
             onMergeInto={openMergeInto}
-            // #135 (rule 34): face drags from the centre pane — merge
+            // (rule 34): face drags from the centre pane — merge
             // into the dropped person (validation + dialog in App)
             faceDragIds={faceDrag}
-            // v3.33: acceptance in the tree reads this ref at event time
+            // acceptance in the tree reads this ref at event time
             faceDragRef={faceDragRef}
             onDropFaces={onFacesDropped}
             onRenameSelection={renamePersons}
@@ -2913,11 +2903,11 @@ export default function App() {
 
         <main
           className={splitRow ? "center focus" : "center"}
-          // #174/§4.39: browsing Rolls — the centre holds its explicit
+          // §4.39: browsing Rolls — the centre holds its explicit
           // width (default = the left pane's); the right pane flexes
           style={rollsBrowse ? { width: rollCenterPx, flex: "none" } : undefined}
         >
-          {/* #163 (v3.64): browsing Rolls renders no centre toolbar at
+          {/* browsing Rolls renders no centre toolbar at
               all — no nav cluster (person stepping always lands in
               Person — it used to yank a rolls browser away), no seg
               (§4.9); the grid gets the pane's full height. #275 (rule
@@ -2925,7 +2915,7 @@ export default function App() {
               path, the mode's ‹ n/m › cluster, rotation, close/back —
               so no centre toolbar renders while one is open */}
           {!fullImageOpen && (mode !== "rolls" || imageId != null) ? (
-            // #331: the centre toolbar subtree (CenterToolbar.tsx)
+            // the centre toolbar subtree (CenterToolbar.tsx)
             <CenterToolbar
               mode={mode}
               branchImageCount={branchThumbs.images.length}
@@ -2936,12 +2926,12 @@ export default function App() {
               stepImage={stepImage}
               stepPerson={stepPerson}
               setClusterGroup={setClusterGroup}
-              // #382 (rule 54): the one-deep back — rendered only while
+              // (rule 54): the one-deep back — rendered only while
               // the saved view is live
               onBack={returnView != null ? centreBack : undefined}
             />
           ) : null}
-          {/* #100: the bar is the pane's real header — only the area below
+          {/* the bar is the pane's real header — only the area below
               it scrolls, so no section content can ever pass above it */}
           <div
             className="center-scroll"
@@ -2950,12 +2940,12 @@ export default function App() {
           >
           <div className={splitRow ? "center-focus" : undefined}>
             {splitRow ? (
-              // #55 (§4.19) — full-image focus mode: the annotated image
+              // §4.19 — full-image focus mode: the annotated image
               // takes the pane's full width, a film roll below shows only
               // this image's faces; the regular grid returns when the mode
               // ends (×/Esc, §4.15 selection move, explicit navigation)
               <div className="focus-pane">
-                {/* #275: the ONE full-image bar (focus surface) — the
+                {/* the ONE full-image bar (focus surface) — the
                     person stepper keeps its #76/#194 fallback rules;
                     the #123 dialog lives in stepPerson/close */}
                 <FullImageBar
@@ -2970,12 +2960,12 @@ export default function App() {
                   pos={splitStep.pos}
                   stepNoun="face"
                   onRotate={(d) => rotateImg(splitRow.id, d)}
-                  onExport={() => openExport(splitRow.id)} // #298
+                  onExport={() => openExport(splitRow.id)}
                   close={
                     <button
                       className="ghost dismiss"
                       onClick={() =>
-                        confirmContext(() => setSplitImageId(null)) // #123
+                        confirmContext(() => setSplitImageId(null))
                       }
                       title="close (Esc)"
                     >
@@ -2993,7 +2983,7 @@ export default function App() {
                     onToggle={rectToggle}
                     onFaceContextMenu={faceMenu}
                     onImageContextMenu={(e) => imageAreaMenu(e, splitRow.id)}
-                    rotation={splitRow.rotation} // #122
+                    rotation={splitRow.rotation}
                   />
                 </div>
                 <div
@@ -3002,11 +2992,11 @@ export default function App() {
                   onScroll={onSplitScroll}
                 >
                   <FaceGrid
-                    sections={splitSections} // #215: memoised per split image
+                    sections={splitSections} // memoised per split image
                     sel={sel}
-                    inFlight={inFlight} // #234 (rule 45)
+                    inFlight={inFlight} // (rule 45)
                     faceDropTarget={faceDropTarget}
-                    // #225/#373: the film roll windows too — in its OWN
+                    // the film roll windows too — in its OWN
                     // pane (an image with many persons' faces), off its
                     // own scroll clock and heights
                     win={splitWin}
@@ -3025,37 +3015,36 @@ export default function App() {
               faces={snap.faces}
               root={rollRoot}
               onRootChange={changeRollRoot}
-              // #174 (§4.39): the selected branch — a header click
+              // (§4.39): the selected branch — a header click
               // toggles AND selects; its direct images land in the
               // right-pane thumbnails
               selected={rollBranch}
               onSelect={handleRollBranch}
-              // #265: the open state — session state, survives the
+              // the open state — session state, survives the
               // grid round-trip that unmounts the pane
               openSet={rollOpenSet}
               onToggle={toggleRollBranch}
-              // #142: opening an image from the path filter is a full
+              // opening an image from the path filter is a full
               // view-context change — it runs through confirmContext
-              // (the direct-run seam; v27.0/#396 retired the #123
-              // drop-or-accept dialog with the staged preview)
+              // (the direct-run seam)
               onOpenImage={openThumb}
-              // #167 (§4.36): a not-yet-imported directory opens the
+              // (§4.36): a not-yet-imported directory opens the
               // import pane in the right pane — the path-filter route is
               // always a FRESH import (clear any branch-route initial).
-              // #282 (N2): hoisted out of the JSX — an inline arrow here
+              // (N2): hoisted out of the JSX — an inline arrow here
               // re-rendered the whole visible roll tree on every App
               // render (memo(RollsPane) never held)
               onImportDir={onImportDir}
-              // v12.4 (#280)/§4.36: header ⇩ / menu Re-import… route
+              // §4.36: header ⇩ / menu Re-import… route
               onReimport={reimportBranch}
-              // v12.4 (#280)/§4.39: the per-branch recursive-grid state
+              // §4.39: the per-branch recursive-grid state
               recursiveSet={rollRecursive}
               onToggleRecursive={toggleRollRecursive}
               onBranchMenu={branchMenu}
             />
           ) : mode === "rolls" && imageId != null && imgRow ? (
             <div className="image-detail">
-              {/* #275: the ONE full-image bar (Rolls detail surface) —
+              {/* the ONE full-image bar (Rolls detail surface) —
                   the film-roll image stepper (rule 46); the #123
                   dialog lives in stepImage */}
               <FullImageBar
@@ -3076,7 +3065,7 @@ export default function App() {
                 pos={imgStepIdx}
                 stepNoun="image"
                 onRotate={(d) => rotateImg(imgRow.id, d)}
-                onExport={() => openExport(imgRow.id)} // #298
+                onExport={() => openExport(imgRow.id)}
                 close={
                   <button className="secondary" onClick={() => setImageId(null)}>
                     ← rolls
@@ -3093,12 +3082,12 @@ export default function App() {
                   onToggle={rectToggle}
                   onFaceContextMenu={faceMenu}
                   onImageContextMenu={(e) => imageAreaMenu(e, imgRow.id)}
-                  rotation={imgRow.rotation} // #122
+                  rotation={imgRow.rotation}
                 />
               </div>
               <FaceGrid sections={sections} sel={sel} inFlight={inFlight}
                 faceDropTarget={faceDropTarget}
-                // #225: the image-detail grid windows like the rest
+                // the image-detail grid windows like the rest
                 win={win}
                 prefix={sectionPrefix}
                 onMeasure={handleMeasure}
@@ -3108,10 +3097,10 @@ export default function App() {
             <FaceGrid
               sections={sections}
               sel={sel}
-              inFlight={inFlight} // #234 (rule 45)
+              inFlight={inFlight} // (rule 45)
               faceDropTarget={faceDropTarget}
-              emptyHint={emptyHint} // #194: guidance instead of bare "nothing to show"
-              // #358: windowed on every centre surface — the
+              emptyHint={emptyHint} // guidance instead of bare "nothing to show"
+              // windowed on every centre surface — the
               // thousands-of-cards surfaces mount only the window
               win={win}
               prefix={sectionPrefix}
@@ -3136,7 +3125,7 @@ export default function App() {
           onKeyDown={(e) => dividerKey(e, "right")}
           onMouseDown={startDrag("right")}
           onDoubleClick={() => {
-            // #174/§4.39: while browsing Rolls the divider owns the
+            // §4.39: while browsing Rolls the divider owns the
             // CENTRE — double-click returns to the left-following default
             if (rollsBrowse) setRollCenter(null);
             else setPaneSizes((s) => ({ ...s, right: 290 }));
@@ -3149,21 +3138,21 @@ export default function App() {
         />
         <aside
           className="right"
-          // #174/§4.39: browsing Rolls — the right pane takes the rest
+          // §4.39: browsing Rolls — the right pane takes the rest
           style={rollsBrowse ? { flex: "1" } : { width: paneSizes.right }}
         >
-          {/* v21.1 (#357): the import pane occupies the right pane while
+          {/* the import pane occupies the right pane while
               OPEN — hidden (display:none, still mounted + polling) by a
               branch click; the chip reveals it again. × = the explicit
               unmount semantics (poll chain stops, facility gone) */}
           {importDir != null ? (
             <div className={importPaneHidden ? "import-pane-host hidden" : "import-pane-host"}>
-              {/* #167 (§4.36): the import pane takes the right pane while
+              {/* (§4.36): the import pane takes the right pane while
                   open; a successful run refreshes the snapshot (the new
                   faces show up in the rolls tree) */}
               <ImportPane
                 dir={importDir}
-                // v12.4 (#280): the branch routes pre-check Re-import
+                // the branch routes pre-check Re-import
                 // (initial resets with the pane — see onClose)
                 initial={importInitial ?? undefined}
                 onClose={() => {
@@ -3177,7 +3166,7 @@ export default function App() {
           ) : null}
           {(importDir == null || importPaneHidden) ? (
             <>
-              {/* v21.1 (#357): the reopen facility — a small chip above
+              {/* the reopen facility — a small chip above
                   the thumbnails re-reveals the mounted pane on the same
                   directory (log, scroll, options intact) */}
               {importDir != null && rollsBrowse ? (
@@ -3190,7 +3179,7 @@ export default function App() {
                 </button>
               ) : null}
               {mode === "rolls" && imageId == null ? (
-                // #174 (§4.39): browsing the hierarchy → the selected
+                // (§4.39): browsing the hierarchy → the selected
                 // branch's direct images (an OPEN image falls through to
                 // DetailPane — §4.37 person editing while the face work
                 // is on screen)
@@ -3198,7 +3187,7 @@ export default function App() {
                   branch={rollBranch}
                   images={branchThumbs.images}
                   hasSubBranches={branchThumbs.deeper}
-                  // v12.4 (#280)/§4.39: the branch's recursive-grid state
+                  // §4.39: the branch's recursive-grid state
                   recursive={rollRecursive.has(rollBranch)}
                   sel={imgSel.sel}
                   onClickImage={thumbClick}
@@ -3212,25 +3201,25 @@ export default function App() {
                   snapshot={snap}
                   onName={renameOrMerge}
                   onNote={paneNote}
-                  // #172/#173 (§4.38): the pane's ordered commit — pending
+                  // (§4.38): the pane's ordered commit — pending
                   // name (rename-merge + re-anchor), note, staged group ops
                   onUpdate={updatePerson}
                   onRemovePerson={paneRemovePerson}
-                  // v13.0 (#287): the anchored Merge Similar route — the
+                  // the anchored Merge Similar route — the
                   // §4.28 triage scoped to the pane's person
                   onMergeSimilar={openMergeSimilar}
-                  // #145: the detail-pane avatar opens the primary face's full
+                  // the detail-pane avatar opens the primary face's full
                   // image in focus mode — the same confirmContext path as the
                   // card double-click / "Open full image" menu entries
                   onOpenPrimary={paneOpenPrimary}
-                  // v14.0 (#288): the reference images are interactive — the
+                  // the reference images are interactive — the
                   // context menu routes plus the double-click's Select
                   onSelectRefcrop={paneSelectRefcrop}
                   onOpenRefcropImage={paneOpenRefcropImage}
                   onOpenRefcropRoll={paneOpenRefcropRoll}
                   onOpenRefcropRollPath={paneOpenRefcropRollPath}
                   onRemoveRefcrop={paneRemoveRefcrop}
-                  // #382 (rule 54): the pane's Open-faces route — the
+                  // (rule 54): the pane's Open-faces route — the
                   // centre toolbar's ← back restores the saved view
                   onOpenFaces={paneOpenFaces}
                   facesOpen={
@@ -3245,16 +3234,16 @@ export default function App() {
 
       <RuleBar
         count={sel.size}
-        verdictInFlight={barInFlight} // #234 (rule 45)
+        verdictInFlight={barInFlight} // (rule 45)
         onAssign={() => openEdit("selection")}
         onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}
-        onDelete={() => doDelete([...selRef.current])} // §4.58 (#397)
-        onRevert={() => doRevert([...selRef.current])} // §4.59 (#399)
+        onDelete={() => doDelete([...selRef.current])} // §4.58
+        onRevert={() => doRevert([...selRef.current])} // §4.59
         onClear={() => changeSel(new Set())}
       />
 
-      {/* #331: the dialog host subtree (DialogHost.tsx) — the merge
+      {/* the dialog host subtree (DialogHost.tsx) — the merge
           cluster, the Edit dialog, the chrome/guard dialogs, the context
           menu and the toasts; props are the existing values/callbacks,
           relocated; no behaviour change */}
@@ -3294,7 +3283,7 @@ export default function App() {
         addPersonsToGroup={addPersonsToGroup}
         commitEdit={commitEdit}
         doReject={doReject}
-        doDelete={doDelete} // §4.58 (#397/#411): the Edit dialog's Delete
+        doDelete={doDelete} // §4.58: the Edit dialog's Delete
         mutate={mutate}
         refresh={refresh}
         closeMenu={closeMenu}

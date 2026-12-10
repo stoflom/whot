@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #283 (N8) — the memo(SectionView) comparator, unit-tested at the
+// (N8) — the memo(SectionView) comparator, unit-tested at the
 // component level: identical props (same section object, same handler
 // identities, same signatures) ⇒ equal (the section re-renders nothing),
 // and each field alone — a fresh section object, a churned handler
 // identity, a moved signature — forces the re-render. This is the
-// #98/#222/#282 rule: a verdict delta keeps every handler identity, so
+// rule: a verdict delta keeps every handler identity, so
 // an untouched section's compare must hold across it.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
@@ -70,7 +70,7 @@ describe("sectionPropsEqual (#283 N8 — the SectionView memo comparator)", () =
   });
 
   it("a verdict delta that keeps handler identities and this section's data compares equal", () => {
-    // #222/#282: the delta rebuilds the id maps (new Map identity) only
+    // the delta rebuilds the id maps (new Map identity) only
     // when their arrays moved — and untouched persons/sections keep
     // their object identities; a fresh equivalent map must NOT be
     // treated as equal, while the section that did not change is.

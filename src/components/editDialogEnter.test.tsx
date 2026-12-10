@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #398 (v27.0, §4.24) — the edit dialog's {Enter} is ACCEPT-BUT-STAY-
+// (v27.0, §4.24) — the edit dialog's {Enter} is ACCEPT-BUT-STAY-
 // OPEN: a field's Enter commits exactly like the Accept button but
 // keeps the dialog mounted and re-bases the prefills on the committed
 // state (the power-user loop — commit the current card/scope, keep
@@ -58,7 +58,7 @@ const renderDialog = (
 const nameInput = (): HTMLInputElement =>
   document.querySelectorAll(".edit-dialog label input")[0] as HTMLInputElement;
 
-// §4.61 (#412): the Accept button is icon-only (✓), tooltip-named
+// §4.61: the Accept button is icon-only (✓), tooltip-named
 const acceptBtn = (): HTMLElement =>
   [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
     (x) =>
@@ -103,9 +103,9 @@ describe("Edit dialog: {Enter} = Accept but stay open (#398, §4.24)", () => {
   });
 
   it("a stay commit re-bases the fields on the refreshed prefills", () => {
-    // the app re-bases edit.prefills after the commit lands (#398's
+    // the app re-bases edit.prefills after the commit lands ('s
     // rebase tick) — with the touched flags reset by the stay commit,
-    // the dialog's #197 re-base flows the committed values into every
+    // the dialog's re-base flows the committed values into every
     // field: the next Enter edits from the fresh state
     const onDone = vi.fn();
     const view = renderDialog(onDone, { selection: prefill({ name: "Alice" }) });

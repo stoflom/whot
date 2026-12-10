@@ -8,7 +8,7 @@ import SuggestInput, { type SuggestOption } from "./SuggestInput";
 
 export type { SuggestOption };
 
-// #97 (§4.21) — group-path inputs suggest the existing group paths, same
+// §4.21 — group-path inputs suggest the existing group paths, same
 // dropdown UX as the name typeahead. The `ungrouped` entry is display-only
 // (label) and inserts "" — which the backend turns into the person's
 // status seat (§4.35); the five reserved segments are rejected by the
@@ -39,15 +39,15 @@ interface Props {
   onSubmit?: () => void;
   /** Escape with the dropdown closed (e.g. GroupDialog cancel) */
   onEscape?: () => void;
-  /** focus left the widget — the parent's blur-commit (#97) */
+  /** focus left the widget — the parent's blur-commit */
   onLeave?: () => void;
-  /** #307: the inner <input> element (the dialog's live-DOM commit) */
+  /** the inner <input> element (the dialog's live-DOM commit) */
   inputRef?: (el: HTMLInputElement | null) => void;
   className?: string;
   placeholder?: string;
   title?: string;
   autoFocus?: boolean;
-  /** #67: group paths are structural — the default selects them whole;
+  /** group paths are structural — the default selects them whole;
       #92 append prefills (`<path>|`) pass select="none" + caretEnd */
   select?: "auto" | "all" | "none";
   caretEnd?: boolean;

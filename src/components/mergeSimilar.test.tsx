@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// v13.0 (#287) — the anchored Merge Similar route (the person detail
+// the anchored Merge Similar route (the person detail
 // panel): the same §4.28 triage dialog scoped to ONE person (only its
 // cluster is listed, titled `Similar to "name"`, the empty state names
 // the person) and the pane's trigger button (always rendered; disabled
-// — not hidden — for RejectedN/UnknownN system persons, v13.1/#289,
-// with a why-tooltip; v13.1/#289 also pins the pane's action buttons
+// not hidden — for RejectedN/UnknownN system persons, with
+// a why-tooltip; the suite also pins the pane's action buttons
 // to icon + text: ✓ Update person, ✕ Remove person, ⧉ Merge similar).
 // Run: npm test (vitest run; jsdom pragma).
 // @vitest-environment jsdom

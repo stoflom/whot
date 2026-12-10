@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { facePreview, imagePreview, imageThumb } from "./api";
 import { LruCache, revokeUrlAfterGrace } from "./lruCache";
-export { imagePreview, facePreview }; // #122: useRotatedImage callers pass their loader
+export { imagePreview, facePreview }; // useRotatedImage callers pass their loader
 
 function useCached(loader: (id: number) => Promise<string | null>, id: number | null) {
   const [url, setUrl] = useState<string | null>(null);
@@ -26,17 +26,17 @@ function useCached(loader: (id: number) => Promise<string | null>, id: number | 
 }
 
 // id may be null (no primary face yet) — the hook is called unconditionally
-// to keep the hook count stable between renders (F4)
+// to keep the hook count stable between renders
 
 export const useFaceImage = (id: number | null) => useCached(facePreview, id);
 export const useImageThumbImg = (id: number) => useCached(imageThumb, id);
 
-// #122 — display rotation is server state (faces.rotation /
+// display rotation is server state (faces.rotation /
 // images.rotation, 0/90/180/270 CW). The renderer applies it by rotating
 // the loaded preview pixels once (canvas), memoised per (id, rotation) —
 // switching views never re-encodes.
 //
-// #221 (F-H1): the cache holds Blob URLs (canvas.toBlob →
+// (F-H1): the cache holds Blob URLs (canvas.toBlob →
 // URL.createObjectURL), not base64 data URLs — a rotated full-size photo
 // costs its compressed bytes, not ≈4/3 × as a JS string — and the LRU
 // cap bounds the session: evicted entries revoke their Blob URL (the
@@ -46,7 +46,7 @@ export const useImageThumbImg = (id: number) => useCached(imageThumb, id);
 export const ROTATED_CACHE_CAP = 24;
 export const rotatedCache = new LruCache<string, string>(
   ROTATED_CACHE_CAP,
-  // #283 (N7): revoke after the grace, like the api.ts caches
+  // (N7): revoke after the grace, like the api.ts caches
   (_key, url) => revokeUrlAfterGrace(url)
 );
 

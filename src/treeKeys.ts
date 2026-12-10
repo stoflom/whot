@@ -1,14 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #333 — the ONE APG roving-tabindex tree-key handler. #255 put the
+// the ONE APG roving-tabindex tree-key handler. put the
 // pattern on the person tree's rows/branches, the Rolls pane's branch
 // headers and the pane dividers; two near-identical implementations
 // (PersonTree's treeItemKey, RollsPane's branchKey) risked drifting
 // apart — this shared form is exactly both contracts:
-//   Enter/Space activate · Up/Down rove focus among the visible items
-//   (DOM order == display order) · Right expands a collapsed branch ·
-//   Left collapses an expanded one, otherwise climbs to the parent.
+// Enter/Space activate · Up/Down rove focus among the visible items
+// (DOM order == display order) · Right expands a collapsed branch ·
+// Left collapses an expanded one, otherwise climbs to the parent.
 // The focused element is found by a CSS selector + attribute pair, so
 // each host passes its own (the pane dividers keep their own handler).
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -34,9 +34,9 @@ export interface RovingKeys {
   parentKey: string | null;
 }
 
-// #365 (gui-design v23.0, rule 31) — the MODEL-DRIVEN roving walk. The
+// gui-design rule 31 — the MODEL-DRIVEN roving walk. The
 // person tree is windowed: the DOM only carries the mounted window, so
-// arrows can no longer walk the DOM list. This variant walks the
+// arrows cannot walk the DOM list. This variant walks the
 // flattened visible-row list (the model — treeWindow.ts) and reports the
 // target key; the host applies window-then-focus (mount the window
 // around the target, then scroll + focus it). The DOM-based

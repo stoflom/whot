@@ -1,8 +1,8 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #358 — the bounded-window centre-grid rule (gui-design rule 31,
-// v22.0): the grid mounts only the sections in and just beyond the
+// the bounded-window centre-grid rule (gui-design rule 31,
+//): the grid mounts only the sections in and just beyond the
 // viewport; estimated heights keep the scroll geometry cheap.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
@@ -95,7 +95,7 @@ describe("windowForScroll (#358)", () => {
       expect(win.end).toBeLessThanOrEqual(sections.length);
       expect(win.start).toBeGreaterThanOrEqual(0);
       // the window must cover the region [scrollTop, scrollTop + viewportH]
-      // — the user never sees an unmounted region in the middle
+      // the user never sees an unmounted region in the middle
       expect(prefix[win.start]).toBeLessThanOrEqual(scrollTop + 1);
       expect(prefix[win.end]).toBeGreaterThanOrEqual(scrollTop + viewportH - 1);
     }
@@ -251,7 +251,7 @@ describe("windowForTarget at board scale (#364 — the reveal rule)", () => {
   });
 });
 
-// #376 (gui-design v23.4) — window-math polish: the anchor search is a
+// window-math polish: the anchor search is a
 // binary search over the (sorted) prefix, the hosts pass their memoised
 // prefix instead of rebuilding it per tick, the target window covers the
 // viewport (no blank space below a revealed target), and the gap lives
@@ -383,7 +383,7 @@ describe("windowForTarget viewport coverage (#376)", () => {
     expect(prefix[win.end]).toBeGreaterThanOrEqual(
       prefix[40] + viewportH + WINDOW_PREFETCH_PX - 1
     );
-    // …strictly more coverage than the old target±margin window
+    // …strictly more coverage than the plain target±margin window
     const old = windowForTarget(40, 100);
     expect(win.end - win.start).toBeGreaterThan(old.end - old.start);
   });
@@ -408,7 +408,7 @@ describe("revealHoldAligned (#370)", () => {
 
   it("rejects an offset beyond the tolerance", () => {
     expect(revealHoldAligned(REVEAL_HOLD_TOL_PX + 1, 1000, 5000)).toBe(false);
-    expect(revealHoldAligned(-1530, 765175, 850000)).toBe(false); // the #370 shift
+    expect(revealHoldAligned(-1530, 765175, 850000)).toBe(false); // the shift
   });
 
   it("counts the #352 bottom clamp as aligned", () => {
@@ -465,8 +465,8 @@ describe("revealHoldOutcome (#370)", () => {
     ).toBe("release");
   });
 
-  // #377 — the cap is checked FIRST: a target that exists but never
-  // mounts must not re-arm forever (the pre-#377 order returned
+  // the cap is checked FIRST: a target that exists but never
+  // mounts must not re-arm forever (the pre- order returned
   // "remount" before the cap ever ran)
   it("releases an unmounted-but-existing target at the cap (#377)", () => {
     expect(

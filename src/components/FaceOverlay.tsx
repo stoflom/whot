@@ -10,14 +10,14 @@ import { displayDims, rotatedRect } from "../rotation";
 // (design §4.11): percentage-scaled from the canonical images.width/height
 // space, status-coloured, click toggles selection. The card ↔ rect hover
 // highlight is synced imperatively via data-sync-hover (App's delegated
-// mousemove listener, #98) — no hover props, no re-render.
+// mousemove listener) — no hover props, no re-render.
 
 interface Props {
   imageId: number;
-  /** canonical coordinate space (images.width / images.height, schema #18) */
+  /** canonical coordinate space (images.width / images.height, schema) */
   width: number;
   height: number;
-  /** every face of the open image (#389, v26.0 §4.11: no status filter
+  /** every face of the open image (§4.11: no status filter
       hides a face — the rectangles draw them all, status-coloured) */
   faces: Face[];
   sel: Set<number>;
@@ -27,7 +27,7 @@ interface Props {
       menu entries don't work in Tauri (#32/#33) */
   onFaceContextMenu?: (id: number, e: ReactMouseEvent) => void;
   onImageContextMenu?: (e: ReactMouseEvent) => void;
-  /** #122: the image's stored display rotation (CW) — the preview is
+  /** the image's stored display rotation (CW) — the preview is
       rotated and every rectangle is mapped into display space */
   rotation?: number;
 }
@@ -43,9 +43,9 @@ function FaceOverlay({
   onImageContextMenu,
   rotation = 0,
 }: Props) {
-  // #122: the pixels are rotated once (memoised hook); the rectangles
+  // the pixels are rotated once (memoised hook); the rectangles
   // are positioned in DISPLAY space (the rotated frame) — same math the
-  // #118 importer uses for harvested boxes
+  // importer uses for harvested boxes
   const url = useRotatedImage(imagePreview, imageId, rotation);
   if (!url) return <span className="dim">no preview</span>;
   const { w: dw, h: dh } = displayDims(width, height, rotation);
@@ -60,7 +60,7 @@ function FaceOverlay({
           <button
             key={f.id}
             type="button"
-            data-overlay-face={f.id}         // #98: sync-hover target
+            data-overlay-face={f.id}         // sync-hover target
             className={`face-rect status-${f.link_status}${sel.has(f.id) ? " selected" : ""}`}
             style={{
               left: `${(r.x / dw) * 100}%`,
@@ -83,7 +83,7 @@ function FaceOverlay({
   );
 }
 
-// #228 (F-L1): memoised — the callers hand it memoised `faces` arrays
+// (F-L1): memoised — the callers hand it memoised `faces` arrays
 // and stable handlers, so an unrelated App re-render (selection aside,
 // which legitimately re-colours the rects) skips the whole overlay
 export default memo(FaceOverlay);

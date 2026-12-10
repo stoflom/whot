@@ -1,19 +1,17 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (gui-design v3.94) — the centre-pane section derivations are
+// §4.44 — the centre-pane section derivations are
 // pure; this suite pins the grouping rules the grid runs on:
-//   §4.24  the image detail / focus film roll (by person, EVERY face)
-//   §4.30  the review grouping (importer person, UnknownN first, always
-//          the pending set — #389)
-//   §4.9   the person view in both cluster-group modes (all of the
-//          person's faces; the Rejected section always renders)
-//   §4.35  the rejected section + the system person's empty rule default
-// #389 (v26.0, §4.10): the status filter is TREE-LOCAL — no derivation
-// here takes a filter any more; the cases that pinned the global
-// filter's variants are retired or re-pinned to the new contract.
-// v27.0 (#396): the staged (§4.24) description preview is GONE — the
-// Description regroup reads the COMMITTED descriptions only.
+// §4.24 the image detail / focus film roll (by person, EVERY face)
+// §4.30 the review grouping (importer person, UnknownN first, always
+// the pending set)
+// §4.9 the person view in both cluster-group modes (all of the
+// person's faces; the Rejected section always renders)
+// §4.35 the rejected section + the system person's empty rule default
+// §4.10: the status filter is TREE-LOCAL — no derivation here takes
+// a filter. The Description regroup (§4.24) reads the COMMITTED
+// descriptions only.
 import { describe, expect, it } from "vitest";
 import { buildSections, personFaceList, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
@@ -147,7 +145,7 @@ describe("sectionsForImage (image detail, §4.24)", () => {
         face({ image: 9, person: 2, status: "rejected" }),
       ],
     );
-    // #389 (v26.0 §4.10): no status filter — every face lists, Bert's
+    // (§4.10): no status filter — every face lists, Bert's
     // rejected face included
     const all = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9);
     expect(all.map((x) => x.title)).toEqual(["Anna", "Bert"]);
@@ -338,9 +336,8 @@ describe("person view — accuracy mode (§4.9)", () => {
     const clusters: AppearanceGroup[] = [
       { description: "", clusters: [[{ face_id: 11, sim: 0.9 }]] },
     ];
-    // #389 (v26.0 §4.9): no filter variant any more — every build
-    // appends the Rejected section last; the tree's filter prunes the
-    // tree, nothing here
+    // (§4.9): every build appends the Rejected section last; the
+    // tree's filter prunes the tree, nothing here
     const out = build({
       mode: "person",
       personId: 1,
@@ -383,7 +380,7 @@ describe("person view — description mode (§4.9)", () => {
       ["beard|glasses", [13]],
       ["(no description)", [12]],
     ]);
-    // rule defaults carry the person + their real group path (#153)
+    // rule defaults carry the person + their real group path
     expect(out[0].ruleDefaultName).toBe("Anna");
     expect(out[0].ruleDefaultGroup).toBe("Friends");
   });
@@ -413,7 +410,7 @@ describe("person view — description mode (§4.9)", () => {
   });
 });
 
-// ---------------------------------------------------------------- #222
+// ----------------------------------------------------------------
 
 describe("sectionsPersonKey (#222 F-H3)", () => {
   it("review mode never keys on the anchor — a verdict advance changes no section input", () => {

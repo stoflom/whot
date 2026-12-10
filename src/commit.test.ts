@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #259 — the commit engine's pure core (commit.ts), co-tested like
-// stage.ts / reviewFlow.ts: the #77 op routing (what one field stage
+// the commit engine's pure core (commit.ts), co-tested like
+// stage.ts / reviewFlow.ts: the op routing (what one field stage
 // becomes, in call order — including the batch grouping: one distinct
 // owner per group-only stage, one value per description command), the
-// direct-commit plan (v27.0/#396 — the claimed flag + the accept
+// direct-commit plan (the claimed flag + the accept
 // scope), the group-op owners, and the accept routing / advance scope.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";

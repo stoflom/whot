@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #246 — the person fetches in App (personFaceClusters / getRefcrops)
+// the person fetches in App (personFaceClusters / getRefcrops)
 // must not let a LATE fetch land: the cleanup revokes the in-flight
 // promise, so person A's clusters can never render in person B's view.
 // The effect shape here mirrors App.tsx's two guarded effects verbatim
@@ -26,12 +26,12 @@ const fetchClusters = vi.fn(
     })
 );
 
-/** App-shape fixture: the guarded fetch effect (App.tsx #246). */
+/** App-shape fixture: the guarded fetch effect (App.tsx). */
 function usePersonShaped(personId: number | null) {
   const [clusters, setClusters] = useState<number | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
-    let live = true;                   // #246: the fetch dies with the deps
+    let live = true;                   // the fetch dies with the deps
     if (personId == null) {
       setClusters(null);
       return;

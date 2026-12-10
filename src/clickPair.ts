@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (gui-design v3.94, #206 stage 2) — the click-pair guard as a
-// hook, with its decision rule pure (co-tested). 
+// §4.44 (gui-design stage 2) — the click-pair guard as a
+// hook, with its decision rule pure (co-tested).
 
 import { useEffect } from "react";
 
-// #191 — WebKitGTK quirk (the engine Tauri ships): a right-click on
+// WebKitGTK quirk (the engine Tauri ships): a right-click on
 // ANY element is followed by a spurious LEFT `click` (button=0, no
 // modifiers) on that same element — at the SAME pixel — after the
 // `contextmenu`. The click is queued behind the contextmenu's
@@ -42,7 +42,7 @@ export interface PairClick {
   clientY: number;
 }
 
-/** the #191 decision, pure: swallow THIS click as the spurious pair's
+/** the decision, pure: swallow THIS click as the spurious pair's
     member? (The caller performs the swallowing and clears the record.) */
 export function isSpuriousPair(
   guard: ClickPairRecord | null,
@@ -65,7 +65,7 @@ export function isSpuriousPair(
   return sameElement && sameSpot;
 }
 
-/** the document-capture wiring (see #191 above) — keep it ONE effect for
+/** the document-capture wiring (see above) — keep it ONE effect for
     the whole app: React 19 delegates at the root container, so capture
     at the document wins over every React handler. */
 export function useClickPairGuard(): void {

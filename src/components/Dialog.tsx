@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #326 — the ONE dialog chrome: every modal overlay renders through
+// the ONE dialog chrome: every modal overlay renders through
 // this wrapper so assistive tech sees a real dialog (role="dialog",
 // aria-modal, aria-label from the title) instead of an unnamed div.
 // While open it moves the initial focus inside, keeps Tab inside (the
 // trap), and restores the previously focused element on close.
 //
-// It also carries the #138 overlay registration (useOwnsKeyboard) —
+// It also carries the overlay registration (useOwnsKeyboard) —
 // the wrapper IS the open lifetime of the dialog, so a dialog can no
 // longer forget to register.
 import {
@@ -46,7 +46,7 @@ export default function Dialog({
   children,
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useOwnsKeyboard(); // #138 — an open dialog owns the keyboard
+  useOwnsKeyboard(); // an open dialog owns the keyboard
   useEffect(() => {
     if (modeless) return;
     const el = ref.current;

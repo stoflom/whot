@@ -8,7 +8,7 @@ import { realGroups } from "../groupList";
 import { isRejectedBin } from "../personNames";
 import Dialog from "./Dialog";
 
-// Shared merge confirmation (#88, gui-design §4.28). All three entry
+// Shared merge confirmation (gui-design §4.28). All three entry
 // points feed it — context menu, drag-and-drop (target pre-filled) and
 // the Merge Similar Persons review dialog. Merging is destructive (no
 // undo), so a confirmation that spells out exactly what happens is
@@ -16,7 +16,7 @@ import Dialog from "./Dialog";
 
 const UNKNOWN_RE = /^unknown/i;
 
-/** #405 (§4.60): the merge-target candidates. `UnknownN` clusters and
+/** (§4.60): the merge-target candidates. `UnknownN` clusters and
     the reject-bin family are excluded (§4.28/§4.35/#266), and so are
     soft-deleted persons — they are out of sight everywhere else, so
     offering one here would resurrect it by accident. Pure so the rule
@@ -42,9 +42,9 @@ interface Props {
 
 export default function MergeIntoDialog({ sources, defaultTarget, persons, onConfirm, onCancel }: Props) {
 
-  // #266/§4.28: the reject-bin persons are refused as merge targets in
+  // §4.28: the reject-bin persons are refused as merge targets in
   // the backend too (validate_person_name reserves the family) — the
-  // dialog mirrors that so the typeahead never offers them. #405: a
+  // dialog mirrors that so the typeahead never offers them. a
   // soft-deleted person is no candidate either (§4.60).
   const candidates = useMemo(() => mergeCandidates(persons), [persons]);
   const [name, setName] = useState(defaultTarget?.name ?? "");
@@ -52,7 +52,7 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
     if (defaultTarget) setName(defaultTarget.name);
   }, [defaultTarget]);
 
-  // exact spelling first, then case-insensitive (#87 v4.0 convention) —
+  // exact spelling first, then case-insensitive (v4.0 convention) —
   // the confirmed target must be an EXISTING person: merging into a new
   // name is a rename, which "Rename selection to…" does instead
   // Esc cancels — the topmost dialog owns Esc (stacked review dialog
@@ -66,9 +66,9 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
   }, [onCancel]);
 
   const trimmed = name.trim();
-  // #228 (F-L5): the target lookup is indexed once per candidates change
-  // — the old double linear scan re-allocated a `.toLowerCase()` string
-  // per person per keystroke
+  // the target lookup is indexed once per candidates change
+  // (the double linear scan would re-allocate a `.toLowerCase()` string
+  // per person per keystroke)
   const { byName, byLowerName } = useMemo(
     () => ({
       byName: new Map(candidates.map((p) => [p.name, p])),
@@ -105,7 +105,7 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
               line stays reference-free (§4.43) */}
           No undo — faces themselves are never deleted.
         </p>
-        {/* #196 (§4.28): the chips are selectable — clicking one
+        {/* (§4.28): the chips are selectable — clicking one
             prefills the target input (the same name resolution as the
             typeahead); the resolved target's chip is selected and
             leaves the moving set */}
@@ -115,7 +115,7 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
               type="button"
               className={`ev-chip${p.id === target?.id ? " merge-chip-picked" : ""}`}
               key={p.id}
-              // #233 (§4.35 display rule): the hint lists the person's
+              // (§4.35 display rule): the hint lists the person's
               // REAL groups — a status seat is never a real group
               title={`${realGroups(p.groups).join(", ") || "(no group)"} — ${p.counts.total} face(s)`}
               onClick={() => setName(p.name)}

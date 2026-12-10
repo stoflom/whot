@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #156 (gui-design §4.16 multi-group placement). Run: npm test (vitest run)
+// (gui-design §4.16 multi-group placement). Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Person } from "./api";
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";

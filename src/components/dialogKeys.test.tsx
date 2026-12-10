@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #248 — the three dialogs that own the keyboard (useOwnsKeyboard) must
+// the three dialogs that own the keyboard (useOwnsKeyboard) must
 // each install their own window-level Escape listener: App's Esc stack
 // bails out while ANY overlay owns the keyboard, so a dialog without its
 // own listener makes Esc dead the moment focus leaves the inputs.
 // ConfirmDialog / FaceMergeDialog / MergeIntoDialog already follow the
 // idiom; this pins the three that were missing it, plus the SuggestInput
-// combobox ARIA wiring that came with the same sweep. #279 adds the
+// combobox ARIA wiring that came with the same sweep. adds the
 // HelpDialog (the ? shortcuts screen) to the same idiom and pins the
 // settings popover's viewer fields.
 // Run: npm test (vitest run; jsdom pragma — a mounted component with
@@ -65,7 +65,7 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  // #279 — the ? help screen owns Esc the same way, offers a visible
+  // the ? help screen owns Esc the same way, offers a visible
   // close button (a list-only dialog has no fields to blur) and carries
   // the shortcuts the popover dropped
   it("HelpDialog: Esc closes, Close button closes, the shortcut list is present", () => {
@@ -82,7 +82,7 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  // #279 — the #273 system viewers are shown/edited like the other
+  // the system viewers are shown/edited like the other
   // settings, empty = system default; values survive the save round-trip
   it("SettingsPopover: viewer fields render, edit and save (empty stays empty)", () => {
     const onLoad = () => {};

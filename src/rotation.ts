@@ -1,16 +1,16 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #122 (gui-design rule 32) — display-rotation math, shared by the
-// renderer and the #118 import box transform:
+// gui-design rule 32 — display-rotation math, shared by the
+// renderer and the import box transform:
 //
-//   decode space: the stored pixel space of the file (images.width ×
-//   images.height — the canonical coordinate space for rectangles).
-//   display space: what the user sees after the stored CW rotation
-//   (0/90/180/270). For 90/270 the display dimensions are swapped.
+// decode space: the stored pixel space of the file (images.width ×
+// images.height — the canonical coordinate space for rectangles).
+// display space: what the user sees after the stored CW rotation
+// (0/90/180/270). For 90/270 the display dimensions are swapped.
 //
 // A face rectangle stored in decode space maps to display space exactly
-// as the #118 importer maps harvested boxes: orientation 6 (90 CW):
+// as the importer maps harvested boxes: orientation 6 (90 CW):
 // (x, y, w, h) -> (H - y - h, x, h, w); orientation 8 (270 CW):
 // (y, W - x - w, h, w).
 

@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #411 (v27.3, §4.58) — the Delete action is reachable from EVERY face
+// (v27.3, §4.58) — the Delete action is reachable from EVERY face
 // surface: the face card's action row (the §4.14 effective scope — the
 // scope wiring itself lives in App and is pinned there), the cluster
 // header (the whole group, ✓/✕ parity) and the Edit dialog (its
 // current scope); the face context menu's Delete is pinned in
-// menus.test.ts (#397) and the live wiring in the gui-mock suite (C85).
-// This suite pins the three component-level surfaces + the #411 Reject
+// menus.test.ts and the live wiring in the gui-mock suite (C85).
+// This suite pins the three component-level surfaces + the Reject
 // wording rule: Reject rejects the LINK to the person (the faces move
 // onto rejected cluster persons, recoverable) — never "the face".
 // Run: npm test (vitest run; jsdom pragma — mounted components)
@@ -76,7 +76,7 @@ describe("face card Delete (#411, §4.58)", () => {
         <FaceCard {...cardProps(f, { onDelete: (id) => calls.push(id) })} />
       );
       const del = [...container.querySelectorAll(".face-actions button")].find(
-        (b) => b.textContent === "🗑" // §4.61 (#412): icon-only Delete
+        (b) => b.textContent === "🗑" // §4.61: icon-only Delete
       ) as HTMLButtonElement;
       expect(del, `no Delete button for a ${status} card`).toBeTruthy();
       fireEvent.click(del);
@@ -92,7 +92,7 @@ describe("face card Delete (#411, §4.58)", () => {
     expect(del.title).toMatch(/permanently discards/);
     expect(rej.title).toMatch(/link to the person/);
     expect(rej.title).toMatch(/recoverable/);
-    // #411: the Reject tooltip must not read as "the face is rejected"
+    // the Reject tooltip must not read as "the face is rejected"
     expect(rej.title).not.toMatch(/^Reject face/);
   });
 });
@@ -142,7 +142,7 @@ describe("cluster header Delete (#411, §4.58)", () => {
       <FaceGrid {...gridProps(section, { onDeleteGroup: (ids) => calls.push(ids) })} />
     );
     const del = [...container.querySelectorAll(".face-section-header button")].find(
-      (b) => b.textContent === "🗑" // §4.61 (#412): icon-only Delete
+      (b) => b.textContent === "🗑" // §4.61: icon-only Delete
     ) as HTMLButtonElement;
     expect(del, "no Delete button on the cluster header").toBeTruthy();
     fireEvent.click(del!);
@@ -182,7 +182,7 @@ describe("Edit dialog Delete (#411, §4.58)", () => {
       />
     );
 
-  // §4.61 (#412): icon-only action buttons — glyph OR tooltip name
+  // §4.61: icon-only action buttons — glyph OR tooltip name
   const actionBtn = (label: string): HTMLElement => {
     const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(
       (x) =>

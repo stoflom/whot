@@ -20,7 +20,7 @@ export interface Section {
   faceIds: number[];
   ruleDefaultName?: string;
   ruleDefaultGroup?: string;
-  /** #101: the heading's description label (the appearance) — the title
+  /** the heading's description label (the appearance) — the title
       itself stays derived from the clustering selector (F6) */
   description?: string;
 }
@@ -33,32 +33,32 @@ interface GridShared {
   persons: Map<number, Person>;
   primaryFaceId: number | null;
   onOpen: (id: number) => void;
-  /** right-click menu on face tiles (#32) */
+  /** right-click menu on face tiles */
   onContextMenu: (id: number, e: ReactMouseEvent) => void;
   onToggle: (id: number) => void;
-  /** #69: plain click — select just this card and drop the range anchor */
+  /** plain click — select just this card and drop the range anchor */
   onSelectOne: (id: number) => void;
-  /** #69: shift-click — select the range anchor…clicked card */
+  /** shift-click — select the range anchor…clicked card */
   onRangeSelect: (id: number) => void;
   onToggleMany: (ids: number[], on: boolean) => void;
   onPrimary: (id: number) => void;
   onRefcrop: (id: number) => void;
   onReject: (id: number) => void;
-  /** §4.58 (#397/#411): the card's Delete — the PERMANENT discard under
+  /** §4.58: the card's Delete — the PERMANENT discard under
       the §4.14 effective scope (App wires the scope) */
   onDelete: (id: number) => void;
-  /** #177 (§4.42): ✓ — accept a card as-is (bar semantics, §4.14 scope) */
+  /** (§4.42): ✓ — accept a card as-is (bar semantics, §4.14 scope) */
   onAccept: (id: number) => void;
-  /** #177 (§4.42): ✓/✕ on the cluster header — the whole group */
+  /** (§4.42): ✓/✕ on the cluster header — the whole group */
   onAcceptGroup: (ids: number[]) => void;
   onRejectGroup: (ids: number[]) => void;
-  /** §4.58 (#397/#411): the cluster header's Delete — the whole group's
+  /** §4.58: the cluster header's Delete — the whole group's
       permanent discard (§4.42 parity: all the section's faceIds) */
   onDeleteGroup: (ids: number[]) => void;
-  /** #101 (§4.24): the grid's only editable surface — the Edit dialog */
+  /** (§4.24): the grid's only editable surface — the Edit dialog */
   onEditCard: (id: number) => void;
   onEditGroup: (ids: number[]) => void;
-  /** #135/#136 (rule 34): face drag & drop — stable handler identities, */
+  /** (rule 34): face drag & drop — stable handler identities, */
   onFaceDragStart: (id: number, e: import("react").DragEvent) => void;
   onFaceDragEnd: () => void;
   onFaceDragOver: (id: number, e: import("react").DragEvent) => void;
@@ -69,50 +69,50 @@ interface GridShared {
 interface GridProps extends GridShared {
   sections: Section[];
   sel: Set<number>;
-  /** #234 (rule 45): the faces whose verdict is in flight — the acted
+  /** (rule 45): the faces whose verdict is in flight — the acted
       cards' ✓/✕ and the cluster headers' ✓/✕ dim while their verdict
       is pending. A stable identity (App's INFLIGHT_EMPTY) while no
       verdict is pending, so nothing churns in the idle state */
   inFlight: Set<number>;
-  /** #136: the card a face drag currently hovers (null = none) */
+  /** the card a face drag currently hovers (null = none) */
   faceDropTarget: number | null;
-  /** #194 (§4.41): the empty-state guidance — replaces the bare
+  /** (§4.41): the empty-state guidance — replaces the bare
       "nothing to show" when provided (App computes it for the person
       context only; grid-level, so it never reaches a section) */
   emptyHint?: string;
-  /** #214/#358: the bounded window — when set, only the sections in
+  /** the bounded window — when set, only the sections in
       [win.start, win.end) render (gridMount.ts, gui-design
       rule 31); unset renders everything (nothing may mount a full
       list in review mode — the window is the App-owned geometry) */
   win?: GridWindow;
-  /** #358: the App-owned prefix sums — (measured ?? estimated) section
+  /** the App-owned prefix sums — (measured ?? estimated) section
       heights; the spacer height and the window offsets both derive
       from it (one mapping, never two) */
   prefix: number[];
-  /** #358: report a rendered section's real height (ResizeObserver) —
+  /** report a rendered section's real height (ResizeObserver) —
       App records it and re-derives the spacer/window from it */
   onMeasure?: (key: string, px: number) => void;
 }
 
-/** #283 (N8): the comparator's own props type — exported so the
+/** (N8): the comparator's own props type — exported so the
     `sectionPropsEqual` contract is unit-testable at the component level
     (the #98/#222/#282 rules it encodes: a verdict delta that keeps every
     handler identity and this section's data must not re-render it). */
 export interface SectionViewProps {
   section: Section;
-  /** #109: this section's selected face ids as "a,b,c" — identical
+  /** this section's selected face ids as "a,b,c" — identical
       while its own selection is unchanged, so memo() skips the whole
       section on an O(1) compare */
   selSig: string;
-  /** #109: the selection size — passed only to sections holding a
+  /** the selection size — passed only to sections holding a
       selection (their selected cards' count labels need it); a
       section without one gets a stable `undefined` */
   selSize?: number;
-  /** #234 (rule 45): this section's in-flight face ids as "a,b,c" —
+  /** (rule 45): this section's in-flight face ids as "a,b,c" —
       identical while its own in-flight set is unchanged, so memo()
       skips the whole section on an O(1) compare ("" = none) */
   inFlightSig: string;
-  /** #136 (rule 34): this section's hovered description-drop target —
+  /** (rule 34): this section's hovered description-drop target —
       set only on the one section a drag hovers, stable `undefined`
       elsewhere, so a hover move re-renders one or two sections */
   descTargetId?: number;
@@ -150,7 +150,7 @@ const SectionView = memo(
     onFaceDropOnCard,
     descTargetId,
   }: SectionViewProps & GridShared) {
-    // #109: rebuild this section's selection from its signature — the
+    // rebuild this section's selection from its signature — the
     // body runs only when the memo lets the section through
     const sel = useMemo(() => {
       const s = new Set<number>();
@@ -159,7 +159,7 @@ const SectionView = memo(
     }, [selSig]);
     const allSelected =
       section.faceIds.length > 0 && section.faceIds.every((id) => sel.has(id));
-    // #234 (rule 45): rebuild this section's in-flight set from its
+    // (rule 45): rebuild this section's in-flight set from its
     // signature — the body runs only when the memo lets the section
     // through
     const inFlight = useMemo(() => {
@@ -168,14 +168,14 @@ const SectionView = memo(
       return s;
     }, [inFlightSig]);
     const groupInFlight = inFlightSig !== "";
-    // #101 (§4.24): labels, not inputs — v27.0 (#396): they show the
+    // (§4.24): labels, not inputs — they show the
     // COMMITTED values; a direct commit re-renders the section from the
     // fresh snapshot
     const nameVal = section.ruleDefaultName ?? "";
     const groupVal = section.ruleDefaultGroup ?? "";
     const descVal = section.description ?? "";
-    // #120: the heading always sits on its own row above the card(s) —
-    // the #108 compact one-row layout was withdrawn (a heading beside a
+    // the heading always sits on its own row above the card(s) —
+    // the compact one-row layout was withdrawn (a heading beside a
     // single card left a tall black column and read as broken).
     return (
       <section className="face-section" data-section-key={section.key}>
@@ -195,7 +195,7 @@ const SectionView = memo(
             <span className="face-section-sub">{section.subtitle}</span>
           )}
           <span className="rule">
-            {/* #101 (§4.24): the heading edits via one dialog — the
+            {/* (§4.24): the heading edits via one dialog — the
                 labels show the committed values (v27.0/#396: no staged
                 overlay) */}
             <span
@@ -216,12 +216,12 @@ const SectionView = memo(
             >
               {descVal || "description"}
             </span>
-            {/* #177/§4.42: accept/reject the whole group; titles stay
+            {/* §4.42: accept/reject the whole group; titles stay
                 reference-free (§4.43). #101/§4.24: Edit… opens the
                 dialog at scope Group */}
             <button
               className={`sec-accept${groupInFlight ? " in-flight" : ""}`}
-              disabled={groupInFlight} // #234 (rule 45)
+              disabled={groupInFlight} // (rule 45)
               onClick={() => onAcceptGroup(section.faceIds)}
               title={`Accept all ${section.faceIds.length} face(s) of this group as-is`}
             >
@@ -229,10 +229,10 @@ const SectionView = memo(
             </button>
             <button
               className={`sec-reject${groupInFlight ? " in-flight" : ""}`}
-              disabled={groupInFlight} // #234 (rule 45)
+              disabled={groupInFlight} // (rule 45)
               onClick={() => onRejectGroup(section.faceIds)}
               title={
-                // #411 (§4.58): Reject rejects the LINKS — the faces move
+                // (§4.58): Reject rejects the LINKS — the faces move
                 // onto rejected cluster persons and stay recoverable;
                 // Delete is the faces' own permanent discard. Reference-
                 // free (§4.43).
@@ -241,7 +241,7 @@ const SectionView = memo(
             >
               ✕
             </button>
-            {/* §4.58 (#397/#411): Delete over the WHOLE group — the ✓/✕
+            {/* §4.58: Delete over the WHOLE group — the ✓/✕
                 parity (all the section's faceIds); PERMANENT, no
                 confirmation dialog (§4.30) */}
             <button
@@ -265,7 +265,7 @@ const SectionView = memo(
             const face = faces.get(id);
             if (!face) return null;
             const selected = sel.has(id);
-            // #233 (§4.35 display rule): the card's group label shows the
+            // (§4.35 display rule): the card's group label shows the
             // person's REAL groups only — a status seat is never a real
             // group, so a seated person gets the empty hint
             const person =
@@ -278,11 +278,11 @@ const SectionView = memo(
                 key={id}
                 face={face}
                 selected={selected}
-                inFlight={inFlight.has(id)} // #234 (rule 45)
+                inFlight={inFlight.has(id)} // (rule 45)
                 isPrimary={primaryFaceId === id}
                 onOpen={onOpen}
                 onContextMenu={onContextMenu}
-                // #109: the count matters only to selected cards' titles —
+                // the count matters only to selected cards' titles —
                 // unselected cards get a stable `undefined` so their memo
                 // holds across toggles elsewhere
                 selSize={selected ? selSize : undefined}
@@ -310,16 +310,16 @@ const SectionView = memo(
       </section>
     );
   },
-  // #109: identity-compare every prop — a card toggle re-renders only the
+  // identity-compare every prop — a card toggle re-renders only the
   // section whose selSig changed (plus the sections holding a selection
   // when the count moves).
-  // #283 (N8): exported for the component-level unit test (the verdict
-  // delta rule — #222/#282 keep every handler identity stable, so an
+  // (N8): exported for the component-level unit test (the verdict
+  // delta rule keep every handler identity stable, so an
   // untouched section's compare must hold across a delta)
   sectionPropsEqual,
 );
 
-/** #109/#283: the memo(SectionView) comparator — identical props ⇒ skip
+/** the memo(SectionView) comparator — identical props ⇒ skip
     the section entirely (one O(1) compare per section per render). */
 export function sectionPropsEqual(
   a: SectionViewProps & GridShared,
@@ -369,7 +369,7 @@ function FaceGrid({
   onMeasure,
   ...shared
 }: GridProps) {
-  // #358: the bounded window (gui-design rule 31) — the grid mounts only
+  // the bounded window (gui-design rule 31) — the grid mounts only
   // the sections in [win.start, win.end) (unset = everything); the
   // spacer gives the container its estimated total height and the window
   // sections sit absolutely on it. The App derives the window from the
@@ -378,7 +378,7 @@ function FaceGrid({
   const start = win ? Math.max(0, Math.min(win.start, count)) : 0;
   const end = win ? Math.max(start, Math.min(win.end, count)) : count;
   const shown = sections.slice(start, end);
-  // #358: measure the mounted sections — the App records the heights
+  // measure the mounted sections — the App records the heights
   // and re-derives the spacer/window from them
   const rootRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -406,15 +406,15 @@ function FaceGrid({
           style={{ position: "absolute", top: prefix[start], left: 0, right: 0 }}
         >
           {shown.map((s) => {
-            // #109: the per-section selection identity — computed per render
+            // the per-section selection identity — computed per render
             // (cheap: one `sel.has` per face), consumed only by the comparator
             const selSig = s.faceIds.filter((id) => sel.has(id)).join(",");
-            // #234 (rule 45): the per-section in-flight identity (same
+            // (rule 45): the per-section in-flight identity (same
             // pattern) — "" while no verdict in this section is pending
             const inFlightSig = s.faceIds
               .filter((id) => inFlight.has(id))
               .join(",");
-            // #136: only the section holding the hovered card gets a target
+            // only the section holding the hovered card gets a target
             const descTargetId =
               faceDropTarget != null && s.faceIds.includes(faceDropTarget)
                 ? faceDropTarget
@@ -437,7 +437,7 @@ function FaceGrid({
   );
 }
 
-// #215: memoised — with App's handler/grid identities stable, an App
+// memoised — with App's handler/grid identities stable, an App
 // re-render that changes none of the grid's own props (menu open, info
 // toast, drag state) skips the whole section map
 export default memo(FaceGrid);

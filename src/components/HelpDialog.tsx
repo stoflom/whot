@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// v12.2 (#279) — the ? help screen: the shortcuts list moved out of the
-// settings popover (it crowded the popover's value fields; §4.48). A
+// the ? help screen: the shortcuts list is its own overlay (the
+// settings popover carries only value fields; §4.48). A
 // plain modal dialog like every other overlay: registers with the
-// overlay registry (useOwnsKeyboard #138), carries the window-level
-// Esc handler (#248 — v5.5) and click-away dismissal.
+// overlay registry (useOwnsKeyboard), carries the window-level
+// Esc handler and click-away dismissal.
 import { useEffect } from "react";
 import Dialog from "./Dialog";
 
@@ -14,7 +14,7 @@ interface Props {
 }
 
 export default function HelpDialog({ onClose }: Props) {
-  // #248: the topmost overlay owns Esc — a field-level escape cannot
+  // the topmost overlay owns Esc — a field-level escape cannot
   // cover a list-only dialog, so this listener IS its Esc
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

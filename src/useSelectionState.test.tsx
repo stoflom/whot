@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 round 2 stage 2 (#293) — the face-selection layer hook,
+// §4.44 round 2 stage 2 — the face-selection layer hook,
 // co-located like useFaceDrag: a renderHook probe drives the handler
 // family through synthetic calls and pins the state/ref contract (the
-// #98 identity rule first: a selection change churns NO callback
-// identity) and the anchor/lastSel semantics (#53/#69/#88).
+// identity rule first: a selection change churns NO callback
+// identity) and the anchor/lastSel semantics ().
 // Run: npm test (vitest run)
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -74,7 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// --------------------------------------------------- the #98 identity rule
+// --------------------------------------------------- the identity rule
 
 describe("identity (#98)", () => {
   it("a selection change churns NO handler identity", () => {
@@ -246,7 +246,7 @@ describe("selectOnly + rangeSelect (#69/§4.37)", () => {
   });
 });
 
-// ------------------------------------------------- #388 rule-57 anchoring
+// ------------------------------------------------- rule-57 anchoring
 
 describe("#388 (rule 57) — selection-origin anchoring", () => {
   it("a plain click anchors the pane on the clicked card's person", () => {

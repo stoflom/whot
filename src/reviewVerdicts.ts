@@ -1,12 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (gui-design rule 44) + round-2 session 4 (#222) — the
-// review-verdict callbacks leave App as a hook module. gui-design v26.0
-// (rule 57, #388): a verdict NEVER moves the anchor — the person-exhausted
-// fall-through, the exhaust marks and the focus-follow (#189/§4.41) are
-// retired; the right pane stays on the displayed person until the user
-// selects another. The #98 identity rule is preserved by construction:
+// §4.44 (gui-design rule 44) — the review-verdict callbacks, as a hook
+// module. gui-design rule 57: a verdict NEVER moves the anchor — no
+// person-exhausted fall-through, no exhaust marks, no focus-follow
+// (§4.41); the right pane stays on the displayed person until the user
+// selects another. The identity rule is preserved by construction:
 // the callbacks read their render values through refs inside the hook
 // (the pendingRef pattern), never through the render value, so the
 // identity chain doAccept/doReject → faceMenu → gridHandlers stays
@@ -22,7 +21,7 @@ import type { Verdict } from "./verdictFlip";
 /** everything the verdict callbacks read from App */
 export interface ReviewVerdictInputs {
   facesById: Map<number, Face>;
-  /** the App verdict runner (#234/rule 45): optimistic flip + in-flight
+  /** the App verdict runner (rule 45): optimistic flip + in-flight
       bookkeeping + the #219 delta/refresh, clearSel — true on success */
   verdictMutate: (
     fn: () => Promise<unknown>,
@@ -35,7 +34,7 @@ export interface ReviewVerdictInputs {
 
 export function useReviewVerdicts(inp: ReviewVerdictInputs) {
   const { verdictMutate, setInfo } = inp;
-  // #282 (N1): facesById is read through its own ref, so a verdict delta
+  // (N1): facesById is read through its own ref, so a verdict delta
   // (a fresh map) churns no identity either: doAccept/doReject stay put
   // and memo(FaceCard) skips every untouched card on every verdict.
   const facesByIdRef = useRef(inp.facesById);
@@ -43,7 +42,7 @@ export function useReviewVerdicts(inp: ReviewVerdictInputs) {
 
   const doAccept = useCallback(
     (ids: number[]) => {
-      // #165/§4.35: plain accept never un-rejects — a rejected-only scope
+      // §4.35: plain accept never un-rejects — a rejected-only scope
       // is inert with guidance (an assignment is the claim path; the
       // Edit dialog claims by staging a NAME, see commitPending)
       if (
@@ -53,7 +52,7 @@ export function useReviewVerdicts(inp: ReviewVerdictInputs) {
         setInfo("assign a person to bring it back");
         return;
       }
-      // #388 (rule 57): no markExhaust, no focus-follow — the anchor is
+      // (rule 57): no markExhaust, no focus-follow — the anchor is
       // the user's, not the verdict's
       return verdictMutate(() => api.acceptFaces(ids), ids, "confirmed", true);
     },
@@ -61,8 +60,7 @@ export function useReviewVerdicts(inp: ReviewVerdictInputs) {
   );
   const doReject = useCallback(
     (ids: number[]) => {
-      // v27.0 (#396): the staged-preview drop (#141/F2) is gone with
-      // the pending set — a rejection just flips the verdict
+      // a rejection just flips the verdict
       return verdictMutate(
         () => api.rejectFaces(ids),
         ids,

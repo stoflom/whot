@@ -1,14 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #101 (§4.24) + #259 — the commit engine's PURE core, co-tested like
+// §4.24 — the commit engine's PURE core, co-tested like
 // stage.ts / reviewFlow.ts: what a commit's field ops turn into (the
-// #77 routing), the note/list-op resolution, and where an accept leaves
+// routing), the note/list-op resolution, and where an accept leaves
 // the context (the rejected-only gate + mode routing + the review
-// advance). v27.0 (#396): the staged preview is GONE — a commit run is
-// ONE dialog's direct write (planEditCommit), so the F5 mid-failure
-// resume is retired (there is no pending set to resume into; a failed
-// write surfaces its error toast and the user retries from the dialog).
+// advance). A commit run is ONE dialog's direct write
+// (planEditCommit): a failed write surfaces its error toast and the
+// user retries from the dialog.
 // The IPC execution (awaiting the api calls in plan order), the delta
 // flushing/applyDelta and the state transitions stay in App — this
 // module only decides; App does.
@@ -27,7 +26,7 @@ export type OpAction =
   | { kind: "setPersonGroup"; personId: number; group: string }
   | { kind: "setDescription"; ids: number[]; desc: string };
 
-/** #307 (v19.0) — one resolved person-note write. The raw staged
+/** one resolved person-note write. The raw staged
     `|` add-mode value is EXPANDED here: the final note is what the
     executor writes through set_person_note. */
 export interface NoteOp {
@@ -35,7 +34,7 @@ export interface NoteOp {
   note: string;
 }
 
-/** #77/#165 — the routing ONE field stage runs through:
+/** the routing ONE field stage runs through:
     - a NAME stage always leads with assign_person (its group argument
       carries create / UnknownN-rename; an existing target person's
       group is never touched by assign_person, so an explicit group
@@ -56,9 +55,9 @@ export function planStageOps(
   const ids = st.faceIds;
   const out: OpAction[] = [];
   if (st.name != null) {
-    // #77 routing kept: the name path carries the group (create /
+    // routing kept: the name path carries the group (create /
     // UnknownN rename); an explicit group also lands when the target
-    // person pre-existed (F2: assign_person never touches its group)
+    // person pre-existed (: assign_person never touches its group)
     const name = st.name.trim();
     const target = [...personsById.values()].find((p) => p.name === name);
     out.push({ kind: "assign", ids, name, group: st.group ?? "" });
@@ -75,7 +74,7 @@ export function planStageOps(
       ),
     ];
     if (pids.length === 0) {
-      // #165: no writer ever leaves a face unowned — defensive only
+      // no writer ever leaves a face unowned — defensive only
       out.push({ kind: "info", msg: "nothing to group — these faces have no person" });
     } else {
       for (const pid of pids)
@@ -83,15 +82,15 @@ export function planStageOps(
     }
   }
   if (st.desc != null) {
-    // #209: one batched command — the sequential per-face seq
-    // re-assignment (§4.4, same reason as the old per-card edits)
-    // happens inside its transaction, in call order
+    // one batched command — the sequential per-face seq
+    // re-assignment (§4.4) happens inside its transaction, in call
+    // order
     out.push({ kind: "setDescription", ids, desc: st.desc });
   }
   return out;
 }
 
-/** v27.0 (#396) — what ONE direct commit run accepts over: `claimed`
+/** what ONE direct commit run accepts over: `claimed`
     says a field stage already claimed rejected faces with a NAME
     assignment (§4.35 — the advance must not trip the rejected-only
     guard on stale state); `acceptScope` is the caller's DISPLAYED scope
@@ -118,7 +117,7 @@ export function planEditCommit(
   };
 }
 
-/** #307 (v19.0) — the note ops of a commit run: the field stages'
+/** the note ops of a commit run: the field stages'
     `note` values resolved to per-person writes. Runs AFTER the field
     writes (the same point the §4.38 group-list edits resolve their
     owners): the commit deltas carry the fresh face→owner mapping, so a name
@@ -173,7 +172,7 @@ export function planNoteOps(
   });
 }
 
-/** #181 — the owners for the dialog's group-LIST edits: from the
+/** the owners for the dialog's group-LIST edits: from the
     commit deltas FIRST (fresh, the #219 face→owner mapping carried
     through the claim/merge moves), falling back to the pre-existing
     snapshot for untouched faces. One owner per DISTINCT person; the
@@ -198,7 +197,7 @@ export function ownersForGroupOps(
   ];
 }
 
-/** #96/§4.30 + #165/§4.35 + #188/§4.40 — where an ACCEPT leaves the
+/** §4.30 + §4.35 + §4.40 — where an ACCEPT leaves the
     context. `inert`: a plain (unclaimed) rejected-only scope never
     un-rejects — guidance instead of momentum; `plain`: outside Review
     there is no any-view widening — the verdict applies with focus

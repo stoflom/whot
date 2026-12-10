@@ -1,10 +1,9 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #331 — the centre pane's toolbar subtree, extracted verbatim from
-// App.tsx's render (the mode's ‹ n/m › stepper cluster + the person
-// view's cluster-group seg). App stays the state owner — the props ARE
-// the existing values and callbacks, relocated; no behaviour change.
+// the centre pane's toolbar subtree (the mode's ‹ n/m › stepper
+// cluster + the person view's cluster-group seg). App stays the state
+// owner — the props ARE the values and callbacks.
 // The contract suite (C1–C74) pins the surface.
 import type { Mode } from "../sections";
 import type { ClusterGroup } from "../viewFilters";
@@ -24,7 +23,7 @@ interface Props {
   stepImage: (dir: 1 | -1) => void;
   stepPerson: (dir: 1 | -1) => void;
   setClusterGroup: (g: ClusterGroup) => void;
-  /** #382 (rule 54): present when the person view was opened from the
+  /** (rule 54): present when the person view was opened from the
       right pane's context menu — the ← back button restores the saved
       view (App owns the one-deep state) */
   onBack?: () => void;
@@ -45,7 +44,7 @@ export default function CenterToolbar({
   return (
     <div className="center-toolbar">
       <span className="toolbar-left">
-        {/* #382 (rule 54): the one-deep back — rendered only while the
+        {/* (rule 54): the one-deep back — rendered only while the
             saved view is live (App clears it on any navigation away) */}
         {onBack && (
           <button
@@ -116,7 +115,7 @@ export default function CenterToolbar({
           </>
         )}
       </span>
-      {/* #99/#100: the cluster-group seg hugs the right side of the
+      {/* the cluster-group seg hugs the right side of the
           person view — the Show filter is a global control and lives
           in the top bar (#158, v3.57); #163: person view ONLY —
           cluster_group shapes that view's sections alone (§4.9), so

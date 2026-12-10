@@ -1,14 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #203/#264 (gui-design §4.40) — the centre GRID keeps its scroll place
+// gui-design §4.40 — the centre GRID keeps its scroll place
 // across any leave-and-return: the place is saved while the grid is on
 // screen (while `active`), and restored whenever the grid RETURNS
 // (active flips back on, or `key` — the mode — changes with the grid on
 // screen). The container's scroll while the full image is open is the
 // focus view's own and never overwrites the saved place (the save gate).
 //
-// #297 (rule 50, v15.0) — optional persistence: with `persist` (the
+// (rule 50,) — optional persistence: with `persist` (the
 // mode) the place also survives an app restart, under the ONE session
 // blob (per-mode field, written throttled while active and flushed on
 // unmount). The storage merge lives in useSessionState.ts.
@@ -54,7 +54,7 @@ export function useScrollPlace(
     if (pos.current < 0) pos.current = persistedPlace(persist) ?? 0;
     const el = ref.current;
     if (el) el.scrollTop = pos.current;
-    // #334: persist is included — the key already carries the mode
+    // persist is included — the key already carries the mode
     // (key = mode + loading suffix), so a persist change re-keys this
     // effect anyway; the dep is behaviorally free
   }, [key, active, persist]);

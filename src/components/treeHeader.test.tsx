@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #261 (gui-design 6.1) / #389 (gui-design v26.0, §3) — the left-pane
+// (gui-design 6.1) (gui-design, §3) — the left-pane
 // top bar re-org: the header is three rows — row 1 the person filter
 // (search) input filling the row's width with a Clear (×) button at its
 // right end; row 2 the TREE-LOCAL status filter seg (All/New/Accepted/
 // Rejected — it prunes the tree only, §4.10); row 3 the ⌃/⌄ roll
-// controls and the *Merge Similar* button. The old *Review — N pending*
-// button is gone (the top bar's status totals, §4.41, show the pending
+// controls and the *Merge Similar* button. There is no *Review — N
+// pending* button (the top bar's status totals, §4.41, show the pending
 // count). Clearing the filter is available as the × button *and* as a
 // *Clear* entry in the input's context menu.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
@@ -90,7 +90,7 @@ describe("left-pane top bar (#261, gui-design 6.0; #389 three rows)", () => {
     expect(row1.map((k) => k.tagName)).toEqual(["INPUT", "BUTTON"]);
     expect((row1[0] as HTMLInputElement).placeholder).toBe("search persons…");
     expect(row1[1].textContent).toBe("×");
-    // v12.7 (#286): the merge button is icon-only (⧉) — the wording
+    // the merge button is icon-only (⧉) — the wording
     // lives in the tooltip
     expect(row3.map((k) => k.textContent)).toEqual(["⌃", "⌄", "⧉"]);
   });

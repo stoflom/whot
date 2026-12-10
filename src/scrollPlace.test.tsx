@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #203/#264 (gui-design §4.40) — the centre grid keeps its scroll place:
+// gui-design §4.40 — the centre grid keeps its scroll place:
 // saved while the grid is on screen (active), never overwritten while the
 // full image is open (inactive — the focus view's own scroll), restored
 // whenever the grid returns (active flips on, or the mode key changes).
@@ -88,7 +88,7 @@ describe("useScrollPlace (#203/#264, §4.40)", () => {
   });
 });
 
-// #297 (rule 50) — the optional persistence: the place also survives an
+// (rule 50) — the optional persistence: the place also survives an
 // app restart, under the ONE session blob (per-mode field)
 describe("useScrollPlace persistence (#297, rule 50)", () => {
   it("writes the active place into the session blob (throttled)", () => {

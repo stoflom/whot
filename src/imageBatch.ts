@@ -1,17 +1,17 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #212 — the image-batch wire format: ONE binary IPC response carries
+// the image-batch wire format: ONE binary IPC response carries
 // many images as raw JPEG bytes (no base64, ~33% smaller transfers).
 // Pure encode/decode, mirrored on the Rust side by
 // `db::encode_image_batch` — the tests round-trip both directions here
 // and the gui-mock's encoder reuses the same layout.
 //
 // Layout (little-endian):
-//   8 bytes  magic "WHOTIMG\x01"
-//   u32      count
-//   count ×  { i64 id, u32 offset, u32 length }  (offsets into the blob area)
-//   blob area: the concatenated image bytes
+// 8 bytes magic "WHOTIMG\x01"
+// u32 count
+// count × { i64 id, u32 offset, u32 length } (offsets into the blob area)
+// blob area: the concatenated image bytes
 
 const MAGIC = "WHOTIMG\x01";
 
@@ -20,7 +20,7 @@ export interface BatchEntry {
   bytes: Uint8Array;
 }
 
-// #332 — deliberate test oracle (the next dead-code sweep should not
+// deliberate test oracle (the next dead-code sweep should not
 // re-flag this): production only DECODES (the Rust side encodes); this
 // TS encoder exists so the tests can fabricate wire frames for
 // `decodeImageBatch` and the mocked `invoke` (api.test.ts,

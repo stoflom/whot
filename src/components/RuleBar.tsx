@@ -1,19 +1,18 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #101 (§4.30): the bar's actions ALWAYS act on the selection and never
+// (§4.30): the bar's actions ALWAYS act on the selection and never
 // confirm (Q2/Q9) — the Edit dialog's scope selector is the only
 // object-vs-selection disambiguation. Selection actions grey out at
-// N = 0. v27.0 (#396): the staged-preview level is gone, so there is no
-// Apply (the dialog commits directly) and no Undo (a committed edit is
-// undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · Revert ·
-// clear` (§4.61, #412 — the icon-table actions are icon-only buttons,
-// their tooltips carrying the names) — 🗑 (§4.58, #397) is the permanent
-// discard; Revert (§4.59, #399) restores the import-time provisional link.
+// N = 0. There is no Apply (the dialog commits directly) and no Undo
+// (a committed edit is undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · Revert ·
+// clear` (§4.61 — the icon-table actions are icon-only buttons,
+// their tooltips carrying the names) — 🗑 (§4.58) is the permanent
+// discard; Revert (§4.59) restores the import-time provisional link.
 
 interface Props {
   count: number;
-  /** #234 (rule 45): a verdict on part of the selection is in flight
+  /** (rule 45): a verdict on part of the selection is in flight
       — Accept/Reject disable until it lands */
   verdictInFlight?: boolean;
   /** open the Edit dialog scoped to the selection */
@@ -21,9 +20,9 @@ interface Props {
   /** accept the selection (advances in Review) */
   onAccept: () => void;
   onReject: () => void;
-  /** §4.58 (#397): permanently discard the selection — no dialog */
+  /** §4.58: permanently discard the selection — no dialog */
   onDelete: () => void;
-  /** §4.59 (#399): restore the selection's import-time provisional link
+  /** §4.59: restore the selection's import-time provisional link
       — the DB-based undo; no dialog */
   onRevert: () => void;
   onClear: () => void;
@@ -52,7 +51,7 @@ export default function RuleBar({
           <span>selected</span>
         </>
       )}
-      {/* #101/§4.24 (Edit/scoped edit) + §4.30 (accept flow) — the
+      {/* §4.24 (Edit/scoped edit) + §4.30 (accept flow) — the
           titles stay reference-free (§4.43) */}
       <button
         className="edit"
@@ -64,7 +63,7 @@ export default function RuleBar({
       </button>
       <button
         className="ok"
-        disabled={none || !!verdictInFlight} // #234
+        disabled={none || !!verdictInFlight}
         onClick={onAccept}
         title={`Accept the ${count} selected face(s) — advances in Review (shortcut: A)`}
       >
@@ -72,7 +71,7 @@ export default function RuleBar({
       </button>
       <button
         className="reject"
-        disabled={none || !!verdictInFlight} // #234
+        disabled={none || !!verdictInFlight}
         onClick={onReject}
         title={`Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (🗑 discards the faces themselves) (shortcut: R)`}
       >

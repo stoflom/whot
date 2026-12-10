@@ -4,21 +4,21 @@
 import { useEffect } from "react";
 import Dialog from "./Dialog";
 
-// Generic confirmation dialog (#35): used for destructive actions such as
-// removing persons. // #326: renders through the shared Dialog wrapper
-// (role/aria-modal/aria-label + focus management; the #138 keyboard
+// Generic confirmation dialog: used for destructive actions such as
+// removing persons. // renders through the shared Dialog wrapper
+// (role/aria-modal/aria-label + focus management; the keyboard
 // registration rides the wrapper).
 
 interface Props {
   title: string;
   body: string;
   confirmLabel: string;
-  /** #101/Q4 — the non-default button's label (default "cancel") */
+  /** /Q4 — the non-default button's label (default "cancel") */
   cancelLabel?: string;
-  /** #176/§4.41: a single-button informational dialog (Esc/backdrop
+  /** §4.41: a single-button informational dialog (Esc/backdrop
       still dismiss through onCancel) */
   onlyConfirm?: boolean;
-  /** #176/§4.41: the dialog floats — clicks pass through the backdrop
+  /** §4.41: the dialog floats — clicks pass through the backdrop
       to the UI it points at (the dialog box itself stays interactive) */
   modeless?: boolean;
   danger?: boolean;

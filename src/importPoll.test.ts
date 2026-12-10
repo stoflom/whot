@@ -1,10 +1,8 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #226 (F-M7) — the ImportPane poll schedule. The pane used to tick
-// get_import_status every 300 ms for its whole open lifetime, running or
-// not; the schedule is now a pure function of the last observed run
-// state (ImportPane reads it after each tick via runningRef).
+// the ImportPane poll schedule: a pure function of the last observed
+// run state (ImportPane reads it after each tick via runningRef).
 
 import { describe, expect, it } from "vitest";
 import { POLL_ACTIVE_MS, POLL_BACKOFF_CAP_MS, POLL_IDLE_MS, pollDelayMs } from "./importPoll";
@@ -21,7 +19,7 @@ describe("pollDelayMs (#226 F-M7)", () => {
     expect(POLL_IDLE_MS).toBeGreaterThan(POLL_ACTIVE_MS);
   });
 
-  // #330 — a failing getImportStatus backs off: the delay doubles per
+  // a failing getImportStatus backs off: the delay doubles per
   // consecutive failure and caps, instead of re-polling every 2.5 s
   // forever
   it("doubles per consecutive failure (idle pane)", () => {

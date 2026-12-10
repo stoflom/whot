@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (gui-design v3.94, #206 stage 4) — the context-menu compositions
-// as PURE functions returning MenuGroup[]: the face card menu (#32,
+// §4.44 (gui-design stage 4) — the context-menu compositions
+// as PURE functions returning MenuGroup[]: the face card menu (
 // §4.14/§4.24), the right-pane thumbnail menu (§4.39) and the
 // full-image surface menu. The caller resolves the live values
-// (selection/sections at event time through App's refs — the #98
+// (selection/sections at event time through App's refs — the
 // identity rule) and performs the opening (openMenu); everything below
 // only COMPOSES — no state, no DOM access. The disabled/danger rules
 // are unit-pinned in menus.test.ts.
@@ -26,44 +26,44 @@ export interface FaceMenuInput {
   face: Face;
   /** the live selection at event time */
   sel: ReadonlySet<number>;
-  /** #49 (§4.14): the effective action scope — the selection when the
+  /** (§4.14): the effective action scope — the selection when the
       card is part of it, elsewhere just the card (App's resolver) */
   actionScope: (id: number) => number[];
-  /** the face's section, or null when none (#68: select-all needs it) */
+  /** the face's section, or null when none (select-all needs it) */
   section: Section | null;
   facesById: Map<number, Face>;
   toggle: (id: number) => void;
   toggleMany: (ids: number[], on: boolean) => void;
   doAccept: (ids: number[]) => void;
   doReject: (ids: number[]) => void;
-  /** §4.58 (#397): the permanent discard — one command over the scope,
+  /** §4.58: the permanent discard — one command over the scope,
       no confirmation dialog (§4.30: the bar/menus act on the selection) */
   doDelete: (ids: number[]) => void;
-  /** §4.59 (#399): the DB-based undo — restore the scope's import-time
+  /** §4.59: the DB-based undo — restore the scope's import-time
       provisional link; no confirmation dialog, a no-op scope is informed */
   doRevert: (ids: number[]) => void;
   doPrimary: (id: number) => void;
   doRefcrop: (id: number) => void;
-  /** #122: crop display rotation — per face, independent of the image */
+  /** crop display rotation — per face, independent of the image */
   rotateFace: (id: number, delta: number) => void;
   changeSel: (next: Set<number>) => void;
   openEdit: (defaultScope: StageScope, target: { card: number }) => void;
-  /** #123/#171: the focus-open is a view-context change; the right pane
+  /** the focus-open is a view-context change; the right pane
       follows the opening face's person */
   openFullImage: (face: Face) => void;
-  /** #184 (§4.18): 'Add group…' files the distinct OWNED persons */
+  /** (§4.18): 'Add group…' files the distinct OWNED persons */
   addFaceGroup: (ids: number[]) => void;
-  /** the image already open in the split, or null (#51) */
+  /** the image already open in the split, or null */
   splitImageId: number | null;
 }
 
 export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
   const { id, face: f, sel, section, facesById } = inp;
-  // #49: actions hit the whole selection when this card is part of it
+  // actions hit the whole selection when this card is part of it
   const scope = inp.actionScope(id);
   const multi = scope.length > 1;
   const label = (s: string) => (multi ? `${s} (${scope.length} selected)` : s);
-  // #184 (§4.18): the distinct OWNED persons of the effective scope —
+  // (§4.18): the distinct OWNED persons of the effective scope —
   // the Add group… entry files them all (unowned faces count nothing)
   const groupIds = [
     ...new Set(
@@ -75,14 +75,14 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
       title: "Selection",
       items: [
         {
-          // an empty selection just auto-selected this card (#75)
+          // an empty selection just auto-selected this card
           label: sel.has(id) || sel.size === 0 ? "Deselect" : "Select",
           hint: "Space",
           onClick: () => inp.toggle(id),
         },
         {
           label: "Select whole section",
-          hint: "Ctrl-G", // #68: advertise the existing shortcut (#53)
+          hint: "Ctrl-G", // advertise the existing shortcut
           onClick: () => section && inp.toggleMany(section.faceIds, true),
           disabled: !section,
         },
@@ -106,7 +106,7 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           danger: true,
         },
         {
-          // §4.58 (#397): Delete is PERMANENT — the faces leave every
+          // §4.58: Delete is PERMANENT — the faces leave every
           // view, count and corpus for good (Reject is the recoverable
           // bin); no confirmation dialog, the action is the selection
           label: label("Delete"),
@@ -114,7 +114,7 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           danger: true,
         },
         {
-          // §4.59 (#399): Revert is the DB-based undo — the face returns
+          // §4.59: Revert is the DB-based undo — the face returns
           // to its import-time provisional link. Rejected faces are
           // revertible (an explicit un-reject, like a claim); a scope
           // already on its provisional link is an informed no-op, never
@@ -125,7 +125,7 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
         {
           label: "Set as primary",
           onClick: () => inp.doPrimary(id),
-          // single-face action (#49): greyed out for a multi-scope
+          // single-face action: greyed out for a multi-scope
           disabled: f.person_id == null || multi,
         },
         {
@@ -133,7 +133,7 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           onClick: () => inp.doRefcrop(id),
           disabled: f.link_status !== "confirmed" || f.person_id == null || multi,
         },
-        // #122: crop display rotation — per face, independent of the
+        // crop display rotation — per face, independent of the
         // full-image rotation
         {
           label: label("Rotate crop 90° CW"),
@@ -145,7 +145,7 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           onClick: () => inp.rotateFace(id, -90),
           disabled: multi,
         },
-        // #184 (§4.18/#164): file every DISTINCT person of the scope —
+        // (§4.18): file every DISTINCT person of the scope —
         // the same GroupDialog + add semantics as the tree's rows
         {
           label:
@@ -155,16 +155,16 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           onClick: () => inp.addFaceGroup(groupIds),
           disabled: groupIds.length === 0,
         },
-        // #180/§4.24: ONE label — 'Edit…' — for every dialog opener
+        // §4.24: ONE label — 'Edit…' — for every dialog opener
         { label: label("Edit…"), onClick: () => inp.openEdit(scope.length > 1 ? "selection" : "card", { card: id }) },
-        // #51: pointless while this very image is already open in the split
+        // pointless while this very image is already open in the split
         ...(f.image_id === inp.splitImageId
           ? []
           : [{
-              // #123: opening focus mode is a view-context change;
-              // #171/§4.37: the right pane follows the opening face's person
+              // opening focus mode is a view-context change;
+              // §4.37: the right pane follows the opening face's person
               label: "Open full image",
-              // #182/§4.14: focus mode shows one image — disabled for
+              // §4.14: focus mode shows one image — disabled for
               // a multi-scope like its primary/reference/crop siblings
               disabled: multi,
               onClick: () => inp.openFullImage(f),
@@ -186,16 +186,16 @@ export interface ThumbMenuInput {
   /** the invoked image's visible faces (§4.10 pass done by the caller) */
   faces: Face[];
   sel: ReadonlySet<number>;
-  /** the #142 full view-context open (confirmContext-wrapped) */
+  /** the full view-context open (confirmContext-wrapped) */
   openImageInView: (imageId: number) => void;
-  /** #122/§4.39: one command per image of the scope, in order */
+  /** §4.39: one command per image of the scope, in order */
   rotateImages: (ids: number[], delta: number) => void;
-  /** the system viewer — rejections reach the error toast (#144) */
+  /** the system viewer — rejections reach the error toast */
   openInViewer: (imageId: number) => void;
-  /** #272: the images of the branch that have a roll (id →
+  /** the images of the branch that have a roll (id →
       last_import_id) — the never-imported ones are skipped */
   rollImport: ReadonlyMap<number, number>;
-  /** #272 (gui-design v11.1): the image's own directory (parent of
+  /** the image's own directory (parent of
       primary_path — recursive roll imports place it below the roll
       root) in the file manager (#144) */
   openRollPath: (imageId: number) => void;
@@ -205,11 +205,11 @@ export interface ThumbMenuInput {
 
 export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
   const { image, imgSel, inBranch } = inp;
-  // #174 (§4.39): the right-pane thumbnails own this menu — scope is
+  // (§4.39): the right-pane thumbnails own this menu — scope is
   // the selection when the invoked thumb is part of it, else just
   // that thumb (§4.14); stale ids (outside the branch) are dropped
   const scope = imageScope(imgSel, inBranch, image.id);
-  // #272: the scope images that actually have a roll, in scope order
+  // the scope images that actually have a roll, in scope order
   const rollOpen = scope.filter((id) => inp.rollImport.has(id));
   const many = scope.length > 1;
   const faces = inp.faces;
@@ -218,18 +218,18 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
     {
       items: [
         {
-          // #123 + #142: opening an image is a full view-context change
+          // + opening an image is a full view-context change
           // (the centre pane rebinds to that image's faces) and honours
           // the drop-or-accept dialog exactly like the focused-open
           // entry just below — it never silently carries a staged set
           label: "Open image",
-          // #182/§4.14: one-image-only — never silently the invoked
+          // §4.14: one-image-only — never silently the invoked
           // thumb out of a multi-scope
           disabled: many,
           onClick: () => inp.openImageInView(image.id),
         },
-        // #122: stored display rotation (EXIF key, #118) — over the
-        // whole scope (#174/§4.39), one command each in order
+        // stored display rotation (EXIF key) — over the
+        // whole scope (§4.39), one command each in order
         {
           label: many ? `Rotate 90° CW (${scope.length})` : "Rotate 90° CW",
           onClick: () => inp.rotateImages(scope, 90),
@@ -239,7 +239,7 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
           onClick: () => inp.rotateImages(scope, -90),
         },
         {
-          // #144: rejections (no preview blob, viewer not found) reach
+          // rejections (no preview blob, viewer not found) reach
           // the error toast; one temp file per image of the scope
           label: many ? `Open in system viewer (${scope.length})` : "Open in system viewer",
           onClick: () => {
@@ -247,7 +247,7 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
           },
         },
         {
-          // #272 (gui-design v11.1): each image's own directory in the
+          // each image's own directory in the
           // file manager (a recursive roll import puts it in a
           // subdirectory below the roll root) — never-imported images
           // skip, so the (N) suffix counts the images that actually
@@ -286,20 +286,20 @@ export interface ImageAreaMenuInput {
   imageId: number;
   /** the image's visible faces (§4.10 pass done by the caller) */
   faces: Face[];
-  /** the system viewer (#144) */
+  /** the system viewer */
   openInViewer: (imageId: number) => void;
-  /** #272: the image's importing roll (last_import_id), or null when
+  /** the image's importing roll (last_import_id), or null when
       never imported — the entry stays greyed out */
   rollImportId: number | null;
-  /** #274: Rolls mode with the tree opened + the image's branch
+  /** Rolls mode with the tree opened + the image's branch
       selected (view-context change, #123) */
   openRoll: (imageId: number) => void;
-  /** #272 (gui-design v11.1): the image's own directory (parent of
+  /** the image's own directory (parent of
       primary_path) in the file manager (#144) */
   openRollPath: (imageId: number) => void;
-  /** #122: the stored display rotation (EXIF key, #118) */
+  /** the stored display rotation (EXIF key) */
   rotateImage: (imageId: number, delta: number) => void;
-  /** #298 (rule 51): the annotated-image export dialog (the image's
+  /** (rule 51): the annotated-image export dialog (the image's
       row — the dialog's faces are the §4.10 visible pass) */
   exportAnnotated: (imageId: number) => void;
   changeSel: (next: Set<number>) => void;
@@ -311,15 +311,15 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
     {
       items: [
         {
-          // #144: a rejection (no preview blob, viewer not found) never
-          // dangers silently — errors reach the error toast (#132)
+          // a rejection (no preview blob, viewer not found) never
+          // dangers silently — errors reach the error toast
           label: "Open in system viewer",
           onClick: () => inp.openInViewer(inp.imageId),
         },
         {
-          // #274: Rolls mode with the path tree opened and selected at
+          // Rolls mode with the path tree opened and selected at
           // the image's own branch (the §4.22 dir-of-primary_path rule)
-          // — greyed out while the image was never imported
+          // greyed out while the image was never imported
           label: "Open roll",
           disabled: inp.rollImportId == null,
           onClick: () => {
@@ -327,7 +327,7 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
           },
         },
         {
-          // #272 (gui-design v11.1): the image's own directory in the
+          // the image's own directory in the
           // file manager (a recursive roll import puts it in a
           // subdirectory below the roll root) — greyed out while the
           // image was never imported
@@ -338,7 +338,7 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
           },
         },
         {
-          // #122: stored display rotation (EXIF key, #118)
+          // stored display rotation (EXIF key)
           label: "Rotate 90° CW",
           onClick: () => inp.rotateImage(inp.imageId, 90),
         },
@@ -347,7 +347,7 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
           onClick: () => inp.rotateImage(inp.imageId, -90),
         },
         {
-          // #298 (rule 51): the annotated composite — the same
+          // (rule 51): the annotated composite — the same
           // overlay the viewer shows, saved to a chosen path
           label: "Export annotated image…",
           onClick: () => inp.exportAnnotated(inp.imageId),
@@ -364,20 +364,20 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
 
 // -------------------------------------------------------- roll branch
 
-// v12.4 (#280): the roll-branch header context menu — the pane's
+// the roll-branch header context menu — the pane's
 // branch-scoped actions that are not the header's own toggle+select
-// click; v12.5 (#284) adds the branch's open routes (Open roll, Open
+// click, plus the branch's open routes (Open roll, Open
 // roll path). Pure like every builder here: the caller resolves the
 // live per-branch recursive state at event time.
 export interface RollBranchMenuInput {
   /** the branch's absolute path (labels only — the actions are closures) */
   path: string;
-  /** v12.5 (#284): select the branch (its grid lands in the right
+  /** select the branch (its grid lands in the right
       pane, §4.39) and add it to the open-set when closed — a menu
       entry named *Open* never collapses an open branch the way the
       header's toggle can */
   onOpenRoll: (path: string) => void;
-  /** v12.5 (#284): the branch's own directory in the file manager
+  /** the branch's own directory in the file manager
       (#144) — unconditionally enabled, the action targets the branch
       itself (a visible branch may hold no direct listing image) */
   onOpenRollPath: (path: string) => void;
@@ -394,14 +394,14 @@ export function rollBranchMenuGroups(inp: RollBranchMenuInput): MenuGroup[] {
       title: inp.path,
       items: [
         {
-          // v12.5 (#284): the branch's open route — the same end state
+          // the branch's open route — the same end state
           // as the header click's select, plus the open-set entry when
           // closed (never a collapse)
           label: "Open roll",
           onClick: () => inp.onOpenRoll(inp.path),
         },
         {
-          // v12.5 (#284): the branch's own directory in the file
+          // the branch's own directory in the file
           // manager — always enabled (the branch is its own target)
           label: "Open roll path",
           onClick: () => inp.onOpenRollPath(inp.path),
@@ -423,7 +423,7 @@ export function rollBranchMenuGroups(inp: RollBranchMenuInput): MenuGroup[] {
 
 // -------------------------------------------------------- refcrop image
 
-// v14.0 (#288): the person detail pane's reference-image (refcrop)
+// the person detail pane's reference-image (refcrop)
 // context menu — the row's own actions plus the face's image routes.
 // Pure like every builder here: the caller resolves the live per-face
 // state (image existence, roll import) at event time.
@@ -438,7 +438,7 @@ export interface RefcropMenuInput {
   /** dbl-click's action: the face selected in the centre grid
       (filter-switched if hidden) and scrolled into view */
   onSelect: () => void;
-  /** the row's × button action (v14.1 retired ×; v27.4/#412 restores it as the close glyph) */
+  /** the row's × button action (the close glyph) */
   onRemove: () => void;
   /** the face's image in full-image focus mode */
   onOpenImage: () => void;
@@ -453,7 +453,7 @@ export function refcropMenuGroups(inp: RefcropMenuInput): MenuGroup[] {
     {
       items: [
         {
-          // v14.0 (#288): single-select semantics (a card click) + the
+          // single-select semantics (a card click) + the
           // grow-then-scroll; the double-click runs the same action
           label: "Select in grid",
           onClick: inp.onSelect,
@@ -494,7 +494,7 @@ export function refcropMenuGroups(inp: RefcropMenuInput): MenuGroup[] {
 
 // --------------------------------------------------------- person pane
 
-/** #382 (gui-design v24.0, rule 54): the right pane's person menu —
+/** (gui-design rule 54): the right pane's person menu —
     the Open-faces entry and its gating (the centre already shows this
     person's faces: the view is already there, the entry goes inert) */
 export interface PersonPaneMenuInput {

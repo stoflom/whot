@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #265 — the Rolls tree's open state is session state owned by App: the
+// the Rolls tree's open state is session state owned by App: the
 // pane renders it from props (opening a roll's grid unmounts the pane;
 // returning must show the tree the way it was) and a header toggle
 // reports the '/'-joined segment path.
@@ -91,7 +91,7 @@ describe("Rolls tree open state (#265)", () => {
   });
 });
 
-// v12.4 (#280)/§4.36+§4.39 — the branch header icon row: the counts text
+// §4.36+§4.39 — the branch header icon row: the counts text
 // became the roll-path tooltip and the space carries the ⇩ re-import
 // button + the per-branch recursive toggle (neither triggers the
 // header's own toggle+select click)
@@ -127,7 +127,7 @@ describe("Rolls branch header icon row (#280)", () => {
     const path = container.querySelector<HTMLElement>('[data-path="/a"] .roll-path')!;
     // 1 image at /a + its sub-branch's image = 2 img, both provisional
     expect(path.title).toBe("/a — 2 img · 2 new · 0 ✓ · 0 ✕");
-    // the old counts span is gone from the DOM
+    // the counts span is absent from the DOM
     expect(container.querySelector(".roll-counts")).toBeNull();
   });
 

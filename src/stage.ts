@@ -1,21 +1,20 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// v27.0 (#396) — the direct-commit field model (gui-design §4.24). The
-// staged preview is GONE: a dialog commit writes the DB and the fresh
-// snapshot re-renders the affected cards — there is no pending overlay,
-// no bottom-bar `staged:` strip, and an undo is the DB-based Revert
-// (§4.59), not a stage. What remains is the pure commit vocabulary:
+// the direct-commit field model (gui-design §4.24). A dialog commit
+// writes the DB and the fresh snapshot re-renders the affected cards;
+// an undo is the DB-based Revert (§4.59), not a stage. The pure
+// commit vocabulary:
 //
-//   - `Stage` — the values one commit run touched (a dialog's touched
-//     fields, add-mode expanded per face);
-//   - `buildStage` — the touched-field → Stage projection (nothing
-//     touched ⇒ null — the "nothing to apply" path);
-//   - `addTokens`/`applyAdd`/`expandAddStage` — the `|` add mode made
-//     concrete per face;
-//   - `prefillForFaces` — the dialog prefill: the cards SHOW the
-//     committed values, so the prefill IS the committed value;
-//   - `objectInsideSelection` — the §4.24 selection rule on open.
+// - `Stage` — the values one commit run touched (a dialog's touched
+// fields, add-mode expanded per face);
+// - `buildStage` — the touched-field → Stage projection (nothing
+// touched ⇒ null — the "nothing to apply" path);
+// - `addTokens`/`applyAdd`/`expandAddStage` — the `|` add mode made
+// concrete per face;
+// - `prefillForFaces` — the dialog prefill: the cards SHOW the
+// committed values, so the prefill IS the committed value;
+// - `objectInsideSelection` — the §4.24 selection rule on open.
 
 /** which faces an edit acts on — the dialog's scope selector */
 export type StageScope = "card" | "group" | "selection";
@@ -28,7 +27,7 @@ export interface Stage {
   name?: string;
   group?: string;
   desc?: string;
-  /** #307 (v19.0): the person-note value (raw dialog value — a leading
+  /** the person-note value (raw dialog value — a leading
       `|` marks the concat-add; the expansion happens at commit) */
   note?: string;
 }
@@ -40,12 +39,12 @@ export interface Prefill {
   name?: string;
   group?: string;
   desc?: string;
-  /** #307: the scope's distinct owners' note — uniform, or mixed */
+  /** the scope's distinct owners' note — uniform, or mixed */
   note?: string;
   mixed?: ("name" | "group" | "desc" | "note")[];
 }
 
-/** #77 routing kept: an empty/untouched name means unchanged; group and
+/** routing kept: an empty/untouched name means unchanged; group and
     description may be deliberately cleared (empty string). No field
     touched ⇒ nothing to commit (null). */
 export function buildStage(
@@ -58,14 +57,14 @@ export function buildStage(
   if (touched.name && name) stage.name = name;
   if (touched.group) stage.group = values.group;
   if (touched.desc) {
-    // #231/#263 (§4.24): a `|` add-mode value with no tokens is a no-op —
+    // (§4.24): a `|` add-mode value with no tokens is a no-op —
     // it never commits (a literal leading `|` must not reach the writer)
     const d = values.desc.trim();
     if (!(d.startsWith("|") && addTokens(values.desc).length === 0))
       stage.desc = values.desc;
   }
   if (touched.note) {
-    // #307 (v19.0): the note mirrors the deliberate-clear semantics — an
+    // the note mirrors the deliberate-clear semantics — an
     // empty touched value clears; a lone `|` (nothing to add) is a no-op
     const n = values.note.trim();
     if (!(n.startsWith("|") && n.slice(1).trim() === "")) stage.note = values.note;
@@ -75,7 +74,7 @@ export function buildStage(
   return stage;
 }
 
-/** #231/#263 (§4.24): the add-mode tokens of a `|`-prefixed description
+/** (§4.24): the add-mode tokens of a `|`-prefixed description
     value — the value minus the leading `|`, split on `|`, trimmed,
     empties dropped. A value without a leading `|` yields no tokens
     (plain replace semantics). */
@@ -89,7 +88,7 @@ export function addTokens(desc: string): string[] {
     .filter(Boolean);
 }
 
-/** #231: append the add-mode tokens to a face's existing descriptors —
+/** append the add-mode tokens to a face's existing descriptors —
     the existing order is kept, new tokens come in typed order, and a
     token the face already carries is skipped (no duplicates). */
 export function applyAdd(existing: string, tokens: string[]): string {
@@ -101,7 +100,7 @@ export function applyAdd(existing: string, tokens: string[]): string {
   return cur.join("|");
 }
 
-/** #231 (§4.24): expand a `|`-prefixed description stage into concrete
+/** (§4.24): expand a `|`-prefixed description stage into concrete
     per-face stages. Each face resolves the add against its COMMITTED
     value (v27.0/#396 — there is no staged overlay anymore); faces the
     add leaves unchanged drop out (no-op — no re-seq/refcrop churn);
@@ -143,9 +142,9 @@ export function expandAddStage(
   return out;
 }
 
-/** #199 (§4.24): the dialog prefill for a set of faces — v27.0 (#396):
-    the cards SHOW the committed values, so the prefill IS the committed
-    value (no staged overlay); a field the faces disagree on is mixed
+/** (§4.24): the dialog prefill for a set of faces — the cards
+    SHOW the committed values, so the prefill IS the committed value;
+    a field the faces disagree on is mixed
     (NO value — an empty untouched field stays out of the commit, and
     typing then sets them all) */
 export function prefillForFaces(
@@ -162,7 +161,7 @@ export function prefillForFaces(
     names.add(c.name);
     groups.add(c.group);
     descs.add(c.desc);
-    // #307: the note is person-level — the caller maps each face to its
+    // the note is person-level — the caller maps each face to its
     // owner's note (a scope spanning several persons mixes unless uniform)
     notes.add(c.note);
   }

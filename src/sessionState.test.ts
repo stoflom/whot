@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #297 (gui-design rule 50, v15.0) — the session-persistence pure module:
+// gui-design rule 50, — the session-persistence pure module:
 // the versioned blob (de)serialiser, the safe per-field read (the
 // first-render seed) and the id validator (snapshot reconciliation).
 // Run: npm test (vitest run)

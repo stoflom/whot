@@ -1,14 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #333 — the ONE APG roving-tabindex tree-key handler (extracted from
+// the ONE APG roving-tabindex tree-key handler (extracted from
 // PersonTree's treeItemKey and RollsPane's branchKey): this pins the
 // shared contract at the unit level — Enter/Space activate, Up/Down
 // rove, Right/Left expand/collapse (branch only), Left climbs on a
 // non-expanded item. The two hosts' end-to-end wiring is covered in
 // components/treeKeys.test.tsx. The handler is a pure function over
 // the event + a DOM query, so the tests drive it directly.
-// #365 (gui-design v23.0): the MODEL-DRIVEN variant walks the flattened
+// the MODEL-DRIVEN variant walks the flattened
 // visible-row list (the windowed tree's DOM only carries the window) and
 // reports the target key — window-then-focus is the host's job.
 // Run: npm test (vitest run; jsdom pragma — focus).
@@ -121,7 +121,7 @@ describe("rovingTreeKey (#333 — the shared APG tree handler)", () => {
   });
 });
 
-// #365 — the model-driven walk over the flattened visible rows
+// the model-driven walk over the flattened visible rows
 const mrow = (
   key: string,
   kind: "branch" | "person",
@@ -200,8 +200,8 @@ describe("rovingTreeModelKey (#365 — the model-driven walk)", () => {
   });
 });
 
-// #372 (v23.3) — the membership-unique row key: a multi-group person
-// (#156) renders one row under EVERY path (`p:<id>@<groupPath>`), so the
+// the membership-unique row key: a multi-group person
+// renders one row under EVERY path (`p:<id>@<groupPath>`), so the
 // walk anchors on the FOCUSED membership — the bare `p:<id>` anchored on
 // the first occurrence (ArrowUp from the second membership skipped the
 // row directly above) and the focus target hit the first placement

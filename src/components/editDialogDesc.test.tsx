@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #262 (§4.21) — the Edit dialog's Description field has type-ahead over
+// §4.21 — the Edit dialog's Description field has type-ahead over
 // the existing description tags: substring match, pick inserts the tag,
 // and in `|` add mode the leading `|` is stripped for matching and a
 // pick keeps it (`|b` → pick `beard` → `|beard`).
@@ -73,7 +73,7 @@ describe("Edit dialog description type-ahead (#262, §4.21)", () => {
     expect(screen.queryByRole("option")).toBeNull();
   });
 
-  // #270: compounds build incrementally — the match is the CURRENT
+  // compounds build incrementally — the match is the CURRENT
   // token (after the last |), a pick replaces only that token
   it("typing a second token matches over that token only", () => {
     renderDialog(options);

@@ -8,15 +8,15 @@ import { useOwnsKeyboard } from "../overlays";
 interface Props {
   settings: Settings;
   onSave: (s: Settings) => void;
-  /** #303 (rule 52): opens the environment dialog (App closes this
+  /** (rule 52): opens the environment dialog (App closes this
       popover and swaps) */
   onEnv?: () => void;
   onClose: () => void;
 }
 
 export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Props) {
-  useOwnsKeyboard(); // #138 (the shortcut guard never saw this popover)
-  // #248: the topmost overlay owns Esc — the popover had no field-level
+  useOwnsKeyboard(); // (the shortcut guard never saw this popover)
+  // the topmost overlay owns Esc — the popover had no field-level
   // escape at all, so Esc was dead until focus left the inputs
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -27,8 +27,8 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
   }, [onClose]);
   const [threshold, setThreshold] = useState(settings.cluster_threshold);
   const [refcropN, setRefcropN] = useState(settings.refcrop_n);
-  // #273 → the popover's fields: the two system viewers are free-text
-  // program paths (v12.2, #279 — show/edit them like the other entries)
+  // → the popover's fields: the two system viewers are free-text
+  // program paths (v12.2 — show/edit them like the other entries)
   const [imageViewer, setImageViewer] = useState(settings.image_viewer);
   const [directoryViewer, setDirectoryViewer] = useState(settings.directory_viewer);
   useEffect(() => {
@@ -38,7 +38,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
     setDirectoryViewer(settings.directory_viewer);
   }, [settings]);
 
-  // #48 — min/max attributes only steer the spinner; typed values pass
+  // min/max attributes only steer the spinner; typed values pass
   // them, so clamp on save (threshold ∈ [0,1], refcrop_n ≥ 1)
   const clamped = {
     cluster_threshold: Math.min(1, Math.max(0, Number.isFinite(threshold) ? threshold : 0)),
@@ -73,7 +73,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
             onChange={(e) => setRefcropN(parseInt(e.target.value) || 1)}
           />
         </label>
-        {/* #273/v12.2 (#279): the system viewers — free text; empty means
+        {/* /v12.2: the system viewers — free text; empty means
             the system default opener (never a lost setting) */}
         <label>
           Image viewer (the Open in system viewer program)

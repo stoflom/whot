@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 round 2 stage 5 (#296) — the merge engine, co-located like the
+// §4.44 round 2 stage 5 — the merge engine, co-located like the
 // other round-2 modules: a renderHook probe against a mocked `./api`
 // pins the §4.28 refusals and no-ops (the UnknownN target, the
 // only-selection drop, the no-faces merge), the one-transaction
-// assign_person contract (#178: the EMPTY group part), the #133
-// post-merge re-anchor (success-only), the #135 face-level plan and
-// the #88/#287 triage routes.
+// assign_person contract (the EMPTY group part), the
+// post-merge re-anchor (success-only), the face-level plan and
+// the triage routes.
 // Run: npm test (vitest run)
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from "vitest";

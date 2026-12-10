@@ -1,23 +1,23 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #234 (gui-design rule 45) — the optimistic verdict flip: the local,
+// gui-design rule 45 — the optimistic verdict flip: the local,
 // pre-IPC status change a verdict applies to the snapshot so the
 // acted-upon cards respond the moment the click fires. The §219 delta
 // overwrites the flipped rows with authoritative state on arrival;
 // `restoreLinkStatus` rolls a failed verdict back.
 //
 // Flip rules mirror the backend (db.rs):
-//   accept → faces with link_status != 'rejected' become 'confirmed'
-//            (accept never un-rejects)
-//   reject → faces with link_status != 'rejected' become 'rejected'
-//            (reject re-homes onto a `RejectedN` cluster person, §4.35/
-//            #266 — the local flip does NOT
-//            re-home: it only marks the status, so the card's badge and
-//            buttons respond at once. The authoritative delta moves the
-//            rows, re-derives names, reseats and backfills primaries.)
+// accept → faces with link_status != 'rejected' become 'confirmed'
+// (accept never un-rejects)
+// reject → faces with link_status != 'rejected' become 'rejected'
+// (reject re-homes onto a `RejectedN` cluster person, §4.35/
+// the local flip does NOT
+// re-home: it only marks the status, so the card's badge and
+// buttons respond at once. The authoritative delta moves the
+// rows, re-derives names, reseats and backfills primaries.)
 //
-// #222 identity rule: only the flipped rows get new identities; every
+// identity rule: only the flipped rows get new identities; every
 // other face row (and every person) keeps its referential identity so
 // memo(FaceCard) skips untouched cards.
 

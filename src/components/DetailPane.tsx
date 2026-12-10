@@ -21,21 +21,21 @@ interface Props {
   snapshot: Snapshot | null;
   onName: (id: number, name: string) => void;
   onNote: (id: number, note: string) => void;
-  // #145: the avatar opens the primary face's full image in focus mode
+  // the avatar opens the primary face's full image in focus mode
   onOpenPrimary: (faceId: number) => void;
   onRemoveRefcrop: (faceId: number) => void;
-  /** remove this person (§4.13, #35) */
+  /** remove this person (§4.13) */
   onRemovePerson?: (id: number) => void;
-  /** #172/#173 (§4.38): the pane's Update person commit — the pending
+  /** (§4.38): the pane's Update person commit — the pending
       name (rename-merge), the pending note, then the staged group ops,
       in that order, against the surviving person; resolves true when
       everything committed (the pane then clears its staging) */
   onUpdate?: (id: number, name: string, note: string, ops: GroupOp[]) => Promise<boolean>;
-  /** v13.0 (#287): the anchored Merge Similar route — the §4.28 triage
+  /** the anchored Merge Similar route — the §4.28 triage
       dialog scoped to this person (the button is disabled, not hidden,
       for system persons — v13.1/#289) */
   onMergeSimilar?: (id: number) => void;
-  // v14.0 (#288): the reference images (refcrops) are interactive —
+  // the reference images (refcrops) are interactive —
   // the row's context menu / double-click routes
   /** the face selected in the centre grid (filter-switched if hidden)
       and scrolled into view — the double-click runs the same action */
@@ -46,7 +46,7 @@ interface Props {
   onOpenRefcropRoll?: (faceId: number) => void;
   /** the image's own directory in the file manager */
   onOpenRefcropRollPath?: (faceId: number) => void;
-  /** #382 (rule 54): the pane's context menu — open this person's
+  /** (rule 54): the pane's context menu — open this person's
       faces in the centre panel (the person view a tree click produces) */
   onOpenFaces?: (id: number) => void;
   /** the centre already shows this person's faces — the menu entry is
@@ -71,17 +71,17 @@ function Editable({
   value: string;
   placeholder?: string;
   multiline?: boolean;
-  /** #56 (§4.20): input family — 'group' for paths, 'desc' for face
+  /** (§4.20): input family — 'group' for paths, 'desc' for face
       descriptions; Name/Note keep the default look */
   variant?: "group" | "desc";
   onCommit: (v: string) => void;
-  /** #172 (§4.38): live draft mirror for the parent (Update person) */
+  /** (§4.38): live draft mirror for the parent (Update person) */
   onDraft?: (v: string) => void;
-  /** #67: existing persons → name suggestions (Name field only) */
+  /** existing persons → name suggestions (Name field only) */
   persons?: Person[];
-  /** #97: existing group paths → path suggestions (Group field only) */
+  /** existing group paths → path suggestions (Group field only) */
   pathOptions?: SuggestOption[];
-  /** #65/#67: hint shown on hover; select-all-on-focus (group paths) */
+  /** / hint shown on hover; select-all-on-focus (group paths) */
   title?: string;
   selectAllOnFocus?: boolean;
 }) {
@@ -98,8 +98,8 @@ function Editable({
         <textarea rows={2} className={cls} value={v} onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }} onBlur={commit} placeholder={placeholder} title={title} />
       ) : persons ? (
         <NameTypeahead value={v} onChange={(nv) => { setV(nv); onDraft?.(nv); }} persons={persons} onSubmit={commit}
-          // #97: click-away commits — a typed-but-unsubmitted name used to
-          // be discarded silently when focus moved elsewhere
+          // click-away commits — focus moving elsewhere commits a
+          // typed-but-unsubmitted name instead of discarding it
           onLeave={commit} title={title} />
       ) : pathOptions ? (
         <PathTypeahead className={cls} value={v} onChange={setV} options={pathOptions}
@@ -140,7 +140,7 @@ function groupRefcrops(rcs: Refcrop[]): [string, Refcrop[]][] {
   return [...m.entries()];
 }
 
-// #212: the crop renders through the binary image pipeline — the rows
+// the crop renders through the binary image pipeline — the rows
 // are metadata and derive their pixels from the face itself
 function RefcropThumb({ faceId, rotation }: { faceId: number; rotation: number }) {
   const img = useFaceImage(faceId);
@@ -153,18 +153,18 @@ function RefcropThumb({ faceId, rotation }: { faceId: number; rotation: number }
 
 function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
-  const system = isRejectedBin(person.name); // #165/§4.35, #266 family
-  // v13.0 (#287): importer UnknownN clusters are also not merge anchors
+  const system = isRejectedBin(person.name); // §4.35 family
+  // importer UnknownN clusters are also not merge anchors
   // (§4.28 — refused as merge targets, excluded from detection)
   const mergeAnchorable = !system && !/^unknown/i.test(person.name);
-  // v14.0 (#288): the refcrop image context menu (row-local state — the
+  // the refcrop image context menu (row-local state — the
   // menu's own outside-click/Esc handling lives in ContextMenu)
   const [rcMenu, setRcMenu] = useState<{ faceId: number } & Pick<MenuState, "x" | "y"> | null>(null);
-  // v24.0 (#382, rule 54): the PANE's context menu — right-clicking
+  // (rule 54): the PANE's context menu — right-clicking
   // anywhere on the person details opens the Open-faces entry. Text
   // fields keep their own (webview) menu, and a right-click inside an
   // open menu keeps that menu; the refcrop rows stop propagation (their
-  // menu wins, #288). Row-local state, like rcMenu.
+  // menu wins). Row-local state, like rcMenu.
   const [paneMenu, setPaneMenu] = useState<Pick<MenuState, "x" | "y"> | null>(null);
   const paneMenuState: MenuState | null = paneMenu
     ? {
@@ -179,10 +179,10 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         }),
       }
     : null;
-  // v14.0 (#288): per-face lookups for the menu's gating — a stale row
+  // per-face lookups for the menu's gating — a stale row
   // (face gone from the snapshot) loses its image routes; an image with
   // no roll (last_import_id null) greys out the open routes (the image
-  // menu's gating, #272/#274)
+  // menu's gating)
   const faceById = useMemo(
     () => new Map((snapshot?.faces ?? []).map((f) => [f.id, f])),
     [snapshot]
@@ -211,7 +211,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
     };
     return state;
   };
-  // #172/#173 (§4.38) — pane-local staging for the group list plus the
+  // §4.38 — pane-local staging for the group list plus the
   // name/note drafts Update person commits; the staging resets whenever
   // the pane RE-ANCHORS (the person changes — tree select, any §4.37
   // path, a rename-merge onto the target) and the drafts resync on a
@@ -219,7 +219,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
   const [ops, setOps] = useState<GroupOp[]>([]);
   const [nameDraft, setNameDraft] = useState(person.name);
   const [noteDraft, setNoteDraft] = useState(person.note ?? "");
-  // #307 (v19.0): the group list's pending drafts — Update person acts
+  // the group list's pending drafts — Update person acts
   // as Enter in the focused field first, so a typed-but-unstaged entry
   // must stage before the commit (the blur-proof button never blurs it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
@@ -236,16 +236,16 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
   }, [person.id, person.name, person.note]);
   useEffect(() => setNameDraft(person.name), [person.name]);
   useEffect(() => setNoteDraft(person.note ?? ""), [person.note]);
-  // #122: crop rotations are per-face — the primary face and every
-  // refcrop spin with their own stored angle. #228 (F-L2): the lookup is
-  // a memoised id → rotation map (the old `faces.find` ran per crop per
-  // pane render); App builds the same shape for primaryRot
+  // crop rotations are per-face — the primary face and every
+  // refcrop spin with their own stored angle. The lookup is
+  // a memoised id → rotation map (a `faces.find` per crop per pane
+  // render would be O(n) per crop); App builds the same shape for primaryRot
   const rotByFace = useMemo(
     () => new Map((snapshot?.faces ?? []).map((f) => [f.id, f.rotation])),
     [snapshot]
   );
   const rotOf = (faceId: number) => rotByFace.get(faceId) ?? 0;
-  const pathOptions = useGroupPathOptions(snapshot?.persons ?? []);   // #97
+  const pathOptions = useGroupPathOptions(snapshot?.persons ?? []);
   // the staged result — the committed memberships with the ops applied
   const display = applyGroupOps(person.groups, ops);
   const commit = (next: GroupOp[]) => {
@@ -262,7 +262,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
     <div
       className="dp-person"
       key={person.id}
-      // #382 (rule 54): the pane-level Open-faces route — text fields
+      // (rule 54): the pane-level Open-faces route — text fields
       // (input/textarea/select) keep their own webview menu, and an
       // open context menu keeps its own right-clicks
       onContextMenu={(e) => {
@@ -272,7 +272,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         setPaneMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      {/* #145: this avatar IS the primary face — clicking it opens the
+      {/* this avatar IS the primary face — clicking it opens the
           face's full image in focus mode (the old handler called
           setPrimary(primary_face_id): a self-no-op). Opening is the
           view-context-change path, honouring the confirm dialog (#123).
@@ -291,7 +291,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
           <span>▢</span>
         )}
       </button>
-      {/* #165/§4.35/#266 — the reject-bin persons (RejectedN): not
+      {/* §4.35 — the reject-bin persons (RejectedN): not
           renameable, their group list not editable; the strings stay
           reference-free (§4.43) */}
       {system ? (
@@ -315,13 +315,13 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
           <span className="dim">rejected cluster seat, not editable</span>
         </div>
       ) : (
-        // #172 (§4.38) — the group LIST replaces the single field: every
+        // §4.38 — the group LIST replaces the single field: every
         // REAL membership with an × that stages its removal — the status
         // seat is never a row (a seated person's list is empty, §4.35/
-        // #233 display rule); rows are editable inline (re-home that one
+        // display rule); rows are editable inline (re-home that one
         // membership); Add group stages a new membership; the staged set
-        // commits via Enter-in-add or the Update person button (#173) —
-        // never per-gesture. #181: the rows live in the SHARED
+        // commits via Enter-in-add or the Update person button —
+        // never per-gesture. the rows live in the SHARED
         // GroupListEditor (the Edit dialog fronts the same list when the
         // Name holds a known person)
         <div className="dp-field">
@@ -351,7 +351,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         <span className="c-conf">{person.counts.confirmed} ✓</span>
         <span className="c-rej">{person.counts.rejected} ✕</span>
       </div>
-      {/* #173 (§4.38) — Update person, directly above Remove person and
+      {/* §4.38 — Update person, directly above Remove person and
           styled like it: commits the pending name (rename-merge), the
           pending note and the staged group ops, in that order — the same
           action as Enter. mousedown must NOT blur the focused field: a
@@ -372,7 +372,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
           ✓ Update person
         </button>
       )}
-      {/* #165/§4.35/#266: the reject-bin persons cannot be removed —
+      {/* §4.35/ the reject-bin persons cannot be removed —
           the title says so in product language (§4.43) */}
       <button
         className="bad dp-remove"
@@ -386,7 +386,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
       >
         🗑 Remove person
       </button>
-      {/* v13.0 (#287) / v13.1 (#289): the anchored Merge Similar route
+      {/* v13.0 / v13.1: the anchored Merge Similar route
           — the same §4.28 triage scoped to THIS person only (its own
           cluster). The button ALWAYS renders; for system persons
           (UnknownN clusters, RejectedN bins — refused as merge targets,
@@ -424,12 +424,12 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
                 className="refcrop"
                 key={rc.face_id}
                 title={rc.filename}
-                // v14.0 (#288): the reference image is interactive — the
+                // the reference image is interactive — the
                 // context menu carries Select/Remove/open routes, and the
                 // double-click runs Select (the grid-focus action)
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  // #382 (rule 54): the row's menu wins over the pane's
+                  // (rule 54): the row's menu wins over the pane's
                   e.stopPropagation();
                   setRcMenu({ x: e.clientX, y: e.clientY, faceId: rc.face_id });
                 }}
@@ -462,7 +462,7 @@ function DetailPane(props: Props) {
     return <PersonView {...props} person={person} />;
   }
   if (!snapshot) return <div className="dim">loading…</div>;
-  // #388 (rule 57): the no-selection Overview reports the RAW database
+  // (rule 57): the no-selection Overview reports the RAW database
   // totals — the tree-local status filter never touches it
   const t = { total: 0, provisional: 0, confirmed: 0, rejected: 0 };
   const faces = snapshot.faces;
@@ -491,6 +491,6 @@ function DetailPane(props: Props) {
   );
 }
 
-// #215: memoised — App keeps the handler identities stable, so a
+// memoised — App keeps the handler identities stable, so a
 // re-render that changes none of this pane's own props skips it
 export default memo(DetailPane);

@@ -1,16 +1,16 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #303 (gui-design v18.2, rule 52) — the environment dialog: the
+// gui-design rule 52 — the environment dialog: the
 // machine's configuration in one place. The environment keys that
-// #302 merged into whotrc.json's `env` object (backend-design §2) as
+// merged into whotrc.json's `env` object (backend-design §2) as
 // fixed editable rows — keys are the vocabulary, only values change.
 //
 // The dialog fetches its own `get_config_info` + settings prefill:
 // the first-run surface has no snapshot yet, so it must not depend on
 // one (§4.44 — App keeps only the open/close and save bindings).
 // Saving goes through the EXISTING set_settings (the env object rides
-// Settings since #302) — a failure reaches the error toast and the
+// Settings) — a failure reaches the error toast and the
 // dialog stays open.
 
 import { useEffect, useState } from "react";
@@ -121,7 +121,7 @@ export default function EnvDialog({ onSave, onClose, onError }: Props) {
         ) : (
           <p className="dim">resolving the configuration…</p>
         )}
-        {/* #322: a malformed settings file must not vanish behind the
+        {/* a malformed settings file must not vanish behind the
             default values — the header says what the user's edits hit */}
         {info?.configError && <p className="env-error">{info.configError}</p>}
         {info?.envSource === "dotenv" && (

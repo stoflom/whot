@@ -1,15 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #331 — the dialog host subtree, extracted verbatim from App.tsx's
-// render: every overlay the app opens — the merge cluster (similar /
+// the dialog host subtree: every overlay the app opens — the merge
+// cluster (similar /
 // into / face-level / add-group), the annotated-export dialog, the
 // shared Edit dialog, the chrome dialogs (help / settings / env / about),
 // the Person-mode guard dialogs, the remove confirmation, the context
 // menu and the two toasts. App stays the state owner — the props ARE the
-// existing values and callbacks, relocated. v27.0 (#396): the #295
-// context-confirm guard is gone with the staged preview (there is no
-// live set left to drop-or-accept); the Edit dialog's onDone is the
+// values and callbacks. The Edit dialog's onDone is the
 // direct commit (§4.24). The contract suite (C1–C74) pins the
 // surface.
 import type { Dispatch, SetStateAction } from "react";
@@ -58,7 +56,7 @@ export interface EditState {
 interface Props {
   // the snapshot every dialog reads its persons/faces/settings from
   snap: Snapshot | null;
-  // §4.28 merge triage + #135 face-level confirm (useMergeFlow state)
+  // §4.28 merge triage + face-level confirm (useMergeFlow state)
   mergeOpen: boolean;
   mergeAnchor: number | null;
   mergeInto: { sourceIds: number[]; targetId?: number } | null;
@@ -79,7 +77,7 @@ interface Props {
   menu: MenuState | null;
   // selection context (the Edit dialog's scopes)
   sel: Set<number>;
-  /** the live selection at event time (#228 F-L4) */
+  /** the live selection at event time (F-L4) */
   selRef: { readonly current: Set<number> };
   personId: number | null;
   // derived lookups + the option lists
@@ -98,12 +96,12 @@ interface Props {
   confirmFaceMerge: () => Promise<unknown>;
   addPersonsToGroup: (ids: number[], path: string) => void;
   // the commit chain + verdicts (§4.44)
-  /** v27.0 (#396): the direct commit — the dialog's field stages write
+  /** the direct commit — the dialog's field stages write
       the DB, the group-list edits ride along, then the scope is
       accepted (the §4.30 advance in Review) */
   commitEdit: (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => Promise<void>;
   doReject: (ids: number[]) => void;
-  /** §4.58 (#397/#411): the permanent discard — the Edit dialog's
+  /** §4.58: the permanent discard — the Edit dialog's
       Delete runs the same command as the bar and the menus */
   doDelete: (ids: number[]) => void;
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>;
@@ -148,7 +146,7 @@ export default function DialogHost(p: Props) {
         <MergeSimilarDialog
           persons={personOptions}
           settings={snap.settings}
-          // v13.0 (#287): the anchored route — only the pane person's
+          // the anchored route — only the pane person's
           // cluster; null (the tree route) lists everything
           anchorId={mergeAnchor ?? undefined}
           onSaveSettings={saveMergeSettings}
@@ -188,7 +186,7 @@ export default function DialogHost(p: Props) {
           onCancel={() => setFaceMerge(null)}
         />
       )}
-      {/* #165/§4.35 (status seats) + §4.16 (add vs replace) — the
+      {/* §4.35 (status seats) + §4.16 (add vs replace) — the
           body stays reference-free (§4.43); #256 — the shared
           AddGroupDialog (title/body/normalization live in ONE place) */}
       {faceAddGroup && (
@@ -203,7 +201,7 @@ export default function DialogHost(p: Props) {
           onCancel={() => setFaceAddGroup(null)}
         />
       )}
-      {/* #298 (rule 51): the annotated-image export — the bar's ⤓ and
+      {/* (rule 51): the annotated-image export — the bar's ⤓ and
           the image-area menu's entry both land here; the faces are
           EVERY face of the invoked image (#389, v26.0 §4.11: no status
           filter hides a face from the export either) */}
@@ -241,14 +239,13 @@ export default function DialogHost(p: Props) {
                 : r.scope === "group"
                   ? edit.group
                   : [...selRef.current];
-            // #398 (§4.24): a field's {Enter} commits and KEEPS the
+            // (§4.24): a field's {Enter} commits and KEEPS the
             // dialog open (the prefills rebase once the commit's deltas
             // render — commitEdit signals it); the Accept button closes
             if (!r.stay) setEdit(null);
-            // #231/#263 (§4.24): a `|` add-mode description expands per
-            // face against its COMMITTED value (v27.0/#396: there is no
-            // staged overlay anymore); faces the add leaves unchanged
-            // drop out
+            // (§4.24): a `|` add-mode description expands per
+            // face against its COMMITTED value; faces the add leaves
+            // unchanged drop out
             const st = buildStage(ids, r.values, r.touched);
             const stages =
               st?.desc != null && addTokens(st.desc).length > 0
@@ -256,11 +253,11 @@ export default function DialogHost(p: Props) {
                 : st
                   ? [st]
                   : null;
-            // v27.0 (#396) §4.24: direct commit — the touched fields
-            // write the DB, #181's list edits ride along (name first,
+            // §4.24: direct commit — the touched fields
+            // write the DB, the list edits ride along (name first,
             // memberships against the surviving person), then the
             // chosen scope is accepted (§4.30: Accept with no changes
-            // STILL accepts the scope; #103: a commit with no changed
+            // STILL accepts the scope; a commit with no changed
             // field and nothing else says so — reference-free §4.43)
             if (!stages && r.groupOps.length === 0)
               setInfo("nothing to apply — change a field first");
@@ -268,8 +265,8 @@ export default function DialogHost(p: Props) {
               void commitEdit(stages ?? [], ids, r.groupOps);
           }}
           onReject={(scope) => {
-            // #124: a verdict, not a field edit — commits immediately.
-            // #165/§4.35: the *Un-reject (accept)* relabel retired — an
+            // a verdict, not a field edit — commits immediately.
+            // §4.35: no *Un-reject (accept)* relabel — an
             // assignment claims (the dialog's Accept with a NAME), and
             // the button is disabled on a fully-rejected scope.
             const ids =
@@ -282,7 +279,7 @@ export default function DialogHost(p: Props) {
             void doReject(ids);
           }}
           onDelete={(scope) => {
-            // §4.58 (#397/#411): the dialog's Delete is the same
+            // §4.58: the dialog's Delete is the same
             // permanent discard as the bar/menu entry points — no
             // confirmation dialog (§4.30); the dialog closes with the
             // discard and the selection clears with it (doDelete)
@@ -327,7 +324,7 @@ export default function DialogHost(p: Props) {
         />
       )}
       {envOpen && !noDb && (
-        // #303 (rule 52): the main app's entry (the first-run surface
+        // (rule 52): the main app's entry (the first-run surface
         // renders its own above) — the save refreshes the snapshot
         <EnvDialog
           onClose={() => setEnvOpen(false)}
@@ -343,7 +340,7 @@ export default function DialogHost(p: Props) {
         <ConfirmRemoveDialog
           ids={confirmRemove}
           onConfirm={(ids) => {
-            // #388 (rule 57): no exhaust mark — removing the displayed
+            // (rule 57): no exhaust mark — removing the displayed
             // person falls back to the status Overview via the
             // setPersonId(null) below (the one unavoidable re-anchor)
             setConfirmRemove(null);

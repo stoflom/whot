@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #99 (gui-design §4.10 status filter / §4.9 Description mode).
+// (gui-design §4.10 status filter / §4.9 Description mode).
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import {
@@ -18,8 +18,8 @@ describe("personTreeMembers (#152, rewritten by #165)", () => {
     { id: 3, name: "Unknown3" }, // rejected only
     { id: 4, name: "Unknown4" }, // mixed
     { id: 5, name: "Ghost" }, // faceless shell
-    { id: 6, name: "Rejected" }, // the legacy system person (#165/§4.35)
-    { id: 7, name: "Rejected1" }, // a cluster bin (#266/§4.35)
+    { id: 6, name: "Rejected" }, // the legacy system person (§4.35)
+    { id: 7, name: "Rejected1" }, // a cluster bin (§4.35)
   ];
   const faces = [
     { person_id: 1, link_status: "provisional" },
@@ -116,9 +116,9 @@ describe("groupByDescription", () => {
     expect(groupByDescription([])).toEqual([]);
   });
 
-  // v27.0 (#396): the staged preview is gone — the Description-mode
-  // sections group the COMMITTED descriptions (App maps face →
-  // committed description before calling this)
+  // the Description-mode sections group the COMMITTED
+  // descriptions (App maps face → committed description before
+  // calling this)
   it("grouping over committed descriptions", () => {
     const committed = [
       { id: 1, description: "beard" },

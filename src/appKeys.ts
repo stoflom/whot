@@ -1,26 +1,20 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #258 — App's global keyboard dispatcher and its §-Q8 Esc stack,
-// relocated byte-for-byte from App.tsx into ONE co-tested hook.
+// App's global keyboard dispatcher and its §-Q8 Esc stack, as ONE
+// co-tested hook.
 //
-// The 15(-17)-property "latest-value" object App used to write out
-// TWICE (the useRef initial value + the per-render re-assignment, the
-// house #228/#222 pattern) becomes the SINGLE `input` object the hook
-// takes — one literal, stored once per render, and the once-bound
-// listener reads it at event time.
+// The hook takes a single latest-value `input` object — one literal,
+// stored once per render, and the once-bound listener reads it at
+// event time.
 //
 // Only the volatile render values ride `input`. The refs that live
 // across events (the cursor/hover anchors) stay in App — the hook
 // receives them plus the state transition the Esc stack needs.
 //
-// The guards are preserved EXACTLY (this is a relocation, not a
-// rewrite): the #96/#53/#68 typing+focus bail, the #255 data-owns-keys
-// bail, the Q8 overlay-count bail (#138 — ONE registry count covers
-// every overlay layer), then the #53/#68/#75/~§4.30/#96/#235/#95
-// shortcuts. v27.0 (#396): the staged preview is gone — the live-stage
-// branches (A/Enter stage-then-commit, Esc preview-undo, the #187
-// context-confirm bail) are retired with it.
+// The guards, in order: the typing+focus bail, the data-owns-keys
+// bail, the Q8 overlay-count bail (ONE registry count covers
+// every overlay layer), then the §4.30 review shortcuts.
 
 import { useEffect, useRef, type RefObject } from "react";
 import type { Mode } from "./sections";
@@ -42,7 +36,7 @@ export interface AppKeysInput {
   doReject: (ids: number[]) => void;
   stepPerson: (dir: 1 | -1) => void;
   stepImage: (dir: 1 | -1) => void;
-  /** #275 (v11.4): the full-image focus bar's face step — the arrows
+  /** the full-image focus bar's face step — the arrows
       mirror its ‹ › while the split is open (Person/Review) */
   stepSplitFace: (dir: 1 | -1) => void;
 }
@@ -50,7 +44,7 @@ export interface AppKeysInput {
 export interface AppKeysInternals {
   hoverRef: RefObject<number | null>;
   lastSelRef: RefObject<number | null>;
-  /** #25: Esc closes the double-click image split */
+  /** Esc closes the double-click image split */
   closeSplit: () => void;
 }
 
@@ -62,8 +56,8 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
   const xRef = useRef(x);
   xRef.current = x;
 
-  // ── the global keydown dispatcher (#68/#53/#96/#95/#235/#255) ──
-  // #228 (F-L3): everything volatile is read via inputRef above — the
+  // ── the global keydown dispatcher () ──
+  // (F-L3): everything volatile is read via inputRef above — the
   // listener binds once for the app's lifetime (no exhaustive-deps
   // disable needed: the empty dep list is literally correct)
   useEffect(() => {
@@ -81,27 +75,26 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         tgt &&
         (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" ||
           tgt.tagName === "SELECT" || tgt.isContentEditable ||
-          // #96: Enter/Space activate a focused button natively — never
+          // Enter/Space activate a focused button natively — never
           // double them with the shortcuts below
           tgt.tagName === "BUTTON" ||
-          // #255: a focused a11y control (tree node / roll header / pane
+          // a focused a11y control (tree node / roll header / pane
           // divider) owns its own keys — never step/accept behind it
           tgt.hasAttribute("data-owns-keys"))
       )
         return;
       // an open modal dialog owns the keyboard (Q8 stack): never act
-      // behind it — the #138 registry count covers EVERY overlay layer,
-      // App-owned or child-owned (the old state list let the face-merge
-      // dialog, tree menus/group dialog and the settings popover slip
-      // through)
+      // behind it — the registry count covers EVERY overlay layer,
+      // App-owned or child-owned (the face-merge dialog, tree
+      // menus/group dialog and the settings popover all count)
       if (overlayCount > 0) return;
-      // #53 (§4.17): Ctrl-G toggles the whole section — the one under
-      // the mouse cursor first (#74), else the hovered card's, else the
+      // (§4.17): Ctrl-G toggles the whole section — the one under
+      // the mouse cursor first, else the hovered card's, else the
       // most recently selected card's; preventDefault so webkit cannot
       // steal the chord
       if ((e.ctrlKey || e.metaKey) && (e.key === "g" || e.key === "G")) {
         e.preventDefault();
-        // in focus mode the rendered sections are the film roll's (#55)
+        // in focus mode the rendered sections are the film roll's
         const rendered =
           splitImageId != null ? sectionsForImage(splitImageId) : sections;
         let section = sectionUnderCursor(rendered);
@@ -115,7 +108,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         toggleMany(section.faceIds, !all);
         return;
       }
-      // #68 — core shortcut set: scope follows the hovered/last-selected
+      // core shortcut set: scope follows the hovered/last-selected
       // card (like Ctrl-G); plain letters only, dialogs/menus/inputs above
       if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
@@ -131,19 +124,19 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           e.preventDefault();
           toggle(targetId);
         } else if (e.key === "a" || e.key === "A") {
-          // §4.30 (v27.0/#396): one commit level — the keys accept the
+          // §4.30: one commit level — the keys accept the
           // DISPLAYED scope directly (selection, else the hovered card —
           // cursor-as-target §4.25) with the review advance
-          // #75: cursor-as-target — the hovered card stands in for the
+          // cursor-as-target — the hovered card stands in for the
           // selection when there is none
           const ids =
             sel.size > 0 ? [...sel] : hoverRef.current != null ? [hoverRef.current] : [];
           if (ids.length > 0) {
             e.preventDefault();
-            acceptAndNext(ids);          // #96: advances in review mode
+            acceptAndNext(ids);          // advances in review mode
           }
         } else if (e.key === "Enter" && mode === "review") {
-          // #96 (§4.30): Enter with no field focused = Accept & next —
+          // (§4.30): Enter with no field focused = Accept & next —
           // in-field Enter keeps its commit meaning (the guard above
           // already keeps inputs out of this handler)
           const ids =
@@ -162,20 +155,20 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           const dir: 1 | -1 = e.key === "ArrowRight" ? 1 : -1;
           if (mode === "rolls") {
-            // #235 (rule 46): in Rolls the arrows step the OPEN film-
+            // (rule 46): in Rolls the arrows step the OPEN film-
             // roll image; while browsing (no image open) they stay inert
-            // and keep their native scroll behaviour (#163)
+            // and keep their native scroll behaviour
             if (imageId == null) return;
             e.preventDefault();
             stepImage(dir);
           } else if (splitImageId != null) {
-            // #275 (v11.4): a full image is open in Person/Review — the
+            // a full image is open in Person/Review — the
             // arrows mirror the bar's ‹ › FACE step (stays in full view;
             // a no-op at the first/last face, like the disabled arrows)
             e.preventDefault();
             stepSplitFace(dir);
           } else {
-            // #95: plain arrows step persons (§4.22/#31) — they were
+            // plain arrows step persons (§4.22) — they were
             // dead because this block returned before the arrow checks
             e.preventDefault();
             stepPerson(dir);
@@ -188,13 +181,12 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // ── the Esc stack (#25; §4.19 + the Q8 stack) ──
+  // ── the Esc stack (; §4.19 + the Q8 stack) ──
   // dialogs/menus/popovers own Esc first, then the split — while
-  // typing, Esc always cancels the field itself. v27.0 (#396): the
-  // live-stage preview-undo (#123/#187) is gone with the staged
-  // preview — the stack's only App-level rung is the image split.
-  // #25 — Esc closes the double-click image split
-  // #138: which overlays are open is ONE registry count, not a list of
+  // typing, Esc always cancels the field itself. The stack's only
+  // App-level rung is the image split.
+  // Esc closes the double-click image split
+  // which overlays are open is ONE registry count, not a list of
   // states — the ladder state list has drifted before (face-merge, tree
   // menus, group dialog were invisible to it)
   useEffect(() => {

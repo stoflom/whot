@@ -1,14 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #298 (gui-design v16.0, rule 51) — the annotated-image export
+// gui-design rule 51 — the annotated-image export
 // dialog: file type (PNG/JPEG/WebP), size (original or a max
 // dimension) and the save path (native save dialog to browse). The
 // composite itself is exportAnnotated.renderAnnotatedBlob; the bytes
 // land through the `save_image_file` command (a dumb Rust writer).
 //
 // The host owns opening/closing and the toasts (onSaved = quiet info,
-// onError = the error toast, #144) — same reference-free contract as
+// onError = the error toast) — same reference-free contract as
 // the other dialogs.
 
 import { useEffect, useState } from "react";
@@ -28,7 +28,7 @@ interface Props {
   image: ImageRow;
   /** already visibility-filtered by the caller (§4.10) */
   faces: Face[];
-  /** #299: resolves the PERSON name for a face's person — the label
+  /** resolves the PERSON name for a face's person — the label
       baked beneath each exported rectangle (null = the face name)
       */
   personName: (personId: number | null) => string | null;
@@ -49,7 +49,7 @@ export default function AnnotatedExportDialog({
   onSaved,
   onError,
 }: Props) {
-  // #248: Esc works from the dialog body too (the GroupDialog idiom)
+  // Esc works from the dialog body too (the GroupDialog idiom)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -67,10 +67,10 @@ export default function AnnotatedExportDialog({
       : defaultExportName(image, "png")
   );
   const [busy, setBusy] = useState(false);
-  // #300: open the exported file in the image viewer after a
+  // open the exported file in the image viewer after a
   // successful save (default off)
   const [openAfter, setOpenAfter] = useState(false);
-  // #353: numbered chips + a name legend beneath the photo (default off)
+  // numbered chips + a name legend beneath the photo (default off)
   const [numbered, setNumbered] = useState(false);
 
   const browse = async () => {
@@ -97,7 +97,7 @@ export default function AnnotatedExportDialog({
         faces,
         format,
         Number.isFinite(dim) && dim > 0 ? dim : null,
-        // #299: the person name — never the face name
+        // the person name — never the face name
         (f) => (f.person_id != null ? personName(f.person_id) ?? f.name : f.name),
         numbered,
       );
@@ -112,7 +112,7 @@ export default function AnnotatedExportDialog({
         try {
           await openImageFile(path.trim());
         } catch (e) {
-          // #300: the file is already written — an open failure is a
+          // the file is already written — an open failure is a
           // toast, never an export failure
           onError(e instanceof Error ? e.message : String(e));
         }

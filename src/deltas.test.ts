@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #281 — the pure delta-protocol helpers (deltas.ts): the exact
+// the pure delta-protocol helpers (deltas.ts): the exact
 // staleness predicate (`base`/drift) and the upsert/drop application.
 // Run: npm test (vitest run)
 

@@ -8,9 +8,9 @@ import type {
 } from "react";
 import { selectAll, selectAllIfAuto } from "../autoText";
 
-// #97 (§4.21) — one suggestion widget behind every value field: substring
+// §4.21 — one suggestion widget behind every value field: substring
 // match over the given options, Arrow/Enter/Esc navigation exactly as the
-// original NameTypeahead (#67), plus the blur/selection policies the call
+// original NameTypeahead, plus the blur/selection policies the call
 // sites need. Picking uses mousedown (focus never leaves), so a pick is
 // never a "leave" and never triggers a blur-commit.
 
@@ -33,24 +33,24 @@ interface Props {
   onSubmit?: () => void;
   /** Escape with the dropdown closed (parent-level cancel) */
   onEscape?: () => void;
-  /** focus left the whole widget — the parent's blur-commit hook (#97) */
+  /** focus left the whole widget — the parent's blur-commit hook */
   onLeave?: () => void;
   className?: string;
   placeholder?: string;
   title?: string;
   autoFocus?: boolean;
-  /** #67/#92 selection policy on focus+click: 'auto' selects only while
+  /** selection policy on focus+click: 'auto' selects only while
       the value is auto-generated (UnknownN), 'all' selects the whole
       structural value (group paths), 'none' keeps normal caret care */
   select?: "auto" | "all" | "none";
-  /** append prefill (#92): no select-all, caret placed at the end on
+  /** append prefill: no select-all, caret placed at the end on
       mount — the user types after the '|' */
   caretEnd?: boolean;
-  /** #262: derive the match query from the field value (default: the
+  /** derive the match query from the field value (default: the
       trimmed value) — the description field strips its leading `|`
       add-mode prefix so `|beard` still matches the `beard` tag */
   queryFor?: (value: string) => string;
-  /** #307: the inner <input> element — the Edit dialog's commit reads
+  /** the inner <input> element — the Edit dialog's commit reads
       the LIVE DOM value as the last word (an engine-lost input event
       must not drop typed text) */
   inputRef?: (el: HTMLInputElement | null) => void;
@@ -93,13 +93,13 @@ export default function SuggestInput({
 
   const listOpen = open && matches.length > 0;
 
-  // #248: the combobox ARIA wiring — the listbox existed, the input
+  // the combobox ARIA wiring — the listbox existed, the input
   // never declared it, so ATs saw a bare text field while a list hung
   // off it
   const listId = useId();
   const hiId = listOpen && hi >= 0 ? `${listId}-opt-${hi}` : undefined;
 
-  // #92 append mode: caret after the prefill once focus lands
+  // append mode: caret after the prefill once focus lands
   useEffect(() => {
     if (!caretEnd) return;
     const el = ref.current;
@@ -126,7 +126,7 @@ export default function SuggestInput({
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    e.stopPropagation(); // shortcuts must not fire while typing (#68)
+    e.stopPropagation(); // shortcuts must not fire while typing
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (matches.length === 0) return;
       e.preventDefault();
@@ -168,7 +168,7 @@ export default function SuggestInput({
   };
 
   return (
-    // clicks inside the widget never reach a card/row behind it (#97:
+    // clicks inside the widget never reach a card/row behind it (
     // suggestion picks must not re-select a face card or toggle a tree row)
     <span className="typeahead" onClick={(e) => e.stopPropagation()}>
       <input

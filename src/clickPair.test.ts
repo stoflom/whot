@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (#206 stage 2) — the pane layout rules and the #191 click-pair
+// §4.44 (stage 2) — the pane layout rules and the click-pair
 // decision, extracted from App for testability (pure, DOM-light).
 // The wiring itself runs against the WebKitGTK window in gui-mock
 // (the layout/interaction checks are the live guards).
@@ -35,7 +35,7 @@ describe("clampRollCenterFor (§4.39 #174)", () => {
   });
 });
 
-// --------------------------------------------------- #191 decision rule
+// --------------------------------------------------- decision rule
 
 describe("isSpuriousPair (#191)", () => {
   // Element stubs carrying only the `contains` relation the rule reads —

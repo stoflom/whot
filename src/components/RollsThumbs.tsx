@@ -5,19 +5,19 @@ import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent }
 import type { ImageRow } from "../api";
 import { useImageThumbImg } from "../hooks";
 import { rotStyle } from "../rotation";
-// #225 (F-M4): the branch thumbs window with the same prefix+sentinel
+// (): the branch thumbs window with the same prefix+sentinel
 // rule as the centre grids (gridMount.ts) — a flat directory with
 // thousands of photos must not coalesce into one multi-MB IPC batch
 // and thousands of <img> mounts in a single commit
 import { GRID_MOUNT_INITIAL, growLimit } from "../gridMount";
 
-// #174 (gui-design §4.39) — the Rolls mode right pane: the SELECTED
+// gui-design §4.39 — the Rolls mode right pane: the SELECTED
 // branch's images, direct children only (the caller filters), filename
-// order (the caller sorts), Show-listed (the caller filters). Plain
+// order (the caller sorts). Plain
 // click selects (ctrl/⌘ toggle, shift range — §4.23 over images), a
-// double-click opens the image detail (#142/#174), the context menu
-// (#32) carries the scoped image actions. The centre renders no
-// thumbnails any more — this pane is where a twig's images live.
+// double-click opens the image detail, the context menu
+// carries the scoped image actions. The centre renders no
+// thumbnails — this pane is where a twig's images live.
 
 interface Props {
   /** the branch's absolute path (headings/hints) */
@@ -25,7 +25,7 @@ interface Props {
   images: ImageRow[];
   /** does the branch hold deeper LISTED images? (hint wording, §4.39) */
   hasSubBranches: boolean;
-  /** v12.4 (#280)/§4.39: the branch's recursive toggle — the grid
+  /** §4.39: the branch's recursive toggle — the grid
       lists every descendant image while on (head notes it) */
   recursive?: boolean;
   sel: Set<number>;
@@ -58,7 +58,7 @@ function Thumb({ image, selected, onClick, onOpen, onContextMenu }: {
 }
 
 function RollsThumbs({ branch, images, hasSubBranches, recursive = false, sel, onClickImage, onOpenImage, onContextMenuImage }: Props) {
-  // #225: the mounted prefix — App-owned depth is pointless here (the
+  // the mounted prefix — App-owned depth is pointless here (the
   // pane remounts per branch), so the limit lives here and resets when
   // the branch changes (a new listing starts at its prefix)
   const [limit, setLimit] = useState(GRID_MOUNT_INITIAL);
@@ -94,7 +94,7 @@ function RollsThumbs({ branch, images, hasSubBranches, recursive = false, sel, o
       <div className="rolls-thumbs">
         <div className="rolls-thumbs-head dim" title={branch}>
           {branch}
-          {/* v12.4 (#280)/§4.39: the branch's recursive toggle is on —
+          {/* §4.39: the branch's recursive toggle is on —
               the grid lists every descendant image */}
           {recursive ? " · incl. sub-branches" : ""}
           {sel.size > 1 ? ` · ${sel.size} selected` : ""}
@@ -128,6 +128,6 @@ function RollsThumbs({ branch, images, hasSubBranches, recursive = false, sel, o
   );
 }
 
-// #215: memoised — App keeps the handler identities stable, so a
+// memoised — App keeps the handler identities stable, so a
 // re-render that changes none of this pane's own props skips it
 export default memo(RollsThumbs);

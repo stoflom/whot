@@ -1,9 +1,9 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #101 (gui-design §4.24) — the direct-commit field model behind grid
-// editing (v27.0/#396: the staged preview is gone — a commit writes the
-// DB and the snapshot re-renders). Run: npm test (vitest run)
+// gui-design §4.24 — the direct-commit field model behind grid
+// editing: a commit writes the DB and the snapshot re-renders.
+// Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import {
   addTokens,
@@ -115,7 +115,7 @@ describe("add mode `|` (#231/#263, §4.24)", () => {
     expect(addTokens("beard")).toEqual([]);
     expect(addTokens("|")).toEqual([]);
     expect(addTokens("")).toEqual([]);
-    // #263: the old `+` prefix is plain text again — no special meaning
+    // the `+` prefix is plain text — no special meaning
     expect(addTokens("+beard")).toEqual([]);
   });
 

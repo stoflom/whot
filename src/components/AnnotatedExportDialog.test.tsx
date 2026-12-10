@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #298 (gui-design v16.0, rule 51) — the annotated-image export
+// gui-design rule 51 — the annotated-image export
 // dialog: the prefilled save path (the original's directory +
 // <stem>-annotated.<ext>), the file-type / max-dimension fields, the
 // native-save-dialog browse, and the export flow (the canvas encode →
@@ -144,9 +144,9 @@ describe("AnnotatedExportDialog (#298, rule 51)", () => {
       "png",
       null, // blank max dimension = original
       expect.any(Function),
-      false, // #353: numbered legend off by default
+      false, // numbered legend off by default
     );
-    // #299: the baked-in label is the PERSON name, not the face name
+    // the baked-in label is the PERSON name, not the face name
     const labelFor = vi.mocked(renderAnnotatedBlob).mock
       .calls[0]![4] as (f: Face) => string;
     expect(labelFor(face(1))).toBe("Alice");
@@ -293,7 +293,7 @@ describe("AnnotatedExportDialog (#298, rule 51)", () => {
       const { container } = mount();
       const all = boxes(container);
       expect(all).toHaveLength(2);
-      expect(all[0].checked).toBe(false); // #300 stays the first box
+      expect(all[0].checked).toBe(false); // stays the first box
       expect(all[1].checked).toBe(false);
       expect(all[1].parentElement?.textContent).toContain("number the rectangles");
     });

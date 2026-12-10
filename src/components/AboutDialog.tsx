@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// The About screen (#383): the project's ABOUT statement and the app
+// The About screen: the project's ABOUT statement and the app
 // version, in one dialog. The text is bundled from ABOUT.txt (the file
 // the repo ships as the public statement) and the version from
 // package.json (the app version source of truth, in lockstep with the
-// Tauri bundle — gui-design v25.0, rule 55). The dialog follows the
+// Tauri bundle — gui-design rule 55). The dialog follows the
 // HelpDialog pattern: overlay + Esc handler + click-away dismissal.
 import { useEffect } from "react";
 import Dialog from "./Dialog";
@@ -17,7 +17,7 @@ interface Props {
 }
 
 export default function AboutDialog({ onClose }: Props) {
-  // #248: the topmost overlay owns Esc — the listener IS its close path
+  // the topmost overlay owns Esc — the listener IS its close path
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();

@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #247 — the import pane's poll chain survives App re-renders and still
-// fires `onImported` on the running → clean-exit flip. App used to pass
-// an inline arrow whose identity changed every render; the poll effect
-// keyed on `[onImported]` tore down and restarted on each one, resetting
-// `prevRunning` and dropping the clean-exit snapshot refresh. Since the
-// fix the callback is memoized in App, so the pane's re-renders keep the
-// chain alive — pinned here the way App's renders see it.
+// the import pane's poll chain survives App re-renders and still
+// fires `onImported` on the running → clean-exit flip. The callback is
+// memoized in App (an inline arrow's identity would change every render,
+// and the poll effect keyed on `[onImported]` would tear down and
+// restart on each one, resetting `prevRunning` and dropping the
+// clean-exit snapshot refresh) — pinned here the way App's renders see
+// it.
 // Run: npm test (vitest run; jsdom pragma — a mounted component with
 // timers needs a DOM).
 // @vitest-environment jsdom
@@ -109,7 +109,7 @@ describe("ImportPane — the onImported poll chain (#247)", () => {
   it("a stable onImported keeps the chain across re-renders: the clean-exit flush still fires", async () => {
     program([RUNNING, DONE]);
     // App-equivalent: a memoized callback keeps its identity across
-    // re-renders (the #247 fix)
+    // re-renders (the fix)
     const onImported = vi.fn();
     const { rerender } = render(pane(onImported));
     await act(async () => {});           // tick 1 — running (prevRunning remembers)

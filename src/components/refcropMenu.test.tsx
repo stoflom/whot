@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// v14.0 (#288) — the person detail pane's reference images (refcrops)
+// the person detail pane's reference images (refcrops)
 // are interactive: the row's context menu (Select in grid, Open full
 // image, Open roll, Open roll path, Remove reference face) and the
 // double-click's Select. The open routes are gated like the centre
-// image's menu (#272/#274): greyed while the image has no roll.
+// image's menu: greyed while the image has no roll.
 // Run: npm test (vitest run; jsdom pragma).
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";

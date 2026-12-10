@@ -1,13 +1,13 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (#206 stage 4) — the context-menu compositions are pure; this
+// §4.44 (stage 4) — the context-menu compositions are pure; this
 // suite pins the rules the three menus run on:
-//   #49/§4.14  the multi-scope label suffixes + one-face-only entries
-//   §4.18      the Rejected-scope rule / the distinct-persons Add group…
-//   #51        'Open full image' omitted while the image is in the split
-//   #174/§4.39 the thumbnail scope (selection ∩ branch, else the thumb)
-//   #182       one-item-only entries disable for a multi-scope
+// §4.14 the multi-scope label suffixes + one-face-only entries
+// §4.18 the Rejected-scope rule / the distinct-persons Add group…
+// 'Open full image' omitted while the image is in the split
+// §4.39 the thumbnail scope (selection ∩ branch, else the thumb)
+// one-item-only entries disable for a multi-scope
 // The wiring itself runs against the WebKitGTK window in gui-mock
 // (C39–C43, C52 check the composed menus live).
 import { describe, expect, it } from "vitest";
@@ -514,11 +514,11 @@ describe("imageAreaMenuGroups", () => {
     const entry = item(withRoll, "Open roll path")!;
     expect(entry.disabled).toBe(false);
     entry.onClick();
-    expect(roll).toBe(42); // the image's own id (gui-design v11.1)
+    expect(roll).toBe(42); // the image's own id
   });
 });
 
-// v12.4 (#280) / v12.5 (#284): the roll-branch header context menu —
+// the roll-branch header context menu —
 // the §4.36 re-import route + the §4.39 recursive-grid mirror + the
 // branch's open routes
 describe("rollBranchMenuGroups (#280)", () => {
@@ -567,7 +567,7 @@ describe("rollBranchMenuGroups (#280)", () => {
     expect(calls).toEqual(["/a", "/a"]);
   });
 
-  // v12.5 (#284): the branch's open routes — both act on the branch
+  // the branch's open routes — both act on the branch
   // itself and are unconditionally enabled (a visible branch may hold
   // no direct listing image: sub-branch-only branches, Show pruning)
   it("'Open roll' and 'Open roll path' target the invoked branch path, never gated (#284)", () => {
@@ -581,7 +581,7 @@ describe("rollBranchMenuGroups (#280)", () => {
       onToggleRecursive: noOp,
     });
     const entries = groups.flatMap((g) => g.items);
-    // menu order: the open routes first, then the v12.4 pair
+    // menu order: the open routes first, then the re-import pair
     expect(entries.map((i) => i.label)).toEqual([
       "Open roll",
       "Open roll path",

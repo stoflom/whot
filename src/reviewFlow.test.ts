@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #96 (§4.30) — Review accept-&-next planning.
+// §4.30 — Review accept-&-next planning.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import { acceptAdvancePlan } from "./reviewFlow";

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #262/#270 (§4.21) — the description type-ahead: the vocabulary
+// §4.21 — the description type-ahead: the vocabulary
 // (the distinct description TAGS — pipe-separated tokens — of the
 // snapshot's faces, most-used first, ties by name, count as the row
 // hint) and the current-token value rules (matching + pick). Pure —
@@ -23,7 +23,7 @@ export function descTagOptions(faces: Face[]): SuggestOption[] {
     .map(([value, n]) => ({ value, hint: String(n) }));
 }
 
-/** #270 (§4.21): the CURRENT token of a description value — the text
+/** (§4.21): the CURRENT token of a description value — the text
     after its LAST `|` (a value with no `|` is its own single token).
     This is what the typeahead matches. `beard|s` → `s`; `|b` → `b`
     (the add-mode prefix is just a leading last-`|`); `beard` →
@@ -34,7 +34,7 @@ export function descCurrentToken(value: string): string {
   return i === -1 ? t : t.slice(i + 1);
 }
 
-/** #270 (§4.21): apply a typeahead pick to a description value —
+/** (§4.21): apply a typeahead pick to a description value —
     replace ONLY the current token, keeping everything up to and
     including the last `|`. `beard|s` + `side` → `beard|side`;
     `|b` + `beard` → `|beard` (the add-mode prefix survives);

@@ -13,20 +13,20 @@ import { rotStyle } from "../rotation";
 interface Props {
   face: Face;
   selected: boolean;
-  /** #234 (rule 45): this card's verdict is in flight — the ✓/✕ dim
+  /** (rule 45): this card's verdict is in flight — the ✓/✕ dim
       and disable until the delta lands (or the flip rolls back) */
   inFlight?: boolean;
   isPrimary: boolean;
   onToggle: (id: number) => void;
-  /** plain click: select just this card — drops the range anchor (#69) */
+  /** plain click: select just this card — drops the range anchor */
   onSelectOne: (id: number) => void;
-  /** shift-click: select the range from the anchor to this card (#69) */
+  /** shift-click: select the range from the anchor to this card */
   onRangeSelect: (id: number) => void;
   /** double-click: open the full image (§3 card double-click) */
   onOpen: (id: number) => void;
-  /** right-click context menu (#32) */
+  /** right-click context menu */
   onContextMenu: (id: number, e: ReactMouseEvent) => void;
-  /** the card's person (name + group path) — shown as labels (#101) */
+  /** the card's person (name + group path) — shown as labels */
   personName?: string;
   personGroup?: string;
   /** total selection size — ★/◈ are single-face actions and grey out
@@ -34,36 +34,36 @@ interface Props {
       only to selected cards (#109): a stable `undefined` is what lets
       an unselected card's memo hold across toggles elsewhere */
   selSize?: number;
-  /** #101 (§4.24): the card's only editable surface — the Edit dialog */
+  /** (§4.24): the card's only editable surface — the Edit dialog */
   onEdit: (id: number) => void;
   onPrimary: (id: number) => void;
   onRefcrop: (id: number) => void;
   onReject: (id: number) => void;
-  /** §4.58 (#397/#411): the card's Delete — the PERMANENT discard under
+  /** §4.58: the card's Delete — the PERMANENT discard under
       the §4.14 effective scope (the selection when this card is part of
       one, else the card; App wires the scope); no confirmation (§4.30) */
   onDelete: (id: number) => void;
-  /** #177 (§4.42): ✓ — accept this card as-is (bar semantics, §4.14
+  /** (§4.42): ✓ — accept this card as-is (bar semantics, §4.14
       effective-action-scope: the selection when the card is in it) */
   onAccept: (id: number) => void;
-  /** #135/#136 (rule 34): start dragging this card — or the whole
+  /** (rule 34): start dragging this card — or the whole
       selection it is part of (the payload rule lives in App) */
   onFaceDragStart: (id: number, e: ReactDragEvent) => void;
   /** the drag ended (drop, Esc, cancel) — clears the App payload */
   onFaceDragEnd: () => void;
-  /** #136: a face drag hovers this card — valid only with a description */
+  /** a face drag hovers this card — valid only with a description */
   onFaceDragOver: (id: number, e: ReactDragEvent) => void;
   onFaceDragLeave: (id: number) => void;
-  /** #136: a face drag dropped on this card — copy its description */
+  /** a face drag dropped on this card — copy its description */
   onFaceDropOnCard: (id: number, e: ReactDragEvent) => void;
-  /** #136: a description drop is currently hovering this card */
+  /** a description drop is currently hovering this card */
   descTarget: boolean;
 }
 
-// #98 (§4.31): memoised — with the grid handlers stable (one useMemo in
+// (§4.31): memoised — with the grid handlers stable (one useMemo in
 // App), every selection/mutation re-render skips the cards whose own
 // props did not change (thousands of cards in review mode).
-// #101 (§4.24): the card shows labels (name, group, description) + one
+// (§4.24): the card shows labels (name, group, description) + one
 // Edit… button — no inline inputs, no blur/commit machinery.
 function FaceCard({
   face,
@@ -92,14 +92,14 @@ function FaceCard({
   descTarget,
 }: Props) {
   const img = useFaceImage(face.id);
-  // v27.0 (#396): the labels show the COMMITTED values only — a direct
+  // the labels show the COMMITTED values only — a direct
   // commit re-renders the affected cards from the fresh snapshot
   const nameVal = personName ?? "";
   const groupVal = personGroup ?? "";
   const descVal = face.description ?? "";
-  // unowned faces (defensive — none exist since #165, §4.13): no primary/reference actions
+  // unowned faces (defensive — none exist since, §4.13): no primary/reference actions
   const unowned = face.person_id == null;
-  // #49 (§4.14): this card is part of a multi-selection — ★/◈ cannot
+  // (§4.14): this card is part of a multi-selection — ★/◈ cannot
   // apply to more than one face, so they are greyed out, never re-routed
   const scopeMulti = selected && (selSize ?? 0) > 1;
   const scopeLabel = scopeMulti ? ` (${selSize} selected)` : "";
@@ -107,12 +107,12 @@ function FaceCard({
   return (
     <div
       className={`face-card status-${face.link_status}${selected ? " selected" : ""}${descTarget ? " desc-target" : ""}`}
-      data-face-id={face.id}              // #96: accept-&-next scroll target
+      data-face-id={face.id}              // accept-&-next scroll target
       title={face.name}
-      // #135/#136 (rule 34): the card is a drag source — the payload is
+      // (rule 34): the card is a drag source — the payload is
       // the whole selection when this card is part of one (App decides)
       draggable
-      // #135 fix (v3.33): a plain press on an UNSELECTED card selects it
+      // fix: a plain press on an UNSELECTED card selects it
       // first, so a drag started immediately carries it; the payload rule
       // (selection vs single) then applies uniformly. Modifier presses
       // (ctrl/shift) keep the click handler's semantics untouched.
@@ -135,14 +135,14 @@ function FaceCard({
       onDrop={(e) => onFaceDropOnCard(face.id, e)}
       onDoubleClick={() => onOpen(face.id)}
       onContextMenu={(e) => onContextMenu(face.id, e)}
-      // #53 (§4.17): ctrl/cmd-click toggles the selection; #69: plain
+      // (§4.17): ctrl/cmd-click toggles the selection; plain
       // click drops the anchor (selects just this card), shift-click
       // selects the range from the anchor — double-click-to-open is
       // unaffected
       onClick={(e) => {
         // clicks inside the card's own controls — checkbox, Edit and the
         // ★/◈/✕ buttons — are theirs, never a re-selection: a
-        // multi-selection must survive acting on one card (#70)
+        // multi-selection must survive acting on one card
         if (
           (e.target as HTMLElement).closest(
             ".face-check, input, textarea, button"
@@ -169,8 +169,8 @@ function FaceCard({
       </label>
       <div className="face-img">
         {img ? (
-          // #122: the crop's stored display rotation, independent of the
-          // full-image rotation. #135 fix (v3.33): draggable={false} —
+          // the crop's stored display rotation, independent of the
+          // full-image rotation. fix: draggable={false} —
           // otherwise pressing on the crop (most of the card's area) starts
           // a native IMAGE drag (a URL, copy-only) that WebKit never drops
           // back into the app; the card div is the drag source
@@ -183,7 +183,7 @@ function FaceCard({
         ) : (
           <div className="face-img-loading" />
         )}
-        {/* #102: the name sits inside the frame, at the top — its own strip */}
+        {/* the name sits inside the frame, at the top — its own strip*/}
         <span
           className={`card-label name${nameVal ? "" : " is-empty"}`}
           title="Person name"
@@ -199,7 +199,7 @@ function FaceCard({
               : "✕"}
         </span>
       </div>
-      {/* #102: group and description as full-width rows, then accuracy +
+      {/* group and description as full-width rows, then accuracy +
           Edit… — the three fields stay visually distinct */}
       <div className="card-row">
         <span
@@ -224,7 +224,7 @@ function FaceCard({
         >
           {Math.round(face.confidence * 100)}%
         </span>
-        {/* #101/§4.24: the card's Edit opens the shared dialog at scope
+        {/* §4.24: the card's Edit opens the shared dialog at scope
             Card — the title stays reference-free (§4.43) */}
         <button
           className="ghost card-edit edit"
@@ -260,7 +260,7 @@ function FaceCard({
         >
           ◈
         </button>
-        {/* #165/§4.35: the Un-reject (undo) affordance retired — plain
+        {/* §4.35: the Un-reject (undo) affordance retired — plain
             accept never un-rejects, the way back is an assignment; a
             rejected face renders no REJECT button. #177/§4.42: the ✓
             renders for every face accept can still address — a
@@ -268,7 +268,7 @@ function FaceCard({
         {face.link_status !== "confirmed" && (
           <button
             className={`card-accept${inFlight ? " in-flight" : ""}`}
-            disabled={inFlight} // #234 (rule 45)
+            disabled={inFlight} // (rule 45)
             title={
               "Accept this card as-is" +
               scopeLabel +
@@ -284,9 +284,9 @@ function FaceCard({
         {face.link_status !== "rejected" && (
           <button
             className={`card-reject${inFlight ? " in-flight" : ""}`}
-            disabled={inFlight} // #234 (rule 45)
+            disabled={inFlight} // (rule 45)
             title={
-              // #411 (§4.58): Reject rejects the LINK to the person — the
+              // (§4.58): Reject rejects the LINK to the person — the
               // face moves onto a rejected cluster person and stays
               // recoverable; the face itself is only ever discarded by
               // Delete. The titles stay reference-free (§4.43).
@@ -298,7 +298,7 @@ function FaceCard({
             ✕
           </button>
         )}
-        {/* §4.58 (#397/#411): Delete is PERMANENT — the card's own
+        {/* §4.58: Delete is PERMANENT — the card's own
             discard, under the §4.14 effective scope (App wires it);
             no confirmation dialog (§4.30). Never disabled — a
             discarded face leaves the grid, so a scope can't be all-

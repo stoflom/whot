@@ -1,14 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 round 2 stage 4 (#295) — the guard/confirm dialog surfaces'
+// §4.44 — the guard/confirm dialog surfaces'
 // copy + button contracts, co-located per component. Pins the rule 43
 // string rule (product language — no §-sections, no #issues in the
 // user-visible copy) and the button semantics (singular vs plural
-// removal). The #176 Person-mode guard dialogs (PickPersonDialog /
-// NoFacesDialog) retired with #390; the #123 ContextConfirmDialog
-// retired with #396 (the staged preview is gone — nothing survives a
-// context change to drop-or-accept).
+// removal).
 // Run: npm test (vitest run; jsdom pragma — mounted components)
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";

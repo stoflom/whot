@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { faceDragLive, faceDragPayload, faceMergePlan } from "./faceDrop";
 
-// rule 34 (#135/#136) — the drag-payload rule and the face-level merge
+// rule 34 — the drag-payload rule and the face-level merge
 // plan are pure: the GUI-mock harness drives the full DOM flow, these
 // lock the decisions behind it.
 
@@ -83,7 +83,7 @@ describe("faceMergePlan (#135)", () => {
   });
 });
 
-// #260 — the shared "is a face drag live" predicate (ONE definition for
+// the shared "is a face drag live" predicate (ONE definition for
 // App's grid handlers and the tree's person-row drop targets)
 describe("faceDragLive (#260) — the shared live-drag predicate", () => {
   it("a non-empty payload is live; null / empty / undefined are not", () => {

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #174 (gui-design §4.39) — image selection over the branch thumbnails.
+// gui-design §4.39 — image selection over the branch thumbnails.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import {
@@ -84,7 +84,7 @@ describe("imageScope (§4.14 over images)", () => {
   });
 });
 
-// #235 (rule 46) — film-roll image stepping over the branch's display list.
+// (rule 46) — film-roll image stepping over the branch's display list.
 describe("imageStepTarget (#235)", () => {
   const list = [10, 20, 30, 40, 50];
 

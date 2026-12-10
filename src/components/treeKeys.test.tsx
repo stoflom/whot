@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #255 — keyboard accessibility for the three mouse-only controls: the
+// keyboard accessibility for the three mouse-only controls: the
 // PersonTree branch nodes + person rows and the RollsPane branch headers
 // each now speak the APG tree pattern (role / aria / roving tabindex) and
 // mark themselves `data-owns-keys` so App's global arrow-step guard bails
@@ -27,7 +27,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
-// #365: unmount between tests — the windowed tree's keyboard walk reads
+// unmount between tests — the windowed tree's keyboard walk reads
 // document.activeElement, and a leaked render from an earlier test used
 // to masquerade as the next visible row
 afterEach(cleanup);
@@ -99,7 +99,7 @@ describe("PersonTree APG tree (#255)", () => {
   };
   const persons = [person(1, "Alice", ["Family"]), person(2, "Bob", ["Family|Kids"])];
 
-  // #297 (rule 50): the collapsed set is owned by the PARENT now (it
+  // (rule 50): the collapsed set is owned by the PARENT now (it
   // persists across restarts in App) — the harness plays that parent
   function TreeHarness() {
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -136,7 +136,7 @@ describe("PersonTree APG tree (#255)", () => {
 
     const items = treeItems(container);
     // DOM order == display order: branch, its person, the nested branch, its person
-    // (#372/v23.3: person rows carry the membership-unique `p:<id>@<groupPath>`)
+    // (v23.3: person rows carry the membership-unique `p:<id>@<groupPath>`)
     expect(items.map((el) => el.getAttribute("data-tree-key"))).toEqual([
       "b:Family",
       "p:1@Family",
@@ -164,7 +164,7 @@ describe("PersonTree APG tree (#255)", () => {
     expect(bob.getAttribute("aria-selected")).toBe("false");
   });
 
-  // #375 (v23.3) — the flat windowed DOM has no nested wrappers, so the
+  // the flat windowed DOM has no nested wrappers, so the
   // APG hierarchy rides on aria-level/setsize/posinset and the wrappers
   // are presentational (role=none puts the treeitems under the tree)
   it("states the APG hierarchy — aria-level/setsize/posinset, role=none wrappers", () => {
@@ -206,7 +206,7 @@ describe("PersonTree APG tree (#255)", () => {
     fam.focus();
     fireEvent.keyDown(fam, { key: "Enter" });
     expect(fam.getAttribute("aria-expanded")).toBe("false");
-    // #365: the flatten hides a collapsed branch's rows — ArrowDown has
+    // the flatten hides a collapsed branch's rows — ArrowDown has
     // no next VISIBLE row (Family is the only top-level branch) and stays
     // put (APG: the arrows move among the visible items)
     fam.focus();
@@ -217,7 +217,7 @@ describe("PersonTree APG tree (#255)", () => {
   });
 });
 
-// #371 (gui-design v23.0 rule 31): windowed rows keep their DOM identity
+// (gui-design v23.0 rule 31): windowed rows keep their DOM identity
 // across window slides — branch rows carry a React key exactly like the
 // person rows. An unkeyed branch row is reconciled by array index, so
 // EVERY window slide remounts it: when the focused row is a branch, the
@@ -291,13 +291,13 @@ describe("PersonTree windowed rows (#371)", () => {
     // identity: the slide MOVED the row, it did not remount it
     const g2After = win.querySelector<HTMLElement>('[data-tree-key="b:G2"]')!;
     expect(g2After).toBe(g2);
-    // focus stayed on the row — the #371 failure mode: an unkeyed branch
+    // focus stayed on the row — the failure mode: an unkeyed branch
     // row remounts and WebKit drops focus to <body> without a focusout
     expect(document.activeElement).toBe(g2);
   });
 
   it("keeps exactly one row per membership when a model change drops one (C48)", () => {
-    // a multi-group person (#156) renders under EVERY path — before #372
+    // a multi-group person renders under EVERY path — before
     // the bare row key `p:9` repeated in the windowed array, and React's
     // key-map reconciliation over duplicate keys left the removed row
     // mounted (C48's rename-merge counted two rows). Since v23.3 the row
@@ -358,7 +358,7 @@ describe("PersonTree windowed rows (#371)", () => {
     ).toBe("ClashC48");
   });
 
-  // #372 (v23.3) — the membership-unique identity end to end: the roving
+  // the membership-unique identity end to end: the roving
   // walk anchors on the FOCUSED membership (the bare `p:9` anchored on the
   // first occurrence — ArrowUp from the second membership skipped the row
   // directly above) and the focus target resolves unambiguously in the DOM
@@ -447,7 +447,7 @@ describe("RollsPane APG tree (#255)", () => {
         onOpenImage={() => {}}
         selected=""
         onSelect={onSelect}
-        // #265: the open state is session state owned by App
+        // the open state is session state owned by App
         openSet={openSet}
         onToggle={() => {}}
         onImportDir={() => {}}

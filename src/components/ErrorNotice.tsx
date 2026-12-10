@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// ErrorNotice — selectable, copyable error display (design §4.26, #81).
+// ErrorNotice — selectable, copyable error display (design §4.26).
 //
 // Every error surfaced by the app must be cleanly copyable for filing
 // issues: the text is selectable and wraps instead of clipping, a Copy
@@ -37,11 +37,11 @@ async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
-/** #268: shared copy affordance — the §4.26 clipboard rule for any
+/** shared copy affordance — the §4.26 clipboard rule for any
     piece of text the user may want to grab (error toasts, image paths). */
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
-  // #328: the "✓ copied" reset timer — cleared on re-click (a second
+  // the "✓ copied" reset timer — cleared on re-click (a second
   // click's ok state must not be clobbered by the first click's timer)
   // and on unmount (toasts can be dismissed mid-window)
   const timerRef = useRef<number | undefined>(undefined);
@@ -78,7 +78,7 @@ export function ErrorToast({ message, onDismiss }: { message: string; onDismiss:
   );
 }
 
-/** Info toast (design §4.26, #132): a quiet guidance message — expected
+/** Info toast (design §4.26): a quiet guidance message — expected
     no-ops and hints, NOT failures. No Copy, no ×; it auto-goes-away on
     the next user action (the App wires that). Stacks above a live error
     toast (`.toast.info` offset in styles.css). */

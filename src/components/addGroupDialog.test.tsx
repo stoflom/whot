@@ -1,10 +1,10 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #256 — the ONE shared "Add group" dialog (App's face menu + the
+// the ONE shared "Add group" dialog (App's face menu + the
 // tree's person rows): title/body/normalization live in one place. This
 // pins both hosts' rendering contract — the title for 1 vs N persons,
-// and the submit that normalizes (#42) before the host dispatches
+// and the submit that normalizes before the host dispatches
 // `addPersonsToGroup` / `onAddGroup`.
 // Run: npm test (vitest run; jsdom pragma — a mounted dialog needs a DOM).
 // @vitest-environment jsdom

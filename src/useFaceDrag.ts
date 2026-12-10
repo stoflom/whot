@@ -1,14 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #135/#136 (rule 34) + #260 — the centre pane's face-drag state machine,
+// (rule 34) + — the centre pane's face-drag state machine,
 // factored out of App.tsx into a co-tested hook. The pure payload/merge
 // rules stay in faceDrop.ts; this owns the STATE (the live payload + the
 // highlighted drop target) and the five grid handlers that drive it.
 //
-// Identity (#98): each handler is its own stable useCallback. The two
+// Identity: each handler is its own stable useCallback. The two
 // that read the snapshot (`onFaceDragOver`/`onFaceDropOnCard`) take it
-// through the `facesByIdRef` ref (the #282 N1 rule — a delta churns
+// through the `facesByIdRef` ref (the N1 rule — a delta churns
 // nothing here), so all five never churn with the snapshot and
 // memo(FaceGrid) keeps skipping untouched cards; the purely-ref-driven
 // ones (start/end/leave) never churned at all.
@@ -23,7 +23,7 @@ export interface FaceDrag {
   faceDrag: number[] | null;
   /** the highlighted drop-target card (state view) */
   faceDropTarget: number | null;
-  /** the payload ref — the tree reads it at event time (v3.33) */
+  /** the payload ref — the tree reads it at event time */
   faceDragRef: { readonly current: number[] | null };
   onFaceDragStart: (id: number, e: React.DragEvent) => void;
   onFaceDragEnd: () => void;
@@ -37,7 +37,7 @@ export interface FaceDrag {
 
 export function useFaceDrag(
   selRef: { readonly current: Set<number> },
-  /** #282: the id map BY REF — read at event time, never a dependency */
+  /** the id map BY REF — read at event time, never a dependency */
   facesByIdRef: { readonly current: Map<number, Face> },
   mutate: (fn: () => Promise<unknown>, clearSel?: boolean) => Promise<boolean>,
 ): FaceDrag {
@@ -72,8 +72,8 @@ export function useFaceDrag(
   const onFaceDragOver = useCallback(
     (id: number, e: React.DragEvent) => {
       if (!faceDragRef.current) return;
-      // #136: the copy source is what the card SHOWS — v27.0 (#396):
-      // the committed description (there is no staged overlay)
+      // the copy source is what the card SHOWS — the
+      // committed description
       const desc = (facesByIdRef.current.get(id)?.description ?? "").trim();
       if (!desc) return; // nothing to copy — not a target (Q3)
       e.preventDefault();
@@ -108,7 +108,7 @@ export function useFaceDrag(
       const ids = payload.filter((x) => x !== id); // its own desc is a no-op
       if (ids.length === 0) return;
       // one mutate = one refresh; link_status is untouched (a text edit).
-      // #209: one batched command instead of one call per dragged face
+      // one batched command instead of one call per dragged face
       void mutate(() => api.setFaceDescriptions(ids, desc));
     },
     [facesByIdRef, mutate, clearFaceDrag]

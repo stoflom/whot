@@ -1,20 +1,19 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #226 (F-M5) — the Rolls pane's hierarchy maths, extracted pure from
+// () — the Rolls pane's hierarchy maths, extracted pure from
 // RollsPane.tsx. The regression contract: rollupIndex's per-node totals
-// and sub-branch lists are EQUIVALENT to the verbatim old per-render
-// recursive walk (rollup + the sorted children) for every node of the
-// fixture trees — the fusion into one post-order pass must not move a
-// single counter. #389 (v26.0, §4.10): the status filter is tree-local
-// — EVERY image and branch lists, so the old hasListed pruning oracle
-// is gone with it; the totals stay raw (#129).
+// and sub-branch lists are EQUIVALENT to the per-render recursive
+// walk (rollup + the sorted children) for every node of the fixture
+// trees — the fusion into one post-order pass must not move a single
+// counter. §4.10: the status filter is tree-local and lists EVERY
+// image and branch; the totals stay raw.
 
 import { describe, expect, it } from "vitest";
 import type { Face, ImageRow } from "./api";
 import { buildTree, faceTotalsOf, rollupIndex, type DirNode, type Totals } from "./rollsTree";
 
-// ---- verbatim old walk (RollsPane.tsx before #226) — the oracle ----
+// ---- the reference walk — the oracle ----
 
 function rollup(node: DirNode, faceTotals: Map<number, Totals>): Totals {
   const t: Totals = { img: node.images.length, pending: 0, done: 0, rejected: 0 };
@@ -36,7 +35,7 @@ function rollup(node: DirNode, faceTotals: Map<number, Totals>): Totals {
   return t;
 }
 
-// #389: every sub-branch lists — the oracle is the plain sorted set
+// every sub-branch lists — the oracle is the plain sorted set
 const allBranches = (node: DirNode): DirNode[] =>
   [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -84,7 +83,7 @@ const IMAGES: ImageRow[] = [
   img(5, "/roll/m/n.jpg"),
   img(6, "/roll/m/o/p.jpg"),
   img(7, "/empty/q.jpg"), // outside the /roll root
-  img(8, "/roll/m/p/q.jpg"), // a provisional-only branch — #389 pruning case
+  img(8, "/roll/m/p/q.jpg"), // a provisional-only branch pruning case
 ];
 
 const FACES: Face[] = [
@@ -92,7 +91,7 @@ const FACES: Face[] = [
   face(12, 1, "confirmed"),
   face(13, 2, "rejected"),
   face(14, 3, "confirmed"),
-  // image 4 faceless — it lists like any other (#389, §4.39)
+  // image 4 faceless — it lists like any other (§4.39)
   face(15, 5, "provisional"),
   face(16, 6, "confirmed"),
   face(17, 8, "provisional"), // branch p: provisional-only — under the
@@ -146,10 +145,9 @@ describe("rollupIndex (#226) — equivalence with the verbatim walk", () => {
   }
 
   it("#389: no subtree is pruned — a provisional-only branch lists like any other", () => {
-    // the old Show-filter pruning is gone: branch p holds only a
-    // provisional face — under the old 'confirmed' filter it would have
-    // been pruned; now EVERY branch lists whatever its faces' statuses,
-    // and the parent's totals stay raw (#129)
+    // branch p holds only a provisional face — no pruning: EVERY branch
+    // lists whatever its faces' statuses, and the parent's totals stay
+    // raw
     const tree = buildTree(IMAGES, "/roll");
     const faceTotals = faceTotalsOf(FACES);
     const { visible, totals } = rollupIndex(tree, faceTotals);

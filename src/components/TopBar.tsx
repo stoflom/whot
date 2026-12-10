@@ -1,14 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #331 — the top bar subtree, extracted verbatim from App.tsx's render
-// (the header element: the mark, the three mode tabs, the busy roller,
-// the DB-wide status totals and the ↻ / ? / ⚙ / About buttons).
-// #389 (v26.0, §3): the global Show filter
-// is GONE from the top bar — the status filter lives in the Person
-// Tree's pinned header as the tree's own filter (§4.10). App stays the
-// state owner — the props ARE the existing values and callbacks,
-// relocated. The contract suite (C1–C74) pins the surface.
+// the top bar subtree (the header element: the mark, the three mode
+// tabs, the busy roller, the DB-wide status totals and the ↻ / ? / ⚙ /
+// About buttons). There is no global Show filter in the top bar — the
+// status filter lives in the Person Tree's pinned header as the tree's
+// own filter (§4.10). App stays the state owner — the props ARE the
+// values and callbacks. The contract suite (C1–C74) pins the surface.
 import type { Mode } from "../sections";
 
 export interface StatusTotals {
@@ -23,7 +21,7 @@ interface Props {
   busy: boolean;
   statusTotals: StatusTotals;
   personId: number | null;
-  /** the #123 drop-or-accept guard wrapping every tab switch */
+  /** the drop-or-accept guard wrapping every tab switch */
   confirmContext: (fn: () => void) => Promise<unknown> | void;
   setMode: (m: Mode) => void;
   setImageId: (id: number | null) => void;
@@ -53,18 +51,18 @@ export default function TopBar({
 }: Props) {
   return (
     <header className="topbar">
-      {/* #198 (§4.9): the whot mark beside the title */}
+      {/* (§4.9): the whot mark beside the title*/}
       <img className="topbar-logo" src="/whot.svg" alt="" />
       <h1>WhoT <span className="dim">Face Manager</span></h1>
       <nav>
         <button
           className={mode === "review" ? "active" : ""}
           onClick={() =>
-            // #123: a tab switch is a view-context change
+            // a tab switch is a view-context change
             confirmContext(() => {
               setMode("review");
               setImageId(null);
-              setSplitImageId(null); // #55 (§4.19): explicit navigation ends focus mode
+              setSplitImageId(null); // (§4.19): explicit navigation ends focus mode
             })
           }
         >
@@ -75,7 +73,7 @@ export default function TopBar({
           onClick={() =>
             confirmContext(() => {
               setMode("rolls");
-              setSplitImageId(null); // #55 (§4.19)
+              setSplitImageId(null); // (§4.19)
             })
           }
         >
@@ -87,10 +85,10 @@ export default function TopBar({
             confirmContext(() => {
               setMode("person");
               setImageId(null);
-              setSplitImageId(null); // #55 (§4.19)
-              // #390 (#391 decision 9): no anchor → a PLAIN mode switch;
-              // the right pane shows the status Overview (rule 57). The
-              // picker dialog and the filter nudge are retired.
+              setSplitImageId(null); // (§4.19)
+              // (decision 9): no anchor → a PLAIN mode switch;
+              // the right pane shows the status Overview (rule 57). No
+              // picker dialog, no filter nudge.
             })
           }
           title={
@@ -105,19 +103,19 @@ export default function TopBar({
       <span className="topbar-right">
         {busy && (
           <>
-            {/* #100: an animated roller — a static word is too easy to miss */}
+            {/* an animated roller — a static word is too easy to miss*/}
             <span className="busy-roller" title="working…" />
             <span className="dim">working…</span>
           </>
         )}
-        {/* #389 (v26.0, §3): the Show select is GONE from the top bar —
+        {/* (v26.0, §3): the Show select is GONE from the top bar —
             the status filter lives in the Person Tree's pinned header
             and prunes the tree only (§4.10). */}
-        {/* #188 (§4.40) → #389 (v26.0, §3/§4.40): the padlock is GONE
+        {/* (§4.40) → (v26.0, §3/§4.40): the padlock is GONE
             with the lock — the mode selector is the only mode surface
             (§4.40 v26.0: no padlock, no disabled control), and the
             status filter lives in the tree header (§4.10). */}
-        {/* #179 (§4.41): the DB-wide status totals — always visible,
+        {/* (§4.41): the DB-wide status totals — always visible,
             an overview of the database; never scoped to the anchor,
             the mode or the filter */}
         <span className="status-counts" title="totals in the database">
@@ -132,7 +130,7 @@ export default function TopBar({
         >
           ↻
         </button>
-        {/* v12.2 (#279): ? opens the shortcuts help screen — ? is now
+        {/* ? opens the shortcuts help screen — ? is now
             taken in the top bar, which is why the New totals chip
             became ★ */}
         <button
@@ -145,7 +143,7 @@ export default function TopBar({
         <button className="ghost" onClick={() => setSettingsOpen(true)} title="Settings">
           ⚙
         </button>
-        {/* #383 (rule 55): the About button — ABOUT.txt + app version */}
+        {/* (rule 55): the About button — ABOUT.txt + app version*/}
         <button className="ghost" onClick={() => setAboutOpen(true)} title="About WhoT">
           About
         </button>

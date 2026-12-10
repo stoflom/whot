@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #275 (gui-design v11.3) — the ONE full-image header bar. Both
+// the ONE full-image header bar. Both
 // full-image surfaces (the card-double-click focus split and the Rolls
 // image detail) render this component instead of their two stacked
 // bars: the original's full path (truncated, dim facts in the hover
@@ -9,7 +9,7 @@
 // its mode's stepper: persons on the focus surface, the film roll's
 // images on the Rolls detail — rule 46), the ⟳/⟲ stored rotation, and
 // the surface's close/back control. Pure render — the stepping,
-// rotation and close handlers are the caller's (the #123 dialog lives
+// rotation and close handlers are the caller's (the dialog lives
 // in them).
 import type { ReactNode } from "react";
 import type { ImageRow } from "../api";
@@ -20,7 +20,7 @@ export interface FullImageBarProps {
   /** the Rolls detail shows the type (raw/processed); the focus
       surface does not */
   rtype?: string | null;
-  /** the mode's stepping (one command per press; #123 guarded by the
+  /** the mode's stepping (one command per press; guarded by the
       caller) */
   step: (dir: 1 | -1) => void;
   /** the surface's own arrow rules — the person stepper keeps its
@@ -36,9 +36,9 @@ export interface FullImageBarProps {
   /** what the arrows step — the button titles' noun and the counter's
       label (`1/4 faces`, `345/560 images`) */
   stepNoun: "face" | "image";
-  /** the stored display rotation (#122) — the context-menu twin */
+  /** the stored display rotation — the context-menu twin */
   onRotate: (delta: 90 | -90) => void;
-  /** #298 (rule 51): the annotated-image export dialog — the
+  /** (rule 51): the annotated-image export dialog — the
       context-menu twin */
   onExport: () => void;
   /** the surface's close/back control (×/Esc on the split,
@@ -48,7 +48,7 @@ export interface FullImageBarProps {
 
 export function FullImageBar(p: FullImageBarProps) {
   const { img } = p;
-  // #268: the ORIGINAL file's full path — never the /tmp viewer
+  // the ORIGINAL file's full path — never the /tmp viewer
   // fallback copy. The dim facts (W×H · state · type · rotated) ride in
   // the hover tooltip so the bar stays a single line
   const tooltip =
@@ -69,7 +69,7 @@ export function FullImageBar(p: FullImageBarProps) {
       >
         ‹
       </button>
-      {/* #275 (v11.4): the counter is LABELLED — what it counts is part
+      {/* the counter is LABELLED — what it counts is part
           of the number, not a guess from the mode */}
       <span className="nav-pos">
         {p.total > 0

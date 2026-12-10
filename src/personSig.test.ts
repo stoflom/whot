@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #213 — the person-data signature the refcrop/cluster effects key on.
+// the person-data signature the refcrop/cluster effects key on.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Face, Person, Settings } from "./api";

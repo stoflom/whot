@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// v12.1 (#278) — the import pane's Re-import toggle: present and
+// the import pane's Re-import toggle: present and
 // default-off while a usable database exists (the pane's --would-rework
 // subject only exists there), hidden beside --create-db while none does,
 // and rendered into the startImport options on start. Run: npm test.

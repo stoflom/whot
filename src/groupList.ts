@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #172 (gui-design §4.38) — the person pane's staged group-list edits.
+// gui-design §4.38 — the person pane's staged group-list edits.
 // Pure logic: one staged op per row gesture, each mirroring one
 // `move_persons_between_groups` call (§4.16) — `from=""` adds a
 // membership, `to=""` removes one, both non-empty re-homes that one
@@ -17,8 +17,9 @@ export interface GroupOp {
   to: string;
 }
 
-// #165/§4.35: six segments are reserved — the three status seats, the
-// two retired pseudo-segments, and (v27.1/#404) the derived `Deleted`
+// §4.35: six segments are reserved — the three status seats, the
+// two fallback pseudo-segments (`Ungrouped`, `Unknown`), and the
+// derived `Deleted`
 // seat (§4.60: not a group path); the backend refuses any path
 // containing one, so the pane refuses them before staging
 const RESERVED = ["Ungrouped", "New", "Accepted", "Rejected", "Unknown", "Deleted"];
@@ -28,7 +29,7 @@ export const SEATS = ["New", "Accepted", "Rejected"];
 
 export const isSeat = (path: string) => SEATS.includes(path);
 
-/** #233 (§4.35 display rule) — the person's REAL memberships: the
+/** §4.35 display rule — the person's REAL memberships: the
     status seats are system furniture, never displayed as actual
     groups — they exist only to organize the left-pane list */
 export const realGroups = (groups: string[]): string[] =>
@@ -39,7 +40,7 @@ export const realGroups = (groups: string[]): string[] =>
 export const firstRealGroup = (groups: string[]): string =>
   realGroups(groups)[0] ?? "";
 
-/** #153 (+ #165/§4.35, #178/§4.1, #266) — the group argument for every
+/** (+ §4.35, §4.1) — the group argument for every
     rename-style person assign: a filed person keeps their group path,
     a reject-bin person's seat never prefills a group field (the
     `RejectedN` family is writer-owned, §4.35), and a STATUS
@@ -51,7 +52,7 @@ export function renameGroupFor(p: Person | undefined): string {
   return isSeat(g) ? "" : g;
 }
 
-/** #256 — the ONE definition of the dialog-submit group-path
+/** the ONE definition of the dialog-submit group-path
     normalization (#42): trim every '|' segment and drop the empties;
     all-empty collapses to "". Pure. */
 export function normalizeGroupPath(path: string): string {

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #174 (gui-design §4.39) — image multi-select over the right-pane
+// gui-design §4.39 — image multi-select over the right-pane
 // branch thumbnails: the §4.23 anchor pattern over images — a plain
 // click selects just that thumb and moves the anchor, ctrl/⌘ toggles
 // (moving the anchor when it selects), shift ranges over the branch's
@@ -16,7 +16,7 @@ export interface ImageSel {
 
 export const emptyImageSel = (): ImageSel => ({ sel: new Set(), anchor: null });
 
-/** filename (basename) order — the old leaf grid's sort (§4.39) */
+/** filename (basename) order — the leaf grid's sort (§4.39) */
 export function byFilename(
   a: { primary_path: string },
   b: { primary_path: string },
@@ -69,7 +69,7 @@ export function imageScope(sel: ImageSel, inBranch: ReadonlySet<number>, id: num
   return [id];
 }
 
-// #235 (rule 46) — film-roll image stepping: the ‹/› target within the
+// (rule 46) — film-roll image stepping: the ‹/› target within the
 // branch's display list (the right pane's own thumbnails, list and
 // order). null = no step — the open image is not in the list (opened
 // from the path filter in another branch, or the Show filter no

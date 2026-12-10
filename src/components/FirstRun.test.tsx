@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #384 (gui-design v25.0, rule 56) — the first-run dialog's NOTICE: the
+// gui-design rule 56 — the first-run dialog's NOTICE: the
 // shipped NOTICE.txt renders in the "No database yet" dialog (bundled
 // verbatim via ?raw, so the screen can never drift from the file the
 // repo ships), and the flow's buttons are untouched by the addition.

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #214 rewritten for v22.0 (#358) — the bounded-window centre-grid rule
+// the bounded-window centre-grid rule
 // (gui-design rule 31): the grid never mounts the full list — it mounts
 // only the sections in and just beyond the viewport. The window slides
 // with the scroll place and is anchored to the reveal target; the
@@ -9,7 +9,7 @@
 // sections sit absolutely on it. PURE: App/FaceGrid apply the returned
 // geometry.
 //
-// Measured heights (gui-design v22.0, rule 31): only the mounted window
+// Measured heights (gui-design rule 31): only the mounted window
 // sections are measurable, so unmounted sections fall back to the
 // estimate; once a section mounts its real height is recorded under its
 // key and every later mapping (spacer, window) uses it. The spacer stays
@@ -29,7 +29,7 @@ export const WINDOW_PREFETCH_PX = 800;
 /** reveal margin — the window must cover the target plus this many */
 export const REVEAL_MARGIN = 4;
 
-// #225/#311: the branch-thumbs surface (RollsThumbs) keeps the same
+// the branch-thumbs surface (RollsThumbs) keeps the same
 // PREFIX + sentinel rule on purpose — it is bounded to one branch's
 // thumbs; the centre grid is windowed. Retained here for it.
 /** growth step (sentinel reached / reveal target) */
@@ -168,7 +168,7 @@ export function windowForScroll(
 ): GridWindow {
   const count = sections.length;
   if (count === 0) return { start: 0, end: 0 };
-  // #376: the hosts already hold a memoised prefix — pass it instead of
+  // the hosts already hold a memoised prefix — pass it instead of
   // rebuilding an O(n) array on every poll tick
   const sums = prefix ?? estimatePrefix(sections, heights);
   const anchor = findSectionAt(sums, Math.max(0, scrollTop));
@@ -184,13 +184,13 @@ export function windowForScroll(
   return { start, end };
 }
 
-// #370 (gui-design v23.1, rule 31) — the reveal hold. After a reveal
+// gui-design rule 31 — the reveal hold. After a reveal
 // has scrolled its target into view, the window/measurement churn that
 // follows (the poll re-deriving the window over a not-yet-mounted
 // section swaps its estimate for its natural height and shifts the
 // mounted content under a stationary scrollTop) must not steal the
 // place: the poll keeps the target mounted and top-aligned (or
-// bottom-clamped, #352) until it is stable, then releases. PURE — App
+// bottom-clamped) until it is stable, then releases. PURE — App
 // owns the DOM and the tick counters.
 
 /** top-alignment tolerance (px) — sub-pixel layout noise is aligned */
@@ -231,9 +231,9 @@ export function revealHoldOutcome(
   stable: number,
   total: number
 ): RevealHoldOutcome {
-  // #377: the cap is the safety valve — it is checked FIRST, even for a
+  // the cap is the safety valve — it is checked FIRST, even for a
   // target that never mounts, so a hold can never outlive the reveal
-  // (the pre-#377 order let an unmounted-but-existing target re-arm
+  // (the pre- order let an unmounted-but-existing target re-arm
   // forever: "remount" returned before the cap ever ran)
   if (total >= REVEAL_HOLD_MAX_TICKS) return "release";
   if (!mounted) return exists ? "remount" : "release";
@@ -241,7 +241,7 @@ export function revealHoldOutcome(
   return stable >= REVEAL_HOLD_STABLE ? "release" : "wait";
 }
 
-// #377 — the nearest-mode hold (the accept-&-next and refcrop reveals
+// the nearest-mode hold (the accept-&-next and refcrop reveals
 // scroll with block:nearest, so their hold tracks the target FACE's
 // visibility, not a top-alignment): aligned means the face overlaps the
 // viewport beyond the tolerance — a face taller than the viewport can

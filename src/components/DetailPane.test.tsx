@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #327 — the DetailPane avatar is a real <button> (role/tabIndex/Enter
+// the DetailPane avatar is a real <button> (role/tabIndex/Enter
 // like every other comparable control): focusable, keyboard-activatable
 // semantics, and inert when the person has no primary face. The avatar
 // was the one click-only div left after the repo-wide button conversion.
@@ -80,7 +80,7 @@ describe("DetailPane avatar — a real button (#327)", () => {
   });
 });
 
-// #382 (gui-design v24.0, rule 54) — the person pane's context menu:
+// gui-design rule 54 — the person pane's context menu:
 // the Open-faces entry, its gating, and the two surfaces that keep
 // their own menus (text fields, refcrop rows)
 describe("person pane context menu (#382, rule 54)", () => {

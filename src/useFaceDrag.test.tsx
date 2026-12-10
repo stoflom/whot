@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #260 — the face-drag machine (useFaceDrag.ts), co-tested like
+// the face-drag machine (useFaceDrag.ts), co-tested like
 // appKeys.ts: a mounted probe drives the five grid handlers through
 // synthetic DragEvents and pins the state/ref contract (the payload +
 // drop target live in refs so a drop never depends on a re-render having
 // landed mid-drag) and the identity rule (every handler is ref-driven —
-// #282: even a fresh facesById map churns nothing).
+// even a fresh facesById map churns nothing).
 // Run: npm test (vitest run; jsdom pragma — DragEvents need a DOM)
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
@@ -266,7 +266,7 @@ describe("useFaceDrag (#260) — the shared clear + identity (#98)", () => {
     expect(m().onFaceDragEnd).toBe(first.end);
     expect(m().onFaceDragLeave).toBe(first.leave);
     expect(m().clearFaceDrag).toBe(first.clear);
-    // …and #282: the snapshot is read through the ref — even a fresh
+    // …and the snapshot is read through the ref — even a fresh
     // facesById map (a delta landing, assigned to the SAME ref object
     // the way App's render-body assignment does) churns no handler
     // identity, so the grid memo never re-renders untouched cards

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #382 (gui-design v24.0, rule 54) — the one-deep "return to" view of
+// gui-design rule 54 — the one-deep "return to" view of
 // the right pane's Open-faces route: the PURE liveness and staleness
 // rules behind the centre toolbar's ← back button. App owns the state
 // and the two callbacks (entry: save + navigate; back: validate +

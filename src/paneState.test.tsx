@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #226 (F-M6) + #283 (N8) — the pane-drag throttle: raw `mousemove`
+// () + (N8) — the pane-drag throttle: raw `mousemove`
 // events coalesce into at most ONE state update per animation frame (the
 // old listener ran setPaneSizes/setRollCenter per event — one whole-App
 // render per mousemove), and `mouseup` cancels the armed frame and
@@ -111,9 +111,9 @@ describe("usePaneSizes — the drag rAF throttle (#226 F-M6 / #283 N8)", () => {
   });
 });
 
-// #329 — an interrupted drag (pointercancel, window blur, unmount) must
+// an interrupted drag (pointercancel, window blur, unmount) must
 // end it the way mouseup does: commit the last word, detach EVERY
-// listener. Before #329 only mouseup removed the listeners — an
+// listener. Before only mouseup removed the listeners — an
 // interrupted drag left them attached and dragRef set, so every later
 // mousemove kept resizing the panes.
 describe("usePaneSizes — the drag end cleanup (#329)", () => {

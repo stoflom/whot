@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 round 2 (#291/#292) — the detail derivations, extracted from
+// §4.44 round 2 — the detail derivations, extracted from
 // App for testability (pure: no state, no DOM, no IPC). The wiring
 // itself runs against the WebKitGTK window in gui-mock (the C-suite
 // pins the rendered surfaces).
@@ -97,8 +97,8 @@ describe("stepIndexIn (rule 46 / #235)", () => {
   });
 
   it("-1 = not in the list → `–/m`, both buttons disabled", () => {
-    // opened from the path filter in another branch (#389, v26.0: every
-    // image lists — the tree's status filter removes none from a list)
+    // opened from the path filter in another branch (every image
+    // lists — the tree's status filter removes none from a list)
     expect(stepIndexIn(list, 99)).toBe(-1);
   });
 
@@ -180,7 +180,7 @@ describe("splitStepFor (#275 — the focus bar's `‹ n/m faces ›` step)", () 
   });
 
   it("Review mode takes the person's PENDING faces in snapshot order", () => {
-    // #389 (v26.0 §4.30): Review is always the pending set — review's
+    // (§4.30): Review is always the pending set — review's
     // personFaceList filters by link_status "provisional"; every
     // fixture face is provisional
     const step = splitStepFor("review", 1, sections, faces, facesById, split2);

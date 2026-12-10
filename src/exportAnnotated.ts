@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #298 (gui-design v16.0, rule 51) — the annotated-image export:
+// gui-design rule 51 — the annotated-image export:
 // the full image with every visible face's rectangle + person-name
-// label baked into the pixels (#353: optionally a number chip plus a
+// label baked into the pixels (optionally a number chip plus a
 // name legend in a band beneath the photo). The render is a canvas composite over
 // the SAME `images.preview` BLOB the viewer displays, with the stored
-// CW rotation applied to the pixels (the #122/§4.32 math) and the
+// CW rotation applied to the pixels (the §4.32 math) and the
 // rectangles in DISPLAY space (the shared rotatedRect/displayDims
 // math, so export and display can never diverge). The selection state
 // is NOT exported — selection is UI state, not annotation.
@@ -101,11 +101,11 @@ interface RectSpec {
   alpha: number;
   /** the person name — the legend text in numbered mode */
   label: string;
-  /** #353: set in numbered mode; the chip shows this instead of the name */
+  /** set in numbered mode; the chip shows this instead of the name */
   number?: number;
 }
 
-/** #353: display-space reading order — rows by centre-Y (a half
+/** display-space reading order — rows by centre-Y (a half
     average-height tolerance keeps a row of slightly misaligned faces
     together), left-to-right by centre-X within a row. The specs are
     already rotated into display space, so this is rotation-aware. */
@@ -218,7 +218,7 @@ export function drawRect(ctx: CanvasRenderingContext2D, spec: RectSpec, fontPx: 
   ctx.lineWidth = Math.max(1, 2 * (fontPx / 12));
   ctx.strokeStyle = color;
   ctx.strokeRect(x, y, Math.max(1, w), Math.max(1, h));
-  // #304: the label font must be set BEFORE any measurement —
+  // the label font must be set BEFORE any measurement —
   // measureText reads the CURRENT font, and the canvas default
   // (10px sans-serif) is far narrower than the scaled label font,
   // which left the background chip ~1 character short of the text
@@ -242,7 +242,7 @@ export function drawRect(ctx: CanvasRenderingContext2D, spec: RectSpec, fontPx: 
   ctx.restore();
 }
 
-/** #353: the legend band's geometry, derivable without a canvas.
+/** the legend band's geometry, derivable without a canvas.
     At most four columns; the band grows downward from the photo. */
 export interface LegendLayout {
   width: number;
@@ -281,7 +281,7 @@ export function legendLayout(
   };
 }
 
-/** #353: draw the numbered legend in the band starting at `top` —
+/** draw the numbered legend in the band starting at `top` —
     `N. Name` with the rectangle's status colour as a swatch (the same
     specs the rectangles used, so names and numbers cannot diverge). */
 export function drawLegend(
@@ -296,7 +296,7 @@ export function drawLegend(
   ctx.globalAlpha = 1;
   ctx.fillStyle = LEGEND_BG;
   ctx.fillRect(0, top, width, height);
-  // #304: set the font BEFORE any measurement
+  // set the font BEFORE any measurement
   ctx.font = `${fontPx}px "Inter", "Segoe UI", system-ui, sans-serif`;
   ctx.textBaseline = "top";
   const swatch = Math.max(4, Math.round(fontPx * 0.7));
@@ -354,7 +354,7 @@ export function renderAnnotatedBlob(
           maxDim,
         );
         // stage 1: the display-space pixels (the rotation applied to
-        // the image itself — the #122 rotateCanvas math)
+        // the image itself — the rotateCanvas math)
         const base = document.createElement("canvas");
         base.width = dw;
         base.height = dh;
@@ -363,7 +363,7 @@ export function renderAnnotatedBlob(
         bctx.translate(dw / 2, dh / 2);
         bctx.rotate((rotation * Math.PI) / 180);
         bctx.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2);
-        // stage 2: the export size + the overlay (#353: plus the
+        // stage 2: the export size + the overlay (plus the
         // legend band BELOW the photo — it never covers a face)
         const fontPx = labelFontPx(W);
         const specs = overlaySpecs(image, faces, W, labelFor, numbered);
@@ -382,7 +382,7 @@ export function renderAnnotatedBlob(
         c.toBlob(
           (b) => resolve(b),
           formatMime(format),
-          0.92, // the #122 re-encode's quality
+          0.92, // the re-encode's quality
         );
       } catch {
         resolve(null);

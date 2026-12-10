@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #374 (gui-design v23.4) — ONE shared clock for every windowed surface.
+// ONE shared clock for every windowed surface.
 // The centre grid and the tree each ran an independent forever 120 ms
 // timeout even while idle or hidden (8+ wakeups/s for no work), and each
 // poll only noticed a `scrollTop` change — a viewport-only change (maximise,
@@ -9,19 +9,19 @@
 //
 // - one timeout chain serves every subscriber (`scheduleTick`);
 // - the cadence adapts: FAST (120 ms) for a burst after activity — a
-//   scroll, a window re-derivation, a reveal hold — and a long IDLE
-//   heartbeat (1.5 s) otherwise (the programmatic-scroll fallback the
-//   #358 poll existed for; the native scroll event alone never sufficed
-//   in WebKit, and rAF is frame-starved in occluded/automated contexts);
+// scroll, a window re-derivation, a reveal hold — and a long IDLE
+// heartbeat (1.5 s) otherwise (the programmatic-scroll fallback the
+// poll existed for; the native scroll event alone never sufficed
+// in WebKit, and rAF is frame-starved in occluded/automated contexts);
 // - the chain PAUSES while the document is hidden and resumes on
-//   `visibilitychange`;
+// `visibilitychange`;
 // - subscribers that unmount unsubscribe — the chain stops with the last
-//   one (no dangling timer in tests or in a torn-down pane).
+// one (no dangling timer in tests or in a torn-down pane).
 //
 // Viewport observation is separate (a ResizeObserver per scroll surface
 // re-derives on size change — event-driven, no poll needed).
 
-export const SCHED_FAST_MS = 120; // the burst cadence (the #358 poll's)
+export const SCHED_FAST_MS = 120; // the burst cadence (the poll's)
 export const SCHED_IDLE_MS = 1500; // the heartbeat when nothing moved
 export const SCHED_BURST_MS = 1000; // activity keeps the FAST cadence this long
 

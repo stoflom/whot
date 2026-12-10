@@ -1,13 +1,14 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #226 (F-M5) — the Rolls pane's hierarchy maths, extracted pure from
-// RollsPane.tsx. buildTree is verbatim; rollupIndex fuses the old
-// per-render recursive passes (rollup + hasListed + the sorted-children
-// filter) into ONE post-order walk over the tree, so an expand/collapse
-// toggle re-renders branches from precomputed maps instead of re-running
-// O(depth × images) recursion per header. Equivalence with the verbatim
-// walks is regression-tested in rollsTree.test.ts.
+// the Rolls pane's hierarchy maths, as pure helpers beside
+// RollsPane.tsx. buildTree builds the directory tree; rollupIndex fuses
+// the per-render recursive passes (rollup + hasListed + the
+// sorted-children filter) into ONE post-order walk over the tree, so an
+// expand/collapse toggle re-renders branches from precomputed maps
+// instead of re-running O(depth × images) recursion per header.
+// Equivalence with the reference walk is regression-tested in
+// rollsTree.test.ts.
 
 import type { Face, ImageRow } from "./api";
 
@@ -18,7 +19,7 @@ export interface DirNode {
   images: ImageRow[];
 }
 
-/** #333 — the ONE parent-directory parse: everything before the last
+/** the ONE parent-directory parse: everything before the last
     "/", or "" when the path has no directory part (a bare filename —
     the export naming's BLOB-only case). The Rolls-tree callers want
     the branch form (dirBranch). */
@@ -27,7 +28,7 @@ export function pathParent(p: string): string {
   return i > 0 ? p.slice(0, i) : "";
 }
 
-/** #333 — the branch form of pathParent: a path with no directory part
+/** the branch form of pathParent: a path with no directory part
     lives at the tree's root branch "/" (#174). Shared by the right-pane
     branch thumbs (branchThumbs), branch navigation (openRollBranch)
     and the tree's Left-climb (RollsPane). */
@@ -44,7 +45,7 @@ export interface Totals {
   rejected: number;
 }
 
-/** split every primary_path into DIRECTORY segments relative to the #162
+/** split every primary_path into DIRECTORY segments relative to the
     root and file the image under its directory — #174 (§4.39): the
     FILENAME segment is no longer a branch (the old leaf twig whose
     inline thumbnail the right-pane thumbs replaced); a file directly
@@ -71,7 +72,7 @@ export function buildTree(images: ImageRow[], root: string): DirNode {
   return tree;
 }
 
-/** per-image raw face counters. #389 (v26.0, §4.10): the Show filter
+/** per-image raw face counters. (v26.0, §4.10): the Show filter
     is tree-local — every image lists in the Rolls path tree and the
     branch thumbnails (faceless images included), so there is no
     filter-presence set to compute here anymore. */

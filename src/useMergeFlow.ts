@@ -1,20 +1,20 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// The merge engine (gui-design §4.44 round 2 stage 5, #296) — ONE hook
-// owns the merge state and its ordering: the #88/#287 triage
+// The merge engine (gui-design §4.44 round 2 stage 5) — ONE hook
+// owns the merge state and its ordering: the triage
 // (`mergeOpen`/`mergeAnchor` — null = the tree route, non-null = the
 // anchored detail-panel route), the shared §4.28 person-merge
-// confirmation (`mergeInto`), the #135 face-level confirmation
+// confirmation (`mergeInto`), the face-level confirmation
 // (`faceMerge`, the rule 34 drop-on-person-row path), the refusals and
 // designed no-ops, the one-transaction `assign_person` merges and the
-// #133 post-merge re-anchor. The dialogs (MergeSimilarDialog/
+// post-merge re-anchor. The dialogs (MergeSimilarDialog/
 // MergeIntoDialog/FaceMergeDialog) read the state; this engine owns
 // the ordering.
 //
-// Identity per #98: every callback churns at exactly the rate its
-// inline version did (the same deps, relocated); the view reactions —
-// the anchor/image/mode setters, the #260 drag clear, the #101
+// Callback identity churns only at the rate its deps change; the view
+// reactions —
+// the anchor/image/mode setters, the drag clear, the
 // Edit-dialog open — are injected deps.
 
 import { useCallback, useState } from "react";
@@ -36,9 +36,9 @@ export interface MergeFlowDeps {
   setPersonId: (id: number | null) => void;
   setImageId: (id: number | null) => void;
   setMode: (m: Mode) => void;
-  /** #260: the shared face-drag clear (App side of the drag hook) */
+  /** the shared face-drag clear (App side of the drag hook) */
   clearFaceDrag: () => void;
-  /** #101: rename-selection opens the shared Edit dialog */
+  /** rename-selection opens the shared Edit dialog */
   openEdit: (
     defaultScope: StageScope,
     target?: { card?: number; group?: number[] },
@@ -61,15 +61,15 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     openEdit,
   } = deps;
 
-  // #88 (§4.28): Merge Similar Persons triage + shared merge confirmation;
-  // v13.0 (#287): mergeAnchor != null = the anchored detail-panel route
+  // (§4.28): Merge Similar Persons triage + shared merge confirmation;
+  // mergeAnchor != null = the anchored detail-panel route
   // (the dialog lists only that person's cluster); null = the tree route
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeAnchor, setMergeAnchor] = useState<number | null>(null);
   const [mergeInto, setMergeInto] = useState<
     { sourceIds: number[]; targetId?: number } | null
   >(null);
-  // #135 (rule 34): a face drag dropped on a person row — face-level
+  // (rule 34): a face drag dropped on a person row — face-level
   // merge confirmation (the §4.28 person-level dialog moves whole persons)
   const [faceMerge, setFaceMerge] = useState<
     { faceIds: number[]; targetId: number } | null
@@ -140,13 +140,13 @@ export function useMergeFlow(deps: MergeFlowDeps) {
       }
       // one assign_person call = one transaction, §4.1 merge semantics
       // (claim on rejected, emptied shells deleted, derived state recomputed).
-      // #178/§4.1: the group is never applied to an existing target (F2)
-      // — pass "" so a STATUS SEAT can never reach assign_person's
-      // up-front path validation (#165: an unfiled target's groups[0]
+      // §4.1: the group is never applied to an existing target
+      // pass "" so a STATUS SEAT can never reach assign_person's
+      // up-front path validation (an unfiled target's groups[0]
       // IS their seat)
       const ok = await mutate(() => api.assignPerson(faceIds, target.name, ""));
       if (ok) {
-        // #133 (§4.28): the centre pane opens the merged target — all the
+        // (§4.28): the centre pane opens the merged target — all the
         // combined faces (a failed merge leaves the selection unchanged)
         setPersonId(target.id);
         setImageId(null);
@@ -156,13 +156,13 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     [snap, mergeInto, mutate, setInfo, setPersonId, setImageId, setMode],
   );
 
-  // #135 (rule 34): a face drag dropped on a person row — the same
+  // (rule 34): a face drag dropped on a person row — the same
   // shared merge validation as every path; the confirmation is the
   // face-level dialog (whole-person merges use the §4.28 one)
   const onFacesDropped = useCallback(
     (faceIds: number[], targetId: number) => {
       // the drag is over — clear the payload and highlights (App side,
-      // the shared clear from useFaceDrag, #260)
+      // the shared clear from useFaceDrag)
       clearFaceDrag();
       if (!snap) return;
       const target = personsById.get(targetId);
@@ -196,12 +196,12 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     if (!target) return;
     // one assign_person call = one transaction, §4.1 merge semantics
     // (claim on rejected, emptied shells deleted, derived state recomputed)
-    // #178/§4.1: "" — never the target's group (F2 ignores it anyway,
+    // §4.1: "" — never the target's group (ignores it anyway,
     // and for an unfiled target groups[0] IS their status seat, which
-    // #165's up-front validation refuses)
+    // the up-front validation refuses)
     const ok = await mutate(() => api.assignPerson(faceIds, target.name, ""));
     if (ok) {
-      // #133 (rule 34): the centre pane opens the merged target
+      // (rule 34): the centre pane opens the merged target
       setPersonId(target.id);
       setImageId(null);
       setMode("person");
@@ -218,7 +218,7 @@ export function useMergeFlow(deps: MergeFlowDeps) {
         setInfo("no faces to rename — the selection has no faces");
         return;
       }
-      // #101: rename-selection opens the shared dialog scoped to all
+      // rename-selection opens the shared dialog scoped to all
       // faces of those persons (a synthetic Group scope)
       openEdit("group", { group: faceIds });
     },

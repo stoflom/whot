@@ -7,7 +7,7 @@ import type { FaceMergePlan } from "../faceDrop";
 import { firstRealGroup } from "../groupList";
 import Dialog from "./Dialog";
 
-// #135 (rule 34) — face-level merge confirmation. A face drag dropped on a
+// (rule 34) — face-level merge confirmation. A face drag dropped on a
 // person row cannot use the §4.28 person-level dialog (that one moves whole
 // persons); this one spells the move by owner. Confirmation is mandatory —
 // every merge path confirms, DnD included.
@@ -29,7 +29,7 @@ export default function FaceMergeDialog({
   onConfirm,
   onCancel,
 }: Props) {
-  // Esc cancels (the dialog is never stacked — #138: the overlay blocks
+  // Esc cancels (the dialog is never stacked — the overlay blocks
   // the rest of the keyboard too via the registry; that claim now holds
   // for keys, not just the mouse)
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function FaceMergeDialog({
         </h3>
         <p className="dim">
           <b>{plan.movers.length}</b> face(s) move to <b>{target.name}</b>
-          {/* #233 (§4.35 display rule): the target's first REAL group —
+          {/* (§4.35 display rule): the target's first REAL group —
               a status seat is never shown as a real group */}
           {firstRealGroup(target.groups) ? ` (${firstRealGroup(target.groups)})` : ""} — rejected faces
           keep their status, the rest become confirmed.
@@ -71,7 +71,7 @@ export default function FaceMergeDialog({
             </>
           )}
           <br />
-          {/* §4.13 (#165): faces move between persons, never deleted —
+          {/* §4.13: faces move between persons, never deleted —
               the line stays reference-free (§4.43) */}
           No undo — faces themselves are never deleted.
         </p>
@@ -85,7 +85,7 @@ export default function FaceMergeDialog({
               {s.name} · {s.count}f
             </span>
           ))}
-          {/* #165/§4.13: unowned legacy rows can no longer be created —
+          {/* §4.13: unowned legacy rows can no longer be created —
               the chip title stays reference-free (§4.43) */}
           {plan.unowned.length > 0 && (
             <span className="ev-chip" title="unowned faces (legacy rows — no new ones can appear)">

@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #307 (v19.0, §4.24) — the Edit dialog's Note field and the blur-proof
+// §4.24 — the Edit dialog's Note field and the blur-proof
 // commit: the note commits raw through Accept like every field
-// (v27.0/#396: the staged preview is gone — Accept is the one commit),
-// the mixed placeholder applies, a touched note survives a scope switch
-// (#197), and the buttons never lose typed text — the commit reads each
+// (Accept is the one commit), the mixed placeholder applies, a touched
+// note survives a scope switch
+//, and the buttons never lose typed text — the commit reads each
 // field's LIVE DOM value (an engine-lost input event counts as touched),
 // and the action buttons' mousedown keeps the focus.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
@@ -45,7 +45,7 @@ const noteBox = (): HTMLTextAreaElement =>
 
 /** the dialog's action buttons — getByText('Accept') also hits the
     subtitle's bold copy */
-// §4.61 (#412): the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
+// §4.61: the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
 // is found by its glyph OR by its tooltip's leading name ("Accept — …")
 const actionBtn = (label: string): HTMLElement => {
   const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(

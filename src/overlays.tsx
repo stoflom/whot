@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * #138 (§4.30, Q8 stack): "An open modal owns the keyboard".
+ * (§4.30, Q8 stack): "An open modal owns the keyboard".
  *
  * Every overlay layer above preview-undo — dialog, context menu,
  * popover, merge confirm — registers itself here while it is mounted.
@@ -39,7 +39,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     setCount((c) => c + 1);
     return () => setCount((c) => Math.max(0, c - 1));
   }, []);
-  // #228 (F-L8): the context value is memoised — a fresh object literal
+  // (F-L8): the context value is memoised — a fresh object literal
   // per render re-renders every consumer of the count even when neither
   // field moved
   const value = useMemo(() => ({ count, register }), [count, register]);

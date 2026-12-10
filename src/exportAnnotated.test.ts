@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #298 (gui-design v16.0, rule 51) — the annotated-image export's
+// gui-design rule 51 — the annotated-image export's
 // PURE parts: the dimension math (rotation + max-dimension cap), the
 // default name, the status palette, the display-space overlay specs
 // (the shared rotatedRect/displayDims math — export and display can
-// never diverge) and #353's reading order / numbered legend layout.
+// never diverge) and the reading order / numbered legend layout.
 // The canvas pipeline itself runs in the webview (jsdom has no canvas).
 // Run: npm test (vitest run; node — no DOM needed).
 import { describe, expect, it } from "vitest";
@@ -131,7 +131,7 @@ describe("the status palette", () => {
 });
 
 describe("overlaySpecs", () => {
-  // #299: the label comes from the caller's resolver — these tests
+  // the label comes from the caller's resolver — these tests
   // pin the geometry, so they resolve to the face name
   const nameOf = (f: Face) => f.name;
 
@@ -231,7 +231,7 @@ describe("#353 — reading order and numbered specs", () => {
   });
 });
 
-// #304 — the label chip regression: drawRect's measurements must run
+// the label chip regression: drawRect's measurements must run
 // in the LABEL font. A stub 2D context records the call order and the
 // chip geometry (jsdom has no canvas — drawRect is pure w.r.t. ctx).
 describe("drawRect label chip (#304)", () => {
@@ -345,7 +345,7 @@ describe("#353 — the name legend band", () => {
     const fontAt = calls.findIndex((c) => c.op === "font");
     const measureAt = calls.findIndex((c) => c.op === "measureText");
     expect(fontAt).toBeGreaterThanOrEqual(0);
-    expect(fontAt).toBeLessThan(measureAt); // #304: font before measurement
+    expect(fontAt).toBeLessThan(measureAt); // font before measurement
     expect(calls.filter((c) => c.op === "fillText").map((c) => c.args[0])).toEqual([
       "1. Alice",
       "2. Bob",

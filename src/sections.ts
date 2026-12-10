@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// Centre-pane section derivations (gui-design §4.44, v3.94) — PURE data
+// Centre-pane section derivations (gui-design §4.44,) — PURE data
 // mappings over the snapshot: §4.24 the image detail (Rolls + focus
 // film roll), §4.9 the person view in both cluster-group modes,
 // §4.35 the rejected section, §4.30 the review grouping. App composes
@@ -9,7 +9,7 @@
 // the grouping is implemented and regression-tested HERE (nothing
 // touches state, DOM or IPC).
 //
-// The #98 identity rule is untouched: the returned Section[] is memoised
+// The identity rule is untouched: the returned Section[] is memoised
 // per render in App and handed to the grid through sectionsRef; the
 // latest-value refs stay App-owned.
 
@@ -43,7 +43,7 @@ export interface SectionInputs {
   sectionsForImage: (imgId: number) => Section[];
 }
 
-/** #222 (F-H3): the person anchor the section derivations actually read.
+/** (F-H3): the person anchor the section derivations actually read.
     personId drives only the person view (§4.9) — the review grouping
     (§4.30) and the image detail (§4.24) never touch it. App keys the
     sections memo on THIS value instead of the raw personId, so a verdict
@@ -81,7 +81,7 @@ export function sectionsForImage(
       title: p?.name ?? "unassigned",
       faceIds: fl.map((f) => f.id),
       ruleDefaultName: p?.name,
-      // #153: the rename keeps the person's current group path
+      // the rename keeps the person's current group path
       ruleDefaultGroup: renameGroupFor(p),
     };
   });
@@ -97,7 +97,7 @@ export function buildSections(inp: SectionInputs): Section[] {
   if (!snap) return [];
   if (imageId != null) {
     // §4.24: an open image owns the pane — its faces (EVERY one,
-    // #389) grouped by person, whatever mode opened it (the detail is
+    //) grouped by person, whatever mode opened it (the detail is
     // its own context)
     return sectionsForImage(imageId);
   }
@@ -106,11 +106,10 @@ export function buildSections(inp: SectionInputs): Section[] {
     const pname = selectedPerson?.name ?? "";
     const rg = renameGroupFor(selectedPerson ?? undefined);
     if (clusterGroup === "description") {
-      // #99 Description mode: one section per distinct description over
+      // Description mode: one section per distinct description over
       // the visible faces — no similarity split, no clusters IPC.
-      // v27.0 (#396): the grouping reads the COMMITTED descriptions —
-      // the staged preview is gone, and a direct commit regroups the
-      // grid on the fresh snapshot
+      // the grouping reads the COMMITTED descriptions — a direct
+      // commit regroups the grid on the fresh snapshot
       const visible = snap.faces.filter(
         (f) =>
           f.person_id === personId &&
@@ -129,7 +128,7 @@ export function buildSections(inp: SectionInputs): Section[] {
           description: g.description || undefined,
           faceIds: g.faceIds,
           ruleDefaultName: pname,
-          // #153: the rename keeps the person's current group path
+          // the rename keeps the person's current group path
           ruleDefaultGroup: rg,
         });
       });
@@ -139,9 +138,9 @@ export function buildSections(inp: SectionInputs): Section[] {
       let n = 0;
       groups.forEach((g, gi) => {
         g.clusters.forEach((cl, ci) => {
-          // #99: a stale index entry (face gone from the snapshot) is
+          // a stale index entry (face gone from the snapshot) is
           // dropped and the similarity claim recomputed over the faces
-          // that survive. #389 (v26.0 §4.10): no status filter prunes
+          // that survive. (§4.10): no status filter prunes
           // the cluster — the IPC itself excludes rejected faces, which
           // live in the Rejected section below (decision 6)
           const ids = cl
@@ -164,17 +163,17 @@ export function buildSections(inp: SectionInputs): Section[] {
             subtitle: `≥ ${Math.round(minSim * 100)}% similar to primary`,
             faceIds: ids,
             ruleDefaultName: pname,
-            // #101: the heading's description label shows the
+            // the heading's description label shows the
             // appearance (display only — the title stays cluster-derived,
-            // F6)
+            //)
             description: g.description || undefined,
-            // #153: the rename keeps the person's current group path
+            // the rename keeps the person's current group path
             ruleDefaultGroup: rg,
           });
         });
       });
     }
-    // #389 (master #391 decision 6, v26.0 §4.9): the Rejected section
+    // (master decision 6, §4.9): the Rejected section
     // ALWAYS renders — rejected faces live here, greyed, no toggle
     const rej = snap.faces.filter(
       (f) => f.person_id === personId && f.link_status === "rejected"
@@ -184,7 +183,7 @@ export function buildSections(inp: SectionInputs): Section[] {
     return out;
   }
   // review (and any other non-person, non-image view): ALWAYS the
-  // pending set — #389 (v26.0 §4.30): Review has no status variant;
+  // pending set (§4.30): Review has no status variant;
   // re-looking at accepted/rejected persons is the tree filter + the
   // Person view — grouped by importer person, UnknownN first
   const byPerson = new Map<number | null, Face[]>();
@@ -206,15 +205,15 @@ export function buildSections(inp: SectionInputs): Section[] {
       title: p.name,
       subtitle: p.counts.total > byPerson.get(p.id)!.length ? `${p.counts.total} faces total` : undefined,
       faceIds: byPerson.get(p.id)!.map((f) => f.id),
-      // #165/§4.35/#266: the reject-bin persons' reserved names never
+      // §4.35/ the reject-bin persons' reserved names never
       // prefill — committing a claim needs a typed name
       ruleDefaultName: isRejectedBin(p.name) ? "" : p.name,
-      // #153: the rename keeps the person's current group path
+      // the rename keeps the person's current group path
       ruleDefaultGroup: renameGroupFor(p),
     }));
 }
 
-// #275 (gui-design v11.4) — the full-image bar's FACE step (Person/
+// the full-image bar's FACE step (Person/
 // Review): the right-pane person's editable faces in the view's display
 // order, and the open image's position in that list. Pure — App owns
 // the state, this owns the list rule.

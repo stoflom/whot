@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #97 (§4.21) — group-path suggestion options.
+// §4.21 — group-path suggestion options.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import { groupPathOptions } from "./PathTypeahead";
@@ -12,7 +12,7 @@ const persons = [
   { groups: [] }, // ungrouped person — no path contributed
   { groups: ["travel"] },
   { groups: ["family"] }, // first segment also exists on its own
-  { groups: ["New"] }, // #233: seated person — the seat is never suggested
+  { groups: ["New"] }, // seated person — the seat is never suggested
   { groups: ["Accepted", "Rejected"] }, // every seat is reserved
 ];
 

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #212 — the bounded-cache rule.
+// the bounded-cache rule.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import { LruCache } from "./lruCache";

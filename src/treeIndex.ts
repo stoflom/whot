@@ -1,16 +1,15 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #223 (F-M1/F-M2, round-2 perf) — the person tree's index pass. The
-// tree structure (buildTree) and the two queries App and the pane run
-// over it live here as PURE functions:
-//   • App builds the tree ONCE per treePersons change and hands it to
-//     PersonTree (the pane no longer rebuilds it per render), and walks
-//     it once for the #31 step list (orderedVisiblePersonIdsFromTree).
-//   • PersonTree indexes it ONCE per (tree, persons, filter) change —
-//     one post-order pass producing every node's match/count — and the
-//     render reads the entries, replacing the per-node O(n·depth)
-//     subtreeMatch walks and recursive countPersons sums.
+// the person tree's index pass. The tree structure (buildTree) and the
+// two queries App and the pane run over it live here as PURE functions:
+// • App builds the tree ONCE per treePersons change and hands it to
+// PersonTree (the pane never rebuilds it per render), and walks
+// it once for the step list (orderedVisiblePersonIdsFromTree).
+// • PersonTree indexes it ONCE per (tree, persons, filter) change —
+// one post-order pass producing every node's match/count — and the
+// render reads the entries instead of running per-node O(n·depth)
+// subtreeMatch walks and recursive countPersons sums.
 // Nothing here touches state, DOM or IPC (§4.44 rule 44 shape).
 
 import type { Person } from "./api";
@@ -31,21 +30,21 @@ export function buildTree(persons: Person[]): TreeNode {
     }
     return n;
   };
-  // #153 (§3): group placement first — a person with a group row renders
+  // (§3): group placement first — a person with a group row renders
   // under their first path even when named UnknownN (the user may group
-  // an UnknownN they remember by face but not by name). #165 (§4.35):
-  // every person carries ≥ 1 group row since v1.7 — the virtual
-  // Unknown/Ungrouped branches are retired and appear only as a
-  // fail-visible fallback for a groupless person (an invariant breach no
+  // an UnknownN they remember by face but not by name). (§4.35):
+  // every person carries ≥ 1 group row — the virtual
+  // Unknown/Ungrouped branches appear only as a fail-visible
+  // fallback for a groupless person (an invariant breach no
   // writer can produce; created lazily, so healthy snapshots never show
-  // them). #156 (v3.56): a person with SEVERAL group rows renders under
+  // them). a person with SEVERAL group rows renders under
   // every listed path — the §9 harvest importer legally leaves multiple
-  // person_groups rows per person (§9.6/#128 additive shell groups), and
+  // person_groups rows per person (§9.6 additive shell groups), and
   // hiding them on all but the alphabetically-first branch made the
   // person unfindable in the branch the user filed them under. Each
   // distinct row is one placement; duplicates are impossible (PK).
   for (const p of persons) {
-    // §4.60 (#400): a soft-deleted person never files under their real
+    // §4.60: a soft-deleted person never files under their real
     // groups — the derived `Deleted` seat (filed below) is their only
     // placement, so their person_groups rows stay untouched for an undelete.
     if (p.state === "deleted") continue;
@@ -60,14 +59,14 @@ export function buildTree(persons: Person[]): TreeNode {
       find(root, p.name.startsWith("Unknown") ? "Unknown" : "Ungrouped").personIds.push(p.id);
     }
   }
-  // §4.60 (#400): the derived `Deleted` seat — deleted persons, listed
+  // §4.60: the derived `Deleted` seat — deleted persons, listed
   // with zero visible faces (the snapshot hides them). Filed in a second
   // pass so the branch trails the real ones; it is NOT a group path (no
   // person_group row can ever spell it), hence derived here from state.
   for (const p of persons) {
     if (p.state === "deleted") find(root, "Deleted").personIds.push(p.id);
   }
-  // #61 (§3): within every branch, biggest clusters first — persons
+  // (§3): within every branch, biggest clusters first — persons
   // ordered by face count desc; ties by name, then id (deterministic).
   // Sub-branches keep their (snapshot) order.
   const byId = new Map(persons.map((p) => [p.id, p]));
@@ -101,7 +100,7 @@ export interface TreeIndexEntry {
 /** node -> view facts, one post-order pass over the tree */
 export type TreeIndex = Map<TreeNode, TreeIndexEntry>;
 
-/** #333 — the ONE person-tree filter rule: `f` is the already
+/** the ONE person-tree filter rule: `f` is the already
     trimmed/lowercased filter; an empty filter matches everything,
     otherwise the person's name or any of its group paths must contain
     it. indexTree, orderedVisiblePersonIdsFromTree and PersonTree's
@@ -143,10 +142,10 @@ export function indexTree(
 }
 
 /** Person ids in the tree's visual (filtered) display order — the
- * ‹ › / arrow-key person stepping walks this list (#31). A multi-group
- * person renders under every path (#156) but is stepped once, at the
+ * ‹ › / arrow-key person stepping walks this list. A multi-group
+ * person renders under every path but is stepped once, at the
  * first placement reached. The tree is handed in (App builds it once
- * per treePersons change, #223) and the filter walk runs over the
+ * per treePersons change) and the filter walk runs over the
  * post-order index instead of re-matching every subtree. */
 export function orderedVisiblePersonIdsFromTree(
   tree: TreeNode,
@@ -162,9 +161,9 @@ export function orderedVisiblePersonIdsFromTree(
   const walk = (node: TreeNode, isRoot: boolean) => {
     if (!isRoot && !idx.get(node)?.match) return;
     for (const id of node.personIds) {
-      if (seen.has(id)) continue; // #156: one placement only per id
+      if (seen.has(id)) continue; // one placement only per id
       const p = byId.get(id);
-      // §4.60 (#400): a deleted person is out of sight for person
+      // §4.60: a deleted person is out of sight for person
       // stepping too — the `Deleted` seat lists them, the ‹ › walk skips them
       if (p && p.state !== "deleted" && matches(p)) {
         out.push(id);

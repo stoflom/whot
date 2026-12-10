@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #122 — display-rotation math. The 90/270 cases must match the #118
+// display-rotation math. The 90/270 cases must match the
 // importer box transform exactly (orientation 6/8).
 import { describe, expect, it } from "vitest";
 import { displayDims, rotatedRect } from "./rotation";

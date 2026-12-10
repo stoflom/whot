@@ -21,22 +21,22 @@ import NameTypeahead from "./NameTypeahead";
 import { groupPathOptions } from "./PathTypeahead";
 import { rotStyle } from "../rotation";
 import ContextMenu, { type MenuState } from "./ContextMenu";
-// #331: the dialog cluster (group dialogs + delete confirm) moved to
+// the dialog cluster (group dialogs + delete confirm) moved to
 // TreeDialogs.tsx
 import TreeDialogs, { type TreeGroupDialog, type ConfirmDeleteGroup } from "./TreeDialogs";
-// #260: the shared "is a face drag live" predicate (faceDrop.ts) — the
+// the shared "is a face drag live" predicate (faceDrop.ts) — the
 // ONE definition App's grid handlers and this pane's person-row drop
-// targets both read (the #252 dup merge)
+// targets both read (the dup merge)
 import { faceDragLive } from "../faceDrop";
 import { isRejectedBin } from "../personNames";
-// #223 (F-M1/F-M2): the tree structure and its queries are pure
+// (/): the tree structure and its queries are pure
 // (treeIndex.ts, co-tested) — the pane receives the App-built tree and
 // indexes it once per (tree, persons, filter) change
 import { indexTree, type TreeNode } from "../treeIndex";
-// #333/#365: the ONE APG roving-tabindex handler (treeKeys.ts) — the
+// the ONE APG roving-tabindex handler (treeKeys.ts) — the
 // model-driven variant walks the flattened visible list, not the DOM
 import { rovingTreeModelKey } from "../treeKeys";
-// #365 (gui-design v23.0, rule 31): the PURE tree-window module — the
+// (gui-design rule 31): the PURE tree-window module — the
 // flatten pass + measured-height window math (treeWindow.ts), mirroring
 // gridMount.ts. PersonTree applies the returned geometry; nothing else
 // in this pane re-walks the tree.
@@ -50,12 +50,12 @@ import {
   type TreeRow,
   type TreeWindow,
 } from "../treeWindow";
-// #374 (gui-design v23.4): the shared window poll — ONE clock for every
+// the shared window poll — ONE clock for every
 // windowed surface (fast cadence during a burst, idle heartbeat otherwise,
 // paused while hidden) instead of this pane's own forever 120 ms timer
 import { scheduleTick, nudgeWindowPoll } from "../windowScheduler";
 
-// #255: the APG tree key pattern shared by branch nodes and person rows —
+// the APG tree key pattern shared by branch nodes and person rows —
 // Enter/Space activate (branch toggle / person select), Up/Down move focus
 // among the visible items (DOM order == display order), Right expands a
 // branch, Left collapses it or climbs to the parent branch. Items are
@@ -63,7 +63,7 @@ import { scheduleTick, nudgeWindowPoll } from "../windowScheduler";
 // (`data-owns-keys`) so App's global arrow-step guard bails out.
 
 interface Props {
-  /** #223: the App-built tree (built once per treePersons change) — the
+  /** the App-built tree (built once per treePersons change) — the
       pane no longer rebuilds it per render */
   tree: TreeNode;
   persons: Person[];
@@ -72,43 +72,43 @@ interface Props {
       same visible order the tree renders (#31) */
   filter: string;
   onFilter: (v: string) => void;
-  /** #389 (v26.0, §4.10): the TREE-LOCAL status filter — it prunes only
+  /** (v26.0, §4.10): the TREE-LOCAL status filter — it prunes only
       this pane's person list (personTreeMembers); no other view is ever
       filtered by it. Owned by App (whotrc `face_filter`, persisted) */
   faceFilter: FaceFilter;
   onFaceFilterChange: (f: FaceFilter) => void;
   onSelect: (id: number, e?: ReactMouseEvent) => void;
-  /** multi-selection for bulk actions (#35): ctrl/cmd-click toggles,
+  /** multi-selection for bulk actions: ctrl/cmd-click toggles,
       shift-click extends over the visible order */
   selectedIds: Set<number>;
-  /** inline rename of a person (#29) — set_person_name, errors surface as toast */
+  /** inline rename of a person — set_person_name, errors surface as toast */
   onRename: (id: number, name: string) => void;
-  /** select all pending faces of a person (context menu, #32) */
+  /** select all pending faces of a person (context menu) */
   onSelectPending?: (id: number) => void;
-  /** remove persons — row menu + branch bulk menus (§4.13, #35) */
+  /** remove persons — row menu + branch bulk menus (§4.13) */
   onRemovePersons: (ids: number[]) => void;
-  /** #50 (§4.16) — rename/move a whole branch (prefix rewrite) */
+  /** §4.16 — rename/move a whole branch (prefix rewrite) */
   onRenameGroup: (oldPath: string, newPath: string) => void;
-  /** #50 (§4.16) — delete a branch; its persons fall to their status
+  /** §4.16 — delete a branch; its persons fall to their status
       seats (#165, §4.35) */
   onDeleteGroup: (path: string) => void;
-  /** #50 (§4.16) — move persons (or a selection) into a group */
+  /** §4.16 — move persons (or a selection) into a group */
   onMovePersons: (ids: number[], path: string, src?: string) => void;
-  /** #164 (§4.18) — add the typed path as an ADDITIONAL membership
+  /** §4.18 — add the typed path as an ADDITIONAL membership
       (every current group of the person(s) is kept) */
   onAddGroup: (ids: number[], path: string) => void;
   /** drag-drop validation errors surface as toast */
   onError?: (msg: string) => void;
-  /** #88 (§4.28) — open the Merge Similar Persons triage dialog */
+  /** §4.28 — open the Merge Similar Persons triage dialog */
   onOpenMerge: () => void;
-  /** #88 (§4.28) — merge a (multi-)selection into a person: context menu
+  /** §4.28 — merge a (multi-)selection into a person: context menu
       (no targetId → typeahead in the dialog) and DnD (targetId set) */
   onMergeInto: (ids: number[], targetId?: number) => void;
-  /** #88 (§4.28) — rename-merge a multi-selection via the Edit dialog (#101) */
+  /** §4.28 — rename-merge a multi-selection via the Edit dialog */
   onRenameSelection?: (ids: number[]) => void;
-  /** #122: person id -> primary face rotation (avatar display) */
+  /** person id -> primary face rotation (avatar display) */
   primaryRot: Map<number, number>;
-  /** #135 (rule 34): a face drag from the centre pane is live — every
+  /** (rule 34): a face drag from the centre pane is live — every
       person row is a merge-into target for it (null = no face drag).
       Rendered for the highlight/clear bookkeeping… */
   faceDragIds?: number[] | null;
@@ -116,10 +116,10 @@ interface Props {
       person-drag path is ref-driven for exactly this reason — a drop must
       not depend on a React re-render having landed mid-drag */
   faceDragRef?: { current: number[] | null };
-  /** #135: a face drag dropped on a person row — validation +
+  /** a face drag dropped on a person row — validation +
       confirmation live in App (same shared path as every merge) */
   onDropFaces?: (faceIds: number[], personId: number) => void;
-  /** #297 (rule 50): the tree's collapsed set is owned by App so it can
+  /** (rule 50): the tree's collapsed set is owned by App so it can
       persist across restarts — the component only renders + toggles it */
   collapsed: Set<string>;
   onSetCollapsed: Dispatch<SetStateAction<Set<string>>>;
@@ -154,37 +154,37 @@ function PersonRow({
   onDrop,
 }: {
   person: Person;
-  /** #365: the px left-inset the flat layout renders the row at
+  /** the px left-inset the flat layout renders the row at
       (10 + depth·14 — the renderNode value, kept exactly) */
   indent: number;
-  /** #372 (v23.3): the membership-unique row key (`p:<id>@<groupPath>`) —
+  /** the membership-unique row key (`p:<id>@<groupPath>`) —
       the roving-walk / focus / measured-height identity; a multi-group
       person (#156) renders one row per path and the bare `p:<id>` was
       ambiguous (the walk anchored and focused the FIRST membership) */
   rowKey: string;
-  /** #375 (v23.3): the APG tree position — aria-level/setsize/posinset;
+  /** the APG tree position — aria-level/setsize/posinset;
       the flat windowed DOM has no nested wrappers to imply the hierarchy */
   level: number;
   setsize: number;
   posinset: number;
-  /** #97: name suggestions for the inline rename */
+  /** name suggestions for the inline rename */
   personOptions: Person[];
   selected: boolean;
   multi: boolean;
   renaming: boolean;
-  /** #122: the primary face's stored display rotation (crop spins) */
+  /** the primary face's stored display rotation (crop spins) */
   rot: number;
-  /** #88: highlighted as the merge target while persons are dragged over it */
+  /** highlighted as the merge target while persons are dragged over it */
   dropTarget: boolean;
-  /** #223: the row's branch path ('|' form) — the person-drag src (#157) */
+  /** the row's branch path ('|' form) — the person-drag src */
   groupPath: string;
-  /** #255: the roving tabindex — only the focused row is tabbable */
+  /** the roving tabindex — only the focused row is tabbable */
   tabbable: boolean;
-  /** #223: id-carrying handlers with ONE shared identity (the pane's
+  /** id-carrying handlers with ONE shared identity (the pane's
       rowHandlers memo) — the per-row closures that defeated memo() are
       gone; the row binds its own id at the DOM boundary */
   onSelect: (id: number, e: ReactMouseEvent) => void;
-  /** #372: the focus target is the membership-unique ROW key — focusing
+  /** the focus target is the membership-unique ROW key — focusing
       one placement of a multi-group person must not light the others */
   onFocus: (key: string) => void;
   onKeyDown: (id: number, key: string, e: React.KeyboardEvent) => void;
@@ -192,19 +192,19 @@ function PersonRow({
   onRename: (id: number, name: string) => void;
   onRenameCancel: (id: number) => void;
   onContextMenu: (id: number, e: ReactMouseEvent) => void;
-  /** #50: drag the person — or the whole selection when part of one */
+  /** drag the person — or the whole selection when part of one */
   onDragStart: (id: number, groupPath: string, e: React.DragEvent) => void;
   onDragEnd: () => void;
-  /** #88: merge-on-drop target */
+  /** merge-on-drop target */
   onDragOver: (id: number, e: React.DragEvent) => void;
   onDragLeave: (id: number) => void;
   onDrop: (id: number, e: React.DragEvent) => void;
 }) {
   const img = useFaceImage(person.primary_face_id);
-  // §4.60 (#400): a soft-deleted person's row is read-only too (no
+  // §4.60: a soft-deleted person's row is read-only too (no
   // rename/drag) — the derived `Deleted` seat is their only placement.
   const deleted = person.state === "deleted";
-  const system = isRejectedBin(person.name) || deleted; // #165/§4.35, #266 family + #400
+  const system = isRejectedBin(person.name) || deleted; // §4.35 family +
   const [name, setName] = useState(person.name);
   useEffect(() => setName(person.name), [person.name, renaming]);
   const commit = () => {
@@ -213,8 +213,8 @@ function PersonRow({
     onRenameCancel(person.id);
   };
   const cls = `tree-person${selected ? " selected" : ""}${multi ? " multi-selected" : ""}${dropTarget ? " merge-target" : ""}`;
-  // #165: a reject-bin person's tooltip (legacy `Rejected` or a
-  // `RejectedN` cluster, §4.35/#266) states the way back in product
+  // a reject-bin person's tooltip (legacy `Rejected` or a
+  // `RejectedN` cluster, §4.35) states the way back in product
   // language, reference-free (§4.43)
   const title = isRejectedBin(person.name)
     ? `${person.name} — a rejected cluster; assignment is its only way out`
@@ -225,7 +225,7 @@ function PersonRow({
     <>
       <span className="tree-avatar">
         {img ? (
-          // v3.33: a press on the avatar must not start a native image
+          // a press on the avatar must not start a native image
           // drag — the row is the drag source
           <img src={img} alt="" style={rotStyle(rot)} draggable={false} />
         ) : (
@@ -240,7 +240,7 @@ function PersonRow({
           onChange={setName}
           persons={personOptions}
           title="Rename — an existing person merges into (Enter commits, Esc cancels)"
-          // #97: suggestions everywhere; click-away commits, Esc (list
+          // suggestions everywhere; click-away commits, Esc (list
           // closed) cancels — the dropdown's Esc closes it first (§4.21)
           onLeave={commit}
           onEscape={() => setName(person.name)}
@@ -258,7 +258,7 @@ function PersonRow({
       </span>
     </>
   );
-  // #143: while renaming, the row must NOT stay a <button> — the
+  // while renaming, the row must NOT stay a <button> — the
   // NameTypeahead input nesting inside a button is invalid HTML and
   // WebKit bubbles input clicks to the row's select handler / fights the
   // typeahead over focus. The renaming row is a bare <div> with the same
@@ -268,7 +268,7 @@ function PersonRow({
     return (
       <div
         data-person-id={person.id}
-        // #369: placement identity — the windowed tree can't be walked
+        // placement identity — the windowed tree can't be walked
         // by DOM order, tests hit-test placements by their full path
         data-group-path={groupPath}
         className={`${cls} renaming`}
@@ -281,14 +281,14 @@ function PersonRow({
   }
   return (
     <button
-      data-person-id={person.id} // #76: cursor hit-test for ←/→ stepping
-      data-group-path={groupPath} // #369: placement hit-test (windowed DOM)
-      data-tree-key={rowKey} // #372: membership-unique — querySelector is unambiguous
+      data-person-id={person.id} // cursor hit-test for ←/→ stepping
+      data-group-path={groupPath} // placement hit-test (windowed DOM)
+      data-tree-key={rowKey} // membership-unique — querySelector is unambiguous
       style={{ paddingLeft: indent }}
       data-owns-keys
       role="treeitem"
       aria-selected={selected}
-      // #375 (v23.3): the hierarchy stays explicit for assistive technology
+      // the hierarchy stays explicit for assistive technology
       aria-level={level}
       aria-setsize={setsize}
       aria-posinset={posinset}
@@ -302,7 +302,7 @@ function PersonRow({
       draggable={!renaming && !system}
       onDragStart={(e) => onDragStart(person.id, groupPath, e)}
       onDragEnd={onDragEnd}
-      // #405 (§4.60): a soft-deleted row is read-only — it is not a
+      // (§4.60): a soft-deleted row is read-only — it is not a
       // merge target either, so neither a person drag nor a face drag
       // may land on it
       onDragOver={(e) => !deleted && onDragOver(person.id, e)}
@@ -315,7 +315,7 @@ function PersonRow({
   );
 }
 
-// #223 (F-M2): memoised — every row carries its own useFaceImage and DOM
+// (): memoised — every row carries its own useFaceImage and DOM
 // subtree; with the id-carrying handler identities shared (rowHandlers)
 // and the per-row values passed as primitives, a tree selection, drag
 // highlight, rename or filter keystroke re-renders only the rows whose
@@ -323,7 +323,7 @@ function PersonRow({
 const MemoPersonRow = memo(PersonRow);
 
 function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
-  // #135: a face drag ending without a drop (Esc, drop outside) must
+  // a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
   useEffect(() => {
@@ -331,7 +331,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   }, [faceDragIds]);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; id: number } | null>(null);
-  // #261: the filter input's context menu — a *Clear* entry beside the ×
+  // the filter input's context menu — a *Clear* entry beside the ×
   // button (gui-design 6.0)
   const [clearMenu, setClearMenu] = useState<MenuState | null>(null);
   const [branchMenu, setBranchMenu] = useState<{
@@ -340,53 +340,53 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     node: TreeNode;
     groupPath: string;      // '|' path — branch ops live in that namespace
   } | null>(null);
-  // #50 (§4.16) — group dialogs: rename/move a branch, move persons,
-  // add a group (#164 supersedes #54: person rows only — the typed path
+  // §4.16 — group dialogs: rename/move a branch, move persons,
+  // add a group (supersedes person rows only — the typed path
   // becomes an ADDITIONAL membership, §4.18)
   const [groupDialog, setGroupDialog] = useState<TreeGroupDialog>(null);
-  // #97 (§4.21) — one path-suggestion list per persons snapshot, shared
+  // §4.21 — one path-suggestion list per persons snapshot, shared
   // by every group-path field opened from the tree
   const pathOptions = useMemo(() => groupPathOptions(persons), [persons]);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<ConfirmDeleteGroup | null>(null);
-  // #50 — drag-and-drop state: what is dragged, and the hovered branch
+  // drag-and-drop state: what is dragged, and the hovered branch
   const dragRef = useRef<
-    | { kind: "persons"; ids: number[]; /** #157: the dragged placement's branch path */
+    | { kind: "persons"; ids: number[]; /** the dragged placement's branch path*/
       src: string }
     | { kind: "branch"; path: string }
     | null
   >(null);
   const [dropPath, setDropPath] = useState<string | null>(null); // '' = Ungrouped node
-  const [dropPerson, setDropPerson] = useState<number | null>(null); // #88 merge target
-  // #223: the render-time views the row handlers read — refs (the
+  const [dropPerson, setDropPerson] = useState<number | null>(null); // merge target
+  // the render-time views the row handlers read — refs (the
   // pendingRef pattern) so the shared rowHandlers identity never depends
   // on the selection or the highlight state
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const dropPersonRef = useRef(dropPerson);
   dropPersonRef.current = dropPerson;
-  // #135 (rule 34): face drag in flight — the EVENT-TIME views read the
+  // (rule 34): face drag in flight — the EVENT-TIME views read the
   // ref (v3.33 fix: acceptance and the dropped payload come from the
   // ref, mirroring how the person-drag path reads dragRef); the state
   // view only drives the clear-on-end effect below
-  // #260: the shared live-face-drag predicate (ONE definition, faceDrop.ts)
+  // the shared live-face-drag predicate (ONE definition, faceDrop.ts)
   const liveFaceDrag = () => faceDragLive(faceDragRef?.current);
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
-  // #297 (rule 50): the collapsed set is owned by App (it persists across
+  // (rule 50): the collapsed set is owned by App (it persists across
   // restarts) — this component only renders + toggles it
-  // #255: the roving-tabindex focus — exactly one visible item (branch
+  // the roving-tabindex focus — exactly one visible item (branch
   // node or person row) is tabbable; arrows move it (treeItemKey)
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  // #215: the filter input stays crisp — the (heavier) row filtering
+  // the filter input stays crisp — the (heavier) row filtering
   // trails a frame behind the keystrokes instead of blocking them
   const deferredFilter = useDeferredValue(filter);
   const f = deferredFilter.trim().toLowerCase();
-  // #223 (F-M1): ONE post-order pass per (tree, persons, filter) change
+  // (): ONE post-order pass per (tree, persons, filter) change
   // produces every node's match/count — the render reads entries instead
   // of running the two recursive subtreeMatch walks and the recursive
   // countPersons sums per node (O(n·depth) → O(n) total, once)
   const treeIdx = useMemo(() => indexTree(tree, byId, deferredFilter), [tree, byId, deferredFilter]);
 
-  // #365 (gui-design v23.0, rule 31): the PURE flatten — the linear
+  // (gui-design rule 31): the PURE flatten — the linear
   // visible-row list the collapsed set + filter actually show (the
   // renderNode recursion, replaced). Everything below applies the window
   // geometry; nothing in this pane re-walks the tree.
@@ -396,13 +396,13 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   );
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  // #365 (rule 31): the measured heights — keyed by row key, recorded by
+  // (rule 31): the measured heights — keyed by row key, recorded by
   // the ResizeObserver below; only mounted rows are measurable, the rest
   // fall back to the per-kind estimate. The version bump re-derives the
   // prefix (the spacer + window offsets) from the fresh measurements.
   const heightsRef = useRef<TreeHeights>(new Map());
   const [heightsV, setHeightsV] = useState(0);
-  // #365: the window — the flattened rows in [start, end) mount; the boot
+  // the window — the flattened rows in [start, end) mount; the boot
   // floor keeps a first paint populated (treeWindowForScroll)
   const [win, setWin] = useState<TreeWindow>({
     start: 0,
@@ -411,21 +411,21 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const winRef = useRef<HTMLDivElement | null>(null);
   const applyWindow = useCallback((w: TreeWindow) => {
-    // #374: a window change is activity — the shared poll runs at the fast
+    // a window change is activity — the shared poll runs at the fast
     // cadence for the burst after it; the bail-out keeps an identical
     // window stable (an unmoved scroll place costs one compare, the grid's
     // rule)
     nudgeWindowPoll();
     setWin((prev) => (prev.start === w.start && prev.end === w.end ? prev : w));
   }, []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsRef is a ref by construction (#223 pattern)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- heightsRef is a ref by construction (pattern)
   const prefix = useMemo(() => treePrefix(rows, heightsRef.current), [rows, heightsV]);
-  // #376: the scroll callbacks read the CURRENT prefix through a ref —
+  // the scroll callbacks read the CURRENT prefix through a ref —
   // they are subscribed to the shared clock, not re-created per render,
   // and a stale prefix would derive the window over old heights
   const prefixRef = useRef<number[] | undefined>(undefined);
   prefixRef.current = prefix;
-  // #365: window-then-focus — an arrow past the window edge mounts the
+  // window-then-focus — an arrow past the window edge mounts the
   // window around the target first, then the layout effect below scrolls
   // + focuses it (it re-runs once the window lands)
   const pendingFocusRef = useRef<string | null>(null);
@@ -446,7 +446,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     const start = Math.min(win.start, list.length);
     const end = Math.max(start, Math.min(win.end, list.length));
     if (idx < start || idx >= end) {
-      // #376: viewport-covered target window — window-then-focus never
+      // viewport-covered target window — window-then-focus never
       // leaves blank space below the target row
       applyWindow(
         treeWindowForTarget(
@@ -466,8 +466,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       pendingFocusRef.current = null;
     }
   });
-  // #365: the window slides with the scroll place — onScroll + the shared
-  // poll (#374: ONE clock for every windowed surface — fast cadence during
+  // the window slides with the scroll place — onScroll + the shared
+  // poll (ONE clock for every windowed surface — fast cadence during
   // a burst, idle heartbeat otherwise, paused while hidden; programmatic
   // scrolls never fire a scroll event in WebKit, and rAF is frame-starved
   // in automated contexts). The bail-out (applyWindow) keeps it cheap.
@@ -483,11 +483,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         list,
         heightsRef.current,
         undefined,
-        prefixRef.current // #376: the memoised prefix — no per-tick rebuild
+        prefixRef.current // the memoised prefix — no per-tick rebuild
       )
     );
   }, [applyWindow]);
-  // #374: a subscription to the shared clock — the tick is the
+  // a subscription to the shared clock — the tick is the
   // programmatic-scroll fallback; onTreeScroll covers user scrolls
   useEffect(() => {
     let last = -1;
@@ -503,7 +503,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     };
     return scheduleTick(tick);
   }, [onTreeScroll]);
-  // #374: viewport observation — a size change (divider drag, maximise,
+  // viewport observation — a size change (divider drag, maximise,
   // zoom) fires NO scroll event; the ResizeObserver re-derives the window
   // at the current place so the viewport never sits over unmounted rows
   useLayoutEffect(() => {
@@ -521,14 +521,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
           list,
           heightsRef.current,
           undefined,
-          prefixRef.current // #376
+          prefixRef.current
         )
       );
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, [applyWindow]);
-  // #365: re-derive ONLY on a rows change (a filter keystroke, a collapse
+  // re-derive ONLY on a rows change (a filter keystroke, a collapse
   // toggle, a tree edit) — a height-only update (a measurement settling
   // over an estimate) must NOT slide the window: the shrink of the prefix
   // under a stationary scrollTop would move the DOM out from under the
@@ -545,11 +545,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         rows,
         heightsRef.current,
         undefined,
-        prefixRef.current // #376
+        prefixRef.current
       )
     );
   }, [rows, applyWindow]);
-  // #365 (rule 31): measure the mounted window rows — the real height is
+  // (rule 31): measure the mounted window rows — the real height is
   // recorded under the row key and every later mapping uses it
   useLayoutEffect(() => {
     const root = winRef.current;
@@ -575,9 +575,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     return () => ro.disconnect();
   }, [win.start, win.end, rows]);
 
-  // #255/#365: keep exactly one visible item tabbable — seed the first row
+  // keep exactly one visible item tabbable — seed the first row
   // on mount, and if a re-render leaves `focusedKey` pointing at a row the
-  // flatten no longer shows (collapsed away, filtered out), fall back to
+  // flatten does not show (collapsed away, filtered out), fall back to
   // the first visible one. The check reads the MODEL, not the DOM (the DOM
   // only carries the window).
   useEffect(() => {
@@ -599,7 +599,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     });
 
   // structural paths of every branch (persons or sub-branches), mirroring
-  // the path scheme used by renderNode — for roll-up-all (#24)
+  // the path scheme used by renderNode — for roll-up-all
   const collectBranchPaths = (node: TreeNode, prefix: string): string[] => {
     const out: string[] = [];
     for (const c of node.children) {
@@ -614,8 +614,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   const rollUpAll = () => onSetCollapsed(new Set(collectBranchPaths(tree, "")));
   const rollDownAll = () => onSetCollapsed(new Set());
 
-  // structural (unfiltered) person ids of a branch — bulk remove (#35).
-  // #156: dedupe — a multi-group person sits in several sub-branches and
+  // structural (unfiltered) person ids of a branch — bulk remove.
+  // dedupe — a multi-group person sits in several sub-branches and
   // must not be removed (or confirmed) twice.
   const collectSubtreeIds = (node: TreeNode): number[] => {
     const seen = new Set<number>();
@@ -633,16 +633,16 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       : [menu.id]
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
-  // #165/§4.35/#266: reject-bin persons offer no rename/move/file/
-  // merge/remove — and §4.60 (#400): neither does a soft-deleted person
+  // §4.35/ reject-bin persons offer no rename/move/file/
+  // merge/remove — and §4.60: neither does a soft-deleted person
   const systemInMenu = menuTargets.some((id) => {
     const p = byId.get(id);
     return isRejectedBin(p?.name ?? "") || p?.state === "deleted";
   });
-  // #182/§4.14: the one-person-only entries grey out for a multi-scope
+  // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
 
-  // ------------------------------------------------------------ #50 drag & drop (§4.16)
+  // ------------------------------------------------------------ drag & drop (§4.16)
 
   const startDragBranch = (e: React.DragEvent, groupPath: string) => {
     dragRef.current = { kind: "branch", path: groupPath };
@@ -655,8 +655,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     setDropPerson(null);
   };
   const acceptDrop = (e: React.DragEvent, target: string) => {
-    // #135: face drags target person rows only — branches refuse them
-    // (ref-checked at event time, v3.33)
+    // face drags target person rows only — branches refuse them
+    // (ref-checked at event time,)
     if (liveFaceDrag()) return;
     // target '' = the Ungrouped node: persons drop ungrouped, a branch
     // re-homes at the top level (its leaf name only)
@@ -666,7 +666,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     clearDrag();
     if (!d) return;
     if (d.kind === "persons") {
-      // #157 (v3.59): the dragged placement's src rides along — the drop
+      // the dragged placement's src rides along — the drop
       // re-homes that membership; without src (no placement context) the
       // §4.16 dialog-style replace-all keeps its meaning
       onMovePersons(d.ids, target, d.src);
@@ -685,14 +685,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   };
   const dragOver = (e: React.DragEvent, target: string) => {
     if (!dragRef.current) return;
-    if (liveFaceDrag()) return; // #135: face drags do not target branches
+    if (liveFaceDrag()) return; // face drags do not target branches
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
     if (dropPath !== target) setDropPath(target);
   };
 
-  // #223 (F-M2): ONE handler set for every row — id-carrying and identity
+  // (): ONE handler set for every row — id-carrying and identity
   // stable across renders. Everything the handlers read lives behind a
   // ref (the pendingRef pattern, §4.44 rule 44): the selection, the drop
   // highlight, the snapshot map, and App's own callbacks (whose
@@ -710,20 +710,20 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   const dropFacesRef = useRef(onDropFaces);
   dropFacesRef.current = onDropFaces;
   const rowHandlers = useMemo(() => {
-    // #260: `clearDrag` (the shared tree-drag clear, above) and
+    // `clearDrag` (the shared tree-drag clear, above) and
     // `liveFaceDrag` (the shared face-drag predicate, above) are the
     // single definitions — no local dups
     return {
       onSelect: (id: number, e: ReactMouseEvent) => onSelectRef.current(id, e),
-      // #255: the row's keyboard home — focus moves the roving tabindex,
+      // the row's keyboard home — focus moves the roving tabindex,
       // arrows/Enter run the APG tree pattern (the parent branch is the
       // row's nearest .tree-node ancestor, read from the DOM)
-      // #372: the key IS the membership-unique row key
+      // the key IS the membership-unique row key
       onFocus: (key: string) => setFocusedKey(key),
       onKeyDown: (id: number, key: string, e: React.KeyboardEvent) => {
-        // #365: model-driven — the walk is over the flattened rows, not
+        // model-driven — the walk is over the flattened rows, not
         // the (windowed) DOM; focusRowKey applies window-then-focus.
-        // #372: the walk anchors on the FOCUSED membership, not the
+        // the walk anchors on the FOCUSED membership, not the
         // person's first placement
         rovingTreeModelKey(e, {
           rows: rowsRef.current,
@@ -741,14 +741,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         e.stopPropagation();
         setMenu({ x: e.clientX, y: e.clientY, id });
       },
-      // #50: drag the person — or the whole selection when part of one
+      // drag the person — or the whole selection when part of one
       onDragStart: (id: number, groupPath: string, e: React.DragEvent) => {
-        // #165/§4.35/#266: a reject-bin person never drags (a merge/move
+        // §4.35/ a reject-bin person never drags (a merge/move
         // source)
         if (isRejectedBin(byIdRef.current.get(id)?.name ?? "")) return;
         const sel = selectedIdsRef.current;
         const ids = sel.has(id) && sel.size > 1 ? [...sel] : [id];
-        // #157 (v3.59): the dragged placement's branch path rides along —
+        // the dragged placement's branch path rides along —
         // the drop re-homes THAT membership (owner ruling: the
         // dragged-from group leaves the person, the target group is
         // filed, other memberships are kept)
@@ -757,8 +757,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         e.dataTransfer.setData("text/plain", `${ids.length} person(s)`); // firefox needs data
       },
       onDragEnd: clearDrag,
-      // #88 (§4.28): dragging persons ONTO a person row = merge into it —
-      // a new drop-target type beside #50's branch/Ungrouped drops. #135
+      // (§4.28): dragging persons ONTO a person row = merge into it —
+      // a new drop-target type beside the branch/Ungrouped drops.
       // (rule 34) adds the same row as a target for FACE drags from the
       // centre pane. Branch drags deliberately fall through (no
       // stopPropagation) so hovering a person row inside a branch still
@@ -773,8 +773,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
           return;
         }
         if (liveFaceDrag()) {
-          // #135: face payload — person rows accept (ref-checked at
-          // event time, v3.33)
+          // face payload — person rows accept (ref-checked at
+          // event time,)
           e.preventDefault();
           e.stopPropagation();
           e.dataTransfer.dropEffect = "move";
@@ -803,7 +803,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         }
         const faces = faceDragRef?.current ?? null;
         if (faces && faces.length > 0) {
-          // #135: face payload → face-level merge (ref at drop time, v3.33)
+          // face payload → face-level merge (ref at drop time,)
           e.preventDefault();
           e.stopPropagation();
           clearDrag();
@@ -811,10 +811,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         }
       },
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ref-only by construction (#223)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ref-only by construction
   }, []);
 
-  // #365: the windowed render — only the rows in [start, end) mount; the
+  // the windowed render — only the rows in [start, end) mount; the
   // spacer gives .tree-scroll its estimated total height and the window
   // rows sit absolutely on it (the grid's spacer/window pattern, rule 31)
   const start = Math.min(win.start, rows.length);
@@ -824,7 +824,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     const node = row.node as TreeNode;
     return (
       <div
-        // #371: the row key — the windowed array reconciles by key (branch
+        // the row key — the windowed array reconciles by key (branch
         // paths are unique, so the row key IS the React key; the person
         // rows below need the group-path suffix for their duplicates).
         // Without a key a window slide remounts every branch row by array
@@ -832,29 +832,29 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         // fires no focusout on a removed focused node — the
         // window-then-focus pending ref is already spent).
         key={row.key}
-        // #176 (§4.41): the status branches speak the status colours
+        // (§4.41): the status branches speak the status colours
         className={`tree-node${dropPath === row.dropTarget ? " drop-target" : ""}${
           row.system ? ` status-${node.name.toLowerCase()}` : ""
         }`}
         style={{ paddingLeft: row.indent }}
-        // #255: APG tree branch — roving tabindex, Enter/Space + Left/Right
+        // APG tree branch — roving tabindex, Enter/Space + Left/Right
         // toggle, Up/Down move focus, Left on a collapsed branch climbs
         role="treeitem"
         aria-expanded={row.collapsible ? !row.collapsed : undefined}
-        // #375 (v23.3): the flat windowed DOM keeps the hierarchy explicit
-        // for assistive technology — the old renderNode implied it by
-        // nesting; the flatten states it
+        // the flat windowed DOM keeps the hierarchy explicit
+        // for assistive technology — the flatten states it (aria-level,
+        // setsize, posinset) instead of implying it by nesting
         aria-level={row.depth + 1}
         aria-setsize={row.setsize}
         aria-posinset={row.posinset}
         tabIndex={focusedKey === row.key ? 0 : -1}
         data-tree-key={row.key}
-        data-group-path={row.groupPath} // #369: branch hit-test (windowed DOM)
+        data-group-path={row.groupPath} // branch hit-test (windowed DOM)
         data-owns-keys
         onClick={() => (row.collapsible ? toggle(row.path) : undefined)}
         onFocus={() => setFocusedKey(row.key)}
         onKeyDown={(e) =>
-          // #365: model-driven walk (treeKeys.ts) — window-then-focus
+          // model-driven walk (treeKeys.ts) — window-then-focus
           rovingTreeModelKey(e, {
             rows,
             id: row.key,
@@ -866,8 +866,8 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          // #154/#165: virtual and status branches offer no branch menu
-          // — status branches are system furniture (§4.35)
+          // virtual and status branches offer no branch menu
+          // status branches are system furniture (§4.35)
           if (row.virtual || row.system) return;
           setBranchMenu({ x: e.clientX, y: e.clientY, node, groupPath: row.groupPath });
         }}
@@ -894,14 +894,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
 
   return (
     <div className="person-tree">
-      {/* gui-design 6.1 / #261 / #389 (v26.0, §3): the left-pane top
+      {/* gui-design 6.1 (v26.0, §3): the left-pane top
           bar — three rows: the search input (flex) + Clear (×) on top,
           then the TREE-LOCAL status filter seg, then the roll controls +
           Merge Similar. The old *Review — N pending* button is gone: the
           top bar's status totals (§4.41) show the pending count. */}
       <div className="tree-header">
         <div className="tree-tools">
-          {/* gui-design 6.1: row 1 — search input + Clear (×) */}
+          {/* gui-design 6.1: row 1 — search input + Clear (×)*/}
           <div className="tree-filter-row">
             <input
               className="tree-filter"
@@ -937,7 +937,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               ×
             </button>
           </div>
-          {/* #389 (v26.0, §4.10): row 2 — the tree-local status filter:
+          {/* (v26.0, §4.10): row 2 — the tree-local status filter:
               a compact segmented control. It decides ONLY which persons
               this tree lists (rule 10) — every face stays visible in
               every other view, and switching it never drops the
@@ -979,7 +979,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               </button>
             </span>
           </div>
-          {/* gui-design 6.1: row 3 — roll controls + Merge Similar */}
+          {/* gui-design 6.1: row 3 — roll controls + Merge Similar*/}
           <div className="tree-actions-row">
             <button
               className="ghost"
@@ -992,7 +992,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
             <button className="ghost" onClick={rollDownAll} title="Expand (roll down) all branches">
               ⌄
             </button>
-            {/* §4.28 + #88: the merge-similar dialog — icon-only like
+            {/* §4.28 + the merge-similar dialog — icon-only like
                 the ⌃/⌄ neighbours (v12.7/#286); the wording lives in
                 the tooltip, reference-free (§4.43) */}
             <button
@@ -1008,7 +1008,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       {clearMenu && (
         <ContextMenu menu={clearMenu} onClose={() => setClearMenu(null)} />
       )}
-      {/* #255/#365: the APG tree — .tree-scroll is the scroll body AND the
+      {/* the APG tree.tree-scroll is the scroll body AND the
           tree role home; only the windowed rows mount (rule 31): the
           spacer carries the estimated total height, the window rows sit
           absolutely on it. The container swallows the root context menu
@@ -1018,22 +1018,22 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         className="tree-scroll"
         ref={scrollRef}
         onScroll={onTreeScroll}
-        // #369: the selection is model state — the window may not carry
+        // the selection is model state — the window may not carry
         // the selected row, so the tree exposes WHO is selected here
-        // (hit-test contract, like #76's data-person-id)
+        // (hit-test contract, like the data-person-id)
         data-selected-person={selectedId ?? ""}
         role="tree"
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* #389 (v26.0, §4.10): the filter's ONLY empty state — a short
+        {/* (v26.0, §4.10): the filter's ONLY empty state — a short
             dim line when the status filter matches no person. The §4.41
             guard dialogs are gone with the global filter (#390 retires
             the remnants) */}
         {rows.length === 0 && faceFilter !== "all" && (
           <div className="tree-filter-empty">no persons match this filter</div>
         )}
-        {/* #375 (v23.3): the spacers/window wrappers are presentational —
+        {/* the spacers/window wrappers are presentational —
             role=none puts the treeitems directly under the tree */}
         <div className="tree-spacer" role="none" style={{ height: prefix[rows.length] ?? 0 }}>
           <div
@@ -1048,14 +1048,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               if (!p) return null;
               return (
                 <MemoPersonRow
-                  // #371/#372: the React key must be UNIQUE within the
-                  // windowed array — a multi-group person (#156) renders
-                  // under EVERY path. Since v23.3 row.key IS the
+                  // the React key must be UNIQUE within the
+                  // windowed array — a multi-group person renders
+                  // under EVERY path. row.key IS the
                   // membership-unique key (`p:<id>@<groupPath>`), so the
                   // React key, the data-tree-key, the roving walk and the
-                  // measured-heights map all share ONE identity (the #371
-                  // duplicate-key lesson: C48's rename-merge counted two
-                  // rows).
+                  // measured-heights map all share ONE identity (the
+                  // duplicate-key guard: C48's rename-merge counts one row
+                  // per membership).
                   key={row.key}
                   rowKey={row.key}
                   level={row.depth + 1}
@@ -1089,12 +1089,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                   {
                     label: "Open person",
                     onClick: () => onSelect(menu.id),
-                    disabled: manyInMenu, // #182: one person at a time
+                    disabled: manyInMenu, // one person at a time
                   },
                   {
                     label: "Rename…",
                     onClick: () => setRenamingId(menu.id),
-                    // #182: inline rename is single-person — the
+                    // inline rename is single-person — the
                     // multi-scope has 'Rename N persons to…' below
                     disabled: systemInMenu || manyInMenu,
                   },
@@ -1110,7 +1110,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               {
                 items: [
                   {
-                    // #50: acts on the multi-selection, like Remove does
+                    // acts on the multi-selection, like Remove does
                     label:
                       menuTargets.length > 1
                         ? `Move ${menuTargets.length} persons to group…`
@@ -1119,7 +1119,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: systemInMenu,
                   },
                   {
-                    // #164 (§4.18): an ADDITIONAL membership — Move
+                    // (§4.18): an ADDITIONAL membership — Move
                     // replaces every group, this keeps them all
                     // (move_persons_between_groups with from='')
                     label:
@@ -1130,7 +1130,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: systemInMenu,
                   },
                   {
-                    // #88 (§4.28): shared confirmation dialog, target via
+                    // (§4.28): shared confirmation dialog, target via
                     // typeahead; the hint column carries shortcuts/group
                     // info only — no section numbers there (§4.43)
                     label:
@@ -1140,7 +1140,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     onClick: () => onMergeInto(menuTargets),
                     disabled: systemInMenu,
                   },
-                  // #88 (§4.28): rename-merge over all their faces (§4.1);
+                  // (§4.28): rename-merge over all their faces (§4.1);
                   // a single person already has inline rename (double-click)
                   ...(menuTargets.length > 1 && onRenameSelection
                     ? [
@@ -1173,14 +1173,14 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
             x: branchMenu.x,
             y: branchMenu.y,
             groups: [
-              // #50 (§4.16): real branches can be renamed/moved and
+              // (§4.16): real branches can be renamed/moved and
               // deleted; virtual and status branches never open this
-              // menu (status branches are system furniture, #165/§4.35)
+              // menu (status branches are system furniture, §4.35)
               {
                 title: "Group",
                 items: [
                   {
-                    // #164 (§4.18): 'Add group…' moved to person rows —
+                    // (§4.18): 'Add group…' moved to person rows —
                     // branches derive from person paths, so a branch
                     // entry could only move the selection (disabled
                     // without one) or "create" nothing visible
@@ -1215,9 +1215,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
           onClose={() => setBranchMenu(null)}
         />
       )}
-      {/* #165/§4.35 (status seats) + §4.16 (add vs replace) — the
+      {/* §4.35 (status seats) + §4.16 (add vs replace) — the
           dialog bodies stay reference-free (§4.43) */}
-      {/* #331: the dialog cluster (TreeDialogs.tsx) — the §4.16 group
+      {/* the dialog cluster (TreeDialogs.tsx) — the §4.16 group
           dialogs, the shared AddGroupDialog (#256) and the delete-group
           confirmation; props are the existing values/callbacks */}
       <TreeDialogs
@@ -1237,6 +1237,6 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   );
 }
 
-// #215: memoised — App keeps the handler identities stable, so a
+// memoised — App keeps the handler identities stable, so a
 // re-render that changes none of this pane's own props skips it
 export default memo(PersonTree);

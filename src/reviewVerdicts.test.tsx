@@ -1,13 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #222 (F-H3) — the review-verdict hook keeps a stable callback identity
-// across tree selects / verdict deltas in Review: the #98 chain
+// (F-H3) — the review-verdict hook keeps a stable callback identity
+// across tree selects / verdict deltas in Review: the chain
 // doAccept/doReject → faceMenu → gridHandlers must not churn per
 // verdict, or memo(SectionView)/memo(FaceCard) re-render every mounted
-// card. #388 (gui-design v26.0, rule 57): verdicts NEVER navigate —
-// the markExhaust/focus-follow inputs are retired, so the hook has no
-// means to move the anchor at all. renderHook keeps the hook instance
+// card. (gui-design rule 57): verdicts NEVER navigate — the hook has no
+// anchor-moving input at all. renderHook keeps the hook instance
 // across rerenders, so callback identity is observable here the way
 // App's renders see it.
 // Run: npm test (vitest run; jsdom pragma — React hook identities need a
@@ -80,7 +79,7 @@ describe("useReviewVerdicts — the identity chain (#222 F-H3)", () => {
     );
     const first = result.current;
     // a verdict delta lands: a fresh facesById (map content changed)
-    // — #282: the chain stays put (the map is read through the ref, so
+    // the chain stays put (the map is read through the ref, so
     // gridHandlers keeps its identity and memo(FaceCard) skips every
     // untouched card) while the data read stays LIVE…
     const nextFaces = [faceOf(1, 3, "confirmed"), faceOf(2, 3, "rejected")];
@@ -153,7 +152,7 @@ describe("useReviewVerdicts — the verdict contracts", () => {
   });
 
   it("#388 (rule 57): a verdict never navigates — the mutate result passes through, nothing else moves", async () => {
-    // the hook exposes no anchor-moving member any more (no
+    // the hook exposes no anchor-moving member (no
     // setPersonId/focusActed/markExhaust input); the only observable is
     // the verdictMutate pass-through — success and failure alike
     const base = makeInputs();

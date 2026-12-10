@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #307 (v19.0) follow-up — the blur-proof commit buttons (dialog Accept,
+// follow-up — the blur-proof commit buttons (dialog Accept,
 // pane "Update person") never blur the focused field, so the group list's
 // pending drafts (the add row, an inline re-home) must be FLUSHED into
 // the staged ops before the commit — clicking Accept acts as if Enter
@@ -56,7 +56,7 @@ const renderDialog = (onDone: (r: EditResult) => void) =>
     />
   );
 
-// §4.61 (#412): the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
+// §4.61: the action buttons are icon-only (✓ ✕ 🗑 ⊘) — a button
 // is found by its glyph OR by its tooltip's leading name ("Accept — …")
 const actionBtn = (label: string): HTMLElement => {
   const b = [...document.querySelectorAll(".edit-dialog .dialog-actions button")].find(

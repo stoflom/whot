@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #303 (gui-design v18.2, rule 52) — the environment dialog's
+// gui-design rule 52 — the environment dialog's
 // contract: the prefill from the resolved env, the header contract
 // (mode/config/db + the .env override warning), the save round-trip
 // (empty known keys DROPPED, unknown keys preserved untouched), the
@@ -78,7 +78,7 @@ describe("EnvDialog (#303, rule 52)", () => {
     await waitFor(() => expect(screen.getByText(/repository mode/)).toBeTruthy());
     expect(screen.getByText(/\/repo\/config\/whotrc\.json/)).toBeTruthy();
     expect(screen.getByText(/\/repo\/data\/faces\.db/)).toBeTruthy();
-    // the .env precedence warning (#302: edits are inert while it exists)
+    // the .env precedence warning (edits are inert while it exists)
     expect(screen.getByText(/\.env in the project root overrides/)).toBeTruthy();
   });
 
@@ -97,7 +97,7 @@ describe("EnvDialog (#303, rule 52)", () => {
     expect(screen.getByText(/no environment source/)).toBeTruthy();
   });
 
-  // #322 — a malformed settings file is reported in the header, not
+  // a malformed settings file is reported in the header, not
   // silently replaced by the default values
   it("a malformed settings file shows the warning line in the header", async () => {
     mockInfo.mockResolvedValue({

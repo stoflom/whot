@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// Merge Similar Persons — pure detection module (#88, gui-design §4.28).
+// Merge Similar Persons — pure detection module (gui-design §4.28).
 //
 // Clusters persons whose names are near-identical: normalized casefold +
 // whitespace + seq-suffix comparison, then Damerau-Levenshtein (optimal
@@ -41,7 +41,7 @@ export interface MergeCluster {
 }
 
 export interface MergeOptions {
-  /** max Damerau-Levenshtein distance, clamped 1..3; default 2 (#88) */
+  /** max Damerau-Levenshtein distance, clamped 1..3; default 2 */
   distance?: number;
   /** generational-suffix alias groups, e.g. [["J","Jr","Junior"]] */
   suffixAliases?: string[][];
@@ -57,7 +57,7 @@ export function foldName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** fold + strip a trailing ` N` seq suffix (#82 rule) */
+/** fold + strip a trailing ` N` seq suffix (rule) */
 export function normalizeName(name: string): string {
   return foldName(name).replace(/ \d+$/, "");
 }
@@ -150,7 +150,7 @@ export function textToAliases(text: string): string[][] {
 /**
  * Cluster persons by normalized-name proximity (§4.28).
  * Excludes `Unknown*` persons (importer clusters: Unknown7 vs Unknown8 is
- * distance 1) and the reject-bin family `RejectedN` (#266/§4.35: legacy
+ * distance 1) and the reject-bin family `RejectedN` (§4.35: legacy
  * `Rejected` included — writer-owned cluster bins are never merge
  * material nor valid targets, §4.1 refuses them server-side anyway).
  * Zero-face persons are kept (listed, contribute no faces to a merge).

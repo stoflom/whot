@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // @vitest-environment jsdom
-// #374 (gui-design v23.4) — the shared window poll: one chain for every
+// the shared window poll: one chain for every
 // windowed surface, an adaptive cadence (FAST after activity, IDLE
 // heartbeat), a pause while the document is hidden, and a clean stop with
 // the last subscriber.

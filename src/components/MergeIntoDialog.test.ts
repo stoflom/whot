@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #405 (gui-design §4.60) — the merge-target candidate rule: UnknownN
+// gui-design §4.60 — the merge-target candidate rule: UnknownN
 // clusters, the RejectedN family and soft-deleted persons never appear
 // in the typeahead. Pure helper, co-tested without rendering.
 // Run: npm test (vitest run)

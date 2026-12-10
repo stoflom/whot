@@ -1,10 +1,10 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #297 (gui-design rule 50, v15.0) — the thin persistence hook: the ONE
+// gui-design rule 50, — the thin persistence hook: the ONE
 // restore effect (ids validated against the first snapshot) and the
 // throttled saves. App keeps only
-// setter bindings (rule 50: no App growth). Identity per #98: restore
+// setter bindings (rule 50: no App growth). Identity per restore
 // is setters only; saves read through the latest render's values in a
 // debounced effect — no callback churn.
 
@@ -57,7 +57,7 @@ export function persistSessionPatch(patch: Partial<SessionBlob>): void {
 }
 
 export interface SessionPersistenceDeps {
-  /** the #208 snapshot (event-time reads through the ref) */
+  /** the snapshot (event-time reads through the ref) */
   snapRef: RefObject<Snapshot | null>;
   mode: Mode;
   personId: number | null;

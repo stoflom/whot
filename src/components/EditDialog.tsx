@@ -13,16 +13,15 @@ import type { SuggestOption } from "./SuggestInput";
 import Dialog from "./Dialog";
 import type { Prefill, StageScope } from "../stage";
 
-// #101 (§4.24) — THE edit dialog: the four value fields (name, group,
-// description, note #307) with type-ahead on the first three, plus the
-// Card | Group | Selection scope selector. v27.0 (#396): the dialog
-// commits DIRECTLY to the DB — there is no Apply/staged-preview level
-// anymore; Accept writes the touched fields and accepts the chosen
-// scope. v27.0 (#398): {Enter} in a field is ACCEPT-BUT-STAY-OPEN —
+// §4.24 — THE edit dialog: the four value fields (name, group,
+// description, note) with type-ahead on the first three, plus the
+// Card | Group | Selection scope selector. The dialog commits
+// DIRECTLY to the DB — Accept writes the touched fields and accepts
+// the chosen scope. {Enter} in a field is ACCEPT-BUT-STAY-OPEN —
 // it commits like Accept but keeps the dialog open and rebases the
 // prefills on the committed state (the power-user loop); the Accept
-// button still closes (Esc = Cancel — discard). #124: Reject decides
-// the scope immediately (a verdict, not a field edit). #307 (v19.0):
+// button still closes (Esc = Cancel — discard). Reject decides
+// the scope immediately (a verdict, not a field edit).
 // the buttons are blur-proof — clicking Accept acts as if Enter had
 // been pressed in the focused field first (preventDefault keeps the
 // focus, and the commit reads each field's LIVE DOM value as the last
@@ -33,11 +32,11 @@ export interface EditResult {
   scope: StageScope;
   values: { name: string; group: string; desc: string; note: string };
   touched: { name: boolean; group: boolean; desc: boolean; note: boolean };
-  /** #181 (§4.38): the group-LIST edits — kept local to the dialog and
+  /** (§4.38): the group-LIST edits — kept local to the dialog and
       committed by Accept with it (the name first, then the memberships
       on the surviving person) */
   groupOps: GroupOp[];
-  /** #398 (§4.24): true when the commit came from a field's {Enter}
+  /** (§4.24): true when the commit came from a field's {Enter}
       (accept-but-stay-open — the dialog stays mounted and the prefills
       rebase on the committed state); false for the Accept button,
       which closes the dialog */
@@ -51,19 +50,19 @@ interface Props {
   defaultScope: StageScope;
   /** live face counts of each scope (0 = the choice is disabled) */
   counts: { card: number; group: number; selection: number };
-  /** #124: is the scope fully rejected? the Reject button is then
+  /** is the scope fully rejected? the Reject button is then
       disabled — an assignment is the only way back (#165, §4.35) */
   rejected: Record<StageScope, boolean>;
   prefills: Record<StageScope, Prefill>;
   persons: Person[];
   pathOptions: SuggestOption[];
-  /** #262 (§4.21): the existing description tags — type-ahead options
+  /** (§4.21): the existing description tags — type-ahead options
       for the Description field (most-used first, count as hint) */
   descOptions: SuggestOption[];
   onDone: (r: EditResult) => void;
-  /** #124: commit the verdict on the scope now */
+  /** commit the verdict on the scope now */
   onReject: (scope: StageScope) => void;
-  /** §4.58 (#397/#411): the scope's PERMANENT discard — the same
+  /** §4.58: the scope's PERMANENT discard — the same
       doDelete command as every other Delete entry point, no
       confirmation dialog (§4.30); the dialog closes with the discard */
   onDelete: (scope: StageScope) => void;
@@ -76,7 +75,7 @@ const SCOPES: { id: StageScope; label: string }[] = [
   { id: "selection", label: "Selection" },
 ];
 
-// #199 (§4.24): mixed-scope placeholder — placeholder only, the value
+// (§4.24): mixed-scope placeholder — placeholder only, the value
 // stays '' (a literal `various` value would be staged and committed)
 const MIXED_HINT = "various — type to set all";
 
@@ -94,7 +93,7 @@ export default function EditDialog({
   onCancel,
 }: Props) {
   // header-open has no card scope (count 0) — never open on an empty scope
-  // #248: the topmost overlay owns Esc — the field-level onEscape covers
+  // the topmost overlay owns Esc — the field-level onEscape covers
   // only the typeaheads/desc input, so Esc must work from the dialog
   // body too (ConfirmDialog/FaceMergeDialog idiom)
   useEffect(() => {
@@ -119,13 +118,13 @@ export default function EditDialog({
   const [desc, setDesc] = useState(base.desc ?? "");
   const [note, setNote] = useState(base.note ?? "");
   const [touched, setTouched] = useState({ name: false, group: false, desc: false, note: false });
-  // #181 (§4.38): the staged membership edits of the group LIST — shown
+  // (§4.38): the staged membership edits of the group LIST — shown
   // while the Name field holds a KNOWN person's name (the same list the
   // details pane shows, §4.38); a new/empty name keeps the single field
   const [groupOps, setGroupOps] = useState<GroupOp[]>([]);
   const knownName = name.trim();
-  // #228 (F-L5): the known-person lookup is indexed once per persons
-  // change — the old linear `find` with a `.trim()` per person ran per
+  // the known-person lookup is indexed once per persons
+  // change — a linear `find` with a `.trim()` per person would run per
   // keystroke
   const byTrimmedName = useMemo(
     () => new Map(persons.map((p) => [p.name.trim(), p])),
@@ -133,7 +132,7 @@ export default function EditDialog({
   );
   const known = knownName ? byTrimmedName.get(knownName) ?? null : null;
 
-  // #197 (§4.24): a scope switch (or a snapshot refresh re-basing the
+  // (§4.24): a scope switch (or a snapshot refresh re-basing the
   // prefills) keeps every field the user already TOUCHED in this dialog
   // session — only untouched fields re-base on the new scope's prefill.
   // The latest touched flags live in a ref: they must not be a dep
@@ -149,7 +148,7 @@ export default function EditDialog({
     if (!t.group) setGroup(b.group ?? "");
     if (!t.desc) setDesc(b.desc ?? "");
     if (!t.note) setNote(b.note ?? "");
-    // #181: the list staging is per name — it survives only while the
+    // the list staging is per name — it survives only while the
     // name field (its owner) survives the re-base
     if (!t.name) setGroupOps([]);
   }, [scope, prefills]);
@@ -157,7 +156,7 @@ export default function EditDialog({
   const ph = (f: "name" | "group" | "desc" | "note") =>
     (base.mixed ?? []).includes(f) ? MIXED_HINT : undefined;
 
-  // #307 (v19.0): the LIVE DOM elements behind the fields — the commit
+  // the LIVE DOM elements behind the fields — the commit
   // reads them as the last word. A DOM value diverging from the dialog
   // state means an input event was lost at the engine level: the DOM
   // value wins and the field counts as touched.
@@ -165,13 +164,13 @@ export default function EditDialog({
   const groupRef = useRef<HTMLInputElement | null>(null);
   const descRef = useRef<HTMLInputElement | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
-  // #181 (§4.38): the group list's pending drafts (add row, inline
+  // (§4.38): the group list's pending drafts (add row, inline
   // re-home) — Accept acts as Enter in the focused field first, so a
   // typed-but-unstaged entry must stage before the commit (v19.0:
   // the blur-proof buttons never blur it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
 
-  // #398 (§4.24): `stay` marks the accept-but-stay-open path (a field's
+  // (§4.24): `stay` marks the accept-but-stay-open path (a field's
   // {Enter}) — the dialog keeps its mounted fields and goes back to
   // prefill-driven, so App's post-commit prefill rebase lands in every
   // field; the Accept button commits with `stay=false` and closes
@@ -223,7 +222,7 @@ export default function EditDialog({
           rejected cluster persons), <b>Delete</b> discards the scope
           permanently
         </p>
-        {/* #131 (§4.33): the action row sits ABOVE the fields — the
+        {/* (§4.33): the action row sits ABOVE the fields — the
             typeahead suggestions open downward and would obscure a bottom
             row while they are showing */}
         <div className="dialog-actions">
@@ -235,7 +234,7 @@ export default function EditDialog({
           >
             ⊘
           </button>
-          {/* #165/§4.35 + §4.2, #266 wording: rejected faces come back
+          {/* §4.35 + §4.2 wording: rejected faces come back
               only via an assignment; Reject moves the scope onto a
               rejected cluster person — the titles stay reference-free
               (§4.43). #307: the action buttons are blur-proof — mousedown
@@ -248,10 +247,10 @@ export default function EditDialog({
             onClick={() => onReject(scope)}
             disabled={rejected[scope]}
             title={
-              // #411 (§4.58): Reject rejects the LINKS to the persons —
+              // (§4.58): Reject rejects the LINKS to the persons —
               // the faces move onto rejected cluster persons and stay
               // recoverable; nothing is deleted (🗑 is). Reference-
-              // free (§4.43). §4.61 (#412): icon-only, tooltip-named.
+              // free (§4.43). §4.61: icon-only, tooltip-named.
               rejected[scope]
                 ? "already rejected — an assignment is the way back"
                 : "Reject — the links to the persons are rejected: the faces move onto rejected cluster persons and stay recoverable (nothing is deleted)"
@@ -259,7 +258,7 @@ export default function EditDialog({
           >
             ✕
           </button>
-          {/* §4.58 (#397/#411): Delete is PERMANENT — the scope's
+          {/* §4.58: Delete is PERMANENT — the scope's
               discard; no confirmation dialog (§4.30 — the actions act
               on the scope directly), the dialog closes with the
               discard (DialogHost). Never disabled — a discarded face
@@ -281,7 +280,7 @@ export default function EditDialog({
             ✓
           </button>
         </div>
-        {/* #101/§4.24: which faces the action covers — the tooltip
+        {/* §4.24: which faces the action covers — the tooltip
             stays reference-free (§4.43) */}
         <div className="scope-seg" title="Which faces the action covers — the selection unless you choose otherwise">
           {SCOPES.map((s) => (
@@ -314,7 +313,7 @@ export default function EditDialog({
           />
         </label>
         {known ? (
-          // #181 (§4.38): a KNOWN name fronts that person's group LIST —
+          // (§4.38): a KNOWN name fronts that person's group LIST —
           // the shared rows (× removal, inline re-home, add), staged
           // locally here; Accept commits them after the name lands
           <div className="ed-groups-field">
@@ -348,7 +347,7 @@ export default function EditDialog({
         )}
         <label>
           Face description
-          {/* #262/#270 (§4.21): type-ahead over the existing description
+          {/* (§4.21): type-ahead over the existing description
               tags — free text stays free text, suggestions only assist.
               Matching runs over the CURRENT token (after the last `|`),
               so compounds build incrementally (beard|s → side →
@@ -378,7 +377,7 @@ export default function EditDialog({
         </label>
         <label>
           Note
-          {/* #307 (v19.0): the person note — the pane's free text (§4.37),
+          {/* the person note — the pane's free text (§4.37),
               plain multiline input (Enter inserts a newline there; Esc
               still cancels via the dialog-level listener; the buttons
               commit). A leading `|` is the concat-add (the remainder is
@@ -397,7 +396,7 @@ export default function EditDialog({
               setTouched((t) => ({ ...t, note: true }));
             }}
             onKeyDown={(e) => {
-              // #68: typing must not fire the app's global shortcuts;
+              // typing must not fire the app's global shortcuts;
               // Esc keeps its dialog meaning (cancel), Enter stays a
               // newline (multiline — the buttons commit)
               e.stopPropagation();

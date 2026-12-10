@@ -1,12 +1,10 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #331 — PersonTree's dialog cluster, extracted verbatim from
-// PersonTree.tsx's render: the §4.16 group dialogs (rename/move branch,
-// move persons), the shared AddGroupDialog (#256) and the delete-group
+// PersonTree's dialog cluster: the §4.16 group dialogs (rename/move
+// branch, move persons), the shared AddGroupDialog and the delete-group
 // confirmation. PersonTree stays the state owner — the props ARE the
-// existing values and callbacks, relocated; no behaviour change. The
-// contract suite (C1–C74) pins the surface.
+// values and callbacks. The contract suite (C1–C74) pins the surface.
 import type { Dispatch, SetStateAction } from "react";
 import type { Person } from "../api";
 import type { SuggestOption } from "./SuggestInput";
@@ -30,7 +28,7 @@ interface Props {
   groupDialog: TreeGroupDialog;
   confirmDeleteGroup: ConfirmDeleteGroup | null;
   persons: Person[];
-  /** the person lookup the move dialog's prefill reads (#233) */
+  /** the person lookup the move dialog's prefill reads */
   byId: Map<number, Person>;
   pathOptions: SuggestOption[];
   onRenameGroup: (path: string, norm: string) => void;
@@ -56,7 +54,7 @@ export default function TreeDialogs({
 }: Props) {
   return (
     <>
-      {/* #256 — the "add-group" kind is the shared AddGroupDialog
+      {/* the "add-group" kind is the shared AddGroupDialog
           (title/body/normalization in ONE place); the other two stay.
           #165/§4.35 (status seats) + §4.16 (add vs replace) — the
           dialog bodies stay reference-free (§4.43) */}
@@ -74,14 +72,14 @@ export default function TreeDialogs({
             groupDialog.kind === "rename-branch"
               ? "The whole branch — including sub-branches — follows to the new path. " +
                 "Empty = everybody falls to their status seat."
-              : // #233 (§4.35 display rule) lives in the defaultPath below
+              : // (§4.35 display rule) lives in the defaultPath below
                 "Replaces each person's group path (empty = their status seat). " +
                 "Faces and names are untouched."
           }
           defaultPath={
             groupDialog.kind === "rename-branch"
               ? groupDialog.path
-              // #233 (§4.35 display rule): the prefill is the person's
+              // (§4.35 display rule): the prefill is the person's
               // first REAL group — a status seat never shows as the
               // current group
               : firstRealGroup(byId.get(groupDialog.ids[0])?.groups ?? [])
@@ -93,7 +91,7 @@ export default function TreeDialogs({
             const d = groupDialog;
             setGroupDialog(null);
             if (d.kind === "rename-branch") {
-              // compare normalised (#42 via #256's normalizeGroupPath):
+              // compare normalised (via the normalizeGroupPath):
               // whitespace-only edits are a no-op
               const norm = normalizeGroupPath(path);
               if (norm !== d.path) onRenameGroup(d.path, norm);
@@ -120,7 +118,7 @@ export default function TreeDialogs({
         <ConfirmDialog
           title={`Delete group '${confirmDeleteGroup.path}'`}
           body={
-            // #165/§4.35: absorbed persons fall to their status seat —
+            // §4.35: absorbed persons fall to their status seat —
             // the body stays reference-free (§4.43)
             `${confirmDeleteGroup.count} person(s) — including any sub-branches — ` +
             "fall to their status seat. Faces, names and statuses are untouched."

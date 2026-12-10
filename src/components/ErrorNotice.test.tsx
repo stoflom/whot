@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #268 — CopyButton is the shared §4.26 copy affordance (exported so
+// CopyButton is the shared §4.26 copy affordance (exported so
 // the full-image headers can put the original's full path on the
 // clipboard). Verifies the render + clipboard contract.
 // Run: npm test (vitest run; jsdom pragma — a mounted component).
@@ -43,7 +43,7 @@ describe("CopyButton (#268 shared copy affordance)", () => {
     expect(await screen.findByRole("button", { name: "✕ failed" })).toBeDefined();
   });
 
-  // #328 — the "✓ copied" reset timer: a second click within the window
+  // the "✓ copied" reset timer: a second click within the window
   // must keep its ok state (the first click's timer is cleared on
   // re-click), and unmount clears the pending timer
   it("a second click within the window keeps its '✓ copied'", async () => {

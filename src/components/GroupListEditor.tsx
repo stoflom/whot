@@ -12,9 +12,9 @@ import {
   type GroupOp,
 } from "../groupList";
 
-// #181 (§4.38/#4.24) — the group-LIST editor, SHARED by the person
-// details pane (#172) and the Edit dialog (#181): every REAL
-// membership is a row — the status seat is never rendered (§4.35/#233
+// §4.38.24 — the group-LIST editor, SHARED by the person
+// details pane and the Edit dialog: every REAL
+// membership is a row — the status seat is never rendered (§4.35
 // display rule: a seated person's list is empty, and the staged
 // preview drops the seat when a real group is added), × stages a
 // removal, an inline row edit re-homes that one membership (§4.16) and
@@ -31,15 +31,15 @@ interface Props {
   /** the staged ops (pane/dialog-local) */
   ops: GroupOp[];
   onOps: (ops: GroupOp[]) => void;
-  /** the #97 path suggestions */
+  /** the path suggestions */
   options: SuggestOption[];
-  /** the rows wrapper class — .dp-groups in the pane, .ed-groups in
+  /** the rows wrapper class.dp-groups in the pane, .ed-groups in
       the dialog (the row classes themselves are shared) */
   className: string;
   /** Enter in the add row commits the staged set (the pane, §4.38);
       the dialog commits only via Accept, so it omits this */
   onAddCommit?: (next: GroupOp[]) => void;
-  /** #307 (v19.0): the parent's commit button is blur-proof (mousedown
+  /** the parent's commit button is blur-proof (mousedown
       preventDefault — the §4.38 "Update person"/dialog-Accept idiom),
       so a pending add-row or inline-re-home draft never sees a blur.
       The parent invokes flush() right before committing: it stages the
@@ -61,13 +61,13 @@ export default function GroupListEditor({
 }: Props) {
   const [addPath, setAddPath] = useState("");
   const [editing, setEditing] = useState<{ path: string; value: string } | null>(null);
-  // #307 (v19.0): the live DOM elements behind the drafts — the parent's
+  // the live DOM elements behind the drafts — the parent's
   // commit reads them as the last word (an engine-lost input event must
   // not drop the typed path)
   const addInputRef = useRef<HTMLInputElement | null>(null);
   const editInputRef = useRef<HTMLInputElement | null>(null);
   // the staged result — the REAL memberships with the ops applied (the
-  // status seat is filtered out, §4.35/#233)
+  // status seat is filtered out, §4.35)
   const display = applyGroupOps(groups, ops);
   const stageAddPath = (commitAfter: boolean) => {
     const next = stageAdd(ops, display, addPath);
@@ -75,7 +75,7 @@ export default function GroupListEditor({
     onOps(next);
     setAddPath("");
     // Enter stages the typed path AND commits the whole staged set
-    // (§4.38) — against the ops INCLUDING it; the button only stages
+    // §4.38 — against the ops INCLUDING it; the button only stages
     if (commitAfter) onAddCommit?.(next);
   };
   const commitEdit = () => {
@@ -114,7 +114,7 @@ export default function GroupListEditor({
     <>
       <ul className={className}>
         {display.length === 0 ? (
-          // #233 (§4.35/#233): the person holds no real membership
+          // (§4.35): the person holds no real membership
           // (their status seat is never a row) — the dimmed hint keeps
           // the list's slot, like the pane's other empty states
           <li className="dp-group-empty">no groups yet — add one below</li>

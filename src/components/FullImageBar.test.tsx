@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #275 (gui-design v11.3) — the ONE full-image header bar: both
+// the ONE full-image header bar: both
 // full-image surfaces render it (path + Copy, the mode-scoped ‹ n/m ›
 // cluster, the ⟳/⟲ stored rotation, close/back) instead of their two
 // stacked bars. Pure render — the stepping/rotation/close handlers are
 // the caller's; this pins the shape, the mode-scoped rules (the person
-// surface keeps its #76/#194 off-list fallback, the image surface
+// surface keeps its off-list fallback, the image surface
 // disables off-list — rule 46) and the dim facts in the path tooltip.
 // Run: npm test (vitest run; jsdom pragma).
 // @vitest-environment jsdom
@@ -90,7 +90,7 @@ describe("FullImageBar (#275)", () => {
     expect(btn(container, "next face (→)")).toBeTruthy();
     expect(btn(container, "Rotate 90° clockwise (stored)")).toBeTruthy();
     expect(btn(container, "Rotate 90° counter-clockwise (stored)")).toBeTruthy();
-    // #298 (rule 51): the export button sits beside the rotations,
+    // (rule 51): the export button sits beside the rotations,
     // before the close control
     const exp = btn(container, "Export annotated image… (rectangles + names)");
     expect(exp).toBeTruthy();
@@ -130,7 +130,8 @@ describe("FullImageBar (#275)", () => {
     expect(first.step).toHaveBeenNthCalledWith(1, -1);
     expect(first.step).toHaveBeenNthCalledWith(2, 1);
     // person surface: an unanchored item (pos -1) still steps (the
-    // #76/#194 cursor/last-position fallback) — the caller says so
+    // cursor/last-position fallback); canPrev/canNext come from the
+    // caller
     const off = mount({ pos: -1, canPrev: true, canNext: true });
     expect(btn(off.container, "previous face (←)").disabled).toBe(false);
     expect(off.container.querySelector(".nav-pos")!.textContent).toBe(

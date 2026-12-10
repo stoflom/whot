@@ -1,12 +1,12 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #221 (F-H1) — the rotated-image cache is now a Blob-URL LRU (the old
+// (F-H1) — the rotated-image cache is now a Blob-URL LRU (the old
 // cache was a plain Map of base64 data URLs that was never evicted — the
 // only round-2 finding that could leak into OOM territory over a long
 // session). The regression contract: N evictions retain ≤ CAP entries
 // and every evicted entry's Blob URL is revoked exactly once (the same
-// contract the api.ts caches run under). #283 (N7): the revoke lands
+// contract the api.ts caches run under). (N7): the revoke lands
 // after a grace delay (an <img> mounted just before the eviction gets
 // its load started), so the revoke assertions advance the clock.
 

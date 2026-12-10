@@ -7,58 +7,57 @@ import { scanImportDir, type Face, type ImageRow } from "../api";
 import { buildTree, dirBranch, faceTotalsOf, rollupIndex, type DirNode, type Totals } from "../rollsTree";
 import { rovingTreeKey } from "../treeKeys";
 
-// #161 (gui-design §3): the Rolls pane is a hierarchy mirroring the
+// (gui-design §3): the Rolls pane is a hierarchy mirroring the
 // images' actual filesystem paths — each image's primary_path split into
 // its path segments, every segment an expandable branch, the image filed
-// in its file's directory branch. The import-roll sections (and the
-// #146 per-roll counting / #151 zero-image-roll rule) are gone: the pane
-// ignores the imports and simply organises the pictures by their paths.
-// #389 (v26.0, §4.10): EVERY image lists — the status filter is
+// in its file's directory branch. The pane ignores the imports and
+// simply organises the pictures by their paths.
+// (§4.10): EVERY image lists — the status filter is
 // tree-local and prunes no branch here; the branch counters are raw
-// totals (#129 convention, unchanged).
-// #174 (§4.39): the centre renders NO thumbnails any more — a header
+// totals.
+// (§4.39): the centre renders NO thumbnails — a header
 // click toggles the branch AND selects it, and the selected branch's
 // direct images appear in the right pane (RollsThumbs).
 
 interface Props {
   images: ImageRow[];
   faces: Face[];
-  /** #162: the path-filter root ('/' = whole tree) — session-scoped, lives in App */
+  /** the path-filter root ('/' = whole tree) — session-scoped, lives in App */
   root: string;
   onRootChange: (path: string) => void;
   onOpenImage: (id: number) => void;
-  /** #174 (§4.39): the selected branch — ABSOLUTE path, session state in App */
+  /** (§4.39): the selected branch — ABSOLUTE path, session state in App */
   selected: string;
   onSelect: (path: string) => void;
-  /** #265: the open branches — '/'-joined segment paths, SESSION state
+  /** the open branches — '/'-joined segment paths, SESSION state
       in App (like the root and the selection): opening a roll's grid
       unmounts this pane, and returning must show the tree as it was */
   openSet: Set<string>;
   onToggle: (path: string) => void;
-  /** #167 (§4.36): a not-yet-imported directory opens the import pane */
+  /** (§4.36): a not-yet-imported directory opens the import pane */
   onImportDir: (path: string) => void;
-  /** v12.4 (#280)/§4.36: header ⇩ / menu Re-import… — open the import
+  /** §4.36: header ⇩ / menu Re-import… — open the import
       pane on an ABSOLUTE branch path with Re-import pre-checked */
   onReimport: (path: string) => void;
-  /** v12.4 (#280)/§4.39: the per-branch recursive-grid state — ABSOLUTE
+  /** §4.39: the per-branch recursive-grid state — ABSOLUTE
       paths, SESSION state in App like the open-set */
   recursiveSet: ReadonlySet<string>;
   onToggleRecursive: (path: string) => void;
-  /** v12.4 (#280): the branch header context menu (§4.36/§4.39) */
+  /** the branch header context menu (§4.36/§4.39) */
   onBranchMenu: BranchMenuOpener;
 }
 
 // the hierarchy maths (DirNode/buildTree/Totals/rollupIndex) live in
-// ../rollsTree (#226) — extracted pure and co-tested there.
+// ../rollsTree — extracted pure and co-tested there.
 
-/** v12.4 (#280): the branch-header context-menu opener — the raw
+/** the branch-header context-menu opener — the raw
     contextmenu event (openMenu needs preventDefault/stopPropagation) */
 type BranchMenuOpener = (
   e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void },
   path: string
 ) => void;
 
-// #226 (F-M5): every recursive computation (roll-up totals, the
+// (): every recursive computation (roll-up totals, the
 // Show-filter pruning, the name sort) is precomputed once per
 // tree/faces/filter change in rollupIndex — BranchView reads the maps
 // and renders, so an expand/collapse toggle re-renders branches from
@@ -70,30 +69,30 @@ interface BranchProps {
   node: DirNode;
   /** '/'-joined segment path — the expand-state key and the header's title */
   path: string;
-  /** the branch's ABSOLUTE directory path (#174 selection key) */
+  /** the branch's ABSOLUTE directory path (selection key) */
   absPath: string;
   openSet: Set<string>;
-  /** the selected branch's ABSOLUTE path (#174) */
+  /** the selected branch's ABSOLUTE path */
   selected: string;
   /** rollupIndex output: per-node totals + pruned/sorted sub-branches */
   totals: Map<DirNode, Totals>;
   visible: Map<DirNode, DirNode[]>;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
-  /** #255: the roving-tabindex focus — only this header is tabbable */
+  /** the roving-tabindex focus — only this header is tabbable */
   focusedPath: string | null;
   onFocusPath: (path: string) => void;
-  /** v12.4 (#280): the header icon row + context menu (§4.36/§4.39) */
+  /** the header icon row + context menu (§4.36/§4.39) */
   onReimport: (path: string) => void;
   recursiveSet: ReadonlySet<string>;
   onToggleRecursive: (path: string) => void;
   onBranchMenu: BranchMenuOpener;
 }
 
-// #255: the APG tree key pattern for a branch header — Enter/Space act
+// the APG tree key pattern for a branch header — Enter/Space act
 // (the same as the click), Up/Down move focus among the visible headers
 // (DOM order == display order), Right expands, Left collapses or climbs.
-// #333: the ONE shared handler (treeKeys.ts) — was a RollsPane-local
+// the ONE shared handler (treeKeys.ts) — was a RollsPane-local
 // copy of the same pattern; the Left-climb resolves to the parent
 // branch (the shared parent-directory parse, rollsTree.ts).
 function branchKey(
@@ -139,7 +138,7 @@ function BranchView({
   const open = openSet.has(path);
   const t = totals.get(node)!;
   const branches = visible.get(node) ?? [];
-  // v12.4 (#280): the totals moved out of the header body into the
+  // the totals moved out of the header body into the
   // path tooltip — the space carries the two branch actions
   const counts = `${t.img} img · ${t.pending} new · ${t.done} ✓ · ${t.rejected} ✕`;
   const recursive = recursiveSet.has(absPath);
@@ -153,7 +152,7 @@ function BranchView({
         data-path={absPath}
         data-owns-keys
         onClick={() => {
-          // #174/§4.39: one click toggles AND selects — the selected
+          // §4.39: one click toggles AND selects — the selected
           // branch's direct images land in the right pane
           onToggle(path);
           onSelect(absPath);
@@ -163,14 +162,14 @@ function BranchView({
         onContextMenu={(e) => onBranchMenu(e, absPath)}
       >
         <span className="roll-arrow">{open ? "▾" : "▸"}</span>
-        {/* v12.4 (#280): the totals moved into the tooltip (absolute
+        {/* the totals moved into the tooltip (absolute
             path + counts); data-rel keeps the '/'-joined segment path
             the suite's ancestor checks read */}
         <span className="roll-path" data-rel={path} title={`${absPath} — ${counts}`}>
           {node.name}
         </span>
         <span className="roll-actions">
-          {/* v12.4 (#280)/§4.36: ⇩ opens the import pane on this branch
+          {/* §4.36: ⇩ opens the import pane on this branch
               with Re-import pre-checked — stopPropagation keeps the
               header's toggle+select click out */}
           <button
@@ -184,7 +183,7 @@ function BranchView({
           >
             ⇩
           </button>
-          {/* v12.4 (#280)/§4.39: the per-branch recursive-grid toggle —
+          {/* §4.39: the per-branch recursive-grid toggle —
               ticked = the branch's grid lists every descendant image */}
           <button
             type="button"
@@ -235,24 +234,24 @@ function BranchView({
 function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, onSelect, openSet, onToggle, onImportDir, onReimport, recursiveSet, onToggleRecursive, onBranchMenu }: Props) {
   const tree = useMemo(() => buildTree(images, root), [images, root]);
 
-  // per-image raw face counters (#129; #389: no filter-presence set —
+  // per-image raw face counters (; no filter-presence set —
   // every image lists)
   const faceTotals = useMemo(() => faceTotalsOf(faces), [faces]);
 
-  // #226 (F-M5): the roll-ups and the sort — one pass per tree/faces
-  // change, never per render (the old code re-ran rollup + hasListed
-  // recursively for every rendered header on every expand/collapse).
-  // #389 (v26.0 §4.10): no pruning — every sub-branch lists
+  // the roll-ups and the sort — one pass per tree/faces
+  // change, never per render (per-header recursion on every
+  // expand/collapse would be O(depth × headers)).
+  // (§4.10): no pruning — every sub-branch lists
   const { totals, visible } = useMemo(
     () => rollupIndex(tree, faceTotals),
     [tree, faceTotals]
   );
 
-  // #255: the roving-tabindex focus for the branch headers — the first
+  // the roving-tabindex focus for the branch headers — the first
   // visible branch is tabbable, arrows move it (branchKey)
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
 
-  // #255: keep exactly one visible header tabbable — seed the first on
+  // keep exactly one visible header tabbable — seed the first on
   // mount, and if an expand/collapse / re-render leaves `focusedPath`
   // pointing at a header that no longer renders, fall back to the first
   // visible one. (The selector is scoped to `.roll-header`, so the
@@ -266,12 +265,12 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
     if (!alive) setFocusedPath(headers[0].getAttribute("data-path"));
   }, [focusedPath, openSet, totals, visible]);
 
-  // #162: the pinned path-filter row — committed on Enter or by the
+  // the pinned path-filter row — committed on Enter or by the
   // folder picker, validated against the snapshot (no fs IPC for a
   // snapshot match): a path containing ≥ 1 image becomes the root the
   // hierarchy branches from, a path equal to an image's primary_path
-  // opens that image in full-image mode (#142 view-context change).
-  // #167 (§4.36): anything else is probed on the filesystem once
+  // opens that image in full-image mode (view-context change).
+  // (§4.36): anything else is probed on the filesystem once
   // (scan_import_dir) — a real, not-yet-imported directory opens the
   // import pane in the right pane; anything else keeps the dim hint.
   const [text, setText] = useState(root);
@@ -295,8 +294,8 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
       setText(path);
       return;
     }
-    // #167: the one fs probe of the filter — a real directory holding
-    // images anywhere beneath it (#169, recursive) nothing has imported
+    // the one fs probe of the filter — a real directory holding
+    // images anywhere beneath it (recursive) nothing has imported
     // yet opens the import pane
     try {
       if (path !== "/" && (await scanImportDir(path))) {
@@ -305,7 +304,7 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
         return;
       }
     } catch {
-      // probe unavailable — fall through to the #162 hint
+      // probe unavailable — fall through to the hint
     }
     setHint(`no images under ${trimmed}`);
   };
@@ -324,7 +323,7 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
   return (
     <div className="rolls-pane">
       <div className="roll-filter">
-        {/* #162 (root commit) + #167 (import-pane route) — the title
+        {/* (root commit) + (import-pane route) — the title
             stays reference-free (§4.43) */}
         <label
           title="Root the path tree at this path — Enter commits: a folder with images under it becomes the root, an image file opens full-image, a not-yet-imported directory opens the import pane, anything else is refused"
@@ -351,7 +350,7 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
       {images.length === 0 ? (
         <div className="empty">no images yet</div>
       ) : roots.length === 0 && tree.images.length === 0 ? (
-        // #174: a root without sub-branches is not empty — its images
+        // a root without sub-branches is not empty — its images
         // are in the right pane (the root is the default selection)
         <div className="empty">nothing to show</div>
       ) : (
@@ -382,6 +381,6 @@ function RollsPane({ images, faces, root, onRootChange, onOpenImage, selected, o
   );
 }
 
-// #215: memoised — App keeps the handler identities stable, so a
+// memoised — App keeps the handler identities stable, so a
 // re-render that changes none of this pane's own props skips it
 export default memo(RollsPane);

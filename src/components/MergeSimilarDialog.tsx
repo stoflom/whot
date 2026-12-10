@@ -9,10 +9,10 @@ import PathTypeahead, { useGroupPathOptions } from "./PathTypeahead";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 import Dialog from "./Dialog";
 
-// #88 (gui-design §4.28) — the Merge Similar Persons triage view:
+// gui-design §4.28 — the Merge Similar Persons triage view:
 // clusters of near-identical names with per-pair link evidence, bulk
 // merge (shared MergeIntoDialog), bulk group and rename over a
-// multi-selection. #126: viewport-capped (the list scrolls, the action
+// multi-selection. viewport-capped (the list scrolls, the action
 // row stays visible), cluster-header select-all, and per-row context
 // menus with the finalise actions. Detection itself runs pure in App
 // (nameCluster).
@@ -20,17 +20,17 @@ import Dialog from "./Dialog";
 interface Props {
   persons: Person[];
   settings: Settings;
-  /** v13.0 (#287): anchor the triage to ONE person (the detail-panel
+  /** anchor the triage to ONE person (the detail-panel
       route) — only that person's cluster is listed; omitted (the
       tree-header route) lists every cluster */
   anchorId?: number;
-  /** persist a partial settings change (whotrc.json, #88) */
+  /** persist a partial settings change (whotrc.json) */
   onSaveSettings: (patch: Partial<Settings>) => void;
   /** open the shared merge confirmation for the selected persons */
   onMergeInto: (ids: number[]) => void;
   /** apply one group path to the selected persons (§4.16, reversible) */
   onApplyGroup: (ids: number[], group: string) => void;
-  /** rename-merge the selection via the Edit dialog (§4.1, #101) */
+  /** rename-merge the selection via the Edit dialog (§4.1) */
   onRename: (ids: number[]) => void;
   onClose: () => void;
   /** false while another dialog owns Esc (stacked Edit dialog) */
@@ -59,7 +59,7 @@ export default function MergeSimilarDialog({
   const [dist, setDist] = useState(settings.merge_name_distance);
   const [aliasText, setAliasText] = useState(aliasesToText(settings.merge_suffix_aliases));
   const [group, setGroup] = useState("");
-  // #126: per-row / per-cluster context menu with the finalise actions
+  // per-row / per-cluster context menu with the finalise actions
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = () => setMenu(null);
   const openMenu = (e: ReactMouseEvent, groups: MenuState["groups"]) => {
@@ -67,10 +67,10 @@ export default function MergeSimilarDialog({
     e.stopPropagation();
     setMenu({ x: e.clientX, y: e.clientY, groups });
   };
-  const pathOptions = useGroupPathOptions(persons);   // #97
+  const pathOptions = useGroupPathOptions(persons);
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
   // detection is pure and cheap, but only runs while this dialog is open;
-  // v13.0 (#287): the anchored route keeps only the anchor's own cluster
+  // the anchored route keeps only the anchor's own cluster
   // (clusters are disjoint — at most one matches)
   const clusters = useMemo(() => {
     const all = clusterPersons(persons, {
@@ -84,7 +84,7 @@ export default function MergeSimilarDialog({
   const anchor = anchorId != null ? byId.get(anchorId) : undefined;
 
   // close on Esc while no other dialog is stacked above us — and while
-  // the #126 context menu is closed (the menu owns Esc first)
+  // the context menu is closed (the menu owns Esc first)
   useEffect(() => {
     if (!escActive || menu != null) return;
     const key = (e: KeyboardEvent) => {
@@ -172,7 +172,7 @@ export default function MergeSimilarDialog({
         )}
 
         <div className="merge-opts">
-          {/* #88: the similarity knobs — distance persists in whotrc;
+          {/* the similarity knobs — distance persists in whotrc;
               the titles stay reference-free (§4.43) */}
           <label title="Max edit distance (1–3); persisted in whotrc.json">
             distance
@@ -207,7 +207,7 @@ export default function MergeSimilarDialog({
               : "No similar names found under the current rule."}
           </p>
         ) : (
-          // #126: the list scrolls; the title/intro above and the action
+          // the list scrolls; the title/intro above and the action
           // row below stay visible (viewport-capped dialog)
           <div className="merge-list">
           {clusters.map((c) => {
@@ -215,7 +215,7 @@ export default function MergeSimilarDialog({
             const memberIds = c.members.map((m) => m.id);
             return (
               <div className="merge-cluster" key={c.key}>
-                {/* #126: a cluster-header click toggles all its members */}
+                {/* a cluster-header click toggles all its members*/}
                 <div
                   className="merge-cluster-head"
                   onClick={() => toggleCluster(c)}
@@ -271,7 +271,7 @@ export default function MergeSimilarDialog({
                   <label
                     className="merge-member"
                     key={m.id}
-                    // #126: per-member finalise actions without knowing
+                    // per-member finalise actions without knowing
                     // the selection-first flow
                     onContextMenu={(e) =>
                       openMenu(e, [
@@ -322,7 +322,7 @@ export default function MergeSimilarDialog({
                       {m.counts.total}f {m.counts.provisional}p {m.counts.confirmed}c{" "}
                       {m.counts.rejected}r
                     </span>
-                    {/* #233 (§4.35 display rule): the REAL groups only —
+                    {/* (§4.35 display rule): the REAL groups only —
                         a status seat is never shown as a real group */}
                     <span className="merge-groups dim" title="group path(s)">
                       {realGroups(m.groups).join(", ") || "(no group)"}
@@ -394,8 +394,8 @@ export default function MergeSimilarDialog({
           >
             Merge into…
           </button>
-          {/* #160: the dismiss was Esc/overlay-click only — invisible */}
-          {/* §4.61 (#412): the cancel is the ⊘ glyph, tooltip-named */}
+          {/* the dismiss was Esc/overlay-click only — invisible*/}
+          {/* §4.61: the cancel is the ⊘ glyph, tooltip-named*/}
           <button
             className="secondary cancel"
             onClick={() => onClose()}

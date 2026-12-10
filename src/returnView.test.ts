@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #382 (gui-design v24.0, rule 54) — the one-deep "return to" view of
+// gui-design rule 54 — the one-deep "return to" view of
 // the right pane's Open-faces route: the liveness rule behind the
 // centre toolbar's ← back button and the staleness guard behind the
 // restore. Pure data mappings — no state, no DOM (co-tested, §4.44).

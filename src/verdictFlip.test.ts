@@ -1,10 +1,10 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #234 (gui-design rule 45) — the optimistic verdict flip. The flip is
+// gui-design rule 45 — the optimistic verdict flip. The flip is
 // the pre-IPC status change that makes the acted-upon cards respond at
 // click time; the §219 delta overwrites the flipped rows on arrival and
-// restoreLinkStatus rolls a failed verdict back. The #222 identity rule
+// restoreLinkStatus rolls a failed verdict back. The identity rule
 // is pinned here: untouched rows (and the snapshot itself, on a no-op)
 // keep their referential identity.
 // Run: npm test (vitest run)
@@ -160,7 +160,7 @@ describe("restoreLinkStatus — the rollback", () => {
     expect(back.faces[1].name).toBe("x"); // the interleave survives
   });
 
-  // #325 — the rollback is GUARDED: a prior row is restored only when
+  // the rollback is GUARDED: a prior row is restored only when
   // the current row is still exactly this verdict's optimistic flip
   // (nothing authoritative has since touched the face).
   it("does not clobber an authoritative delta that landed mid-flight", () => {

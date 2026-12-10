@@ -1,11 +1,11 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 round 2 stage 3 (#294) — the backend sync hook, co-located like
+// §4.44 round 2 stage 3 — the backend sync hook, co-located like
 // appKeys.ts: a renderHook probe against a MOCKED `./api` seam pins the
-// cold-load #185 routing (error vs the §4.36 first-run case), the #219
-// delta transport (apply in plan order, exact staleness via the #208
-// change stamp), the focus probe and the #247 stable `onImported`
+// cold-load routing (error vs the §4.36 first-run case), the
+// delta transport (apply in plan order, exact staleness via the
+// change stamp), the focus probe and the stable `onImported`
 // identity.
 // Run: npm test (vitest run)
 // @vitest-environment jsdom

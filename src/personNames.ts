@@ -1,15 +1,15 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #266 (gui-design §4.35) — the RejectedN cluster-person name family:
+// gui-design §4.35 — the RejectedN cluster-person name family:
 // `Rejected` + digits, case-insensitive (the backend's
 // `is_rejected_cluster_name` parse rule, mirrored here so the family
 // lives in one place). The exact name `Rejected` (no
-// digits) is the LEGACY system person, retired by the one-shot split —
-// writer-owned in the backend either way, so the GUI treats the whole
-// family identically: no rename/move/file/merge/remove/drop, no name or
+// digits) is the legacy system person — writer-owned in the backend,
+// so the GUI treats the whole family identically: no rename/move/file/
+// merge/remove/drop, no name or
 // seat prefill. The family is listed under All and Rejected while
-// it holds faces (§4.10, #305).
+// it holds faces (§4.10).
 // Pure.
 
 /** does this name belong to the writer-owned reject-bin family

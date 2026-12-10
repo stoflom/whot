@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #297 (gui-design rule 50, v15.0) — the thin persistence hook: the ONE
+// gui-design rule 50, — the thin persistence hook: the ONE
 // restore effect (ids reconciled against the snapshot) and the throttled
 // save. Run: npm test (vitest run)
 // @vitest-environment jsdom

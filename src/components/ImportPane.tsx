@@ -12,7 +12,7 @@ import {
 } from "../api";
 import { pollDelayMs } from "../importPoll";
 
-// #167 (gui-design §4.36) — the Rolls import pane: a per-roll option
+// gui-design §4.36 — the Rolls import pane: a per-roll option
 // panel + stdout monitoring viewport driving scripts/import_roll.py as
 // an independent child process (the backend owns the process; this pane
 // only starts/stops it and polls get_import_status).
@@ -28,7 +28,7 @@ interface Props {
   onClose: () => void;
   /** exit 0 ⇒ the caller refreshes the snapshot (new faces appear) */
   onImported: () => void;
-  /** #185 (§4.36): the first-run flow pre-checks --create-db */
+  /** (§4.36): the first-run flow pre-checks --create-db */
   initial?: Partial<Omit<ImportOptions, "rollDir">>;
 }
 
@@ -52,12 +52,12 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
     ...initial,
   });
   const [dbPath, setDbPath] = useState<string | null>(null);
-  // #186 (§4.36): --create-db only exists where it can succeed — the
+  // (§4.36): --create-db only exists where it can succeed — the
   // probe answers "usable schema present", not "a file exists"
   const [dbExists, setDbExists] = useState(true);
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // #359 — the pane's log tail, kept bounded so the viewport stays cheap
+  // the pane's log tail, kept bounded so the viewport stays cheap
   // on huge imports; the marker line is part of the budget
   const trimLog = (lines: string[]): string[] => {
     if (lines.length <= MAX_DISPLAY_LINES) return lines;
@@ -84,19 +84,19 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
       .catch((e) => setError(String(e)));
   }, []);
 
-  // poll while the pane is open — #226 (F-M7): 300 ms only while a run
+  // poll while the pane is open: 300 ms only while a run
   // is live (the viewport must feel live), a 2.5 s heartbeat otherwise
-  // (the old fixed 300 ms interval woke the renderer's task queue for
-  // the pane's whole lifetime); a finished run is still detected by the
+  // (a fixed 300 ms interval would wake the renderer's task queue for
+  // the pane's whole lifetime); a finished run is detected by the
   // flip running → !running and a clean exit refreshes the snapshot
   useEffect(() => {
     let stop = false;
     let timer: number | undefined;
     let prevRunning = false;
-    // #330: consecutive getImportStatus failures — the next beat backs
+    // consecutive getImportStatus failures — the next beat backs
     // off exponentially (capped) instead of re-polling every 2.5 s
     // forever; a success resets the streak (and the poll-originated
-    // error, which is no longer true)
+    // error, which a success clears)
     let failures = 0;
     const tick = async () => {
       if (stop) return;
@@ -107,7 +107,7 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
           failures = 0;
           setError(null);
         }
-        // #359: the log window is capped — when a poll reports `dropped`
+        // the log window is capped — when a poll reports `dropped`
         // past the pane's cursor, the lines the pane never received were
         // lost to the cap. Mark the gap (the log is the user's only
         // visibility) and keep appending from the window's tail instead
@@ -141,9 +141,9 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
         }
       }
       // the next beat follows the state just observed — one chained
-      // timeout, never overlapping ticks (the old setInterval could pile
-      // up a slow IPC response behind the next 300 ms fire); after
-      // failures it backs off (#330)
+      // timeout, never overlapping ticks (a setInterval could pile
+      // up a slow IPC response behind the next fire); after
+      // failures it backs off
       if (!stop)
         timer = window.setTimeout(
           () => void tick(),
@@ -225,7 +225,7 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
         <label title="import every image, faceless ones with state no-face">
           <input type="checkbox" checked={opts.all} onChange={() => toggle("all")} /> --all
         </label>
-        {/* v12.1 (#278): hidden while no usable database exists — a
+        {/* hidden while no usable database exists — a
             re-import against a freshly-created database has nothing to
             rework by definition (the backend refuses the combination
             too); default off — a committed-path trigger means a fresh
@@ -244,9 +244,9 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
           <input type="checkbox" checked={opts.recursive} onChange={() => toggle("recursive")} /> --recursive
         </label>
         {!dbExists && (
-          // #186: hidden while a usable database exists — the script
+          // hidden while a usable database exists — the script
           // refuses an existing non-empty one, so the checkbox could
-          // only fail; offered (pre-checked, #185) in the first-run flow
+          // only fail; offered (pre-checked) in the first-run flow
           <label title="create the database from database/schema.sql — only offered while no usable database exists">
             <input type="checkbox" checked={opts.createDb} onChange={() => toggle("createDb")} /> --create-db
           </label>

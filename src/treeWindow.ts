@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #365 (gui-design v23.0, rule 31) — the person-tree window rule. The
+// gui-design rule 31 — the person-tree window rule. The
 // tree never mounts the full list: a PURE flatten pass turns the
 // hierarchical tree into the linear visible-row list the `collapsed` set
 // + filter actually show (replacing PersonTree's `renderNode` recursion),
@@ -9,13 +9,13 @@
 // gives `.tree-scroll` its estimated total height, the window rows sit
 // absolutely on it. PURE: PersonTree applies the returned geometry.
 //
-// Mirrors gridMount.ts (#358) on purpose, with two differences:
-//   * the height model is per ROW KIND (a branch row vs a person row),
-//     not per face count — and there is NO inter-row gap term: row
-//     spacing comes from each row's own `padding: 3px 6px`, which is
-//     already inside its height (the grid's sections carry a flex gap).
-//   * the rows come from a hierarchical flatten, so the window math is
-//     the same prefix-sum slide over a flat list.
+// Mirrors gridMount.ts on purpose, with two differences:
+// * the height model is per ROW KIND (a branch row vs a person row),
+// not per face count — and there is NO inter-row gap term: row
+// spacing comes from each row's own `padding: 3px 6px`, which is
+// already inside its height (the grid's sections carry a flex gap).
+// * the rows come from a hierarchical flatten, so the window math is
+// the same prefix-sum slide over a flat list.
 //
 // Measured heights (rule 31): only the mounted window rows are
 // measurable, so unmounted rows fall back to the per-kind estimate; once
@@ -45,7 +45,7 @@ export interface TreeRow {
   kind: TreeRowKind;
   /** hierarchy depth (top-level branch = 0) */
   depth: number;
-  /** #375 (v23.3): the row's position among its parent's VISIBLE children
+  /** the row's position among its parent's VISIBLE children
       (persons first, then sub-branches — the renderNode DOM order). The
       flat windowed DOM has no nested wrappers, so the APG tree hierarchy
       rides on aria-level/setsize/posinset; the flatten knows the full
@@ -106,8 +106,8 @@ export function treeRowHeight(
 // Replicates PersonTree's `renderNode` walk exactly (order, indent,
 // collapse + filter rules) but emits a flat row list instead of nested
 // JSX. Pre-order DFS: a branch row, then its person rows, then its
-// sub-branches — the DOM order the tree has always shown. Since v23.3
-// (#372/#375) the rows also carry their membership-unique key and their
+// sub-branches — the DOM order the tree shows. The rows also carry
+// their membership-unique key and their
 // APG position (setsize/posinset) in the parent's visible children.
 
 /** flatten the tree into the linear visible-row list (collapsed + filter
@@ -133,15 +133,15 @@ export function flattenVisibleRows(
     posinset: number,
   ): void => {
     const entry = treeIdx.get(node);
-    // #223: a node with no filter-visible person renders nothing
+    // a node with no filter-visible person renders nothing
     if (!entry || !entry.match) return;
     const children = node.children.filter((c) => treeIdx.get(c)?.match);
 
     if (node.name === "") {
-      // root: render its children at depth 0 (#164 — no root row). The
+      // root: render its children at depth 0 (no root row). The
       // root holds no persons directly (treeIndex files groupless persons
       // under Unknown/Ungrouped), so its visible children are its
-      // branches — they carry the root's setsize (#375)
+      // branches — they carry the root's setsize
       const rootSize = children.length;
       children.forEach((c, i) =>
         walk(c, 0, c.name, c.name, rootSize, i + 1)
@@ -155,10 +155,10 @@ export function flattenVisibleRows(
       (node.name === "New" ||
         node.name === "Accepted" ||
         node.name === "Rejected" ||
-        node.name === "Deleted"); // §4.60 (#400): the derived seat is system furniture too
+        node.name === "Deleted"); // §4.60: the derived seat is system furniture too
     // '' = Ungrouped (virtual) — no group path; status branches accept no drops
     const dropTarget = virtual && node.name === "Ungrouped" ? "" : groupPath;
-    // #24: collapse only applies with no filter — a filter expands everything
+    // collapse only applies with no filter — a filter expands everything
     const isCollapsed = collapsed.has(path) && f === "";
     const collapsible = node.children.length > 0 || node.personIds.length > 0;
 
@@ -184,7 +184,7 @@ export function flattenVisibleRows(
 
     // person rows first, then sub-branches (the renderNode DOM order) —
     // the branch's visible children are [persons…, sub-branches…], so the
-    // persons hold posinset 1..P and the branches P+1..P+C (#375)
+    // persons hold posinset 1..P and the branches P+1..P+C
     const visible: Person[] = [];
     for (const id of node.personIds) {
       const p = byId.get(id);
@@ -193,7 +193,7 @@ export function flattenVisibleRows(
     const childCount = visible.length + children.length;
     visible.forEach((p, i) => {
       rows.push({
-        // #372 (v23.3): membership-unique identity — the group path makes
+        // membership-unique identity — the group path makes
         // a multi-group person's rows distinguishable in the walk, the
         // DOM and the measured-heights map
         key: `p:${p.id}@${groupPath}`,
@@ -293,7 +293,7 @@ export function treeWindowForScroll(
 ): TreeWindow {
   const count = rows.length;
   if (count === 0) return { start: 0, end: 0 };
-  // #376: the host holds a memoised prefix — pass it instead of
+  // the host holds a memoised prefix — pass it instead of
   // rebuilding an O(n) array on every poll tick
   const sums = prefix ?? treePrefix(rows, heights);
   const anchor = treeRowAt(sums, Math.max(0, scrollTop));

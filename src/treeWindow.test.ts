@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #365 — the bounded-window person-tree rule (gui-design v23.0, rule 31):
+// the bounded-window person-tree rule (gui-design rule 31):
 // the tree flattens to a linear visible-row list and mounts only the rows
 // in and just beyond the viewport. PURE math + flatten correctness.
 // Run: npm test (vitest run)
@@ -52,14 +52,14 @@ const person = (id: number, name: string, groups: string[], total = 1): Person =
 
 /** the canonical small tree used across the flatten tests:
  *
- *  Family
- *    Alice(5)  Bob(3)  Eve(1)
- *    Kids
- *      Carol(2)
- *  Work
- *    Dave(4)  Eve(1)        ← Eve is multi-group (#156)
- *  Unknown                    ← virtual branch (groupless UnknownN)
- *    Unknown1(2)
+ * Family
+ * Alice(5) Bob(3) Eve(1)
+ * Kids
+ * Carol(2)
+ * Work
+ * Dave(4) Eve(1) ← Eve is multi-group
+ * Unknown ← virtual branch (groupless UnknownN)
+ * Unknown1(2)
  */
 const makePersons = () => [
   person(1, "Alice", ["Family"], 5),
@@ -110,8 +110,8 @@ describe("flattenVisibleRows (#365)", () => {
     }
   });
 
-  // #372 (v23.3) — the membership-unique identity: a multi-group person
-  // (#156) renders one row under EVERY path, so EVERY row key must be
+  // the membership-unique identity: a multi-group person
+  // renders one row under EVERY path, so EVERY row key must be
   // unique — the roving walk anchors and the focus target resolves on the
   // key, and a duplicate `p:<id>` anchored/focused the first membership
   it("gives every row a unique key, even for multi-group persons", () => {
@@ -151,7 +151,7 @@ describe("flattenVisibleRows (#365)", () => {
     expect(eve.map((r) => r.key)).toEqual(["p:5@Family", "p:5@Work"]);
   });
 
-  // #375 (v23.3) — the flat windowed DOM has no nested wrappers, so the
+  // the flat windowed DOM has no nested wrappers, so the
   // APG hierarchy rides on setsize/posinset: the row's position among its
   // parent's VISIBLE children (persons first, then sub-branches)
   it("states the APG position of every row (setsize/posinset)", () => {
@@ -349,8 +349,8 @@ describe("treeWindowForTarget (#365 — the reveal rule)", () => {
     expect(win.end).toBe(20 + 1 + TREE_REVEAL_MARGIN);
   });
 
-  // --- #376 (v23.4): binary-search anchor, provided prefix, viewport
-  // coverage — the mirrors of the gridMount #376 pins --------------
+  // --- binary-search anchor, provided prefix, viewport
+  // coverage — the mirrors of the gridMount pins --------------
 
   /** minimal window-math rows — the math reads only kind + key */
   const winRows = (n: number): TreeRow[] =>
@@ -413,10 +413,10 @@ describe("treeWindowForTarget (#365 — the reveal rule)", () => {
     expect(prefix[win.end]).toBeGreaterThanOrEqual(
       prefix[80] + viewportH + TREE_PREFETCH_PX - 1
     );
-    // …strictly more coverage than the old target±margin window
+    // …strictly more coverage than the plain target±margin window
     const old = treeWindowForTarget(80, 200);
     expect(win.end - win.start).toBeGreaterThan(old.end - old.start);
-    // the parameterless call sites keep the old window
+    // the parameterless call sites keep the plain window
     expect(treeWindowForTarget(80, 200)).toEqual(
       treeWindowForTarget(80, 200, 0, rows, prefix)
     );
@@ -435,7 +435,7 @@ describe("treeWindowForTarget (#365 — the reveal rule)", () => {
   });
 });
 
-// --- board scale (the #365 done-when: interactive at 10k+ persons) ---------
+// --- board scale (the done-when: interactive at 10k+ persons) ---------
 
 describe("tree window at board scale (#365)", () => {
   // 10 020 rows — the flat list a 10k-person board flattens to (one row
@@ -500,7 +500,7 @@ describe("tree window at board scale (#365)", () => {
 
   it("flattens a 10k-person board to a bounded window in the pure pass", () => {
     // tie the flatten to the window: a 10k-person board flattens to a flat
-    // list whose window stays bounded — the O(n) commit is gone
+    // list whose window stays bounded — no O(n) commit
     const persons: Person[] = [];
     for (let g = 0; g < 20; g++) {
       for (let i = 0; i < 500; i++) persons.push(person(g * 500 + i + 1, `P${g}_${i}`, [`G${g}`], 1));

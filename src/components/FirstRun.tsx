@@ -7,13 +7,13 @@ import Dialog from "./Dialog";
 import ImportPane from "./ImportPane";
 import noticeText from "../../NOTICE.txt?raw";
 
-// §4.44 (gui-design v3.94, #206 stage 3) — the first-run screen as a
+// §4.44 (gui-design stage 3) — the first-run screen as a
 // component: everything below is that screen's own surface, and the
 // dialog → import-pane switch is screen-local state. Outcome routing is
 // App-owned via the callbacks — the screen itself decides nothing about
 // what a refresh result MEANS for the app.
 //
-// #185 (§4.36): no usable database — build it and import the first roll
+// (§4.36): no usable database — build it and import the first roll
 // in ONE flow instead of dead-ending on the raw error. A successful
 // import is exit 0 — the app appears; through the dialog's Retry a
 // broken (exists-but-unreadable) database falls to the raw error screen.
@@ -34,10 +34,10 @@ export default function FirstRun({
   onBroken: (message: string) => void;
   /** a post-import refresh failure surfaces as the toast; screen stays */
   onError: (message: string) => void;
-  /** #303 (rule 52): opens the environment dialog (App owns it) */
+  /** (rule 52): opens the environment dialog (App owns it) */
   onEnv: () => void;
 }) {
-  // #185: firstRunDir null = the dialog, a string = the standalone pane
+  // firstRunDir null = the dialog, a string = the standalone pane
   const [firstRunDir, setFirstRunDir] = useState<string | null>(null);
   return (
     <div className="first-run">
@@ -49,7 +49,7 @@ export default function FirstRun({
               No usable database exists at the configured path — build it from{" "}
               <b>database/schema.sql</b> and import your first roll.
             </p>
-            {/* #384 (rule 56): the licensing notice the project ships
+            {/* (rule 56): the licensing notice the project ships
                 (NOTICE.txt, bundled verbatim) — the first run is the
                 first screen a user ever sees, so the notice is here */}
             <pre className="notice">{noticeText}</pre>
@@ -66,7 +66,7 @@ export default function FirstRun({
               >
                 Retry
               </button>
-              {/* #185: the folder picker pre-checks --create-db in the
+              {/* the folder picker pre-checks --create-db in the
                   import pane — the title stays reference-free (§4.43) */}
               <button
                 className="ok"
@@ -79,7 +79,7 @@ export default function FirstRun({
               >
                 Open import pane
               </button>
-              {/* #303 (rule 52): the machine's paths may need fixing
+              {/* (rule 52): the machine's paths may need fixing
                   before the first import — the SAME dialog as the
                   settings popover's entry */}
               <button
@@ -95,7 +95,7 @@ export default function FirstRun({
       ) : (
         <ImportPane
           dir={firstRunDir}
-          // #185: one flow — creation is on, so dry-run is refused by
+          // one flow — creation is on, so dry-run is refused by
           // the pane's existing combo rule
           initial={{ createDb: true }}
           onClose={() => setFirstRunDir(null)} // × back to the dialog

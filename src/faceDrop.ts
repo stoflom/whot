@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #135/#136 (rule 34) — face drag & drop: the drag-payload rule and the
+// (rule 34) — face drag & drop: the drag-payload rule and the
 // face-level merge plan. Pure — unit-tested in faceDrop.test.ts.
 
 /** the minimal face facts the plan needs */
@@ -25,7 +25,7 @@ export function faceDragPayload(
   return selected.has(dragId) && selected.size > 1 ? [...selected] : [dragId];
 }
 
-/** #135 (rule 34) + #260: is a face drag LIVE (a non-empty payload)?
+/** (rule 34) + is a face drag LIVE (a non-empty payload)?
     The ONE definition App's grid handlers and the tree's person-row
     drop targets both read (the #252 dup merge): a drop must not depend
     on a React re-render having landed mid-drag, so both sides check the
@@ -36,7 +36,7 @@ export function faceDragLive(
   return payload != null && payload.length > 0;
 }
 
-/** the face-level merge plan for a drop onto a person row (#135) */
+/** the face-level merge plan for a drop onto a person row */
 export interface FaceMergePlan {
   /** faces that actually move — the payload minus the target's own */
   movers: number[];

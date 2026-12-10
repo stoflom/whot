@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #96 (§4.30) — where an accept leaves the Review-mode context.
+// §4.30 — where an accept leaves the Review-mode context.
 //
 // The plan is computed from the **pre-accept** sections and stays valid
 // afterwards: accepting faces never changes another section's members

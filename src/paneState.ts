@@ -1,8 +1,8 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// §4.44 (gui-design v3.94, #206 stage 2) — the session pane widths (#34)
-// and the §4.39 Rolls browsing centre width (#174) as a hook: App keeps
+// §4.44 (gui-design stage 2) — the session pane widths
+// and the §4.39 Rolls browsing centre width as a hook: App keeps
 // the named state it always had, the layout rules live here.
 
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type SetStateAction } from "react";
@@ -15,14 +15,14 @@ export interface PaneSizes {
 export interface PaneSizesApi {
   paneSizes: PaneSizes;
   setPaneSizes: Dispatch<SetStateAction<PaneSizes>>;
-  /** #174: null = follow the left pane's width (the default) */
+  /** null = follow the left pane's width (the default) */
   rollCenter: number | null;
   setRollCenter: Dispatch<SetStateAction<number | null>>;
   rollCenterPx: number;
   startDrag: (edge: "left" | "right") => (e: ReactMouseEvent) => void;
 }
 
-/** #174/§4.39 — the clamp rule, pure (the right pane keeps a usable
+/** §4.39 — the clamp rule, pure (the right pane keeps a usable
     floor while the centre may take 10%..70% of the window) */
 export function clampRollCenterFor(
   px: number,
@@ -37,7 +37,7 @@ export function clampRollCenterFor(
   return Math.min(Math.max(px, lo), hi);
 }
 
-/** #34 — pane sizes (session state); defaults match the stylesheet
+/** pane sizes (session state); defaults match the stylesheet
     (#55: the image-split size is gone — the focus mode takes the pane).
     #174 follow-up (§4.39): Rolls mode's CENTRE width while browsing —
     null = follow the left pane's width (the default: most of the
@@ -60,10 +60,10 @@ export function usePaneSizes(
   const dragRef = useRef<{ edge: "left" | "right"; startX: number; start: number } | null>(
     null
   );
-  // #329: the active drag's teardown — pointercancel / window blur /
-  // unmount must all end the drag. An interrupted drag (the webview
-  // losing the pointer mid-drag) used to leave the window listeners
-  // attached and dragRef set, so every later mousemove kept resizing
+  // the active drag's teardown — pointercancel / window blur /
+  // unmount must all end the drag: an interrupted drag (the webview
+  // losing the pointer mid-drag) must not leave the window listeners
+  // attached and dragRef set, or every later mousemove keeps resizing
   // the panes.
   const endDragRef = useRef<(() => void) | null>(null);
   useEffect(
@@ -82,12 +82,12 @@ export function usePaneSizes(
       startX: e.clientX,
       start: edge === "right" && browse ? rollCenterPx : paneSizes[edge],
     };
-    // #226 (F-M6): the drag used to setPaneSizes/setRollCenter per raw
-    // mousemove — one whole-App render per event (the hover listener
-    // already rAF-throttles its own work; the drag now does too). The
-    // latest pointer position is coalesced to at most one state update
-    // per frame; mouseup flushes the final position so the committed
-    // size is the pointer's last word, not the last frame's.
+    // The drag rAF-throttles like the hover listener: setting
+    // setPaneSizes/setRollCenter per raw mousemove would mean one
+    // whole-App render per event. The latest pointer position is
+    // coalesced to at most one state update per frame; mouseup flushes
+    // the final position so the committed size is the pointer's last
+    // word, not the last frame's.
     let raf = 0;
     let pendingX: number | null = null;
     const apply = (clientX: number) => {
@@ -99,7 +99,7 @@ export function usePaneSizes(
         return;
       }
       if (browse) {
-        // #174/§4.39: divider right = centre wider (right pane flexes)
+        // §4.39: divider right = centre wider (right pane flexes)
         setRollCenter(clampRollCenterFor(d.start + dx, window.innerWidth, paneSizes.left));
         return;
       }
@@ -115,7 +115,7 @@ export function usePaneSizes(
         if (x != null) apply(x);
       });
     };
-    // #329: ONE teardown for every drag end — mouseup, pointercancel
+    // ONE teardown for every drag end — mouseup, pointercancel
     // and window blur. The commit is the same in each case (the
     // pointer's last word); the listeners all come off.
     const end = () => {

@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// Unit tests for the Merge Similar Persons detection module (#88).
+// Unit tests for the Merge Similar Persons detection module.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import {
@@ -122,7 +122,7 @@ describe("classifyNames", () => {
     expect(classifyNames("John Smith", "John Smythh", 2, []))
       .toEqual({ kind: "edit", distance: 2 });
     expect(classifyNames("John Smith", "John Smythh", 1, [])).toBeNull();
-    // transposition counts as 1 (#88 rationale)
+    // transposition counts as 1 (rationale)
     expect(classifyNames("John Smith", "John Smiht", 1, []))
       .toEqual({ kind: "edit", distance: 1 });
   });

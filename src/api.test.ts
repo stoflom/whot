@@ -1,7 +1,7 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #227 — the api.ts image-batch re-request loop: a byte-capped backend
+// the api.ts image-batch re-request loop: a byte-capped backend
 // response defers ids instead of losing them, a single-id miss is cached
 // as "no blob", and an all-missing batch costs exactly one IPC call.
 // Run: npm test (vitest run)
@@ -84,7 +84,7 @@ describe("facePreview re-request loop (#227)", () => {
   });
 });
 
-// #268 — openImage returns the backend's status string: "" when the
+// openImage returns the backend's status string: "" when the
 // ORIGINAL was opened, a non-empty fallback message when the original
 // was not found and a temp copy was opened instead (the caller shows
 // that as a quiet info toast).

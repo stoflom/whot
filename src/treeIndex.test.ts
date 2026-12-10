@@ -1,11 +1,10 @@
 // Copyright 2026 C Lombard
 // SPDX-License-Identifier: Apache-2.0
 
-// #223 (F-M1/F-M2) — the person tree's index pass. The suite pins the
-// extraction's contract: buildTree's placement/sort rules are verbatim
-// (they moved from PersonTree.tsx), and the index (one post-order pass)
+// the person tree's index pass. The suite pins the contract:
+// buildTree's placement/sort rules, and the index (one post-order pass)
 // answers exactly what the per-node subtreeMatch walks and the
-// recursive countPersons sums answered — for every filter, on every
+// recursive countPersons sums answer — for every filter, on every
 // subtree, in the same order.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
@@ -36,8 +35,8 @@ function person(
   } as Person;
 }
 
-/** the OLD reference implementation (verbatim from the pre-#223
-    PersonTree) — the index must answer identically on every input */
+/** the reference implementation — the index must answer
+    identically on every input */
 function referenceOrder(persons: Person[], filter: string): number[] {
   const tree = buildTree(persons);
   const byId = new Map(persons.map((p) => [p.id, p]));
@@ -69,7 +68,7 @@ function referenceOrder(persons: Person[], filter: string): number[] {
   return out;
 }
 
-/** the OLD per-node badge count (verbatim countPersons) */
+/** the per-node badge count (countPersons) */
 function referenceCount(node: TreeNode, persons: Person[], filter: string): number {
   const byId = new Map(persons.map((p) => [p.id, p]));
   const f = filter.trim().toLowerCase();
@@ -122,7 +121,7 @@ describe("indexTree (#223) — one pass answers the walks", () => {
       const root = idx.get(tree)!;
       expect(root.match).toBe(referenceCount(tree, persons, filter) > 0);
       expect(root.count).toBe(referenceCount(tree, persons, filter));
-      // every subtree: match/count identical to the old walks
+      // every subtree: match/count identical to the reference walks
       for (const node of subtrees(tree)) {
         const e = idx.get(node)!;
         expect(e.count).toBe(referenceCount(node, persons, filter));
@@ -176,7 +175,7 @@ describe("orderedVisiblePersonIdsFromTree (#223)", () => {
   }
 
   it("building the tree once and walking it per filter matches building per walk", () => {
-    // App's #223 shape: one buildTree, many walks (deferred filter)
+    // App's shape: one buildTree, many walks (deferred filter)
     const tree = buildTree(persons);
     const a = orderedVisiblePersonIdsFromTree(tree, persons, "friends");
     const b = orderedVisiblePersonIdsFromTree(tree, persons, "mary");
@@ -214,7 +213,7 @@ describe("buildTree — the derived Deleted seat (§4.60/#400)", () => {
     const deleted = findBranch(tree, "Deleted");
     expect(deleted, "the derived Deleted branch should exist").toBeTruthy();
     expect(deleted!.personIds).toContain(7);
-    // their real group no longer lists them (§4.60: out of the working view)
+    // their real group does not list them (§4.60: out of the working view)
     expect(findBranch(tree, "Friends")?.personIds).not.toContain(7);
   });
 
