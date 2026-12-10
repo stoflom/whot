@@ -1,6 +1,6 @@
 # WhoT Sidecar Design — writing face knowledge to XMP sidecars
 
-**Version: 1.2**
+**Version: 1.3**
 
 Revision history lives in the GitHub issues (tracked by #420); the version
 above is bumped with every change and referenced in the closing comment of
@@ -50,11 +50,12 @@ The writer's safety contract. Code, tests and comments cite these.
   every write to the exiv2 CLI (§8). No shortcuts: the same code path
   darktable and digiKam use writes the sidecars.
 - **W2 — field whitelist.** The writer may modify only:
-  `Xmp.lr.hierarchicalSubject`, `Xmp.dc.subject`, `Xmp.mwg-rs.Regions`
-  (and the namespace declarations they need), plus, for the `lightroom`
-  style only, `Xmp.Iptc4xmpExt.PersonInImage` (§7). Everything else is
+  `Xmp.lr.hierarchicalSubject`, `Xmp.mwg-rs.Regions` (and the namespace
+  declarations they need), plus, for the `lightroom` style only,
+  `Xmp.Iptc4xmpExt.PersonInImage` (§7). Everything else is
   protected: `darktable:history`, `darktable:colorlabels`, `acdsee:notes`
-  (the hash line — read, never written), `crs:*`, IPTC, EXIF, GPS, and all
+  (the hash line — read, never written), `dc.subject` (§8 finding: exiv2
+  cannot write it reliably in sidecars), `crs:*`, IPTC, EXIF, GPS, and all
   other fields pass through untouched.
 - **W3 — no write on tool failure.** If exiv2 reports failure for a file,
   that file counts as an error and nothing further is attempted for it.
@@ -223,9 +224,13 @@ space. The XMP ecosystem writes regions in the **stored** space: readers
 | Field | All styles | Content |
 | --- | --- | --- |
 | `Xmp.lr.hierarchicalSubject` | ✓ | the full `tag-root\|…\|person` paths (§5.2) |
-| `Xmp.dc.subject` | ✓ | mirror of the same paths (darktable falls back to it; digiKam reads the first tag it understands) |
 | `Xmp.mwg-rs.Regions` | ✓ | one `Face` region per shared face (§5.3, §6) |
 | `Xmp.Iptc4xmpExt.PersonInImage` | lightroom only | the person names (Lightroom's convention) |
+
+`Xmp.dc.subject` is **not** written (§8 finding): exiv2 cannot write it
+reliably in sidecars that already carry keywords, and readers treat it as
+flat keywords — pipe-rooted paths would pollute darktable/digiKam keyword
+lists. It is protected like the other non-whitelist fields.
 
 Merge semantics: hierarchical paths are **merged** — existing entries outside
 the tag root are kept, whot's paths are added without duplication
@@ -287,12 +292,29 @@ unreadable by all of them.
   the write path changes for it — decided by test results, not opinion.
 - **Fallback:** if the gate fails outright, the design revisits the tool
   choice (exiftool remains the documented alternative); exiv2 stays primary.
-- **Struct writes — the proven recipe (tool gate, exiv2 0.28.9):**
+- **dc.subject finding (v1.3, real-file testing):** `Xmp.dc.subject` is
+  mapped by exiv2 to `Iptc.Application2.Keywords`, and on any sidecar that
+  already carries dc.subject keywords every indexed operation fails —
+  `add <key>[i]` and `set <key>[i]` both raise *"XMP Toolkit error 102:
+  Indexing applied to non-array"* (exiv2 exits 0 regardless — the W7
+  hazard in the flesh). The IPTC-side alternatives are worse: `add
+  Iptc.Application2.Keywords` is a silent no-op in sidecars, and del-based
+  rebuilds drop unrelated keywords. dc.subject therefore **leaves the
+  write set and joins the protected set** — exactly the §8 rule "decided by
+  test results, not opinion". Nothing is lost: darktable reads
+  `lr:hierarchicalSubject` natively, digiKam's face exchange is the MWG-RS
+  regions, Lightroom reads `lr` + `PersonInImage`, and the round-trip
+  harvester reads the `lr`/`darktable` hierarchical bags.
+- **Struct writes — the proven recipe (tool gate + real-file testing,
+  exiv2 0.28.9):**
   commands are passed via a modify command file (`exiv2 --modify cmds file.xmp`):
-  - **Bags** (`lr:hierarchicalSubject`, `dc:subject`, `PersonInImage`):
-    create empty with `set <key> XmpBag ""`, then append members with
-    indexed `add <key>[i] <value>` (a plain `add <key> XmpBag <v>` replaces
-    instead of appending).
+  - **Bags** (`lr:hierarchicalSubject`, `PersonInImage`): replace with
+    `del <key>` (silent no-op when absent), create empty with
+    `set <key> XmpBag ""`, then append members with indexed
+    `add <key>[i] <value>`. Note: `set <key> XmpBag ""` is a **no-op on an
+    existing bag** (it only creates one when absent), and a plain
+    `add <key> <v>` replaces the whole bag — the `del` first is what makes
+    replacement work on files that already carry the property.
   - **Structs** (`mwg-rs:Regions`, `AppliedToDimensions`, region `Area`):
     set a leaf path directly — `set Xmp.mwg-rs.Regions/mwg-rs:AppliedToDimensions/stDim:w XmpText <w>`
     — exiv2 auto-creates the intermediate structs.
