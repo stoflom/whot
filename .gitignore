@@ -51,3 +51,6 @@ docs/whot_image*.svg
 # local-only dated review reports (not design documents, never tracked)
 docs/legacy/
 legacy/
+
+# archived legacy importers — local-only, never tracked
+scripts/legacy/
