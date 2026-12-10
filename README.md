@@ -337,6 +337,9 @@ rules are `docs/gui-design.md` §4, architecture is
   path*, gui-design §4.36; `directory_viewer` in whotrc.json overrides
   the default manager). A stale (moved/deleted) path is a
   rejection — the caller's error toast names the path
+- `save_image_file(path, data) → ()` — write the annotated export's
+  image bytes to disk (the export's write side; `open_image_file` opens
+  the result). A target whose parent directory is missing is refused
 - `open_image_file(path) → ()` — open a **written image file** in the
   image viewer (the annotated export's *open after export*, gui-design
   §4 rule 51; `image_viewer` in whotrc.json overrides the system
@@ -372,6 +375,15 @@ full-refreshes instead).
 - `accept_faces(face_ids)` — §4.3 (never un-rejects; §4.35)
 - `reject_faces(face_ids)` — §4.2 (re-homes the face onto its
   `RejectedN` cluster person; §4.35)
+- `discard_faces(face_ids)` — §4.58 (Delete: re-home onto the face's
+  `RejectedN` **and** flag `state='discarded'`; discarded faces leave
+  every read path, are never un-discarded, and re-import consumes their
+  detection instead of resurrecting them)
+- `revert_faces(face_ids)` — §4.59 (Revert: restore
+  `person_id = provisional_person_id` and `link_status='provisional'`;
+  single-level — the provisional pointer is never rewritten, a NULL one
+  is an informed no-op, a vanished/soft-deleted provisional person is
+  replaced by a fresh `UnknownN`)
 - `rotate_image(image_id, delta)` / `rotate_face(face_id, delta)` /
   `rotate_images(image_ids, delta)` — display rotation in 90° steps
   (§4.32; the plural is the one-call batch for the thumbnail-scope
@@ -436,15 +448,16 @@ whot/
       NameTypeahead.tsx  PathTypeahead.tsx            # the environment dialog,
       SuggestInput.tsx  SettingsPopover.tsx           # the group-list editor, the
       ErrorNotice.tsx  FullImageBar.tsx               # typeaheads, settings, toasts
-      TopBar.tsx  CenterToolbar.tsx  DialogHost.tsx  # + the full-image bar; the
-      TreeDialogs.tsx                               # App render subtrees
-    viewFilters.ts  reviewFlow.ts  stage.ts  faceDrop.ts  stepFlow.ts   # pure logic
-    sections.ts  detailView.ts  commit.ts  deltas.ts  menus.ts          # §4.44 pure extractions
-    paneState.ts  clickPair.ts  appKeys.ts  descTags.ts  verdictFlip.ts # §4.44 pure + verdict rules
-    useFaceDrag.ts  useSelectionState.ts  useSnapshotSync.ts  useMergeFlow.ts  reviewVerdicts.ts  # §4.44 hooks
-    gridMount.ts  personSig.ts  treeIndex.ts  rollsTree.ts  scrollPlace.ts  # view/grid logic
+      AboutDialog.tsx  AnnotatedExportDialog.tsx      # + About and the annotated
+      Dialog.tsx  TopBar.tsx  CenterToolbar.tsx       # export dialog; the bars; the
+      DialogHost.tsx  TreeDialogs.tsx                 # dialog host; App subtrees
+    viewFilters.ts  reviewFlow.ts  stage.ts  faceDrop.ts  stepFlow.ts  exportAnnotated.ts  # pure logic
+    sections.ts  detailView.ts  commit.ts  deltas.ts  menus.ts  returnView.ts  # §4.44 pure extractions
+    paneState.ts  clickPair.ts  appKeys.ts  descTags.ts  verdictFlip.ts  sessionState.ts  # §4.44 pure + verdict rules
+    useFaceDrag.ts  useSelectionState.ts  useSnapshotSync.ts  useMergeFlow.ts  reviewVerdicts.ts  useSessionState.ts  # §4.44 hooks
+    gridMount.ts  personSig.ts  treeIndex.ts  rollsTree.ts  scrollPlace.ts  treeWindow.ts  # view/grid logic
     treeKeys.ts                                                   # the APG tree-key handler
-    groupList.ts  imageSelect.ts  nameCluster.ts  personNames.ts  autoText.ts  # helpers
+    groupList.ts  imageSelect.ts  nameCluster.ts  personNames.ts  autoText.ts  windowScheduler.ts  # helpers
     imageBatch.ts  lruCache.ts  importPoll.ts  rotation.ts  hooks.ts           # helpers
     overlays.tsx                   # one overlay registry (Esc/keys)
     styles.css
@@ -459,9 +472,12 @@ whot/
                                    # fixture DB; real child lifecycle)
   scripts/                         # Python tooling (dev-time only)
     cli_console.py                 # shared header/status/quiet console (scripts-design §10)
+    dbutil.py                      # shared .env / read-only / coverage / seat helpers
     pathmap.py                     # legacy path-map file (scripts-design §8.6)
     import_roll.py                 # roll import into data/faces.db
     annotation_snapshot.py         # annotation export/restore across drop&recreate
+    compare_rebuild.py             # verify a rebuilt faces.db against the baseline
+    fix_status_groups.py           # data fix: v1.6 -> v1.7 status-group layout
     harvest_legacy.py              # scripts-design §8: read-only archival harvester
     import_harvested.py            # scripts-design §9: attach harvested persons (copy-only)
   database/
@@ -545,7 +561,7 @@ processes before (and, for ones this run spawned, after) the GUI suite.
 - `docs/scripts-design.md` — Python tooling: §8 harvest, §9 harvest import
 - `docs/schema-design.md` — `faces.db` DDL design: identities, version gate, drop & recreate
 - `docs/backend-design.md` — Rust backend architecture (`lib.rs`/`db.rs`)
-- `test/gui-mock/README.md` — the mocked-backend GUI contract harness (`C1`–`C84`, C17 retired, + `R1`–`R3`)
+- `test/gui-mock/README.md` — the mocked-backend GUI contract harness (the `C`/`R` checks; `gui_check.py`'s list is authoritative and the suite prints its own count)
 
 ## License
 
