@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.2**
+**Version: 2.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -63,8 +63,9 @@ Each chapter file opens with a one-line status note
    reader cannot change (reserved characters, what is undone/not undone).
 4. **Steps.** Imperative voice, one action per step, UI labels in the exact
    wording the interface shows (e.g. `Add group…`, `⧉ Merge similar`).
-5. **Screenshots.** Every chapter lists its screenshots as
-   `![TODO: description]` placeholders until real ones are captured.
+5. **Screenshots.** Every chapter marks its screenshot slots with a tracked,
+   non-rendering placeholder note until real ones are captured; the captures
+   are tracked by a dedicated issue, so no bare `![TODO]` line ships.
 6. **Reserved character rule** (stated verbatim wherever descriptions are
    taught or referenced — Ch. 1 and Ch. 5):
 
