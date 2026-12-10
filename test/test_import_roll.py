@@ -313,7 +313,7 @@ class AppearanceCorpusTest(unittest.TestCase):
                 "INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status, "
                 "state, origin, description, name, seq, confidence, detected_in_import_id, "
                 "created_at, description_key) VALUES (?, 1, ?, ?, 10, 10, 1, 'confirmed', "
-                "'detected', 'insightface', ?, ?, ?, 0.9, 1, 't', ?)",  # key: v1.9
+                "'detected', 'insightface', ?, ?, ?, 0.9, 1, 't', ?)",
                 (fid, x, y, "beard" if fid == 1 else None, desc_name, seq,
                  "beard" if fid == 1 else ""))
         for fid, v in ((1, vec(1.0, 0.0, 0.0, 0.0)), (2, vec(0.0, 1.0, 0.0, 0.0))):
