@@ -1,6 +1,6 @@
 # WhoT Sidecar Design — writing face knowledge to XMP sidecars
 
-**Version: 1.0**
+**Version: 1.1**
 
 Revision history lives in the GitHub issues (tracked by #420); the version
 above is bumped with every change and referenced in the closing comment of
@@ -72,12 +72,15 @@ The writer's safety contract. Code, tests and comments cite these.
   itself writes text; the content is a fixed skeleton, never a synthesis of
   another app's output. (The skeleton in `scripts/legacy/update_sidecar.py`
   has fabricated URIs and must not be reused.)
-- **W7 — verify-after-write.** With `--verify`, every freshly written
-  sidecar is re-read with exiv2 before the run counts it: it must parse, the
-  whitelisted fields must hold exactly what was written, and every
-  non-whitelisted field must match the pre-write snapshot (§10.3). A failed
-  verification is an error; the `.orig` backup is the user's fallback (the
-  writer never auto-restores).
+- **W7 — verify-after-write, two tiers.** exiv2 can exit 0 even when it
+  fails to encode (observed during the §8 tool gate), so exit codes are not
+  trusted — every write is verified by reading the file back:
+  - **always**: the file must re-parse as well-formed XML and the whitelisted
+    fields must hold exactly what was written;
+  - **`--verify`**: additionally, every non-whitelisted field must match the
+    pre-write snapshot (semantic preservation). A failed verification is an
+    error; the `.orig` backup is the user's fallback (the writer never
+    auto-restores).
 
 ## §3 Inputs: path spec, styles, recursion
 
@@ -275,9 +278,31 @@ unreadable by all of them.
   the write path changes for it — decided by test results, not opinion.
 - **Fallback:** if the gate fails outright, the design revisits the tool
   choice (exiftool remains the documented alternative); exiv2 stays primary.
-- **Struct writes:** `mwg-rs:Regions` is a complex struct; the exact CLI
-  invocation (struct syntax vs. copying from a well-formed snippet) is
-  settled by the same gate and pinned by tests.
+- **Struct writes — the proven recipe (tool gate, exiv2 0.28.9):**
+  commands are passed via a modify command file (`exiv2 --modify cmds file.xmp`):
+  - **Bags** (`lr:hierarchicalSubject`, `dc:subject`, `PersonInImage`):
+    create empty with `set <key> XmpBag ""`, then append members with
+    indexed `add <key>[i] <value>` (a plain `add <key> XmpBag <v>` replaces
+    instead of appending).
+  - **Structs** (`mwg-rs:Regions`, `AppliedToDimensions`, region `Area`):
+    set a leaf path directly — `set Xmp.mwg-rs.Regions/mwg-rs:AppliedToDimensions/stDim:w XmpText <w>`
+    — exiv2 auto-creates the intermediate structs.
+  - **`RegionList`** is an `XmpBag` of region structs: create it empty
+    (`set …/mwg-rs:RegionList XmpBag ""`), then set indexed struct members
+    (`set …/mwg-rs:RegionList[1]/mwg-rs:Name XmpText …`).
+  - **Replacement under `--force`**: `del` the property first
+    (`del Xmp.mwg-rs.Regions`), then write fresh.
+  - **Namespaces**: `lr`, `mwg-rs`, `stArea`, `stDim`, `acdsee`, `dc` are
+    exiv2 built-ins; `iptcExt` needs `reg iptcExt
+    http://iptc.org/std/Iptc4xmpExt/2008-02-29/` before use.
+  - **Serialisation**: exiv2 emits regions as `rdf:Description` with
+    `mwg-rs:Name`/`mwg-rs:Type` attributes plus an `mwg-rs:Area` child —
+    valid RDF in the digiKam-style shape, which `harvest_legacy.py` parses
+    (round-trip T4). `stArea`/`stDim` are declared under Adobe's sType URIs
+    (exiv2's built-ins); readers normalise namespaces, and darktable/digiKam
+    read them through exiv2 itself.
+  - **Exit codes are not trusted** (exiv2 can exit 0 on an encode failure):
+    every write is verified by reading the file back (W7).
 
 ## §9 Update policy
 
@@ -312,7 +337,7 @@ place. An `up-to-date` file is never backed up (nothing changes).
 | `--force` | update sidecars that already carry face/person data (§9.1) |
 | `--no-backup` | skip the `.orig` backup (default: back up, §9.2) |
 | `--check` | verify-only mode: check existing sidecars (hash line vs whot identity) without writing; exits 1 on mismatch or error, files without a hash line are reported `missing`, not failures (mirrors `add_content_hash.py`) |
-| `--verify` | after each write, re-read with exiv2 and check parse + target fields + non-target fields (W7) |
+| `--verify` | add the non-target preservation check (W7 tier 2); the well-formed + target-field re-read (tier 1) happens on every write regardless |
 | `-q, --quiet` | only errors and the summary |
 
 `--check` and `--dry-run` combine (check report only); `--verify` has no
