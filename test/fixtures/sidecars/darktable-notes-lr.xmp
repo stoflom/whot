@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="XMP Core 4.4.0-Exiv2">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/" rdf:about=""
+    xmlns:exif="http://ns.adobe.com/exif/1.0/"
+    xmlns:xmpMM="http://ns.adobe.com/xap/1.0/mm/"
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:darktable="http://darktable.sf.net/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:lr="http://ns.adobe.com/lightroom/1.0/"
+   exif:DateTimeOriginal="2020:11:29 10:01:01.000"
+   xmpMM:DerivedFrom="_IGP4806.PEF"
+   xmp:Rating="1"
+   darktable:import_timestamp="63905358898130262"
+   darktable:change_timestamp="-1"
+   darktable:export_timestamp="-1"
+   darktable:print_timestamp="-1"
+   darktable:xmp_version="5"
+   darktable:raw_params="0"
+   darktable:auto_presets_applied="0"
+   darktable:history_end="0"
+   darktable:iop_order_version="4" acdsee:notes="hash:065708c282644b080c06aa4d1b9909c43b8a9e81e164c99bc184acaf86261375">
+   <darktable:masks_history>
+    <rdf:Seq/>
+   </darktable:masks_history>
+   <darktable:history>
+    <rdf:Seq/>
+   </darktable:history>
+   <dc:creator>
+    <rdf:Seq>
+     <rdf:li>TEST AUTHOR</rdf:li>
+    </rdf:Seq>
+   </dc:creator>
+   <dc:rights>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">TEST AUTHOR</rdf:li>
+    </rdf:Alt>
+   </dc:rights>
+   <dc:subject>
+    <rdf:Bag>
+     <rdf:li>Flower</rdf:li>
+     <rdf:li>Garden</rdf:li>
+     <rdf:li>TEST PROVINCE</rdf:li>
+     <rdf:li>TEST PLACE</rdf:li>
+     <rdf:li>Places</rdf:li>
+     <rdf:li>Plants</rdf:li>
+     <rdf:li>TEST STREET</rdf:li>
+     <rdf:li>darktable</rdf:li>
+     <rdf:li>format</rdf:li>
+     <rdf:li>pef</rdf:li>
+    </rdf:Bag>
+   </dc:subject>
+   <lr:hierarchicalSubject>
+    <rdf:Bag>
+     <rdf:li>Places|TEST PROVINCE|TEST PLACE|TEST STREET</rdf:li>
+     <rdf:li>Plants|Flower</rdf:li>
+     <rdf:li>Plants|Garden</rdf:li>
+     <rdf:li>darktable|format|pef</rdf:li>
+    </rdf:Bag>
+   </lr:hierarchicalSubject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

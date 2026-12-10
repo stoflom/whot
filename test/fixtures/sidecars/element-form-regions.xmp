@@ -1,0 +1,203 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<x:xmpmeta xmlns:x='adobe:ns:meta/' x:xmptk='Image::ExifTool 13.10'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/" rdf:about=''
+  xmlns:aux='http://ns.adobe.com/exif/1.0/aux/' acdsee:notes="hash:f00a36179e7f99474bf90862eccf43354e64f7ad7d7e5b5cc615291199e51abb">
+  <aux:ApproximateFocusDistance>141/100</aux:ApproximateFocusDistance>
+  <aux:Lens>smc PENTAX-DA 70mm F2.4 Limited</aux:Lens>
+  <aux:LensID>7 243</aux:LensID>
+  <aux:LensInfo>70/1 70/1 12/5 12/5</aux:LensInfo>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:crs='http://ns.adobe.com/camera-raw-settings/1.0/'>
+  <crs:CropAngle>0</crs:CropAngle>
+  <crs:CropBottom>1</crs:CropBottom>
+  <crs:CropConstrainToWarp>0</crs:CropConstrainToWarp>
+  <crs:CropLeft>0</crs:CropLeft>
+  <crs:CropRight>1</crs:CropRight>
+  <crs:CropTop>0</crs:CropTop>
+  <crs:RawFileName>IMGP6479.JPG</crs:RawFileName>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:darktable='http://darktable.sf.net/'>
+  <darktable:auto_presets_applied>1</darktable:auto_presets_applied>
+  <darktable:change_timestamp>-1</darktable:change_timestamp>
+  <darktable:export_timestamp>-1</darktable:export_timestamp>
+  <darktable:history>
+   <rdf:Seq>
+    <rdf:li rdf:parseType='Resource'>
+     <darktable:blendop_params>gz10eJxjYIAACQYYOOHEgAZY0QUYGBgYsYgxMDTYQ/BI5VMX/P///z+IAQBqch0F</darktable:blendop_params>
+     <darktable:blendop_version>14</darktable:blendop_version>
+     <darktable:enabled>1</darktable:enabled>
+     <darktable:modversion>7</darktable:modversion>
+     <darktable:multi_name/>
+     <darktable:multi_name_hand_edited>0</darktable:multi_name_hand_edited>
+     <darktable:multi_priority>0</darktable:multi_priority>
+     <darktable:num>0</darktable:num>
+     <darktable:operation>colorin</darktable:operation>
+     <darktable:params>gz48eJxjZBgFowABWAbaAaNgwAEAEDgABg==</darktable:params>
+    </rdf:li>
+    <rdf:li rdf:parseType='Resource'>
+     <darktable:blendop_params>gz10eJxjYIAACQYYOOHEgAZY0QUYGBgYsYgxMDTYQ/BI5VMX/P///z+IAQBqch0F</darktable:blendop_params>
+     <darktable:blendop_version>14</darktable:blendop_version>
+     <darktable:enabled>1</darktable:enabled>
+     <darktable:modversion>5</darktable:modversion>
+     <darktable:multi_name/>
+     <darktable:multi_name_hand_edited>0</darktable:multi_name_hand_edited>
+     <darktable:multi_priority>0</darktable:multi_priority>
+     <darktable:num>1</darktable:num>
+     <darktable:operation>colorout</darktable:operation>
+     <darktable:params>gz35eJxjZBgFo4CBAQAEEAAC</darktable:params>
+    </rdf:li>
+    <rdf:li rdf:parseType='Resource'>
+     <darktable:blendop_params>gz10eJxjYIAACQYYOOHEgAZY0QUYGBgYsYgxMDTYQ/BI5VMX/P///z+IAQBqch0F</darktable:blendop_params>
+     <darktable:blendop_version>14</darktable:blendop_version>
+     <darktable:enabled>1</darktable:enabled>
+     <darktable:modversion>1</darktable:modversion>
+     <darktable:multi_name/>
+     <darktable:multi_name_hand_edited>0</darktable:multi_name_hand_edited>
+     <darktable:multi_priority>0</darktable:multi_priority>
+     <darktable:num>2</darktable:num>
+     <darktable:operation>gamma</darktable:operation>
+     <darktable:params>0000000000000000</darktable:params>
+    </rdf:li>
+    <rdf:li rdf:parseType='Resource'>
+     <darktable:blendop_params>gz10eJxjYIAACQYYOOHEgAZY0QUYGBgYsYgxMDTYQ/BI5VMX/P///z+IAQBqch0F</darktable:blendop_params>
+     <darktable:blendop_version>14</darktable:blendop_version>
+     <darktable:enabled>1</darktable:enabled>
+     <darktable:modversion>2</darktable:modversion>
+     <darktable:multi_name>_builtin_auto</darktable:multi_name>
+     <darktable:multi_name_hand_edited>0</darktable:multi_name_hand_edited>
+     <darktable:multi_priority>0</darktable:multi_priority>
+     <darktable:num>3</darktable:num>
+     <darktable:operation>flip</darktable:operation>
+     <darktable:params>ffffffff</darktable:params>
+    </rdf:li>
+   </rdf:Seq>
+  </darktable:history>
+  <darktable:history_basic_hash>33e4711b8f6644f5f8c2a164fa3f94cd</darktable:history_basic_hash>
+  <darktable:history_current_hash>33e4711b8f6644f5f8c2a164fa3f94cd</darktable:history_current_hash>
+  <darktable:history_end>4</darktable:history_end>
+  <darktable:import_timestamp>63894757596650664</darktable:import_timestamp>
+  <darktable:iop_order_version>5</darktable:iop_order_version>
+  <darktable:print_timestamp>-1</darktable:print_timestamp>
+  <darktable:raw_params>0</darktable:raw_params>
+  <darktable:xmp_version>5</darktable:xmp_version>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='http://purl.org/dc/elements/1.1/'>
+  <dc:creator>
+   <rdf:Seq>
+    <rdf:li>TEST AUTHOR</rdf:li>
+   </rdf:Seq>
+  </dc:creator>
+  <dc:format>image/jpeg</dc:format>
+  <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>TEST AUTHOR</rdf:li>
+   </rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+   <rdf:Bag>
+    <rdf:li>Events</rdf:li>
+    <rdf:li>Family</rdf:li>
+    <rdf:li>TEST FAMILY</rdf:li>
+    <rdf:li>TEST EVENT</rdf:li>
+    <rdf:li>TEST PERSON</rdf:li>
+    <rdf:li>People</rdf:li>
+    <rdf:li>darktable</rdf:li>
+    <rdf:li>format</rdf:li>
+    <rdf:li>jpg</rdf:li>
+   </rdf:Bag>
+  </dc:subject>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:exif='http://ns.adobe.com/exif/1.0/'>
+  <exif:DateTimeOriginal>2021-12-03T16:45:04.000</exif:DateTimeOriginal>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:lr='http://ns.adobe.com/lightroom/1.0/'>
+  <lr:hierarchicalSubject>
+   <rdf:Bag>
+    <rdf:li>Events|TEST EVENT</rdf:li>
+    <rdf:li>People|Family|TEST FAMILY|TEST PERSON</rdf:li>
+    <rdf:li>darktable|format|jpg</rdf:li>
+   </rdf:Bag>
+  </lr:hierarchicalSubject>
+  <lr:weightedFlatSubject>
+   <rdf:Bag>
+    <rdf:li>TEST PERSON</rdf:li>
+   </rdf:Bag>
+  </lr:weightedFlatSubject>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:mwg-rs='http://www.metadataworkinggroup.com/schemas/regions/'
+  xmlns:stArea='http://ns.adobe.com/xmp/sType/Area#'
+  xmlns:stDim='http://ns.adobe.com/xap/1.0/sType/Dimensions#'>
+  <mwg-rs:Regions rdf:parseType='Resource'>
+   <mwg-rs:AppliedToDimensions rdf:parseType='Resource'>
+    <stDim:h>4928</stDim:h>
+    <stDim:unit>pixel</stDim:unit>
+    <stDim:w>3264</stDim:w>
+   </mwg-rs:AppliedToDimensions>
+   <mwg-rs:RegionList>
+    <rdf:Bag>
+     <rdf:li rdf:parseType='Resource'>
+      <mwg-rs:Area rdf:parseType='Resource'>
+       <stArea:h>0.61357</stArea:h>
+       <stArea:w>0.40625</stArea:w>
+       <stArea:x>0.38379</stArea:x>
+       <stArea:y>0.59882</stArea:y>
+      </mwg-rs:Area>
+      <mwg-rs:Name>TEST PERSON</mwg-rs:Name>
+      <mwg-rs:Rotation>-1.57080</mwg-rs:Rotation>
+      <mwg-rs:Type>Face</mwg-rs:Type>
+     </rdf:li>
+    </rdf:Bag>
+   </mwg-rs:RegionList>
+  </mwg-rs:Regions>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='http://ns.adobe.com/photoshop/1.0/'>
+  <photoshop:DateCreated>2021-12-03T16:45:04</photoshop:DateCreated>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:xmp='http://ns.adobe.com/xap/1.0/'>
+  <xmp:CreateDate>2021-12-03T16:45:04</xmp:CreateDate>
+  <xmp:CreatorTool>K-5 II s Ver 1.07</xmp:CreatorTool>
+  <xmp:MetadataDate>2021-12-04T10:03:10+02:00</xmp:MetadataDate>
+  <xmp:ModifyDate>2021-12-03T16:45:04</xmp:ModifyDate>
+  <xmp:Rating>1</xmp:Rating>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:stEvt='http://ns.adobe.com/xap/1.0/sType/ResourceEvent#'
+  xmlns:xmpMM='http://ns.adobe.com/xap/1.0/mm/'>
+  <xmpMM:DerivedFrom>IMGP6479.JPG</xmpMM:DerivedFrom>
+  <xmpMM:DocumentID>A820BBE9DF1546E4A002DD3473C994E5</xmpMM:DocumentID>
+  <xmpMM:History>
+   <rdf:Seq>
+    <rdf:li rdf:parseType='Resource'>
+     <stEvt:action>saved</stEvt:action>
+     <stEvt:changed>/metadata</stEvt:changed>
+     <stEvt:instanceID>xmp.iid:11b4c478-e2e5-884c-9ef2-dcbe9ee54898</stEvt:instanceID>
+     <stEvt:softwareAgent>Adobe Photoshop Lightroom Classic 11.0.1 (Windows)</stEvt:softwareAgent>
+     <stEvt:when>2021-12-04T10:03:10+02:00</stEvt:when>
+    </rdf:li>
+   </rdf:Seq>
+  </xmpMM:History>
+  <xmpMM:InstanceID>xmp.iid:11b4c478-e2e5-884c-9ef2-dcbe9ee54898</xmpMM:InstanceID>
+  <xmpMM:OriginalDocumentID>A820BBE9DF1546E4A002DD3473C994E5</xmpMM:OriginalDocumentID>
+  <xmpMM:PreservedFileName>IMGP6479.JPG</xmpMM:PreservedFileName>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
