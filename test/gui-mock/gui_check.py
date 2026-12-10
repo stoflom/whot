@@ -7404,7 +7404,7 @@ def c67_glyph_vocabulary(t):
     """#290 (v14.1, §4.49; v27.4/#412): the glyph vocabulary patrol —
     the retired reject glyph ✗ (U+2717) never renders in the UI: ✕
     (U+2715) is the reject mark and × (U+00D7) the one close/clear/
-    drop X (docs/icons-colors.md), and no person-pane avatar renders
+    drop X (§4.61), and no person-pane avatar renders
     a '?' placeholder ('?' is reserved for the help screen, §4.48;
     a missing primary face shows ▢)."""
     fresh(t)

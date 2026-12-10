@@ -2680,14 +2680,14 @@ The interface is text-glyph based (no icon font); this table is the
 CANONICAL vocabulary, and every rendered glyph must appear here. A
 glyph that needs a new meaning gets a row first; a meaning with two
 visual near-twins are a defect — with ONE sanctioned exception
-(docs/icons-colors.md): `✕` (reject, red) and `×`
+(§4.61): `✕` (reject, red) and `×`
 (close, gray) are distinct glyphs in distinct colours.
 
 | Glyph | Meaning | Where |
 | --- | --- | --- |
 | `✓` | accept / commit | card & cluster verdicts, the bar/dialog **✓**, accepted counters, *✓ Update person* |
 | `✕` | reject / failure (the bad verdict) | card & cluster verdicts, the bar/dialog **✕**, rejected counters, the toast's *✕ failed* |
-| `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per docs/icons-colors.md; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
+| `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per §4.61; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
 | `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
 | `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
 | `⊘` | cancel | every dialog's cancel button (§4.61) |
@@ -3143,8 +3143,8 @@ paragraph and above the action row.
       `v_persons_active` view excludes it, and assigning its name
       restores it.
 
-61. **Icon & colour language** ⇒ `docs/icons-colors.md`
-    is the reference table; the GUI follows it exactly:
+61. **Icon & colour language** ⇒ the table below
+    is the reference; the GUI follows it exactly:
 
     | Action | Icon | Entity | Dark-theme hex |
     | --- | --- | --- | --- |
@@ -3189,7 +3189,6 @@ paragraph and above the action row.
 | `docs/scripts-design.md` | Python tooling: **§8** legacy harvest (staging DB), **§9** harvest import (staging → copy of `faces.db`) — section numbers shared with this document's § numbering |
 | `docs/schema-design.md` | `faces.db` DDL design: tables, identities, state-transition model (§7), version gate, drop & recreate |
 | `docs/backend-design.md` | Rust backend architecture: `lib.rs` command surface, `db.rs` data layer, path/env resolution, derived-state maintenance |
-| `docs/icons-colors.md` | the icon/colour reference table (§4.61): Unicode glyphs, HTML entities and dark-theme hex colours for the six action icons |
 | `AGENTS.md` | agent conventions: branching, versioning, testing |
 
 Behaviour rules (§4) are normative for every implementation of them —

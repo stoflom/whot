@@ -9,7 +9,7 @@
   --text: #dce4ee;
   --dim: #8593a6;
   --accent: #4f8cff;
-  /* #412 (§4.61, docs/icons-colors.md): the action colours — accept /
+  /* #412 (§4.61): the action colours — accept /
      reject / delete(edit-language) / edit / cancel-close. The status-
      colour scheme (§4.41) rides on --ok/--warn/--dim as before. */
   --ok: #4ADE80;
