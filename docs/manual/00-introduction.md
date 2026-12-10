@@ -1,6 +1,6 @@
 # Chapter 0 — Concepts and first look
 
-Status: written — awaiting review
+Status: current
 
 *What you will learn: the handful of words WhoT uses, and where things live
 in the window.*
@@ -31,7 +31,7 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
 
 ## 0.3 The window at a glance
 
-![TODO: annotated full-window screenshot with the five areas numbered]
+<!-- screenshot: annotated full-window screenshot with the five areas numbered — tracked by #419 -->
 
 1. **Top bar** — switch between the three views (**Review**, **Rolls**,
    **Person**), see the database-wide face totals (`★` new, `✓` accepted,

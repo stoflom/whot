@@ -1,6 +1,6 @@
 # Chapter 3 — Recovering legacy data
 
-Status: written — awaiting review
+Status: current
 
 *What you will learn: how to collect the face names you already made in
 other programs — digiKam, Lightroom or darktable — and bring them into
@@ -95,7 +95,7 @@ written to.
 2. The recovered names arrive **pending**, like any new work: spot-check
    the persons and confirm them in Review as usual.
 
-   ![TODO: screenshot — the recovered persons arriving pending, to spot-check in Review]
+   <!-- screenshot: the recovered persons arriving pending, to spot-check in Review — tracked by #419 -->
 
 3. **Happy** → keep the copy: leave the app pointed at it (or move it into
    place after backing up the original).

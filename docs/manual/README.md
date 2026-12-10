@@ -1,6 +1,6 @@
 # WhoT — User Manual
 
-Status: written — awaiting review (design: `docs/manual-design.md`)
+Status: current (design: `docs/manual-design.md`)
 
 WhoT looks at your photographs, finds the faces in them, and helps you put
 names to those faces. Once a face has a name, WhoT can share that knowledge

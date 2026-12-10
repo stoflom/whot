@@ -1,7 +1,7 @@
 # Chapter 4 — Sharing your data: darktable, digiKam and Lap
 
-Status: written — awaiting review (Lap section against the preliminary
-`lap`-workspace scripts; §4.2 marked *planned* until sidecar writing ships).
+Status: current (§4.2 planned — the sidecar writer is tracked by #420;
+§4.3 preliminary — the `lap` scripts live in a separate workspace).
 
 *What you will learn: how the face knowledge you built in WhoT travels to
 the applications you use for managing your picture collection.*
@@ -82,4 +82,4 @@ file — instead it makes a **dated copy** of Lap's library (e.g.
 - For Lap to match pictures by content, Lap's own duplicate scan should
   have run once (that is what populates its content list).
 
-![TODO: screenshot — pointing Lap at the shared dated copy]
+<!-- screenshot: pointing Lap at the shared dated copy — tracked by #419 -->

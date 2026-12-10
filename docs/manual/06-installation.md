@@ -1,6 +1,6 @@
 # Chapter 6 — Installation
 
-Status: written — awaiting review
+Status: current
 (Linux only, for now: the package route covers the three variants the
 build produces — `.deb`, `.rpm`, AppImage; the sources route assumes a
 Linux desktop.)

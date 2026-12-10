@@ -1,6 +1,6 @@
 # Chapter 1 — A film roll: import, review, edit, export
 
-Status: written — awaiting review
+Status: current
 
 *What you will learn: the full life of one film roll — bringing it in,
 naming its faces, touching up your work, and taking results out.*
@@ -45,7 +45,7 @@ folder, finds the faces, and groups the ones that look alike.
   the **New** branch, waiting for review.
 - Import never writes to your picture files.
 
-![TODO: screenshot — the import pane mid-import]
+<!-- screenshot: the import pane mid-import — tracked by #419 -->
 
 ## 1.2 Reviewing the faces
 
@@ -96,7 +96,7 @@ bin.
   card under the mouse, `Ctrl-A` selects the whole view, `←`/`→` step
   between persons. The `?` button lists all shortcuts.
 
-![TODO: screenshot — the Review view with a pending group]
+<!-- screenshot: the Review view with a pending group — tracked by #419 -->
 
 ## 1.3 Editing your work
 
@@ -142,7 +142,7 @@ left pane (Ctrl-click), drag onto the person to keep, and confirm in the
 dialog WhoT shows. Merging **cannot be undone** — the faces join the target
 and the empty shells disappear — which is why WhoT always asks first.
 
-![TODO: screenshot — the Edit dialog]
+<!-- screenshot: the Edit dialog — tracked by #419 -->
 
 ## 1.4 Fixing groups
 
@@ -193,4 +193,4 @@ shows its folder in the file manager.
 What you have built also travels outward — to darktable, digiKam or Lap —
 without touching your photographs. That is Chapter 4.
 
-![TODO: screenshot — the annotated full-size view and the export dialog with the numbered-legend option]
+<!-- screenshot: the annotated full-size view and the export dialog with the numbered-legend option — tracked by #419 -->

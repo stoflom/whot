@@ -1,6 +1,6 @@
 # Chapter 2 — Re-importing a film roll
 
-Status: written — awaiting review
+Status: current
 
 *What you will learn: how to bring a roll in a second time — after you have
 added pictures to it, or after your face-recognition review has moved on —
@@ -55,7 +55,7 @@ here too — a rehearsal that writes nothing.
 - If a picture was previously imported *without* faces being found, a
   re-import that now finds some turns it into a normal scanned picture.
 
-![TODO: screenshot — the import pane with Re-import ticked]
+<!-- screenshot: the import pane with Re-import ticked — tracked by #419 -->
 
 ## 2.4 Checking the result
 

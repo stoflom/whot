@@ -1,12 +1,12 @@
 # Chapter 5 — Reference: modes, panes and dialogs
 
-Status: written — awaiting review
+Status: current
 
 *A field guide to every control in the window. Entries are short by design;
 each says what it is for and where to read more. Arranged by screen area,
 matching Ch. 0.3's tour.*
 
-![TODO: screenshot — the whole window, the areas and controls the entries below describe]
+<!-- screenshot: the whole window, the areas and controls the entries below describe — tracked by #419 -->
 
 ## 5.1 Top bar
 
