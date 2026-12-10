@@ -4,9 +4,8 @@
 
 """annotation_snapshot.py — one-off export/restore of manual annotations.
 
-Supports the schema v1.7 drop & recreate (#165, gui-design §4.35; AGENTS.md: no
-migrations). Export reads the OLD database (pre-marker or the current
-version) and writes the
+Supports the drop & recreate (gui-design §4.35; AGENTS.md: no
+migrations). Export reads the database and writes the
 manual work — named persons, groups, notes, primary picks, per-face
 link_status/description/person moves and pinned refcrops — keyed by stable
 face identity (image BLAKE3 content hash + rectangle). Restore applies it to
@@ -14,7 +13,7 @@ a freshly recreated + re-imported database, matching faces exactly first and
 falling back to rectangle IoU on the same image.
 
 Usage:
-  annotation_snapshot.py export  [db] [-q]           > annotations.json
+  annotation_snapshot.py export [db] [-q] > annotations.json
   annotation_snapshot.py restore annotations.json [db] [--iou 0.75] [-q]
 
 Console (scripts-design §10): startup header, status updates and a final
@@ -23,7 +22,7 @@ only the header and the final summary.
 
 Export never writes to the database (read-only connection) and reads any
 schema from pre-1.5 to the current one (the `source_schema` field records
-it). Restore requires a schema v1.9 target (schema_version gate), runs in
+it). Restore requires the current schema version (schema_version gate), runs in
 one transaction and prints a summary; unmatched faces are reported, never
 silently dropped.
 
@@ -43,7 +42,7 @@ import cli_console  # shared header/status/quiet console (scripts-design §10)
 import dbutil       # shared .env / read-only / coverage / seat helpers
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-# #337: the ONE Python copy lives in dbutil (must match database/schema.sql
+# the ONE Python copy lives in dbutil (must match database/schema.sql
 # and src-tauri/src/db.rs — both kept in step by their comments)
 SCHEMA_VERSION = dbutil.SCHEMA_VERSION
 FORMAT = 1
@@ -52,7 +51,7 @@ FORMAT = 1
 # ---------------------------------------------------------------- helpers
 
 def default_db() -> Path:
-    env = dbutil.resolve_env(PROJECT_ROOT)   # #302: .env wins, else the user whotrc
+    env = dbutil.resolve_env(PROJECT_ROOT)   # .env wins, else the user whotrc
     return PROJECT_ROOT / env.get("FACES_DB", "data/faces.db")
 
 
@@ -92,13 +91,13 @@ def derive_name(person: str, desc: str | None, seq: int) -> str:
 
 
 def normalize_group_path(path: str) -> str:
-    """#42 — trim segments, drop empties; '' = ungrouped (mirrors db.rs)."""
+    """trim segments, drop empties; '' = ungrouped (mirrors db.rs)."""
     return "|".join(s.strip() for s in path.split("|") if s.strip())
 
 
 def restore_refcrop_n() -> int:
     """refcrop_n from whotrc.json when present (default 5, like db.rs).
-    The config file is CONFIG_FILE from the resolved env (#302), falling
+    The config file is CONFIG_FILE from the resolved env, falling
     back to the user whotrc.json when the env carries no CONFIG_FILE
     (installed setups)."""
     try:
@@ -129,7 +128,7 @@ def backfill_primary(con: sqlite3.Connection, pid: int) -> None:
 def recompute_refcrops(con: sqlite3.Connection, pid: int, n: int) -> int:
     """Rebuild the person's auto refcrops, mirroring db.rs recompute_refcrops:
     top-n per description group by confidence, excluding the primary face and
-    pinned faces; pinned rows keep their seq slots. #210 (schema v1.8): the
+    pinned faces; pinned rows keep their seq slots. (schema): the
     rows are metadata — the crop and the filename derive at read from the
     face. Returns the row count."""
     con.execute("DELETE FROM person_refcrops WHERE person_id = ? AND pinned = 0", (pid,))
@@ -156,7 +155,7 @@ def recompute_refcrops(con: sqlite3.Connection, pid: int, n: int) -> int:
     count = 0
     for face_id, group, crop, rn in rows:
         if crop is None:
-            continue  # a preview-less face cannot become a refcrop (#39)
+            continue  # a preview-less face cannot become a refcrop
         cursor = next_seq.get(group, 1)
         seq = max(rn, cursor)
         while seq in pinned.get(group, ()):  # pinned rows keep their slots
@@ -187,7 +186,7 @@ def is_known(name: str | None) -> bool:
 
 
 def _is_rejected_cluster(name: str) -> bool:
-    # #319 — the canonical `RejectedN` family matcher (parity with db.rs
+    # the canonical `RejectedN` family matcher (parity with db.rs
     # is_rejected_cluster_name): case-insensitive `rejected` prefix +
     # ALL digits, with the number in i64 range. A non-digit tail or a
     # number past i64::MAX is an ordinary named person — never a family
@@ -224,7 +223,7 @@ def do_export(db: Path) -> dict:
         })
 
     # every face with a user decision (defaults are reproduced by re-import).
-    # #397/§4.58: discarded faces NEVER export — Delete is permanent, so
+    # §4.58: discarded faces NEVER export — Delete is permanent, so
     # export → recreate → restore must not resurrect them (a discarded
     # face is `rejected`, so the decision filter alone would let it slip
     # through and come back as an ordinary detected face).
@@ -240,7 +239,7 @@ def do_export(db: Path) -> dict:
                           "person": pname if is_known(pname) else None,
                           "link_status": status, "description": desc, "seq": seq})
 
-    # pins: v1.5 uses the pinned column, legacy rows used the 'pin:' prefix
+    # pins: current rows carry the pin in the column; legacy rows carry the 'pin:' prefix
     pins = []
     skipped_unknown = 0
     cols = {r[1] for r in con.execute("PRAGMA table_info(person_refcrops)")}
@@ -269,7 +268,7 @@ def do_export(db: Path) -> dict:
     con.close()
 
     return {"format": FORMAT, "source_schema": schema,
-            "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),  # #40: UTC
+            "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),  # UTC
             "persons": persons, "faces": faces, "pins": pins,
             "skipped_unknown_pins": skipped_unknown}
 
@@ -323,14 +322,13 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         return (rec["hash"], rec["x"], rec["y"], rec["w"], rec["h"])
 
     def ensure_rejected_bin(name: str | None) -> tuple[int, str]:
-        """#165/§4.35/#266: resolve the reject-bin person owner for a
-        restored rejected face. A recorded `RejectedN` (v8.0-era export)
+        """§4.35: resolve the reject-bin person owner for a
+        restored rejected face. A recorded `RejectedN` (cluster-bin export)
         is the face's recorded CLUSTER bin — created on demand (seat row
         `Rejected`) if the persons pass did not already recreate it. The
-        exact name `Rejected` (or no recorded owner at all — pre-#165
-        snapshots) parks on the LEGACY single bin, which db.rs's
-        reject-time split (#266) retires at the next reject write; the
-        legacy-vs-squatter guard from #165 still applies."""
+        exact name `Rejected` (or no recorded owner at all) parks on the LEGACY single bin, which db.rs's
+        reject-time split retires at the next reject write; the
+        legacy-vs-squatter guard from still applies."""
         if name is None:
             name = "Rejected"          # also the legacy bin's name
         is_legacy = name.casefold() == "rejected"
@@ -362,7 +360,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         return pid, name
 
     def park_rejected(fid: int, desc: str | None, owner: str | None) -> None:
-        """#165/§4.35/#266: home a rejected face on its reject-bin owner
+        """§4.35/ home a rejected face on its reject-bin owner
         (`RejectedN` cluster bin when the snapshot recorded one — the
         insightface cluster association travels through the snapshot —
         else the legacy single bin), seq/name re-derived per §4.7; the
@@ -371,7 +369,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         rej, name = ensure_rejected_bin(owner)
         seq = con.execute(
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM faces "
-            "WHERE person_id = ? AND description_key = ?",   # v1.9 (#220)
+            "WHERE person_id = ? AND description_key = ?",
             (rej, desc or "")).fetchone()[0]
         con.execute(
             "UPDATE faces SET person_id = ?, seq = ?, link_status = 'rejected', "
@@ -383,7 +381,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
              "moved_faces": 0, "primary": 0, "primary_skipped": 0,
              "pins": 0, "unmatched_pins": 0,
              "shells_deleted": 0, "refcrops": 0}
-    # #40: UTC, same convention as the importer's datetime('now')
+    # UTC, same convention as the importer's datetime('now')
     now = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
     try:
         restored: dict[str, int] = {}
@@ -397,8 +395,8 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                     (p["name"], p["state"] or "created", now)).lastrowid
             con.execute("DELETE FROM person_groups WHERE person_id = ?", (pid,))
             for g in p["groups"]:
-                g = normalize_group_path(g)  # #42: normalize on the write side
-                # #165/§4.35: retired/reserved segments from an old export
+                g = normalize_group_path(g)  # normalize on the write side
+                # §4.35: reserved segments may appear in an old export
                 # never land — the final seat pass below re-seats the
                 # person (a valid status seat in the export travels on)
                 if not g or any(s in ("Ungrouped", "Unknown") for s in g.split("|")):
@@ -417,10 +415,10 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                 continue
             pname = f.get("person")
             if f.get("link_status") == "rejected":
-                # #165/§4.35/#266: a restored rejected face homes on its
+                # §4.35/ a restored rejected face homes on its
                 # reject-bin owner (seq/name re-derived) — its recorded
                 # cluster bin `RejectedN` when the snapshot recorded one
-                # (v8.0-era exports), else the legacy single bin
+                # when the snapshot recorded one, else the legacy single bin
                 REJECTED_BIN_RE = r"^rejected\d*$"
                 owner = (
                     pname
@@ -434,7 +432,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                     "UPDATE faces SET person_id = ?, seq = ?, link_status = ?, "
                     "description = ?, description_key = ?, name = ? WHERE id = ?",
                     (restored[pname], f["seq"], f["link_status"], f["description"],
-                     f["description"] or "",   # description_key: v1.9 (#220)
+                     f["description"] or "",   # description_key mirrors description
                      derive_name(pname, f["description"], f["seq"]), fid))
                 stats["moved_faces"] += 1
             else:
@@ -449,11 +447,11 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                     (f["link_status"], f["description"], f["description"] or "", new_name, fid))
             stats["faces"] += 1
 
-        # #165/§4.35: group invariant + seat derivation for every person
+        # §4.35: group invariant + seat derivation for every person
         # the restore touched — groupless gets its seat, a seat-only
         # person re-derives from the faces it now holds; a real group (or
         # the system person's `Rejected`) is never touched. Insert-first.
-        # #251: the per-person seat derivation now lives in dbutil (ONE
+        # the per-person seat derivation now lives in dbutil (ONE
         # copy, shared with import_harvested)
         for pid in sorted(set(restored.values())):
             dbutil.reseat_person(con, pid)
@@ -507,12 +505,12 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                 (pid, fid, group, seq))
             stats["pins"] += 1
 
-        # v1.12 housekeeping (#37): the restore moves faces directly, so run
+        # housekeeping: the restore moves faces directly, so run
         # the derived-state maintenance the GUI would otherwise do on the
         # first mutation — machine primary + refcrops for each restored
         # person (after the pins, so pinned rows keep their seq slots), then
         # delete the UnknownN shells AND the RejectedN cluster bins the
-        # restore emptied (#266 — same sweep rule as db.rs §4.27; the
+        # restore emptied (— same sweep rule as db.rs §4.27; the
         # legacy single bin `Rejected` is never swept, its split is the
         # backend's one-shot fix).
         n = restore_refcrop_n()
@@ -531,7 +529,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             backfill_primary(con, pid)
         for pid in restored.values():
             stats["refcrops"] += recompute_refcrops(con, pid, n)
-        # #319 — the GLOBs are pre-filters: Rejected candidates must
+        # the GLOBs are pre-filters: Rejected candidates must
         # pass the canonical family matcher (parity with db.rs
         # is_rejected_cluster_name — 'Rejected' + all digits, i64
         # range), so a non-family `Rejected<digit>…` name stays an
@@ -546,7 +544,7 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
             if name.startswith("Unknown") or _is_rejected_cluster(name)
         ]
         if ids:
-            # #409: faces.provisional_person_id is a NO ACTION FK — release
+            # faces.provisional_person_id is a NO ACTION FK — release
             # the references before the delete (NULL = legal "no Revert
             # target"; revert treats a vanished provisional as a no-op)
             con.execute(

@@ -2,13 +2,13 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""compare_rebuild.py — verify a rebuilt database against the old baseline (#410).
+"""compare_rebuild.py — verify a rebuilt database against the old baseline.
 
 Takes the OLD (pre-rebuild) database, the NEW (re-imported, optionally
 annotation-restored) database and optionally the annotations export
 (`ann.json`, format 1) and prints the verification report:
 
-  1. Counts      — images / faces / persons / groups / refcrops in both
+  1. Counts — images / faces / persons / groups / refcrops in both
                    databases, image-identity overlap by content hash (with
                    an on-disk check for the old-only images), and the new
                    database's per-import (roll) breakdown.
@@ -17,14 +17,14 @@ annotation-restored) database and optionally the annotations export
                    rectangle, exact first then IoU fallback, same matching
                    the restore uses): link_status, person, description,
                    seq, plus person notes, groups, primary pick and pins.
-  3. Invariants  — v2.0 checks on the new DB: schema version and
+  3. Invariants — v2.0 checks on the new DB: schema version and
                    v_persons_active view, CHECK-legal state/link_status
-                   values, `provisional_person_id` on imported faces
-                   (#395/#409), and orphan-free person_groups /
+                   values, `provisional_person_id` on imported faces,
+                   and orphan-free person_groups /
                    person_refcrops / face links.
 
 Documented divergence classes (reported as WARN, never failures — see
-#410):
+):
   - v2.0 columns simply absent in the schema-1.9 baseline;
   - faces deleted (§4.58) / persons soft-deleted (§4.60) after the
     October import;
@@ -221,7 +221,7 @@ def section_annotations(rep: Report, new: sqlite3.Connection, ann_path: Path,
         if link_status != e["link_status"]:
             problems.append(f"link_status {link_status} != {e['link_status']}")
         # person: null in the export means the restore deliberately leaves
-        # the face where the re-import put it — not compared (#410).
+        # the face where the re-import put it — not compared.
         if want_person is not None:
             got_person = pname if person_id is not None else None
             if want_person != got_person:
@@ -332,7 +332,7 @@ def section_invariants(rep: Report, new: sqlite3.Connection):
     (rep.ok if bad == 0 else rep.fail)(
         f"face state/link_status within the v2.0 CHECKs (violations: {bad})")
 
-    # #395/#409: every *imported* face carries provisional_person_id; NULL
+    # every *imported* face carries provisional_person_id; NULL
     # is legal only for legacy/restored rows (state detected/created).
     imported_null = new.execute(
         "select count(*) from faces where state='imported' "

@@ -21,7 +21,7 @@ import urllib.parse
 import json
 from pathlib import Path
 
-# The schema marker version (the ONE Python copy, #337) — must match
+# The schema marker version (the ONE Python copy) — must match
 # database/schema.sql's schema_version row and src-tauri/src/db.rs's
 # SCHEMA_VERSION (those two cannot import Python; their comments point
 # here). A missed bump would silently break the snapshot/restore and
@@ -32,7 +32,7 @@ SCHEMA_VERSION = "2.0"
 
 def _expand_refs(raw: dict[str, str]) -> dict[str, str]:
     """The `${VAR}` expansion shared by `load_env` and `resolve_env`
-    (#302): references resolve against the map's OTHER keys first (4
+    : references resolve against the map's OTHER keys first (4
     passes), then against the real process environment (`${HOME}`,
     `${USER}`, …); references still unresolvable stay literal."""
     for _ in range(4):                      # resolve nested ${VAR}
@@ -71,7 +71,7 @@ def load_env(path: Path) -> dict[str, str]:
 
 
 def user_config_path() -> Path:
-    """The user whotrc.json (#301) — the installed app's config file and
+    """The user whotrc.json — the installed app's config file and
     `resolve_env`'s fallback source: `$WHOT_CONFIG_DIR` overrides (the
     test hook), then `$XDG_CONFIG_HOME/whot`, then the platform
     equivalent of `~/.config/whot/whotrc.json` (`~/Library/Application
@@ -92,7 +92,7 @@ def user_config_path() -> Path:
 
 
 def resolve_env(project_root: Path) -> dict[str, str]:
-    """The environment source of record (#302): a `.env` in
+    """The environment source of record: a `.env` in
     *project_root* when it exists (it wins — parsed with `load_env`,
     unchanged semantics); otherwise the user config's `env` object
     (`user_config_path()` — backend-design §2), expanded with the same
@@ -127,11 +127,11 @@ def open_ro(db_path: Path, immutable: bool = False) -> sqlite3.Connection:
 
 # ------------------------------------------------------------------ coverage
 
-UNUSABLE_THRESHOLD = 0.20      # >20% unusable rows => loud warning (#83)
+UNUSABLE_THRESHOLD = 0.20      # >20% unusable rows => loud warning
 
 def coverage_pct(unusable: int, total: int,
                  threshold: float = UNUSABLE_THRESHOLD) -> float | None:
-    """Share of unusable rows in percent, or None while healthy (#8.6).
+    """Share of unusable rows in percent, or None while healthy (.6).
 
     Pure function so the threshold logic is testable without a harvest.
     """
@@ -143,9 +143,9 @@ def coverage_pct(unusable: int, total: int,
 
 def blake3_hex(path: Path) -> str:
     """BLAKE3 of a file, streamed — the content-hash identity the importer
-    stores (one copy here; harvest's docstring used to say "same identity
-    import_roll.py stores" of its drifted twin). blake3 is an optional
-    dependency — imported lazily so stdlib-only scripts stay importable."""
+    stores; the ONE shared copy (harvest and import_roll call it). blake3 is
+    an optional dependency — imported lazily so stdlib-only scripts stay
+    importable."""
     from blake3 import blake3
     h = blake3()
     with open(path, "rb") as fh:
@@ -169,10 +169,10 @@ def seat_for(con: sqlite3.Connection, person_id: int) -> str:
 
 def reseat_person(con: sqlite3.Connection, person_id: int,
                   seats: tuple = SEATS, must_exist: bool = False) -> None:
-    """Insert-first seat re-derivation for one person (#165/§4.35): a
+    """Insert-first seat re-derivation for one person (§4.35): a
     groupless person gets its seat, a seat-only person re-derives from the
     faces it now holds; a real group (or a reject-bin person's `Rejected`
-    seat — the `RejectedN` family, #266 —) is
+    seat — the `RejectedN` family ) is
     never touched. `must_exist` skips a person deleted earlier in the run
     (the importer's shell sweep)."""
     if must_exist and not con.execute(
@@ -196,12 +196,8 @@ def reseat_person(con: sqlite3.Connection, person_id: int,
 def reseat_persons(con: sqlite3.Connection, person_ids,
                    seats: tuple = SEATS) -> None:
     """Re-seat a SET of persons through the ONE §4.35 implementation
-    (`reseat_person`, insert-first, reject-bin-guarded). This used to be a
-    bulk `UPDATE … WHERE path IN ('New','Accepted')` in import_roll.py —
-    the same rule cited, but a divergent copy: it lacked the insert-first
-    ordering (a groupless person got nothing) and the reject-bin guard.
-    A missing id is skipped (`must_exist=True`), exactly the bulk
-    statement's silent no-op."""
+    (`reseat_person`, insert-first, reject-bin-guarded).
+    A missing id is skipped (`must_exist=True`) — a silent no-op."""
     for pid in set(person_ids):
         if pid is not None:
             reseat_person(con, pid, seats, must_exist=True)

@@ -6,15 +6,15 @@
 
 Pipeline (see docs/gui-design.md §4 and README.md):
   scan -> BLAKE3 hash -> skip existing (or rework it with --reimport,
-  gui-design §4.47 / #277) -> detect+embed -> associate -> store
+  gui-design §4.47) -> detect+embed -> associate -> store
 
 Usage: import_roll.py [--dry-run] [--all] [--recursive] [--gpu]
                       [--threshold F] [--reimport] [--min-overlap F]
                       [-q] [--create-db] [ROLL_DIR]
 Console (scripts-design §10): startup header, status updates (full paths),
 final summary; -q/--quiet prints only the header and the final summary.
---create-db builds the database from database/schema.sql (§4.29, #90).
-CPU provider by default; --gpu opts in to MIGraphX (§4.29, #91) — its
+--create-db builds the database from database/schema.sql (§4.29).
+CPU provider by default; --gpu opts in to MIGraphX (§4.29) — its
 compute hangs have wedged this machine's amdgpu and killed the session.
 Run with the insight_env venv python (insightface, cv2, rawpy, blake3).
 """
@@ -37,7 +37,7 @@ import dbutil       # shared .env / read-only / coverage / seat helpers
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL_TAG = "insightface:buffalo_l"
-# #337: the ONE Python copy lives in dbutil (must match database/schema.sql
+# the ONE Python copy lives in dbutil (must match database/schema.sql
 # and src-tauri/src/db.rs — both kept in step by their comments)
 SCHEMA_VERSION = dbutil.SCHEMA_VERSION
 
@@ -47,7 +47,7 @@ SCHEMA_VERSION = dbutil.SCHEMA_VERSION
 def _venv_site_packages(insightface_path: Path) -> list[Path]:
     """All of insight_env's site-packages directories, in prepend order.
 
-    #276: a venv may split its site-packages over `lib/python*` and
+    a venv may split its site-packages over `lib/python*` and
     `lib64/python*` (Fedora Python 3.15 puts the C-extension packages —
     insightface, cv2, onnx — in the `lib64` half, leaving only
     pure-Python deps in `lib`). The venv's own interpreter sees BOTH
@@ -101,7 +101,7 @@ def inject_insightface_venv(env: dict[str, str]) -> None:
             f"(or lib64/python*/site-packages) directory."
         )
 
-    for sp in site_dirs:   # #276: every half the venv sees (lib before lib64)
+    for sp in site_dirs:   # every half the venv sees (lib before lib64)
         if str(sp) not in sys.path:
             sys.path.insert(0, str(sp))
 THRESHOLD_DEFAULT = 0.40          # cosine similarity, same parameter as GUI ranking (req 4.3)
@@ -126,7 +126,7 @@ def check_schema(con: sqlite3.Connection, db_path: Path) -> None:
             f"  scripts/import_roll.py --create-db\n"
             f"(or: sqlite3 {db_path} < database/schema.sql)"
         )
-    if row is None:                       # was rendered as 'vempty …' (#90)
+    if row is None:                       # was rendered as 'vempty …'
         sys.exit(
             f"{db_path} has an empty schema_version table — not a WhoT v{SCHEMA_VERSION} database.\n"
             f"Move that file away, then create a fresh database:\n"
@@ -146,7 +146,7 @@ def check_schema(con: sqlite3.Connection, db_path: Path) -> None:
 
 
 def missing_db_message(db_path: Path) -> str | None:
-    """#90: a missing FACES_DB must say so — sqlite3.connect() would silently
+    """a missing FACES_DB must say so — sqlite3.connect() would silently
     create an empty file and the schema gate would then reject it with a
     bogus 'wrong schema version' style error."""
     if db_path.is_file():
@@ -157,12 +157,12 @@ def missing_db_message(db_path: Path) -> str | None:
 
 
 def create_database(db_path: Path, ui: cli_console.Console) -> bool:
-    """--create-db (#90): build *db_path* from database/schema.sql, creating
+    """--create-db: build *db_path* from database/schema.sql, creating
     missing parent directories. An existing **usable** database is kept
     (warning on stderr, returns False ⇒ exit 1); a schema-less placeholder
     counts as absent and is replaced whatever its size — the 0-byte file a
     bare sqlite3.connect() leaves behind AND the WAL-initialised file the
-    app's failed first load leaves behind (#217: db::connect runs
+    app's failed first load leaves behind (db::connect runs
     `PRAGMA journal_mode = WAL` before the schema gate rejects the file,
     so the placeholder is 4 KiB, not 0). Unreadable (non-SQLite) bytes are
     kept too — never clobber foreign files. A failed build removes its own
@@ -217,7 +217,7 @@ class ImportPlan:
     path: str
     state: str
     width: int                             # source (decode) pixels — canonical
-    height: int                            #   coordinate space (#18)
+    height: int                            # coordinate space
     orientation: str | None
     type: str
     icon_jpeg: bytes
@@ -229,9 +229,9 @@ class ImportPlan:
 
 def _decode(path: Path):
     """Decode to a BGR uint8 ndarray — always the **displayed** image,
-    EXIF orientation applied (§4.29, #89):
+    EXIF orientation applied (§4.29):
 
-      RAW   → rawpy JPEG thumbnail, else postprocess(half_size); *any*
+      RAW → rawpy JPEG thumbnail, else postprocess(half_size); *any*
               ``rawpy.LibRawError`` from the thumbnail step (missing AND
               unsupported/bitmap thumbs — merged Pano/HDR DNGs raise
               ``LibRawUnsupportedThumbnailError``) falls through to the
@@ -240,7 +240,7 @@ def _decode(path: Path):
               carrying an EXIF Orientation tag, refuses 32-bit samples)
               → tifffile (TIFFs Pillow cannot identify, e.g. float32).
 
-    Raises ValueError only when *no* decoder can read the file (#89).
+    Raises ValueError only when *no* decoder can read the file.
     """
     import cv2
     if path.suffix.lower() in RAW_SUFFIXES:
@@ -254,7 +254,7 @@ def _decode(path: Path):
                     if img is not None:
                         return img
             except rawpy.LibRawError:
-                pass            # missing/unsupported thumb → full decode (#89)
+                pass            # missing/unsupported thumb → full decode
             rgb = raw.postprocess(half_size=True, use_camera_wb=True)
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
     img = cv2.imread(str(path), cv2.IMREAD_COLOR)
@@ -268,7 +268,7 @@ def _decode(path: Path):
 
 
 def _decode_pillow(path: Path):
-    """Pillow fallback (#89): reads what OpenCV refuses — TIFFs with an EXIF
+    """Pillow fallback: reads what OpenCV refuses — TIFFs with an EXIF
     Orientation tag (cv2 dies with 'original_ptr == real_mat.data'), 32-bit
     and other exotic TIFFs. exif_transpose keeps the decode space identical
     to cv2's default (orientation applied)."""
@@ -286,7 +286,7 @@ def _decode_pillow(path: Path):
 
 
 def _decode_tifffile(path: Path):
-    """tifffile last resort (#89): TIFFs neither cv2 nor Pillow can read —
+    """tifffile last resort: TIFFs neither cv2 nor Pillow can read —
     32-bit float exports of raw development above all. Samples are
     normalised to uint8 and the TIFF Orientation tag applied, so the decode
     space matches every other branch."""
@@ -331,7 +331,7 @@ def _apply_orientation(img: np.ndarray, orientation: int) -> np.ndarray:
 
 
 def _to_uint8(arr: np.ndarray) -> np.ndarray:
-    """Normalise decoded samples to uint8 (#89, §4.29): uint8 passes
+    """Normalise decoded samples to uint8 (§4.29): uint8 passes
     through; integers scale over their dtype range (uint16 ⇒ ÷257); floats
     with max ≤ 1.5 are 0..1 *linear* and get gamma-encoded to sRGB (so face
     detection sees JPEG-like tones for float TIFF exports), ≤ 255 stay as
@@ -364,7 +364,7 @@ def _resize_jpeg(img, long_edge: int, quality: int = 88) -> bytes:
     if scale < 1.0:
         img = cv2.resize(img, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, quality])
-    # #252: an explicit raise — the old `assert ok` vanishes under `python -O`
+    # an explicit raise — asserts vanish under `python -O`
     # and would fail later as an opaque AttributeError on `buf.tobytes()`
     if not ok:
         raise ValueError("cv2.imencode(.jpg) failed")
@@ -376,7 +376,7 @@ def _resize_jpeg(img, long_edge: int, quality: int = 88) -> bytes:
 class Detector:
     """insightface FaceAnalysis, loaded once.
 
-    **CPU by default**; MIGraphX only behind --gpu (#91): its compute
+    **CPU by default**; MIGraphX only behind --gpu: its compute
     hangs wedged the amdgpu and took the GNOME session down (2026-10-21),
     so the unsafe path must be requested explicitly."""
 
@@ -448,7 +448,7 @@ def load_known_corpus(con: sqlite3.Connection) -> list[PersonStub]:
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE f.link_status = 'confirmed' AND p.name NOT LIKE 'Unknown%'
-           AND f.state != 'discarded'   -- §4.58: garbage never teaches (#397)
+           AND f.state != 'discarded' -- §4.58: garbage never teaches
          ORDER BY f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}
@@ -464,14 +464,14 @@ def _vec(blob: bytes) -> np.ndarray:
 
 def load_unknown_corpus(con: sqlite3.Connection) -> list[PersonStub]:
     """Existing UnknownN vectors, keyed per (person, appearance group) (§4.12)
-    — new faces may match them."""
+    new faces may match them."""
     rows = con.execute("""
         SELECT f.person_id, p.name, e.vector, COALESCE(f.description, '')
           FROM faces f
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE p.name LIKE 'Unknown%' AND f.link_status != 'rejected'
-           AND f.state != 'discarded'   -- §4.58: explicit, not just implied by rejected (#397)
+           AND f.state != 'discarded' -- §4.58: explicit, not just implied by rejected
          ORDER BY f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}
@@ -482,7 +482,7 @@ def load_unknown_corpus(con: sqlite3.Connection) -> list[PersonStub]:
 
 
 def load_unknown_numbering_names(con: sqlite3.Connection) -> list[str]:
-    """Every person name that owns an `UnknownN` number (#45): all `Unknown%`
+    """Every person name that owns an `UnknownN` number: all `Unknown%`
     names — including faceless and rejected-only persons, which the *matching*
     corpus above deliberately excludes. Numbers must never be reused."""
     return [r[0] for r in con.execute("SELECT name FROM persons WHERE name LIKE 'Unknown%'")]
@@ -495,7 +495,7 @@ def associate(detections: list[Detection], corpus: list[PersonStub],
 
     Faces with no match above threshold are clustered among themselves
     (single-linkage greedy); each new cluster becomes a fresh UnknownN,
-    numbered over `existing_names` + every UnknownN seen this run (#45).
+    numbered over `existing_names` + every UnknownN seen this run.
     Returns (detection, person) pairs in input order.
     """
     assignments: dict[int, PersonStub] = {}
@@ -526,7 +526,7 @@ def associate(detections: list[Detection], corpus: list[PersonStub],
             clusters.append([i])
 
     # every existing UnknownN owns its number — faceless/rejected-only included
-    # (#45); clusters created earlier in this run rejoin via `unknowns`
+    #; clusters created earlier in this run rejoin via `unknowns`
     next_n = _next_unknown_number_for([*existing_names, *(u.name for u in unknowns)])
     for cluster in clusters:
         person = PersonStub(0, f"Unknown{next_n}", False)
@@ -539,29 +539,29 @@ def associate(detections: list[Detection], corpus: list[PersonStub],
 
 
 # Only this exact form carries a number; any other `Unknown…` name is ignored by
-# numbering so it can neither skew the sequence nor abort a run (#46)
+# numbering so it can neither skew the sequence nor abort a run
 _UNKNOWN_NUM = re.compile(r"^Unknown(\d+)$")
 
 
 def _next_unknown_number_for(names: Iterable[str]) -> int:
     """Next free UnknownN over raw person names. The caller supplies *every*
-    existing `UnknownN` name (#45); non-numeric `Unknown…` names are skipped
-    instead of raising (#46)."""
+    existing `UnknownN` name; non-numeric `Unknown…` names are skipped
+    instead of raising."""
     nums = [int(m.group(1)) for n in names if (m := _UNKNOWN_NUM.match(n))]
     return max(nums, default=0) + 1
 
 
 # ---------------------------------------------------------------- storage
 
-# #335: the streamed BLAKE3 identity lives in dbutil (ONE copy); the
+# the streamed BLAKE3 identity lives in dbutil (ONE copy); the
 # alias keeps the module-level patch target for the tests.
 blake3_hex = dbutil.blake3_hex
 
 
 def ensure_person(con: sqlite3.Connection, stub: PersonStub, unknowns: list[PersonStub]) -> int:
     """Return the matched person's id, or insert a brand-new UnknownN for a
-    fresh cluster. #45: minting is collision-free, so a fresh cluster is NEVER
-    reused/linked by name — `persons.name` UNIQUE is the backstop. #165
+    fresh cluster. minting is collision-free, so a fresh cluster is NEVER
+    reused/linked by name — `persons.name` UNIQUE is the backstop.
     (gui-design §4.35): a fresh cluster is seeded with the status seat
     `New` — every person carries ≥1 group row from birth; filing it into a
     real group is the *user's* act (and replaces the seat)."""
@@ -579,7 +579,7 @@ def ensure_person(con: sqlite3.Connection, stub: PersonStub, unknowns: list[Pers
 def assign_seq(con: sqlite3.Connection, person_id: int, description: str = "") -> int:
     """Next seq for one (person, description) group — derived face name part
     (design 5, §4.12): MAX-based and scoped to the appearance group.
-    Keyed on description_key (schema v1.9, #220) so the composite
+    Keyed on description_key (schema) so the composite
     (person_id, description_key, seq) index serves the MAX."""
     row = con.execute(
         "SELECT COALESCE(MAX(seq), 0) FROM faces WHERE person_id = ? AND description_key = ?",
@@ -604,7 +604,7 @@ def store_faces(con: sqlite3.Connection, image_id: int, pairs, unknowns, import_
                 now: str) -> None:
     """Insert the face rows + embeddings for one image, then re-seat the
     touched persons (the provisional face half of the group invariant,
-    §4.35). Shared by the fresh-import path and the #277 re-import path."""
+    §4.35). Shared by the fresh-import path and the re-import path."""
     for det, stub in pairs:
         person_id = ensure_person(con, stub, unknowns)
         # §4.12: inherit the winning appearance group; seq & label follow it
@@ -618,21 +618,21 @@ def store_faces(con: sqlite3.Connection, image_id: int, pairs, unknowns, import_
                               description_key)
             VALUES (?,?,?,?,?,?,?, 'provisional', 'detected', 'insightface', ?,?,?,?,?,?, ?, ?)
         """, (image_id, *det.box, person_id, person_id, desc, name, seq, det.det_score,
-               det.crop_jpeg, import_id, now, desc or ""))  # description_key: v1.9 (#220)
+               det.crop_jpeg, import_id, now, desc or ""))  # description_key mirrors description
         con.execute("INSERT INTO face_embeddings(face_id, model, dim, vector, created_at) "
                     "VALUES (?,?,?,?,?)",
                     (cur.lastrowid, MODEL_TAG, det.embedding.size,
                      det.embedding.astype("<f4").tobytes(), now))
-    # #165 / gui-design §4.35: provisional faces landed on these persons —
+    # / gui-design §4.35: provisional faces landed on these persons —
     # a seated person (no user-given group) re-seats to `New`; a filed
     # person's rows are never touched (a reject-bin seat can't be
-    # in play: the `RejectedN` family is never an import target, #266).
-    # #335: the ONE re-seat implementation (dbutil — was a divergent
+    # in play: the `RejectedN` family is never an import target).
+    # the ONE re-seat implementation (dbutil — was a divergent
     # bulk UPDATE copy here)
     dbutil.reseat_persons(con, {ensure_person(con, stub, unknowns) for _, stub in pairs})
 
 
-# ---------------------------------------------------------------- re-import (#277, gui-design §4.47)
+# ---------------------------------------------------------------- re-import (gui-design §4.47)
 
 @dataclass
 class ExistingFace:
@@ -646,7 +646,7 @@ class ExistingFace:
 
 
 def load_existing_faces(con: sqlite3.Connection, image_id: int) -> list[ExistingFace]:
-    """The image's existing face crops, in stable order (#277)."""
+    """The image's existing face crops, in stable order."""
     rows = con.execute(
         "SELECT id, x, y, w, h, person_id, link_status, state, description_key"
         "  FROM faces WHERE image_id = ? ORDER BY id", (image_id,)).fetchall()
@@ -656,7 +656,7 @@ def load_existing_faces(con: sqlite3.Connection, image_id: int) -> list[Existing
 
 def iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
     """IoU = |A∩B|/|A∪B| of two (x, y, w, h) boxes — the §9.3 matching
-    rule, re-used for the #277 crop match."""
+    rule, re-used for the crop match."""
     ax1, ay1, ax2, ay2 = a[0], a[1], a[0] + a[2], a[1] + a[3]
     bx1, by1, bx2, by2 = b[0], b[1], b[0] + b[2], b[1] + b[3]
     inter = (max(0, min(ax2, bx2) - max(ax1, bx1))
@@ -670,7 +670,7 @@ def match_detections(detections: list[Detection],
                      existing: list[tuple[int, int, int, int]],
                      min_overlap: float) -> list[int | None]:
     """1:1 greedy best-IoU assignment of new detections to the image's
-    existing face crops (#277): every (detection, crop) pair with
+    existing face crops: every (detection, crop) pair with
     IoU ≥ min_overlap is considered best-first (ties: lower detection,
     then lower crop) and each side is used once. Returns, per detection,
     the index into *existing* or None."""
@@ -699,8 +699,7 @@ def repair_stale_primaries(con: sqlite3.Connection, person_ids: set[int]) -> Non
     primary with the machine rule (the same statement
     assign_missing_primaries uses; no eligible face → NULL) and clear
     the pinned flag — the user's pick moved with the face (§4.47).
-    #283 (N5): one statement for the whole person set (the old loop ran
-    the UPDATE per pid)."""
+    One statement for the whole person set."""
     if not person_ids or None in person_ids:
         return
     pids = [p for p in person_ids if p is not None]
@@ -724,7 +723,7 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
                    corpus: list[PersonStub], unknowns: list[PersonStub], threshold: float,
                    numbering_names: list[str], min_overlap: float,
                    import_id: int, now: str, dry_run: bool) -> dict[str, int]:
-    """#277 / gui-design §4.47: rework ONE existing image.
+    """ / gui-design §4.47: rework ONE existing image.
 
     The detections are IoU-matched 1:1 against the image's existing face
     crops. Unmatched detections take the fresh-detection path (new face
@@ -750,7 +749,7 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
     # 1. matched provisional/rejected faces → re-match on the stored embedding
     det_to_face = {di: ei for di, ei in enumerate(matches) if ei is not None}
     matched_faces: set[int] = set(det_to_face.values())
-    # #283 (N5): the embeddings preload in ONE batched query (the old
+    # (N5): the embeddings preload in ONE batched query (the old
     # loop ran one SELECT per re-link candidate); the kept semantics
     # stay per-face in the loop below (confirmed/discarded consume their
     # re-detection, a missing vector leaves the face as-is)
@@ -830,7 +829,7 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
 def plan_image(path: Path, detector: Detector | None) -> ImportPlan:
     """Build the import plan for one file. State: 'scanned' when faces were
     found, 'no-face' otherwise (kept by bulk imports until a face exists,
-    req §3.3 / issue #1)."""
+    req §3.3 / issue)."""
     img = _decode(path)
     hash_ = blake3_hex(path)
     orientation = "landscape" if img.shape[1] >= img.shape[0] else "portrait"
@@ -851,7 +850,7 @@ def assign_missing_primaries(con: sqlite3.Connection) -> None:
     """Set the machine-initial primary face for every person lacking one
     (req §3.2.2: the highest-confidence non-discarded, non-rejected face;
     user picks are pinned and never overwritten). Idempotent — also
-    backfills persons imported before this pass existed (issue #10)."""
+    backfills persons imported before this pass existed (issue)."""
     con.execute("""
         UPDATE persons SET primary_face_id = (
             SELECT f.id FROM faces f
@@ -866,7 +865,7 @@ def assign_missing_primaries(con: sqlite3.Connection) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Flag contract of one run (#90/#91) — extracted from main() so the
+    """Flag contract of one run — extracted from main() so the
     defaults and refusals are unit-testable without a database or a model."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("roll_dir", type=Path, nargs="?",
@@ -895,7 +894,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    """Combinations refused before anything runs (#90)."""
+    """Combinations refused before anything runs."""
     if args.create_db and args.dry_run:
         ap.error("--create-db cannot be combined with --dry-run (creation is a write)")
     if args.roll_dir is None and not args.create_db:
@@ -905,7 +904,7 @@ def validate_args(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None
 
 
 def roll_dir_problem(roll_dir: Path) -> str | None:
-    """The up-front roll-dir gate (#340): a nonexistent directory gets its
+    """The up-front roll-dir gate: a nonexistent directory gets its
     own message instead of folding into the misleading post-scan 'no image
     files found' summary. None = fine to scan."""
     if not roll_dir.is_dir():
@@ -920,7 +919,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ui = cli_console.Console(quiet=args.quiet)
 
-    env = dbutil.resolve_env(PROJECT_ROOT)   # #302: .env wins, else the user whotrc
+    env = dbutil.resolve_env(PROJECT_ROOT)   # .env wins, else the user whotrc
     db_path = PROJECT_ROOT / env.get("FACES_DB", "data/faces.db")
 
     if args.dry_run:
@@ -938,7 +937,7 @@ def main(argv: list[str] | None = None) -> int:
                f"database  : {db_path}")
 
     # --- database first: never create one implicitly, never misreport a
-    # missing file as a schema mismatch (#90)
+    # missing file as a schema mismatch
     if args.create_db and not create_database(db_path, ui):
         return 1
     if args.roll_dir is None:                # --create-db alone: done here
@@ -951,7 +950,7 @@ def main(argv: list[str] | None = None) -> int:
 
     inject_insightface_venv(env)            # must precede Detector creation
 
-    # non-recursive by default; --recursive walks subdirectories (design §3.1, #48)
+    # non-recursive by default; --recursive walks subdirectories (design §3.1)
     problem = roll_dir_problem(args.roll_dir)
     if problem:
         ui.error(problem)
@@ -977,19 +976,19 @@ def main(argv: list[str] | None = None) -> int:
     ui.start_beat("loading match corpus")
     unknowns = load_unknown_corpus(con)   # existing UnknownN are matchable (design 3.2)
     corpus = load_known_corpus(con)
-    # every UnknownN name owns its number, incl. faceless/rejected-only (#45)
+    # every UnknownN name owns its number, incl. faceless/rejected-only
     numbering_names = load_unknown_numbering_names(con)
     ui.stop_beat()
     ui.status(f"corpus ready: {len(corpus)} known group(s), {len(unknowns)} unknown group(s)")
 
-    # #40: UTC, same convention as persons (datetime('now')) — one clock,
+    # UTC, same convention as persons (datetime('now')) — one clock,
     # one format, for the whole import
     import_id, now = None, time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
     if not args.dry_run:
         cur = con.execute("INSERT INTO imports(path, started_at) VALUES (?, ?)",
                           (str(args.roll_dir), now))
         import_id = cur.lastrowid
-        con.commit()               # record the run up-front, even if it adds nothing (#47)
+        con.commit()               # record the run up-front, even if it adds nothing
         ui.status(f"import run #{import_id} started at {now} UTC")
 
     failures: list[tuple[Path, str]] = []
@@ -1011,12 +1010,12 @@ def main(argv: list[str] | None = None) -> int:
                     if not args.dry_run:      # dry-run must not write
                         con.execute("INSERT OR IGNORE INTO image_paths(image_id, path) VALUES (?, ?)",
                                     (existing[0], str(path)))
-                        # rescan touches the image: keep last_import_id truthful (#18)
+                        # rescan touches the image: keep last_import_id truthful
                         con.execute("UPDATE images SET last_import_id = ? WHERE id = ?",
                                     (import_id, existing[0]))
                         con.commit()
                     continue
-                # #277 / gui-design §4.47: rework this existing image
+                # / gui-design §4.47: rework this existing image
                 ui.status("  in database — reworking (--reimport)")
                 plan = plan_image(path, detector)
                 c = reimport_image(con, existing[0], plan.detections, corpus, unknowns,
@@ -1025,7 +1024,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not args.dry_run:      # dry-run must not write
                     con.execute("INSERT OR IGNORE INTO image_paths(image_id, path) VALUES (?, ?)",
                                 (existing[0], str(path)))
-                    # rescan touches the image: keep last_import_id truthful (#18)
+                    # rescan touches the image: keep last_import_id truthful
                     con.execute("UPDATE images SET last_import_id = ? WHERE id = ?",
                                 (import_id, existing[0]))
                     con.commit()
@@ -1039,11 +1038,11 @@ def main(argv: list[str] | None = None) -> int:
             if not plan.detections and not args.all:
                 n_noface += 1
                 ui.status("  no faces")        # verdict only — path is on
-                continue                       # the [i/N] line (#94)
+                continue                       # the [i/N] line
             pairs = associate(plan.detections, corpus, unknowns, args.threshold, numbering_names)
             if not args.dry_run:
                 store_image(con, plan, pairs, unknowns, import_id, now)
-                # per-image transaction (#47): commit each image as soon as it is
+                # per-image transaction: commit each image as soon as it is
                 # stored — a later failure or kill keeps the imported prefix
                 con.commit()
             n_new += 1
@@ -1054,18 +1053,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ui.status("  imported: no faces (state no-face, bulk)")
         except Exception as exc:
-            # isolate the failure to THIS file (#47): discard its partial rows
+            # isolate the failure to THIS file: discard its partial rows
             # and any person stubs it created, then continue with the batch
             if not args.dry_run:
                 con.rollback()
             del unknowns[n_stub:]
             failures.append((path, str(exc)))
             ui.error(f"  FAILED: {exc}")      # path only on the [i/N] line
-            # and in the closing failure list (#94)
+            # and in the closing failure list
     ui.stop_beat()
 
     if not args.dry_run:
-        assign_missing_primaries(con)   # machine-initial primaries (req 3.2.2, issue #10)
+        assign_missing_primaries(con)   # machine-initial primaries (req 3.2.2, issue)
         con.commit()
     con.close()
     ui.summary("-" * 64,

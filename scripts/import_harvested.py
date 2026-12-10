@@ -4,24 +4,24 @@
 
 """import_harvested.py — attach harvested persons to existing faces (design §9).
 
-Merges one harvest staging DB (§8, schema v1.2) into a **vacuumed copy** of
-faces.db.  Recovery of legacy work, not an import: it never creates images
-or faces, never adds detections.  Invariants:
+Merges one harvest staging DB (§8, schema) into a **vacuumed copy** of
+faces.db. Recovery of legacy work, not an import: it never creates images
+or faces, never adds detections. Invariants:
 
-  J1  the original faces.db is never written — the target is a fresh
+  J1 the original faces.db is never written — the target is a fresh
       VACUUM INTO copy (data/faces-YYYYmmdd-HHMMSS.db); report files are
-      written next to the copy.  The user opens the app against the copy
+      written next to the copy. The user opens the app against the copy
       (e.g. via a symlink) and decides whether to promote it.
-  J2  image identity is the BLAKE3 hash, exactly: a harvested face
+  J2 image identity is the BLAKE3 hash, exactly: a harvested face
       participates only when staging images.content_hash EQUALS
-      faces.db images.content_hash.  No path/size fallbacks.
-  J3  only faces with geometry (the staging schema is v1.2; other
+      faces.db images.content_hash. No path/size fallbacks.
+  J3 only faces with geometry (the staging schema is v1.2; other
       versions are refused).
-  J4  only faces that are link_status='provisional' AND state != 'discarded'
+  J4 only faces that are link_status='provisional' AND state != 'discarded'
       receive a person — unless --overwrite, which makes every face
-      eligible (the user's prior link is assumed invalid).  No user entity
+      eligible (the user's prior link is assumed invalid). No user entity
       is ever deleted.
-  J5  a face the script assigns gets link_status='provisional': the
+  J5 a face the script assigns gets link_status='provisional': the
       harvested link is a suggestion the user confirms in the GUI.
 
 Matching (§9.3): harvested rectangles are converted into the canonical
@@ -50,12 +50,12 @@ from pathlib import Path
 
 import cli_console  # shared header/status/quiet console (scripts-design §10)
 import dbutil       # shared .env / read-only / coverage / seat helpers
-import pathmap      # legacy path-map file (scripts-design §8.6, #85)
+import pathmap      # legacy path-map file (scripts-design §8.6)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 STAGING_SCHEMA_VERSION = "1.2"     # §8.2, exact-match (J3)
 FACES_SCHEMA_VERSION = "2.0"       # database/schema.sql, exact-match
-# #165/§4.35: system status seats — not user filings, never matched as
+# §4.35: system status seats — not user filings, never matched as
 # group identity on either side of the §9.4 group-set equality
 STATUS_SEATS = {"new", "accepted", "rejected"}
 GROUP_ROOTS = {"people", "person"}  # stripped from harvested paths (§9.4)
@@ -72,7 +72,7 @@ def log(msg: str) -> None:
 
 
 def now() -> str:
-    """UTC, same convention as import_roll.py (design #40)."""
+    """UTC, same convention as import_roll.py."""
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
 
 
@@ -98,20 +98,20 @@ def convert_box(x: float, y: float, w: float, h: float, unit: str,
 
     Normalised fractions are multiplied by the db's decode dims — what
     import_roll stored: the *displayed* image, EXIF orientation applied
-    by the decoder, gui-design §4.29.  A normalised box is a fraction of
+    by the decoder, gui-design §4.29. A normalised box is a fraction of
     the photo (scale-invariant), so the decode dims are always the right
     scale; the source-stated stDim is kept in staging (H4) but does not
     scale — it mis-scales same-photo exports with differently-sized
-    files (v5.1, #115).  Pixel boxes are already in the displayed space.
+    files. Pixel boxes are already in the displayed space.
     A recorded inversion maps the box via the inverse flip.
 
-    #118 (v5.2): `rotation` is the source file's EXIF display rotation
-    (CW) as harvested.  Legacy tools record boxes in RAW (file) space —
+     `rotation` is the source file's EXIF display rotation
+    (CW) as harvested. Legacy tools record boxes in RAW (file) space —
     pixel boxes in RAW pixels, normalised ones as fractions of the RAW
     dims — while the db's decode dims are the DISPLAYED dims, which for a
-    90/270° rotation are the RAW dims swapped.  So the box is scaled by
+    90/270° rotation are the RAW dims swapped. So the box is scaled by
     the RAW dims and then mapped raw->display (the same math the GUI
-    applies, src/rotation.ts, #122) BEFORE the inversion, which is
+    applies, src/rotation.ts) BEFORE the inversion, which is
     expressed in display space.
     """
     if unit not in ("normalized", "pixels"):
@@ -142,7 +142,7 @@ def strip_group_root(path: str, person: str | None = None) -> str | None:
 
     'People|Family|X' -> 'Family|X'. None when nothing remains.
 
-    v2.1 (#80): staging paths are keyword/tag paths whose LAST segment
+    staging paths are keyword/tag paths whose LAST segment
     is the person's own name by construction (§8); faces.db group
     paths name the groups ABOVE the person, never the person itself
     (gui-design §3/§4.1). With the person's name given, a trailing
@@ -154,7 +154,7 @@ def strip_group_root(path: str, person: str | None = None) -> str | None:
     parts = [p for p in path.split("|") if p != ""]
     if parts and parts[0].casefold() in GROUP_ROOTS:
         parts = parts[1:]
-    # v4.0 (#87): the name-leaf drop is case-insensitive too — the whole
+    # the name-leaf drop is case-insensitive too — the whole
     # person/group identity compares casefold, so 'JOHN SMITH' in a
     # path is the leaf of person 'john smith'
     if person is not None and parts and parts[-1].casefold() == person.casefold():
@@ -174,7 +174,7 @@ def next_free_name(taken: set[str], name: str) -> str:
 
 def next_free_name_ci(taken_cf: set[str], name: str) -> str:
     """Like next_free_name, but *taken_cf* holds casefolded names and the
-    comparison is case-insensitive (§9.4 v4.0, #87): 'John Smith' and
+    comparison is case-insensitive (§9.4): 'John Smith' and
     'john smith' collide, and 'john smith 2' shadows 'W. 2'."""
     if name.casefold() not in taken_cf:
         return name
@@ -250,7 +250,7 @@ def load_staging(con: sqlite3.Connection):
 
 
 def _img_where(img_row: dict | None) -> str:
-    """Full, actionable location of a staging image (#85): the stated path
+    """Full, actionable location of a staging image: the stated path
     when the source gave one, else name + size + source reference."""
     if not img_row:
         return "<image row missing>"
@@ -264,7 +264,7 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
                   ui: cli_console.Console | None = None,
                   rep: "Report | None" = None,
                   excludes: list[str] | None = None) -> dict[int, str]:
-    """Re-hash staging images whose file is reachable now (§8.6, #85).
+    """Re-hash staging images whose file is reachable now (§8.6).
 
     Two rescue classes, both lookup aids — identity stays the BLAKE3 hash
     (J2/H3), ambiguity is skipped, never guessed:
@@ -307,7 +307,7 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
             ui.status(f"  rescued {where} -> {digest[:12]}…")
 
     # 1) stated paths (original, then through the path map); excluded
-    #    prefixes (#86) are never rescued
+    # prefixes are never rescued
     n_walk = 0
     for iid, path, name, size in rows:
         if path is None:
@@ -324,7 +324,7 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
                 break
 
     # 2) pathless: (name, size) index over the path map's local roots,
-    #    unique match only — exactly the harvester's name-size rule (§8.3)
+    # unique match only — exactly the harvester's name-size rule (§8.3)
     if n_walk and rules:
         idx: dict[tuple[str, int], list[str]] = {}
         for root in pathmap.local_roots(rules):
@@ -340,7 +340,7 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
                     idx.setdefault((fn.casefold(), sz), []).append(fp)
         for iid, path, name, size in rows:
             if path is not None or iid in rescued or not name or size is None:
-                continue   # pathless: nothing to exclude against (#86)
+                continue   # pathless: nothing to exclude against
             cands = idx.get((name.casefold(), size), [])
             if len(cands) == 1:
                 digest = _hash(cands[0])
@@ -357,10 +357,10 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
 
     Nothing here writes: the plan is executed against the target copy (or
     discarded by --dry-run), which keeps dry runs byte-for-byte honest.
-    The #118 EXIF rotations are likewise only recorded in the plan —
-    `execute_plan` lands them on the db images (#244).
+    The EXIF rotations are likewise only recorded in the plan —
+    `execute_plan` lands them on the db images.
 
-    `rescues` (§8.6, #85) overlays hashes recovered by `rescue_hashes`
+    `rescues` (§8.6) overlays hashes recovered by `rescue_hashes`
     onto the pathless/unhashed staging images before matching.
     """
     images, sfaces, spersons, sgroups = load_staging(stcon)
@@ -378,15 +378,15 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
     db_face_by_id = {f["id"]: f for fl in faces_by_image.values() for f in fl}
     sf_by_id = {sf["id"]: sf for sf in sfaces}
 
-    # ---- claims: every above-threshold rect against every db face (§9.3 v4.0)
-    # IoU is face identity, never a ranking criterion (#87): no greedy
+    # ---- claims: every above-threshold rect against every db face (§9.3)
+    # IoU is face identity, never a ranking criterion: no greedy
     # pass, no winner-picking. hash-missing / image-not-in-db are reported
-    # ONCE PER IMAGE with the full stated path (#85).
+    # ONCE PER IMAGE with the full stated path.
     claims: dict[int, list[tuple[int, float]]] = {}   # dbfid -> [(sfid, iou)]
     reported_missing: set[int] = set()
     reported_absent: set[int] = set()
-    rotations_landed: set[int] = set()                # #118: db image ids
-    rotations: list[tuple[int, int]] = []             # #244: landed at execution
+    rotations_landed: set[int] = set()                # db image ids
+    rotations: list[tuple[int, int]] = []             # landed at execution
     for sf in sfaces:
         rep.add("staging_faces")
         img_row = images.get(sf["image_id"])
@@ -408,7 +408,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
                     f"image-not-in-db: image {_img_where(img_row)} hash"
                     f" {ch[:12]}… not in faces.db (J2)")
             continue
-        # #118: the harvested EXIF display rotation maps the box from RAW
+        # the harvested EXIF display rotation maps the box from RAW
         # space into the db's displayed (decode) space; it is also landed
         # on the matched image (first write wins — a user-set GUI
         # rotation is never overridden)
@@ -436,13 +436,13 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
         for score, dbfid in hits:
             claims.setdefault(dbfid, []).append((sf["id"], score))
 
-    # ---- person resolution (§9.4, v4.0 #87): case-insensitive, whot wins,
+    # ---- person resolution (§9.4,): case-insensitive, whot wins,
     # else first source (lowest staging persons.id = harvest load order)
     person_name_by_id = {r["id"]: r["name"]
                          for r in dbcon.execute("SELECT id, name FROM persons")}
     existing_name_of: dict[int, str] = {}
     existing_by_cf: dict[str, list[int]] = {}        # casefolded name -> ids
-    imported_by_cf_base: dict[str, list[int]] = {}   # casefolded base -> ids (#82)
+    imported_by_cf_base: dict[str, list[int]] = {}   # casefolded base -> ids
     for r in dbcon.execute("SELECT id, name, state FROM persons ORDER BY id"):
         existing_name_of[r["id"]] = r["name"]
         existing_by_cf.setdefault(r["name"].casefold(), []).append(r["id"])
@@ -453,14 +453,14 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
                     .append(r["id"])
     existing_groups_cf: dict[int, set[str]] = {}
     for r in dbcon.execute("SELECT person_id, path FROM person_groups"):
-        # #165/§4.35: a status seat is system state, not a filing — a
+        # §4.35: a status seat is system state, not a filing — a
         # seated person matches an unfiled staging person like an
         # ungrouped one (group-set equality, §9.4 step 1)
         if r["path"].casefold() in STATUS_SEATS:
             continue
         existing_groups_cf.setdefault(r["person_id"], set()) \
             .add(r["path"].casefold())
-    # #128: per-person face row counts — a same-named person with ZERO
+    # per-person face row counts — a same-named person with ZERO
     # faces is a shell, reusable by name (see step 1.5 below); discarded
     # faces still count as faces (they are recoverable)
     face_counts: dict[int, int] = {}
@@ -470,9 +470,9 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
         face_counts[r["person_id"]] = r["n"]
 
     def translated_groups(spid: int) -> set[str]:
-        """§9.4 v2.1 translation: root stripped, name-leaf dropped.
+        """§9.4 translation: root stripped, name-leaf dropped.
         Pure status-seat paths from legacy data translate to *unfiled*
-        (#165/§4.35 — the seat pass re-seats such persons itself)."""
+        (§4.35 — the seat pass re-seats such persons itself)."""
         name = spersons[spid]
         out: set[str] = set()
         for pth in sgroups.get(spid, ()):
@@ -486,10 +486,10 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
     target_of: dict[int, tuple] = {}      # spid -> ('reused', pid) | ('new', rep_spid)
     new_persons: dict[int, tuple] = {}    # rep spid -> (final name, groups, orig)
     reused: dict[int, int] = {}           # spid -> existing person id
-    shell_groups: dict[int, set[str]] = {}  # #128: pid -> groups to append
+    shell_groups: dict[int, set[str]] = {}  # pid -> groups to append
     new_by_identity: dict[tuple, int] = {}  # (cf name, cf groups) -> rep spid
     taken_cf = {n.casefold() for n in existing_name_of.values()}
-    taken_cf.add("rejected")   # #165: the system person's name is never mintable
+    taken_cf.add("rejected")   # the system person's name is never mintable
     for spid in claiming_spids:           # ascending id = first source wins
         name = spersons[spid]
         gs = translated_groups(spid)
@@ -501,9 +501,9 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
         if matching:
             exact = [cid for cid in matching if existing_name_of[cid] == name]
             hit = (exact or matching)[0]
-        # 1.5) #128: no name+group hit, but a same-named person exists
+        # 1.5) no name+group hit, but a same-named person exists
         # with NO faces — a shell (a faceless group import, or a person
-        # the GUI left empty).  The name is reusable: link the harvested
+        # the GUI left empty). The name is reusable: link the harvested
         # faces to it instead of minting an 'X N' generation; the
         # harvested groups are appended (step 1's group-equality match
         # already covers the shell whose groups agree)
@@ -515,7 +515,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
                          if existing_name_of[cid] == name]
                 hit = (exact or shells)[0]
                 shell_groups[hit] = shell_groups.get(hit, set()) | gs
-        # 2) this importer's own suffixed generation (#82, §9.8)
+        # 2) this importer's own suffixed generation (§9.8)
         if hit is None:
             for cid in imported_by_cf_base.get(n_cf, []):
                 if existing_groups_cf.get(cid, set()) == g_cf:
@@ -526,7 +526,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
             target_of[spid] = ("reused", hit)
             continue
         # 3) merge staging siblings with the same case-insensitive identity;
-        #    the first (lowest id = first source) defines the spelling
+        # the first (lowest id = first source) defines the spelling
         ident = (n_cf, frozenset(g_cf))
         rep_spid = new_by_identity.get(ident)
         if rep_spid is None:
@@ -538,7 +538,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
         else:
             target_of[spid] = ("new", rep_spid)
 
-    # ---- per-face decisions (§9.3 v4.0): agreement, not IoU, decides
+    # ---- per-face decisions (§9.3): agreement, not IoU, decides
     hash_by_img = {v["id"]: k for k, v in hash2img.items()}
 
     def claimant_desc(sfid: int, score: float) -> str:
@@ -573,7 +573,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
             continue
         tgts = {target_of[sf_by_id[sfid]["person_id"]] for sfid, _ in cl}
         if len(tgts) > 1:
-            # a face belongs to one person (#87 rule 3): log, touch nothing
+            # a face belongs to one person (rule 3): log, touch nothing
             rep.add("contested")
             cur = person_name_by_id.get(dbf["person_id"]) or "nobody"
             rep.details.append(
@@ -585,7 +585,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
                 contested_clusters.add(dbf["person_id"])
             continue
         tgt = next(iter(tgts))
-        # §9.8 (#82): a face already on its resolved target is a no-op
+        # §9.8: a face already on its resolved target is a no-op
         if tgt[0] == "reused" and dbf["person_id"] == tgt[1]:
             rep.add("already-there")
             continue
@@ -598,7 +598,7 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
             f"linked: db face {dbfid} <- '{winner}' ({len(cl)} claim(s): "
             + "; ".join(descs) + ")")
 
-    # ---- cluster co-move (§9.5 v4.0): post-pass over the decisions
+    # ---- cluster co-move (§9.5): post-pass over the decisions
     by_current: dict[object, list[dict]] = {}
     for mv in moves:
         by_current.setdefault(mv["current"], []).append(mv)
@@ -638,7 +638,7 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
     now_ts = now()
     person_id_of: dict[tuple, int] = {}
 
-    # #118 / #244: the EXIF display rotations recorded during planning land
+    # the EXIF display rotations recorded during planning land
     # on the matched db images here — first write wins (`WHERE rotation=0`),
     # so a user-set GUI rotation is never overridden. Planning itself stayed
     # write-free, so a --dry-run never touches a db.
@@ -680,10 +680,10 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
         desc = row[0] or ""
         seq = dbcon.execute(
             "SELECT COALESCE(MAX(seq),0) FROM faces WHERE person_id=?"
-            " AND description_key=?",   # v1.9 composite index key (#220)
+            " AND description_key=?",   # composite index key
             (pid, desc)).fetchone()[0] + 1
         name = f"{person_name}-{desc}-{seq}" if desc else f"{person_name}-{seq}"
-        # v2.0 (#395): record the first import-time link as the Revert
+        # record the first import-time link as the Revert
         # target; never overwrite an existing provisional (single-level).
         dbcon.execute(
             "UPDATE faces SET person_id=?, seq=?, name=?,"
@@ -692,7 +692,7 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
             " WHERE id=?",
             (pid, seq, name, pid, face_id))
 
-    # #128: faceless shells were linked by name — append the harvested
+    # faceless shells were linked by name — append the harvested
     # groups so the shell lands under them (additive; its own groups stay)
     for pid, gs in sorted(plan.get("shell_groups", {}).items()):
         for g in sorted(gs):
@@ -704,7 +704,7 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
 
     moved_ids: list[int] = []
     moved_to: dict[int, int] = {}
-    claim_origins: set[int] = set()      # #165/§4.35: origins lose faces → re-seat
+    claim_origins: set[int] = set()      # §4.35: origins lose faces → re-seat
     for mv in plan["moves"]:
         kind, key = mv["person"]
         pid = resolve_person(kind, key)
@@ -743,9 +743,9 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
             rep.add("refcrops_cleared",
                     cur.rowcount if cur.rowcount > 0 else 0)
 
-    # importer-shell sweep (§9.8 v3.0, #82): persons THIS script created
+    # importer-shell sweep (§9.8): persons THIS script created
     # (state='imported') that ended up with zero faces — emptied by a
-    # later re-run, or left behind by an interrupted one.  User persons
+    # later re-run, or left behind by an interrupted one. User persons
     # (state='created') are never touched.
     cur = dbcon.execute(
         "DELETE FROM persons WHERE state='imported' AND NOT EXISTS ("
@@ -753,7 +753,7 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
     if cur.rowcount:
         rep.add("importer_shells_deleted", cur.rowcount)
 
-    # #165 / #266 / gui-design §4.35: the group invariant + seat derivation
+    # / gui-design §4.35: the group invariant + seat derivation
     # for every person this run touched — a groupless person gets its
     # seat, a seated person's seat re-derives from the faces it has left;
     # a real group (or a reject-bin person's `Rejected` seat) is never
@@ -762,13 +762,13 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
     # away — their seat must re-derive, §4.35: New → Accepted etc.)
     touched = (set(person_id_of.values()) | set(plan.get("shell_groups", {}))
                | claim_origins)
-    # #251: the per-person seat derivation now lives in dbutil (ONE copy,
+    # the per-person seat derivation now lives in dbutil (ONE copy,
     # shared with annotation_snapshot) — must_exist skips a person the
     # shell sweep above deleted
     for pid in sorted(touched):
         dbutil.reseat_person(dbcon, pid, must_exist=True)
 
-    # primary backfill (§9.5 v2.1, #80): the §4.5 machine rule — the same
+    # primary backfill (§9.5): the §4.5 machine rule — the same
     # statement as import_roll.assign_missing_primaries (duplicated,
     # stdlib-only, like annotation_snapshot); fills every empty slot so
     # the copy opens with usable person icons. User picks elsewhere are
@@ -821,7 +821,7 @@ def main(argv=None) -> int:
         ui.error("error: --min-overlap must be in (0, 1]")
         return 1
 
-    env = dbutil.resolve_env(PROJECT_ROOT)   # #302: .env wins, else the user whotrc
+    env = dbutil.resolve_env(PROJECT_ROOT)   # .env wins, else the user whotrc
 
     faces_db = Path(args.faces_db).expanduser() if args.faces_db \
         else PROJECT_ROOT / env.get("FACES_DB", "data/faces.db")
@@ -835,7 +835,7 @@ def main(argv=None) -> int:
               f"min overlap : {args.min_overlap}",
               f"overwrite   : {'yes' if args.overwrite else 'no'}")
 
-    # path map (#85, §8.6): --path-map files + PATH_MAP in .env; a broken
+    # path map (§8.6): --path-map files + PATH_MAP in .env; a broken
     # file is an error, never silently ignored
     path_map: list = []
     path_excludes: list[str] = []
@@ -903,7 +903,7 @@ def main(argv=None) -> int:
     finally:
         stcon.close()
 
-    # coverage warning (#83, §8.6): >20% unusable staging faces scream —
+    # coverage warning (§8.6): >20% unusable staging faces scream —
     # stderr, never -q-suppressed; percentages always in the summary
     staging_total = rep.counters.get("staging_faces", 0)
     unusable = (rep.counters.get("hash-missing", 0) +

@@ -9,18 +9,18 @@ archive — a *lookup aid only*: identity stays the BLAKE3 hash (J2/H3);
 an ambiguous or still-unmapped path is counted and logged, never
 guessed (H4).
 
-File format (#85 — a text file, one mapping per line):
+File format (— a text file, one mapping per line):
 
     # comment lines and blank lines are ignored
-    D:/images/PicFiles  =  /run/media/.../LIVE/PICTURES/PicFiles
-    \\NAS\\photos        =  /mnt/nas/photos
-    !D:/LIVE/PICTURES/PicFiles/SourcePictures      <- deliberately ignored (#86)
+    D:/images/PicFiles = /run/media/.../LIVE/PICTURES/PicFiles
+    \\NAS\\photos = /mnt/nas/photos
+    !D:/LIVE/PICTURES/PicFiles/SourcePictures <- deliberately ignored
 
 - `=` separates OLD from NEW (whitespace around both sides trimmed);
 - longest-prefix-first, case-insensitive match;
 - forward and back slashes are normalised to `/` before matching;
 - plain prefix rewrite — no globbing (predictable, auditable);
-- a leading `!` marks a prefix as **excluded** (#86, §8.6): rows under
+- a leading `!` marks a prefix as **excluded** (§8.6): rows under
   it are counted `excluded`, never warned about, never rescued.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ def _slashes(p: str) -> str:
 def parse_path_map(text: str) -> tuple[list[Rule], list[str]]:
     """Text -> (rewrite rules longest OLD prefix first, excluded prefixes).
 
-    Excludes (#86, §8.6 v4.1) are `'!' + PREFIX` lines: catalog prefixes
+    Excludes (§8.6) are `'!' + PREFIX` lines: catalog prefixes
     deliberately ignored by this run — same prefix rules as rewrites.
     """
     rules: list[Rule] = []
@@ -72,7 +72,7 @@ def load_path_map(path: Path) -> tuple[list[Rule], list[str]]:
 
 
 def is_excluded(path: str, excludes: list[str]) -> bool:
-    """True when *path* falls under one of the excluded prefixes (#86)."""
+    """True when *path* falls under one of the excluded prefixes."""
     if not excludes:
         return False
     folded = _slashes(path).casefold()
@@ -88,7 +88,7 @@ def apply_path_map(path: str, rules: list[Rule]) -> str | None:
     """Rewrite *path* through the rules; None when no prefix matches.
 
     Case/separator-insensitive on the prefix; the remainder is appended
-    to the NEW side verbatim.  (Case-folding is length-preserving for
+    to the NEW side verbatim. (Case-folding is length-preserving for
     the ASCII drive-letter/NAS paths this exists for; exotic Unicode
     prefixes are out of scope — the result is then simply not rewritten.)
     """

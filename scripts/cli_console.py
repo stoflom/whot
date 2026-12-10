@@ -6,11 +6,11 @@
 
 One contract, four scripts:
 
-  * ``header()``  — printed first, immediately after argument parsing and
+  * ``header()`` — printed first, immediately after argument parsing and
     cheap input resolution, *before* anything that can take a moment
-    (model load, archive walk, VACUUM, DB scan).  Always printed, even
+    (model load, archive walk, VACUUM, DB scan). Always printed, even
     under ``-q``.
-  * ``status()``  — phase/progress lines while working; suppressed by
+  * ``status()`` — phase/progress lines while working; suppressed by
     ``-q``.
   * ``start_beat()``/``stop_beat()`` — a daemon heartbeat that prints
     ``… <phase> — <N>s`` at most every ``BEAT_INTERVAL`` seconds *and*
@@ -19,7 +19,7 @@ One contract, four scripts:
     Suppressed by ``-q``; always stopped before the summary.
   * ``summary()`` — the final result block; always printed, whatever the
     exit code.
-  * ``error()``   — diagnostics on **stderr**; never suppressed by
+  * ``error()`` — diagnostics on **stderr**; never suppressed by
     ``-q``.
 
 ``-q`` / ``--quiet`` therefore yields exactly: header + final summary
@@ -27,7 +27,7 @@ One contract, four scripts:
 status, and are never suppressed).
 
 The console output *stream* is resolved at write time, so tests can
-redirect stdout/stderr around ``main()``.  Scripts whose stdout is a
+redirect stdout/stderr around ``main()``. Scripts whose stdout is a
 data channel (annotation_snapshot: JSON on stdout) construct the console
 with ``use_stderr=True`` and route header/status/summary to stderr —
 one rule per script (§10.6).
@@ -90,7 +90,7 @@ class Console:
             print(title, file=self.out)
             for line in lines:
                 print(f"  {line}", file=self.out)
-            start = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())  # #40: UTC
+            start = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())  # UTC
             print(f"  started   : {start} UTC", file=self.out)
             print(BANNER, file=self.out, flush=True)
             self._last_output = self._now()

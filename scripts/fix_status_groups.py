@@ -2,23 +2,23 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-"""fix_status_groups.py — one-off #165 data fix: v1.6 → v1.7 in place.
+"""fix_status_groups.py — one-off data fix: v1.6 → v1.7 in place.
 
 Upgrades a long-lived v1.6 `faces.db` to the v1.7 status-group layout
 (gui-design §4.35) WITHOUT a re-import:
 
   * creates the system person `Rejected` (seat row `Rejected`) when any
     rejected face needs a home;
-  * moves EVERY rejected face — owned and the historical unowned
-    `remove_persons` leftovers — onto it, re-deriving seq/name per §4.7
+  * moves EVERY rejected face — owned and unowned
+    leftovers — onto it, re-deriving seq/name per §4.7
     (`Rejected[-description]-seq`);
-  * deletes the retired `Unknown` group rows and seats whoever that
+  * deletes the `Unknown` group rows and seats whoever that
     leaves groupless (any provisional face ⇒ `New`, else `Accepted`);
   * recomputes primaries/refcrops touched by the moves (stale primary
     pointers at moved faces are cleared first, then the machine rule
     backfills, §4.5/§4.6);
   * asserts the group invariant (≥ 1 group row per person, every
-    rejected face on `Rejected`, no retired rows left) BEFORE committing;
+    rejected face on `Rejected`, no `Unknown` rows left) BEFORE committing;
   * bumps `schema_version` 1.6 → 1.7 (the app/importer gate).
 
 A v1.6 database is refused by a v1.7 build until this has run; a database
@@ -26,10 +26,8 @@ already at 1.7 is a no-op (exit 0), anything else is refused. Runs are
 backup-first: a full copy is written next to the database before the
 first write, and the upgrade itself is one transaction. The upgraded
 file's stored `.schema` matches a fresh `database/schema.sql` build of
-the v1.7 era (#165 — only comments and the marker row differ from
-v1.6). From v1.7 the current schema is reached the ordinary way:
-scripts/annotation_snapshot.py export → recreate → restore (#210, schema
-v1.8 retired the in-place path).
+the v1.7 era (only comments and the marker row differ). From v1.7 the current schema is reached the ordinary way:
+scripts/annotation_snapshot.py export → recreate → restore.
 
 Usage:
   fix_status_groups.py [db] [-q]
@@ -37,7 +35,7 @@ Usage:
 Console (scripts-design §10): startup header, status updates and the
 final summary; -q/--quiet prints only header + summary.
 
-Exit codes: 0 ok (upgraded or already v1.7), 1 failure / incompatible
+Exit codes: 0 ok (upgraded or already), 1 failure / incompatible
 schema. stdlib only (reuses cli_console + annotation_snapshot helpers).
 """
 from __future__ import annotations
@@ -62,7 +60,7 @@ TO_VERSION = "1.7"
 # ---------------------------------------------------------------- helpers
 
 def gate(con: sqlite3.Connection, db: Path) -> str:
-    """'fix' (v1.6), 'done' (already v1.7); anything else exits."""
+    """'fix', 'done' (already); anything else exits."""
     try:
         row = con.execute("SELECT version FROM schema_version").fetchone()
     except sqlite3.Error:

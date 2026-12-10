@@ -4,28 +4,28 @@
 
 """harvest_legacy.py — capture face & person data from the archival sources.
 
-Design: docs/scripts-design.md §8 (v6.4).  Replaces the legacy duo under
-scripts/legacy/ with one self-contained script.  Invariants:
+Design: docs/scripts-design.md §8. Replaces the legacy duo under
+scripts/legacy/ with one self-contained script. Invariants:
 
-  H1  every source is read-only — external DBs open with SQLite ``mode=ro``
+  H1 every source is read-only — external DBs open with SQLite ``mode=ro``
       (``&immutable=1`` for the Lightroom catalog), sidecar files are opened
       for reading only; the archive mount is strictly read-only.
-  H2  data/faces.db is never touched — not read, not seeded from, not
-      written.  The only write target is a NEW staging database this script
+  H2 data/faces.db is never touched — not read, not seeded from, not
+      written. The only write target is a NEW staging database this script
       creates itself (O_EXCL; an existing --out file is an error) — unless
       --resume reopens the staging DB an earlier run created (§8.7), which
       never overwrites a recorded hash (they only move NULL → a value).
-  H3  no image content is imported — images are not decoded, thumbnailled
-      or copied.  What is captured is the fs path of the image *as the
-      source states it*, plus any dimensions the source states.  The ONE
+  H3 no image content is imported — images are not decoded, thumbnailled
+      or copied. What is captured is the fs path of the image *as the
+      source states it*, plus any dimensions the source states. The ONE
       read of image bytes is hashing: when an image is *certainly*
       resolved (the sidecar's own sibling, an existing mapped catalog
       path, a digiKam reconstructed path, a unique (name,size) match) its
       BLAKE3 hash is stored in images.content_hash — the same identity
-      faces.db keys on, so the importer can match by content.  An
-      ambiguous resolution gets no hash, never a guessed one.  The tree
+      faces.db keys on, so the importer can match by content. An
+      ambiguous resolution gets no hash, never a guessed one. The tree
       walk that feeds digiKam's size-based resolution stats files only.
-  H4  capture, not judgement — rows are stored as the source said, with
+  H4 capture, not judgement — rows are stored as the source said, with
       provenance: canonical source name, the source's own reference where it
       has one, the source's own user confirmation (Lightroom userPick) as a
       flag, and the harvest run + time on every captured row.
@@ -37,12 +37,12 @@ Sources (see --list-sources):
   sidecars-mwgrs / sidecars-catsets
       darktable-style <image.ext>.xmp sidecars: MWG-RS face regions and
       People|... hierarchical tags.
-  lightroom-catalog      .lrcat person keyword tree + face regions.
-  lightroom-sidecars     Lightroom's own <stem>.xmp (RAW-master) sidecars.
-  digikam-core           digiKam tag paths -> person group info.
-  digikam-faces          digiKam ImageTagProperties tagRegion rectangles.
-  digikam-recognition    recognition DB identity names + UUIDs.
-Since schema v1.1 only faces WITH geometry are harvested (design §9):
+  lightroom-catalog .lrcat person keyword tree + face regions.
+  lightroom-sidecars Lightroom's own <stem>.xmp (RAW-master) sidecars.
+  digikam-core digiKam tag paths -> person group info.
+  digikam-faces digiKam ImageTagProperties tagRegion rectangles.
+  digikam-recognition recognition DB identity names + UUIDs.
+Only faces WITH geometry are harvested (design §9):
 rectangle-less presence (MPRI display names, tag->image hits) is gone.
 
 Usage:
@@ -50,10 +50,10 @@ Usage:
       --images '/run/media/.../PicFiles' \\
       --lightroom-catalog /run/media/.../Pictures-v13-3.lrcat \\
       --lr-root 'D:/LIVE/=/run/media/.../LIVE'
-  scripts/harvest_legacy.py --out /tmp/harvest.db --resume  # rerun: reuse
+  scripts/harvest_legacy.py --out /tmp/harvest.db --resume # rerun: reuse
                                                     # the recorded hashes (§8.7)
   scripts/harvest_legacy.py --list-sources
-  scripts/harvest_legacy.py --dry-run            # parse+count, nothing written
+  scripts/harvest_legacy.py --dry-run # parse+count, nothing written
 
 All commands accept -q/--quiet: only the startup header and the final
 summary are printed (scripts-design §10); errors always go to stderr.
@@ -71,13 +71,13 @@ from pathlib import Path
 
 import cli_console  # shared header/status/quiet console (scripts-design §10)
 import dbutil       # shared .env / read-only / coverage / seat helpers
-import pathmap      # legacy path-map file (scripts-design §8.6, #85)
+import pathmap      # legacy path-map file (scripts-design §8.6)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = PROJECT_ROOT / "database" / "harvest_schema.sql"
 HARVEST_SCHEMA_VERSION = "1.2"   # exact-match, like faces.db (no migrations)
 
-# The canonical source vocabulary (design §8).  kind groups the sources for
+# The canonical source vocabulary (design §8). kind groups the sources for
 # the harvest_runs.roots JSON; a name outside this map is refused, never
 # silently registered.
 CANON_SOURCES: dict[str, str] = {
@@ -102,7 +102,7 @@ _CONSOLE = cli_console.Console()
 def unmapped_breakdown(entries: list[tuple[str, str]],
                        covered_names: set[str] | None = None,
                        root_depth: int = 2, sub_depth: int = 3) -> dict:
-    """#86 (§8.6 v4.1): group unmapped catalog paths by root -> subtree
+    """ (§8.6): group unmapped catalog paths by root -> subtree
     with counts, one example path each, and an in-scope tally.
 
     *entries* are `(catalog_path, basename)` pairs; *covered_names* is the
@@ -134,16 +134,16 @@ def log(msg: str) -> None:
 
 
 def now() -> str:
-    """UTC, same convention as import_roll.py (design #40)."""
+    """UTC, same convention as import_roll.py."""
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
 
 
 def blake3_hex(path: Path) -> str:
-    """BLAKE3 of a file, streamed — the shared copy (dbutil, #335)."""
+    """BLAKE3 of a file, streamed — the shared copy (dbutil)."""
     return dbutil.blake3_hex(path)
 
 
-# EXIF Orientation tag values -> display rotation, clockwise degrees (#118).
+# EXIF Orientation tag values -> display rotation, clockwise degrees.
 # Flip orientations (2/4/5/7) have no rotation expression — they are None.
 EXIF_ROTATIONS = {1: 0, 3: 180, 6: 90, 8: 270}
 
@@ -153,7 +153,7 @@ def exif_rotation(path: Path) -> int | None:
 
     Only the Orientation tag is read (metadata, not pixel decoding —
     H3's one byte-read stays hashing; this reads the header only, and
-    only for *certainly* resolved files).  Flip orientations (2/4/5/7)
+    only for *certainly* resolved files). Flip orientations (2/4/5/7)
     and missing/unreadable EXIF are both None — captured as-is, never
     guessed (H4).
     """
@@ -184,7 +184,7 @@ class Hasher:
 
     def seed(self, con: sqlite3.Connection) -> int:
         """Reuse the hashes an earlier run recorded in a staging DB
-        (§8.7): full paths already hashed are never read again.  A no-op
+        (§8.7): full paths already hashed are never read again. A no-op
         when hashing is disabled."""
         if not self.enabled:
             return 0
@@ -233,18 +233,18 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".nef", ".cr2", ".cr3",
               ".webp", ".bmp", ".heic", ".hif", ".srf", ".g3n", ".ppm"}
 
 # mwg-rs face regions appear in TWO serializations:
-#   A (attribute form, digiKam export):
-#     <rdf:Description mwg-rs:Name="X" mwg-rs:Type="Face">
-#       <mwg-rs:Area stArea:x="0.47" stArea:y=".." stArea:w=".." stArea:h=".."
-#                    stArea:unit="normalized"/>
-#   B (element form, Lightroom/darktable export):
-#     <rdf:li rdf:parseType='Resource'>
-#       <mwg-rs:Area rdf:parseType='Resource'>
-#         <stArea:h>0.13</stArea:h> <stArea:w>..</stArea:w>
-#         <stArea:x>..</stArea:x> <stArea:y>..</stArea:y>
-#       </mwg-rs:Area>
-#       <mwg-rs:Name><person name></mwg-rs:Name>
-#       <mwg-rs:Type>Face</mwg-rs:Type>
+# A (attribute form, digiKam export):
+# <rdf:Description mwg-rs:Name="X" mwg-rs:Type="Face">
+# <mwg-rs:Area stArea:x="0.47" stArea:y=".." stArea:w=".." stArea:h=".."
+# stArea:unit="normalized"/>
+# B (element form, Lightroom/darktable export):
+# <rdf:li rdf:parseType='Resource'>
+# <mwg-rs:Area rdf:parseType='Resource'>
+# <stArea:h>0.13</stArea:h> <stArea:w>..</stArea:w>
+# <stArea:x>..</stArea:x> <stArea:y>..</stArea:y>
+# </mwg-rs:Area>
+# <mwg-rs:Name><person name></mwg-rs:Name>
+# <mwg-rs:Type>Face</mwg-rs:Type>
 # </rdf:li>
 MWG_REG_PAT = re.compile(r'<mwg-rs:Regions\b.*?</mwg-rs:Regions>', re.S)
 LI_ANY_PAT = re.compile(r'<rdf:li\b.*?</rdf:li>', re.S)
@@ -282,7 +282,7 @@ def sidecar_face_data(xmp_text: str):
     """Yield (name, x, y, w, h, unit, img_w, img_h) per MWG-RS face region.
 
     Handles both mwg-rs serializations (attribute and element form).
-    MPRI PersonDisplayName is deliberately NOT yielded (v1.1, §9): person
+    MPRI PersonDisplayName is deliberately NOT yielded (§9): person
     presence without a rectangle can never be attached to a face.
     """
     for block in MWG_REG_PAT.finditer(xmp_text):
@@ -388,7 +388,7 @@ class Staging:
               width: int | None = None, height: int | None = None,
               rotation: int | None = None) -> int:
         """Get-or-create the image row for a source-stated path (or the
-        source's own image id); returns its id.  Dimensions, the content
+        source's own image id); returns its id. Dimensions, the content
         hash and the EXIF rotation only ever move from NULL to a value
         (COALESCE): the first source that states them wins, later sources
         cannot contradict (H4)."""
@@ -426,7 +426,7 @@ class Staging:
              img_h: int | None = None, source_ref: str | None = None,
              picked: bool = False) -> bool:
         """Insert a face exactly as the source stated it (H4); True if a row
-        was added.  False means the (image, person, box, source) tuple
+        was added. False means the (image, person, box, source) tuple
         already existed — normal for digiKam's duplicate Images rows."""
         before = self.con.total_changes
         self.con.execute(
@@ -475,7 +475,7 @@ def open_staging_resume(out: Path, faces_db: Path | None = None) -> sqlite3.Conn
     """Reopen the staging DB an earlier run created (--resume, §8.7).
 
     Refuses the faces.db path outright (H2), a missing file, and anything
-    that is not a harvest staging DB at the current schema version.  The
+    that is not a harvest staging DB at the current schema version. The
     caller seeds the hasher from the DB's recorded hashes (Hasher.seed).
     """
     out = out.expanduser()
@@ -617,9 +617,9 @@ def resolve_dk_image(dk_id: int, name: str | None, file_size: int | None,
                      ) -> tuple[str | None, str]:
     """digiKam image -> (path or None, path_origin).
 
-    Order matters (§8.3).  A reconstructed path is stated by the source, so
-    it wins.  Otherwise basename AND byte size must agree, uniquely — never
-    basename alone.  An ambiguous match returns no path rather than guessing
+    Order matters (§8.3). A reconstructed path is stated by the source, so
+    it wins. Otherwise basename AND byte size must agree, uniquely — never
+    basename alone. An ambiguous match returns no path rather than guessing
     one; the caller keeps name/file_size so the importer can re-try.
     """
     p = recon.get(dk_id)
@@ -641,7 +641,7 @@ def parse_lr_roots(specs: list[str]) -> list[tuple[str, Path]]:
 
     The catalog records Windows paths and the archive is mounted somewhere
     else, so the mapping is stated rather than guessed: a root nobody mapped
-    leaves its faces unmapped and counted, never silently re-rooted.  Order
+    leaves its faces unmapped and counted, never silently re-rooted. Order
     is preference order — the mapped path is the path of record (§8.4).
     """
     roots: list[tuple[str, Path]] = []
@@ -703,10 +703,10 @@ def _lr_keyword_paths(con2: sqlite3.Connection) -> dict[int, str]:
 def harvest_sidecars(st: Staging, images_dirs: list[Path],
                      src: dict[str, int], stats: dict,
                      enabled: set[str], hasher: "Hasher") -> set[str]:
-    """XMP `<image.ext>.xmp` sidecars: MWG-RS rects + People| paths (v1.1:
-    rectangles only — presence without geometry is not captured, §9).
+    """XMP `<image.ext>.xmp` sidecars: MWG-RS rects + People| paths
+    (rectangles only — presence without geometry is not captured, §9).
 
-    darktable's export style.  The image path of record is the sidecar's
+    darktable's export style. The image path of record is the sidecar's
     own sibling image, exactly as the sidecar names it (H3).
     """
     known: set[str] = set()
@@ -734,7 +734,7 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
                 img_path = str(Path(root, img))
                 # the sidecar names its sibling exactly: certainly resolved,
                 # so the file (when present) is hashed (H3) and its EXIF
-                # display rotation is read (#118)
+                # display rotation is read
                 # hash keys are the source-stated path STRINGS (resume
                 # seeds by path) — exif_rotation is the only Path consumer
                 ch = hasher.hex(img_path) if Path(img_path).is_file() else None
@@ -830,7 +830,7 @@ def harvest_recognition(st: Staging, db_path: Path, src_id: int,
 
 def harvest_digikam_core(st: Staging, db_path: Path, stats: dict,
                          known: set[str], src_id: int):
-    """digiKam core DB: tag paths of KNOWN persons -> person_groups (v1.1).
+    """digiKam core DB: tag paths of KNOWN persons -> person_groups.
 
     Tag->image links are gone (rectangle-less capture, §9); what remains
     is group info: the digiKam tag tree's paths for leaves the sidecar,
@@ -872,13 +872,13 @@ def harvest_digikam_faces(st: Staging, db_path: Path, src_id: int,
     try:
         recon = _digikam_reconstructed_paths(con2)
         if path_map:
-            # legacy album roots rewritten through the path map (#85, §8.6);
+            # legacy album roots rewritten through the path map (§8.6);
             # an unmapped recon path stays as the source stated it (H3)
             recon = {k: (pathmap.apply_path_map(v, path_map) or v)
                      for k, v in recon.items()}
         meta = {r[0]: (r[1], r[2]) for r in
                 con2.execute("SELECT id, name, fileSize FROM Images")}
-        unresolved: list[str] = []       # samples for the coverage warning (#85)
+        unresolved: list[str] = []       # samples for the coverage warning
         for r in con2.execute(
                 "SELECT itp.imageid, t.name, itp.value "
                 "FROM ImageTagProperties itp "
@@ -923,7 +923,7 @@ def harvest_digikam_faces(st: Staging, db_path: Path, src_id: int,
         if how in resolved:
             stats[f"dk_faces_resolved_{how}"] = resolved[how]
     if unresolved:
-        stats["dk_unresolved_samples"] = unresolved   # coverage warning (#85)
+        stats["dk_unresolved_samples"] = unresolved   # coverage warning
 
 
 def harvest_lightroom_catalog(st: Staging, catalog: Path,
@@ -935,7 +935,7 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
     """Person keyword tree + face regions from a Lightroom `.lrcat` (read-only).
 
     `userPick` is kept only as the `picked` flag (H4): the sole evidence the
-    catalog holds that a person said yes.  The catalog normalises face boxes
+    catalog holds that a person said yes. The catalog normalises face boxes
     against fileWidth/fileHeight, so its corners are file-space pixels
     already; `round()` is banker's rounding and the legacy keys were built
     on it — contract, not preference (§8.2).
@@ -950,7 +950,7 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
     n_faces = n_dup = 0
     n_unmapped = n_missing = n_nodims = n_degenerate = n_on_group = 0
     n_excluded = 0
-    unmapped_entries: list[tuple[str, str]] = []      # (catalog path, basename) (#86)
+    unmapped_entries: list[tuple[str, str]] = []      # (catalog path, basename)
     try:
         # person keywords: leaves become persons, group nodes do not
         kw = {r[0]: (r[1], r[2], r[3]) for r in con2.execute(
@@ -1002,7 +1002,7 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
                                             (pfr or "").strip("/"),
                                             fn or "") if p)
             if pathmap.is_excluded(cat_path, excludes or []):
-                # deliberately ignored (#86): counted, never warned
+                # deliberately ignored: counted, never warned
                 n_excluded += 1
                 continue
             local = map_lr_path(ap, pfr, fn or "", roots)
@@ -1040,7 +1040,7 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
     finally:
         con2.close()
     if unmapped_entries:
-        # source-tagged, subtree-broken-down, in-scope split (#86, §8.6 v4.1)
+        # source-tagged, subtree-broken-down, in-scope split (§8.6)
         stats["lr_unmapped_roots"] = unmapped_breakdown(
             unmapped_entries, covered_names)
         stats["lr_unmapped_in_scope"] = sum(
@@ -1098,7 +1098,7 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
                 cand_path = str(Path(root, cands[0]))
                 # RAW-preference among SEVERAL candidates is a heuristic, not
                 # certainty: only a single candidate gets its bytes hashed
-                # (H3) — and read for its EXIF rotation (#118), the same
+                # (H3) — and read for its EXIF rotation, the same
                 # certainty gate
                 ch = hasher.hex(cand_path) if len(cands) == 1 else None
                 rot = (exif_rotation(Path(cand_path)) if ch is not None
@@ -1185,7 +1185,7 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
     known: set[str] = set()
     src = ensure_sources(st.con, sources)
 
-    # path map (#85, §8.6): extra LR roots + seeded index + recon rewrites —
+    # path map (§8.6): extra LR roots + seeded index + recon rewrites —
     # a lookup aid only, never a guess (H3/J2)
     pm = list(path_map or [])
     # the map extends the LR roots (§8.6 — same shape, consulted in order);
@@ -1202,11 +1202,11 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
         log(f"  indexing image files under {', '.join(str(d) for d in idx_dirs)}")
         index, n_idx = build_file_index(idx_dirs)
         stats["indexed_files"] = n_idx
-    # #86 (§8.6 v4.1): in-scope classification for the coverage warning
+    # (§8.6): in-scope classification for the coverage warning
     # uses the index's basename set; no index => no split (old behaviour)
     covered_names = {name for name, _size in index} if index else None
 
-    # #114: sidecars-mpri dropped from this gate — it is not a canonical
+    # sidecars-mpri dropped from this gate — it is not a canonical
     # source (ensure_sources rejects it), so the entry could never fire
     if enabled & {"sidecars-mwgrs", "sidecars-catsets"}:
         log(f"  scanning sidecars under {', '.join(str(d) for d in images_dirs)}")
@@ -1373,7 +1373,7 @@ def main(argv=None) -> int:
                  " (nothing is written, so there is nothing to resume)")
         return 1
 
-    env = dbutil.resolve_env(PROJECT_ROOT)   # #302: .env wins, else the user whotrc
+    env = dbutil.resolve_env(PROJECT_ROOT)   # .env wins, else the user whotrc
 
     def env_path(key: str) -> Path | None:
         v = env.get(key)
@@ -1404,7 +1404,7 @@ def main(argv=None) -> int:
               f"recognition: {recognition_db}",
               f"catalog   : {catalog or '(none)'}")
 
-    # path map (#85, §8.6): --path-map files + PATH_MAP in .env; a broken
+    # path map (§8.6): --path-map files + PATH_MAP in .env; a broken
     # file is an error, never silently ignored
     path_map: list = []
     path_excludes: list[str] = []
@@ -1491,7 +1491,7 @@ def main(argv=None) -> int:
 
     ui.stop_beat()
 
-    # coverage warning (#83/#86, §8.6 v4.1): source-tagged, subtree-
+    # coverage warning (§8.6): source-tagged, subtree-
     # broken-down, and the 20% threshold counts only IN-SCOPE unusable
     # rows — a scoped run must not read as a catastrophe. stderr, never
     # -q-suppressed.
