@@ -1,16 +1,14 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.2** (#410) (major.minor per `AGENTS.md`; major = new feature,
-minor = change/correction)
+**Version: 7.3**
 
-This document describes the **current state only** — no change
-history, no was-broken narratives. Revision history lives in the GitHub
-issues; the version above is bumped with every change and referenced in
-the closing comment of the issue(s) it implements.
+Revision history lives in the GitHub issues; the version above is bumped
+with every change and referenced in the closing comment of the issue(s)
+it implements.
 
-Split out of `docs/gui-design.md` so each design document stays
-focused. **Section numbers §8/§9** — code, tests and comments
-cite them.
+This document describes the current designed behaviour only.
+
+**Section numbers §8/§9** — code, tests and comments cite them.
 
 
 Covered here:
@@ -27,23 +25,23 @@ Not covered here (see their own documents):
 - `scripts/annotation_snapshot.py` — annotation export/restore across a
   drop & recreate (export reads pre-1.5–current sources and records
   `source_schema`; restore targets the current schema — refcrop rows
-  are metadata since v1.8, crops/filenames derive from the face, #210);
+  are metadata — crops/filenames derive from the face);
   usage in `README.md`.
-- `scripts/compare_rebuild.py` — rebuild verification (#410): compares
+- `scripts/compare_rebuild.py` — rebuild verification: compares
   a rebuilt `faces.db` against the pre-rebuild baseline (counts, image
   overlap by content hash with an on-disk check, per-import breakdown)
   and, with `--ann`, every exported person/face against the annotation
   export (link_status, person, description, groups, notes, primaries,
   pins), plus the v2.0 invariants (schema version, CHECK-legal
-  state/link_status, `provisional_person_id` on imported faces #395/#409,
+  state/link_status, `provisional_person_id` on imported faces,
   orphan-free links). Read-only, stdlib-only (+ `dbutil.open_ro`);
   `faces.seq` drift and `person: null` export faces are documented
   divergence classes, counted but not failed; exit 0 only with no FAIL.
 - `scripts/fix_status_groups.py` — data fix: upgrades a
   v1.6 `faces.db` in place to the status-group layout (spec:
-  gui-design §4.35, gate: schema-design §5). Historical: it lands at
-  v1.7 — the current schema is reached via annotation_snapshot
-  export → recreate → restore (#210).
+  gui-design §4.35, gate: schema-design §5). It lands at v1.7 only —
+  the current schema is reached via annotation_snapshot
+  export → recreate → restore.
 - CLI console conventions shared by **all** scripts (startup header,
   status updates, `-q/--quiet`) — §10 below.
 
@@ -51,8 +49,7 @@ Not covered here (see their own documents):
 
 ## 8. Legacy harvest — staging database
 
-`scripts/harvest_legacy.py` is one self-contained script (the earlier
-importers are archived under `scripts/legacy/`). It captures what the
+`scripts/harvest_legacy.py` is one self-contained script. It captures what the
 archive already knows about **faces and persons** and writes it into a
 **staging database it creates itself**. Importing that staging DB into
 `faces.db` is the job of a *separate, later* script (§8.5) — the harvester
@@ -205,7 +202,7 @@ D:/LIVE                             = /run/media/testuser/Seagate Expansion Driv
 ```
 
 `parse_lr_roots` and the digiKam name-size resolution consult the map
-exactly like `--lr-root` does today (same-order preference, mapped path
+exactly like `--lr-root` does (same-order preference, mapped path
 is the path of record); the map additionally seeds the resolution index
 with its local roots.
 
@@ -275,7 +272,7 @@ earlier run, and reopens it instead of creating a fresh one:
    Without `--resume` an existing `--out` stays an error (`O_EXCL`) — a
    resume is always explicit, never inferred from the file's existence.
 
-## 9. Harvest import — attaching legacy persons to existing faces (v3.0)
+## 9. Harvest import — attaching legacy persons to existing faces
 
 `scripts/import_harvested.py` merges one harvest staging DB (§8) into a
 **working copy** of `faces.db`. It is a *recovery* tool, not an import: it
@@ -345,26 +342,27 @@ The angle is also **landed on the matched `faces.db` image** —
 `UPDATE images SET rotation=… WHERE rotation=0` — first write wins, so a
 rotation the user already set in the GUI is never overridden. The landing
 happens at **execution, not planning**: `plan_import` records only
-`(image-id, rotation)` pairs in the plan (#244), so planning itself stays
+`(image-id, rotation)` pairs in the plan, so planning itself stays
 write-free (§9.7) and a dry run over rotated staging images completes
 honestly. The hash-match that gates the import (J2) guarantees the file
 whose EXIF was read is byte-identical to the one the db image displays.
 
 ### 9.3 Matching — the per-face claim model
 
-`overlap = |A∩B| / |A∪B| ≥ --min-overlap` (default **0.50**, configurable — the 0.50–0.60 near-miss band of the
-2026-10-22 run was dominated by cross-tool rectangle disagreement on the
-*same* face — legacy tools draw looser/tighter boxes than insightface —
-and every assigned link stays `provisional` (J5), so a more permissive
-gate costs only extra suggestions to review. Below ~0.50 the band is
-dominated by genuine no-counterpart cases, so it is not justified.)
+`overlap = |A∩B| / |A∪B| ≥ --min-overlap` (default **0.50**, configurable —
+legacy tools draw looser/tighter boxes than insightface, so the
+0.50–0.60 near-miss band is dominated by cross-tool rectangle
+disagreement on the *same* face, and every assigned link stays
+`provisional` (J5): a more permissive gate costs only extra suggestions
+to review. Below ~0.50 the band is dominated by genuine no-counterpart
+cases, so a lower gate is not justified.)
 
 **IoU is a face-identity test, never a ranking criterion**: ≥ threshold
 means "this harvested rectangle and this whot face are the same physical
 face". No IoU comparison ever decides *which person* a face belongs to —
 with three overlapping sources a greedy best-IoU pass would pick an
 identity winner with no basis (and a large loose rectangle can capture a
-neighbouring detection). The loop is therefore **inverted** from v3.x:
+neighbouring detection). The loop is therefore **inverted**:
 iterate whot faces; per face gather **every** above-threshold claim
 (sidecar MWG, digiKam tagRegion, Lightroom — all sources at once); decide
 by **person-agreement**:
@@ -411,8 +409,8 @@ Per staging person with at least one accepted assignment:
   seated (§4.35). A trailing segment that does *not* equal the person's name
   is kept as-is (defensive: paths are capture, §8 H4 — never guessed).
 - Reuse an existing `faces.db` person **only** when its name matches *and*
-  its group set matches the harvested set exactly (post-§9.4-correction
-  sets — so a harvested `John Smith` with `People|Family|John
+  its group set matches the harvested set exactly (the leaf-stripped
+  set — so a harvested `John Smith` with `People|Family|John
   Smith` correctly reuses a GUI person grouped `Family`). The script
   never guesses identity; otherwise it creates a new person
   (`state='imported'`) and the user merges later via the GUI's assign
@@ -443,7 +441,7 @@ Per staging person with at least one accepted assignment:
   The folding is the importer's (Python `casefold`) — never SQL:
   `faces.db persons.name` UNIQUE and `=` are case-sensitive (SQLite
   BINARY), so `john smith` and `John Smith` can legitimately
-  coexist in whot today; a case-variant pair left by earlier runs is
+  coexist in whot; a case-variant pair left by earlier runs is
   cleaned up by the user via the GUI, not by this script.
   The §9.8 own-generation recognition (`<name> N` + `state='imported'`)
   compares the same case-insensitively.
@@ -489,7 +487,7 @@ have no primary (all faces rejected/discarded); see
 
 Every non-import is logged with reason and ids: `hash-missing`,
 `image-not-in-db`, `degenerate-box`, `below-threshold`,
-`already-claimed`, `status-protected`, `cluster-disagreement`. A JSON
+`status-protected`, `contested`. A JSON
 summary plus a human-readable log are written next to the target copy.
 No `imports` row is created — this is recovery, not an import; the log
 files are the provenance.
@@ -499,20 +497,25 @@ not physical faces. The harvest records the same physical face once **per
 source** (darktable sidecar, Lightroom sidecar, Lightroom catalog, digiKam),
 and the same file can appear as several staging image rows (e.g. an old vs a current mount path — the duplicate-row mechanism). A single detected
 face claimed by three legacy rectangles therefore yields up to **two**
-below-threshold rows even when the match itself succeeded. In the
-2026-10-22 run 2 045 rows sat below a 0.60 gate while the true
-unique-face loss was a fraction of that — treat the counter as a triage
-hint, never as lost-person evidence.
+below-threshold rows even when the match itself succeeded. The counter
+can overstate the true unique-face loss many times over — treat it as a
+triage hint, never as lost-person evidence.
 
 ### 9.7 CLI
 
 ```
 scripts/import_harvested.py STAGING.db [--faces-db data/faces.db]
-    [--min-overlap 0.50] [--overwrite] [--dry-run]
+    [--min-overlap 0.50] [--overwrite] [--dry-run] [--path-map FILE …]
 ```
 
 `--faces-db` defaults to `FACES_DB` from `.env`. `--dry-run` runs the full
 pipeline read-only (no copy, no writes anywhere; report to stdout).
+`--path-map` (repeatable) adds ad-hoc rescue rules: staging images whose
+file is reachable now are re-hashed — a stated path without a hash is
+tried as-is, then through the map; a pathless image is resolved by
+`(name, file_size)` uniquely under the map's local roots. The overlay is
+in-memory only (the staging DB is never written), and `!`-excluded lines
+are never rescued (§8.6).
 
 ## 10. CLI console contract — header, status, quiet
 
@@ -568,7 +571,9 @@ governed by the shell redirect.
 
 ### 10.5 `-q` / `--quiet`
 
-- Accepted by **all four scripts** (`add_argument("-q", "--quiet",
+- Accepted by **every script with the §10 console contract** —
+  `harvest_legacy`, `import_harvested`, `import_roll`,
+  `annotation_snapshot`, `fix_status_groups` (`add_argument("-q", "--quiet",
   action="store_true")`, same help text); `annotation_snapshot.py`
   accepts it before *and* after the subcommand.
 - With `-q`: **only the header and the final summary are printed**
@@ -596,13 +601,13 @@ library callers (tests); `main()` swaps in the configured instance.
 
 ### 10.8 Shared DB helpers
 
-`scripts/dbutil.py` — the stdlib-only helpers every script used to carry
-in its own (drifted) copy, now ONE copy each:
+`scripts/dbutil.py` — the stdlib-only helpers every script shares —
+ONE copy each:
 
 - `load_env(path)` — the `.env` reader (KEY=VALUE, nested `${VAR}`, then
   real-environment fallback; a missing file yields `{}`, never raises).
-- `resolve_env(project_root)` — the environment source of record
-  (#302): when `<project_root>/.env` exists it is parsed with
+- `resolve_env(project_root)` — the environment source of record:
+  when `<project_root>/.env` exists it is parsed with
   `load_env` (unchanged semantics — a local `.env` wins); otherwise
   the user config `~/.config/whot/whotrc.json` (`$WHOT_CONFIG_DIR`
   overrides, then `$XDG_CONFIG_HOME/whot`) is read and its nested
@@ -623,18 +628,16 @@ in its own (drifted) copy, now ONE copy each:
 - `UNUSABLE_THRESHOLD` / `coverage_pct(unusable, total)` — the §8.6
   >20% unusable warning.
 - `blake3_hex(path)` — the streamed-BLAKE3 content-hash identity the
-  importer stores (was one drifted copy each in `harvest_legacy.py` /
-  `import_roll.py`; blake3 is imported lazily so the stdlib-only
+  importers store (blake3 is imported lazily so the stdlib-only
   scripts stay importable without it).
 - `seat_for(con, person_id)` / `reseat_person(con, person_id,
   must_exist=…)` — the §4.35 seat derivation and insert-first
   re-seating (a reject-bin person's `Rejected` seat is never touched —
-  the `RejectedN` family, #266).
+  the `RejectedN` family).
 - `reseat_persons(con, person_ids)` — the set form, routed through
-  `reseat_person` (the ONE implementation; was a divergent bulk
-  `UPDATE … WHERE path IN ('New','Accepted')` copy in
-  `import_roll.py` without the insert-first ordering or the
-  reject-bin guard). A missing id is a silent no-op.
+  `reseat_person` (the ONE implementation — the insert-first ordering
+  and the reject-bin guard hold for every caller). A missing id is a
+  silent no-op.
 
 Scripts do `import dbutil` and call `dbutil.X` (not `from dbutil import
 X`) so the tests patch a single home. Same shared-module precedent as
