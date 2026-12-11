@@ -506,7 +506,6 @@ export default function App() {
     setSel,
     selRef,
     lastSelRef,
-    anchorRef,
     changeSel,
     toggle,
     toggleMany,
@@ -882,14 +881,20 @@ export default function App() {
   // can act on it. The backend re-checks eligibility (embeddings
   // included) and remains the authority.
   const doRematch = useCallback(
-    (ids: number[]) =>
-      ids.length === 0
-        ? Promise.resolve(false)
-        : mutate(async () => {
-            const r = await api.rematchFaces(ids);
-            setInfo(rematchMessage(r.considered, r.matched, r.by_person));
-            return r;
-          }, false),
+    (ids: number[]) => {
+      // §4.62: an empty eligible scope is never silent — the surfaces
+      // gate on it, but a gate that passed on provisional counts can
+      // meet an empty eligible set at click time; report it
+      if (ids.length === 0) {
+        setInfo("Nothing to rematch — no eligible pending faces");
+        return Promise.resolve(false);
+      }
+      return mutate(async () => {
+        const r = await api.rematchFaces(ids);
+        setInfo(rematchMessage(r.considered, r.matched, r.by_person));
+        return r;
+      }, false);
+    },
     [mutate]
   );
   // (§4.14): per-card inputs honour the same scope — editing the
@@ -1654,14 +1659,9 @@ export default function App() {
   const faceMenu = useCallback((id: number, e: ReactMouseEvent) => {
     const f = facesByIdRef.current.get(id);
     if (!f) return;
-    // (cursor-as-target, generalises): with an empty selection
-    // the right-clicked card selects automatically — the menu then
-    // visibly acts on it and the rule bar / A-R / Ctrl-G all agree
-    if (selRef.current.size === 0) {
-      anchorRef.current = id;
-      lastSelRef.current = id;
-      changeSel(new Set([id]));
-    }
+    // §4.14 scope model / §4.25: right-click NEVER adds to the
+    // selection — the menu's scope falls back to the card under the
+    // cursor via actionScope (empty selection → [id])
     // §4.44 stage 4: the composition is the pure faceMenuGroups; this
     // wrapper feeds it the live values (refs — the identity rule)
     openMenu(e, faceMenuGroups({
@@ -1701,8 +1701,8 @@ export default function App() {
   }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete, doRevert, doRematch,
       doPrimary, doRefcrop, splitImageId, openMenu, openEdit, changeSel,
       confirmContext, rotateFace,
-      // the refs are stable (useSelectionState members)
-      anchorRef, lastSelRef, selRef]);
+      // the ref is stable (useSelectionState member)
+      selRef]);
 
   // (§4.39): the selected branch's images for the right pane —
   // DIRECT children only (the directory of primary_path equals the
@@ -2054,19 +2054,18 @@ export default function App() {
     onToggleMany: toggleMany,
     onPrimary: doPrimary,
     onRefcrop: doRefcrop,
-    // the card's actions honour the effective scope — the
-    // selection when the card is part of it (member-preserving), else
-    // just the card; bottom-bar/keys never confirm (Q2/Q9)
-    onReject: (id: number) => doReject(actionScope(id)),
-    // §4.58: Delete is PERMANENT — the card's Delete runs
-    // the effective scope (§4.14: the selection when the card is part
-    // of one, else the card), the cluster header's runs the whole
-    // group (§4.42 parity); both are the one doDelete command, no
+    // §4.14 scope model: the card's glyphs are immediate, CARD-scoped
+    // actions — the selection is never widened or narrowed by them
+    // (bottom-bar/keys never confirm, Q2/Q9)
+    onReject: (id: number) => doReject([id]),
+    // §4.58: Delete is PERMANENT — the card's Delete discards the
+    // card's face (§4.14 scope model), the cluster header's runs the
+    // whole group (§4.42 parity); both are the one doDelete command, no
     // confirmation dialog (§4.30)
-    onDelete: (id: number) => doDelete(actionScope(id)),
-    // (§4.42): ✓ on the card (bar semantics under the §4.14
-    // scope) and ✓/✕ on the cluster header (the whole group)
-    onAccept: (id: number) => acceptFlowRef.current(actionScope(id)),
+    onDelete: (id: number) => doDelete([id]),
+    // (§4.42): ✓ on the card (the card itself, bar semantics) and
+    // ✓/✕ on the cluster header (the whole group)
+    onAccept: (id: number) => acceptFlowRef.current([id]),
     onAcceptGroup: (ids: number[]) => acceptFlowRef.current(ids),
     onRejectGroup: (ids: number[]) => doReject(ids),
     onDeleteGroup: (ids: number[]) => doDelete(ids),
@@ -2074,12 +2073,10 @@ export default function App() {
     // pending faces only (the backend re-checks the rest)
     onRematchGroup: (ids: number[]) =>
       doRematch(rematchableFaceIds(ids, facesById, personsById)),
-    // the grid's only editable surface — one dialog. (§4.24):
-    // inside a multi-face selection the scope defaults to the whole
-    // selection (the actionScope the card's accept/reject already
-    // honour); a lone card stays Card
-    onEditCard: (id: number) =>
-      openEdit(actionScope(id).length > 1 ? "selection" : "card", { card: id }),
+    // the grid's only editable surface — one dialog. (§4.14 scope
+    // model / §4.24): the card's ✎ opens the dialog at Card scope;
+    // the context menu's Edit… keeps the selection-wins scope
+    onEditCard: (id: number) => openEdit("card", { card: id }),
     onEditGroup: (ids: number[]) => openEdit("group", { group: ids }),
     // (rule 34) + the face-drag handlers are the
     // identity-stable callbacks from useFaceDrag (co-tested) — they read
@@ -2091,7 +2088,7 @@ export default function App() {
     onFaceDragLeave,
     onFaceDropOnCard,
   }), [facesById, personsById, faceMenu, toggle, selectOnly, rangeSelect,
-      toggleMany, doPrimary, doRefcrop, doReject, doDelete, doRematch, actionScope, openEdit,
+      toggleMany, doPrimary, doRefcrop, doReject, doDelete, doRematch, openEdit,
       confirmContext, onFaceDragStart, onFaceDragEnd, onFaceDragOver,
       onFaceDragLeave, onFaceDropOnCard]);
 

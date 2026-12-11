@@ -81,8 +81,9 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
       title: "Selection",
       items: [
         {
-          // an empty selection just auto-selected this card
-          label: sel.has(id) || sel.size === 0 ? "Deselect" : "Select",
+          // §4.14 scope model: right-click never selects — the entry
+          // reflects the card's actual selection state
+          label: sel.has(id) ? "Deselect" : "Select",
           hint: "Space",
           onClick: () => inp.toggle(id),
         },

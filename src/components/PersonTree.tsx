@@ -644,11 +644,13 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   });
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
-  // §4.62: rematch is offered when every targeted person is an active
-  // UnknownN holding at least one pending face
+  // §4.62: rematch is offered when ANY targeted person is an active
+  // UnknownN holding at least one pending face — a mixed multi-selection
+  // is not wholly greyed out; the action rematches the eligible subset
+  // (an empty eligible set at click time reports the quiet toast)
   const rematchInMenu =
     menuTargets.length > 0 &&
-    menuTargets.every((id) => {
+    menuTargets.some((id) => {
       const p = byId.get(id);
       return (
         p != null &&
@@ -1123,7 +1125,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                   },
                   {
                     // §4.62: re-scan the confirmed named corpus for the
-                    // selected UnknownN persons' pending faces
+                    // selected UnknownN persons' pending faces — offered
+                    // when any target holds pending faces (the eligible
+                    // subset is what the action rematches)
                     label: "Rematch onto known persons",
                     onClick: () => onRematchPersons?.(menuTargets),
                     disabled: !rematchInMenu,

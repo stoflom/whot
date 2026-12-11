@@ -264,14 +264,15 @@ function FaceCard({
             accept never un-rejects, the way back is an assignment; a
             rejected face renders no REJECT button. #177/§4.42: the ✓
             renders for every face accept can still address — a
-            confirmed card needs none (its status badge reads ✓). */}
+            confirmed card needs none (its status badge reads ✓).
+            §4.14 scope model: the card's glyphs act on the CARD —
+            the titles never name the selection. */}
         {face.link_status !== "confirmed" && (
           <button
             className={`card-accept${inFlight ? " in-flight" : ""}`}
             disabled={inFlight} // (rule 45)
             title={
               "Accept this card as-is" +
-              scopeLabel +
               (face.link_status === "rejected"
                 ? " — a rejected face needs an assignment"
                 : "")
@@ -290,8 +291,7 @@ function FaceCard({
               // face moves onto a rejected cluster person and stays
               // recoverable; the face itself is only ever discarded by
               // Delete. The titles stay reference-free (§4.43).
-              "Reject — the link to the person is rejected: the face moves onto a rejected cluster person and stays recoverable (Delete discards the face itself)" +
-              scopeLabel
+              "Reject — the link to the person is rejected: the face moves onto a rejected cluster person and stays recoverable (Delete discards the face itself)"
             }
             onClick={() => onReject(face.id)}
           >
@@ -299,17 +299,13 @@ function FaceCard({
           </button>
         )}
         {/* §4.58: Delete is PERMANENT — the card's own
-            discard, under the §4.14 effective scope (App wires it);
-            no confirmation dialog (§4.30). Never disabled — a
+            discard of the card's face (§4.14 scope model; App wires
+            it); no confirmation dialog (§4.30). Never disabled — a
             discarded face leaves the grid, so a scope can't be all-
             discarded (the menu's rule, §4.58) */}
         <button
           className="bad card-delete"
-          title={
-            scopeMulti
-              ? `Delete${scopeLabel} — permanently discards them; they leave every view, count and corpus for good`
-              : "Delete this card — permanently discards the face; it leaves every view, count and corpus for good"
-          }
+          title="Delete this card — permanently discards the face; it leaves every view, count and corpus for good"
           onClick={() => onDelete(face.id)}
         >
           🗑

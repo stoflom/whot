@@ -44,9 +44,9 @@ export interface EditResult {
 }
 
 interface Props {
-  /** scope preselected per invocation site (§4.24): card → Selection
-      when inside a multi-face selection, else Card (#230); header →
-      Group; bottom bar → Selection */
+  /** scope preselected per invocation site (§4.14 scope model /
+      §4.24): the card's ✎ → Card (even inside a multi-selection);
+      the cluster header → Group; the bottom bar → Selection */
   defaultScope: StageScope;
   /** live face counts of each scope (0 = the choice is disabled) */
   counts: { card: number; group: number; selection: number };
