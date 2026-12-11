@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 27.5**
+**Version: 28.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -2690,6 +2690,7 @@ visual near-twins are a defect — with ONE sanctioned exception
 | `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per §4.61; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
 | `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
 | `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
+| `⇄` | rematch pending faces onto known persons | the face card menu, rule bar, cluster header, person row and detail pane (rematch action) |
 | `⊘` | cancel | every dialog's cancel button (§4.61) |
 | `?` | **help only** (the §4.48 shortcuts screen) | the top-bar `?` button. The person pane's no-primary-face avatar placeholder is **`▢`** (an empty image frame) so `?` never means "missing" |
 | `★` | primary face (and the New chip, §4.48) | card badge, *★ set as primary*, `★ N` chip |
@@ -3152,17 +3153,19 @@ paragraph and above the action row.
     | Reject | `✕` | `&#10005;` | `#F87171` (Soft Coral Red) |
     | Delete | `🗑` | `&#128465;` | `#D9534F` (Muted Red, high alert) |
     | Edit | `✎` | `&#9998;` | `#60A5FA` (Sky Blue) |
+    | Rematch | `⇄` | `&#8644;` | `#22D3EE` (Soft Cyan) |
     | Cancel | `⊘` | `&#8856;` | `#9CA3AF` (Neutral Cool Gray) |
     | Close | `×` | `&times;` | `#9CA3AF` (Neutral Cool Gray) |
 
-    - **One action, one control**: the six table actions render as
+    - **One action, one control**: the table's action glyphs render as
       **icon-only buttons with a descriptive tooltip** (§4.43 wording,
-      reference-free) on EVERY surface — face card, cluster header,
-      rule bar, dialog action rows, close/clear controls. The same
-      action never renders as text on one surface and an icon on
-      another. Context menus are the exception: a menu is a text list,
-      its entries keep their words (*Accept*, *Reject*, *Delete*,
-      *Edit…*).
+      reference-free) on EVERY surface where the action appears — face
+      card, cluster header, rule bar, person tree and detail pane,
+      dialog action rows, close/clear controls. The same action never
+      renders as text on one surface and an icon on another. Context
+      menus are the exception: a menu is a text list, its entries keep
+      their words (*Accept*, *Reject*, *Delete*, *Edit…*, *Rematch onto
+      known persons*).
     - **Named pane actions keep icon + text** — *✓ Update person* and
       *🗑 Remove person* (§4.38) are named actions, not table buttons;
       Remove person wears the 🗑 delete language (it is a removal —
@@ -3172,11 +3175,17 @@ paragraph and above the action row.
       down from the vivid `#EF4444` so it alerts without shouting)
       is the permanent discard — the two never share a tint (the old
       single danger red conflated them).
+    - **Rematch colour**: `#22D3EE` is the proposal/re-scan language —
+      the action moves faces but decides nothing, so it must not borrow
+      a verdict tint (accept green, reject/delete red) or the edit blue.
+      `⇄` (two arrows) reads "re-associate", and is distinct from the
+      reload `↻` (top bar) and the stored rotation `⟳/⟲` (§4.32); those
+      two are picture/library controls, never a match action.
     - **CSS tokens** (`src/styles.css`): `--ok: #4ADE80`,
       `--reject: #F87171`, `--bad: #D9534F` (the delete language),
-      `--edit: #60A5FA`, `--cancel: #9CA3AF` — the action colours ride
-      on these tokens; the status-colour scheme (§4.41) is separate
-      and unchanged.
+      `--edit: #60A5FA`, `--rematch: #22D3EE`, `--cancel: #9CA3AF` —
+      the action colours ride on these tokens; the status-colour scheme
+      (§4.41) is separate and unchanged.
     - `✕` (reject) vs `×` (close) are visual near-twins BY DESIGN
       (§4.49) — distinct code points, distinct colours, distinct
       positions (verdict actions vs dismissal corners).

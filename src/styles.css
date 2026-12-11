@@ -10,13 +10,14 @@
   --dim: #8593a6;
   --accent: #4f8cff;
   /* #412 (§4.61): the action colours — accept /
-     reject / delete(edit-language) / edit / cancel-close. The status-
-     colour scheme (§4.41) rides on --ok/--warn/--dim as before. */
+     reject / delete(edit-language) / edit / rematch / cancel-close. The
+     status-colour scheme (§4.41) rides on --ok/--warn/--dim as before. */
   --ok: #4ADE80;
   --warn: #d9a53a;
   --bad: #D9534F;
   --reject: #F87171;
   --edit: #60A5FA;
+  --rematch: #22D3EE;
   --cancel: #9CA3AF;
   /* input-family tint for face descriptions (#56, §4.20) — clear of the
      status colours above and of --accent */
