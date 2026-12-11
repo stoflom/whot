@@ -9584,10 +9584,16 @@ def c90_rematch_pending_faces(t):
     PERSON = "RematchProbe-C90"
 
     def plant():
-        """Pick a mounted corpus seed (any face but the source) and a
-        mounted `UnknownN` provisional source, plant the probe description
-        on both, and assign the seed to a fresh named person (the corpus).
-        Returns {fid, gid, pid} or null when the view mounts neither."""
+        """Pick a mounted corpus seed and a mounted `UnknownN` provisional
+        source, plant the probe description on both, and assign the seed to
+        the corpus person. The seed must NOT sit on the source's own
+        UnknownN: assign_person's #178 single_unknown rule renames a scope
+        resting on ONE UnknownN in place — a same-cluster seed would rename
+        the SOURCE's owner and disqualify it (considered 0). Prefer a NAMED
+        owner (the assign then creates a fresh person, mirroring the Rust
+        corpus seeding); fall back to a DIFFERENT UnknownN (that shell is
+        renamed in place instead). Returns {fid, gid, pid} or null when the
+        view mounts neither."""
         out = js(t, r"""
           const S = window.__MOCK_SNAP;
           const cards = [...document.querySelectorAll('.face-card')];
@@ -9599,7 +9605,16 @@ def c90_rematch_pending_faces(t):
           const src = vis.find((f) => f.link_status === 'provisional'
             && /^unknown/i.test(owner(f).name));
           if (!src) return null;
-          const seed = vis.find((f) => f.id !== src.id);
+          const srcOwner = owner(src);
+          const offSrc = (f) => f.id !== src.id && owner(f).id !== srcOwner.id;
+          const named = (p) => !/^unknown/i.test(p.name)
+            && p.name !== 'Rejected' && !/^Rejected\d+$/i.test(p.name)
+            && p.state !== 'deleted';
+          // #178: a seed on the source's own UnknownN would rename that
+          // shell in place — the source's owner would stop being UnknownN
+          const seed = vis.find((f) => offSrc(f) && named(owner(f)))
+            || vis.find((f) => offSrc(f) && /^unknown/i.test(owner(f).name)
+              && owner(f).state !== 'deleted');
           if (!seed) return null;
           src.description = arguments[0];
           seed.description = arguments[0];
@@ -9607,11 +9622,12 @@ def c90_rematch_pending_faces(t):
         """, PROBE)
         if out is None:
             return None
-        # the corpus: assign the seed face to a fresh named person — the
-        # mock's assign_person creates it and CLAIMS the face (confirmed).
-        # The invoke rides the mock directly (the App need not render the
-        # corpus); the promise resolves to null so no 12 MB delta crosses
-        # the WebDriver boundary
+        # the corpus: assign the seed face to the corpus person — the
+        # mock's assign_person creates it (named seed) or renames the seed's
+        # UnknownN shell in place (#178 fallback), CLAIMING the face
+        # (confirmed). The invoke rides the mock directly (the App need not
+        # render the corpus); the promise resolves to null so no 12 MB
+        # delta crosses the WebDriver boundary
         js(t, r"""
           return window.__TAURI_INTERNALS__.invoke("assign_person",
             {faceIds: [arguments[0]], name: arguments[1], group: null})
