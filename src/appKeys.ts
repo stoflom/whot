@@ -117,6 +117,13 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         changeSel(new Set(rendered.flatMap((s) => s.faceIds)));
         return;
       }
+      // §4.22 (#427): Ctrl-U clears the selection — the keyboard twin
+      // of the rule bar's Clear; a no-op on an empty selection
+      if ((e.ctrlKey || e.metaKey) && (e.key === "u" || e.key === "U")) {
+        e.preventDefault();
+        changeSel(new Set());
+        return;
+      }
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === " ") {
           const targetId = hoverRef.current ?? lastSelRef.current;
