@@ -12,6 +12,7 @@ import type { Face, Person } from "../api";
 import type { GridWindow } from "../gridMount";
 import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
+import { rematchableFaceIds } from "../rematch";
 
 export interface Section {
   key: string;
@@ -55,6 +56,9 @@ interface GridShared {
   /** §4.58: the cluster header's Delete — the whole group's
       permanent discard (§4.42 parity: all the section's faceIds) */
   onDeleteGroup: (ids: number[]) => void;
+  /** §4.62: the cluster header's ⇄ — only shown when the sub-cluster
+      holds pending faces of an UnknownN person */
+  onRematchGroup: (ids: number[]) => void;
   /** (§4.24): the grid's only editable surface — the Edit dialog */
   onEditCard: (id: number) => void;
   onEditGroup: (ids: number[]) => void;
@@ -141,6 +145,7 @@ const SectionView = memo(
     onAcceptGroup,
     onRejectGroup,
     onDeleteGroup,
+    onRematchGroup,
     onEditCard,
     onEditGroup,
     onFaceDragStart,
@@ -168,6 +173,10 @@ const SectionView = memo(
       return s;
     }, [inFlightSig]);
     const groupInFlight = inFlightSig !== "";
+    // §4.62: the cluster header's ⇄ appears only when this sub-cluster
+    // holds eligible pending `UnknownN` faces (the backend filters the
+    // rest of the scope)
+    const rematchable = rematchableFaceIds(section.faceIds, faces, persons);
     // (§4.24): labels, not inputs — they show the
     // COMMITTED values; a direct commit re-renders the section from the
     // fresh snapshot
@@ -251,6 +260,17 @@ const SectionView = memo(
             >
               🗑
             </button>
+            {/* §4.62: rematch this sub-cluster only; shown when it
+                holds pending UnknownN faces */}
+            {rematchable.length > 0 && (
+              <button
+                className="ghost rematch"
+                onClick={() => onRematchGroup(section.faceIds)}
+                title={`Rematch the ${rematchable.length} pending face(s) of this UnknownN group onto the known persons — unmatched faces stay put`}
+              >
+                ⇄
+              </button>
+            )}
             <button
               className="ghost edit"
               onClick={() => onEditGroup(section.faceIds)}
@@ -347,6 +367,7 @@ export function sectionPropsEqual(
     a.onAcceptGroup === b.onAcceptGroup &&
     a.onRejectGroup === b.onRejectGroup &&
     a.onDeleteGroup === b.onDeleteGroup &&
+    a.onRematchGroup === b.onRematchGroup &&
     a.onEditCard === b.onEditCard &&
     a.onEditGroup === b.onEditGroup &&
     a.onFaceDragStart === b.onFaceDragStart &&

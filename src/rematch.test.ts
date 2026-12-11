@@ -1,0 +1,100 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
+// §4.62 rematch helpers — the eligible-face predicate and toast wording.
+// Run: npm test (vitest run)
+import { describe, expect, it } from "vitest";
+import type { Face, Person, RematchTarget } from "./api";
+import { isRematchEligible, isUnknownName, rematchableFaceIds, rematchMessage } from "./rematch";
+
+const face = (id: number, personId: number | null, over: Partial<Face> = {}): Face => ({
+  id,
+  image_id: 1,
+  person_id: personId,
+  x: 0,
+  y: 0,
+  w: 10,
+  h: 10,
+  name: `p${personId}-${id}`,
+  seq: id,
+  description: null,
+  confidence: 0.9,
+  link_status: "provisional",
+  state: "detected",
+  rotation: 0,
+  import_id: null,
+  created_at: "now",
+  ...over,
+});
+
+const person = (id: number, over: Partial<Person> = {}): Person => ({
+  id,
+  name: `Unknown${id}`,
+  state: "created",
+  note: null,
+  primary_face_id: null,
+  primary_pinned: 0,
+  created_at: "now",
+  groups: ["New"],
+  counts: { total: 1, provisional: 1, confirmed: 0, rejected: 0 },
+  ...over,
+});
+
+describe("rematch eligibility (§4.62)", () => {
+  it("accepts a provisional face of an active UnknownN person", () => {
+    expect(isRematchEligible(face(1, 7), person(7))).toBe(true);
+    expect(isUnknownName("unknown12")).toBe(true);
+    expect(isUnknownName("Alice")).toBe(false);
+  });
+
+  it("rejects confirmed, rejected and discarded faces", () => {
+    expect(isRematchEligible(face(1, 7, { link_status: "confirmed" }), person(7))).toBe(false);
+    expect(isRematchEligible(face(1, 7, { link_status: "rejected" }), person(7))).toBe(false);
+    expect(isRematchEligible(face(1, 7, { state: "discarded" }), person(7))).toBe(false);
+  });
+
+  it("rejects named and soft-deleted owners, and missing owners", () => {
+    expect(isRematchEligible(face(1, 7), person(7, { name: "Alice" }))).toBe(false);
+    expect(isRematchEligible(face(1, 7), person(7, { state: "deleted" }))).toBe(false);
+    expect(isRematchEligible(face(1, 7), undefined)).toBe(false);
+    expect(isRematchEligible(face(1, null), undefined)).toBe(false);
+  });
+
+  it("filters a mixed scope to the eligible faces", () => {
+    const faces = new Map<number, Face>([
+      [1, face(1, 7)],
+      [2, face(2, 7, { link_status: "confirmed" })],
+      [3, face(3, 8)],
+    ]);
+    const persons = new Map<number, Person>([
+      [7, person(7)],
+      [8, person(8, { name: "Alice" })],
+    ]);
+    expect(rematchableFaceIds([1, 2, 3, 99], faces, persons)).toEqual([1]);
+  });
+});
+
+describe("rematchMessage (§4.62)", () => {
+  const target = (name: string, count: number): RematchTarget => ({
+    person_id: count,
+    name,
+    count,
+  });
+
+  it("reports matched of considered and the target counts", () => {
+    expect(rematchMessage(12, 7, [target("Alice", 5), target("Bob", 2)])).toBe(
+      "matched 7 of 12 — Alice 5, Bob 2"
+    );
+  });
+
+  it("reports a zero-match scope without a target list", () => {
+    expect(rematchMessage(4, 0, [])).toBe("matched 0 of 4");
+  });
+
+  it("caps the target list at three names then P persons", () => {
+    const targets = [target("Alice", 4), target("Bob", 3), target("Carol", 2), target("Dave", 1)];
+    expect(rematchMessage(10, 10, targets)).toBe(
+      "matched 10 of 10 — Alice 4, Bob 3, Carol 2, 4 persons"
+    );
+  });
+});

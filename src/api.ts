@@ -137,6 +137,21 @@ export interface AppearanceGroup {
   description: string;
   clusters: ClusterFace[][];
 }
+/** §4.62 — one rematch target's share, for the info toast */
+export interface RematchTarget {
+  person_id: number;
+  name: string;
+  count: number;
+}
+/** §4.62 — the delta flattened beside the toast counts */
+export interface RematchResult extends Delta {
+  /** eligible faces in the scope (status/owner), embedding or not */
+  considered: number;
+  /** faces that scored at or above the threshold and moved */
+  matched: number;
+  /** per target person, highest count first then name */
+  by_person: RematchTarget[];
+}
 
 // ---------------------------------------------------------------- commands
 
@@ -155,6 +170,10 @@ export const discardFaces = (faceIds: number[]) =>
 /** Revert to the provisional/import-time link (§4.59). */
 export const revertFaces = (faceIds: number[]) =>
   invoke<Delta>("revert_faces", { faceIds });
+/** Rematch provisional UnknownN faces onto the confirmed named corpus
+    (§4.62); the delta rides beside the toast counts. */
+export const rematchFaces = (faceIds: number[]) =>
+  invoke<RematchResult>("rematch_faces", { faceIds });
 /** rotate the full image ±90° (server state) */
 export const rotateImage = (imageId: number, delta: number) =>
   invoke<Delta>("rotate_image", { imageId, delta });

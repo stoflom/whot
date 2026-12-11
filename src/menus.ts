@@ -42,6 +42,12 @@ export interface FaceMenuInput {
   /** §4.59: the DB-based undo — restore the scope's import-time
       provisional link; no confirmation dialog, a no-op scope is informed */
   doRevert: (ids: number[]) => void;
+  /** §4.62: rematch the scope's eligible pending faces onto the known
+      persons — the eligible subset is resolved by the caller */
+  doRematch: (ids: number[]) => void;
+  /** §4.62: the eligible subset of the effective action scope — the
+      entry is disabled when none are */
+  rematchIds: number[];
   doPrimary: (id: number) => void;
   doRefcrop: (id: number) => void;
   /** crop display rotation — per face, independent of the image */
@@ -121,6 +127,14 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           // an error — so the entry is never disabled
           label: label("Revert"),
           onClick: () => inp.doRevert(scope),
+        },
+        {
+          // §4.62: re-scan the confirmed named corpus for this scope's
+          // pending UnknownN faces; unmatched faces stay put. Disabled
+          // when no face of the scope is eligible (not an error)
+          label: "Rematch onto known persons",
+          onClick: () => inp.doRematch(inp.rematchIds),
+          disabled: inp.rematchIds.length === 0,
         },
         {
           label: "Set as primary",

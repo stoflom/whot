@@ -83,6 +83,8 @@ const faceCb = {
   doReject: noOp,
   doDelete: noOp,
   doRevert: noOp,
+  doRematch: noOp,
+  rematchIds: [] as number[],
   doPrimary: noOp,
   doRefcrop: noOp,
   rotateFace: noOp,
@@ -133,6 +135,24 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
     });
     expect(item(g, "Accept")).toBeTruthy();
     expect(item(g, "Accept (1 selected)")).toBeFalsy();
+  });
+
+  it("offers the rematch entry, disabled without eligible faces (§4.62)", () => {
+    const base = {
+      ...faceCb,
+      id: 1,
+      face: face({ id: 1 }),
+      sel: new Set<number>(),
+      section: null,
+      facesById: new Map<number, Face>([[1, face({ id: 1 })]]),
+      actionScope: () => [1],
+    };
+    // no eligible face in the scope — the entry greys out (not an error)
+    const off = faceMenuGroups({ ...base, rematchIds: [] });
+    expect(item(off, "Rematch onto known persons")?.disabled).toBe(true);
+    // an eligible subset — the entry acts on it
+    const on = faceMenuGroups({ ...base, rematchIds: [1] });
+    expect(item(on, "Rematch onto known persons")?.disabled).toBeFalsy();
   });
 
   it("disables Reject only when EVERY face of the scope is rejected", () => {

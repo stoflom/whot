@@ -29,6 +29,7 @@ import TreeDialogs, { type TreeGroupDialog, type ConfirmDeleteGroup } from "./Tr
 // targets both read (the dup merge)
 import { faceDragLive } from "../faceDrop";
 import { isRejectedBin } from "../personNames";
+import { isUnknownName } from "../rematch";
 // (/): the tree structure and its queries are pure
 // (treeIndex.ts, co-tested) — the pane receives the App-built tree and
 // indexes it once per (tree, persons, filter) change
@@ -85,6 +86,8 @@ interface Props {
   onRename: (id: number, name: string) => void;
   /** select all pending faces of a person (context menu) */
   onSelectPending?: (id: number) => void;
+  /** §4.62 — rematch the selected UnknownN persons' pending faces */
+  onRematchPersons?: (ids: number[]) => void;
   /** remove persons — row menu + branch bulk menus (§4.13) */
   onRemovePersons: (ids: number[]) => void;
   /** §4.16 — rename/move a whole branch (prefix rewrite) */
@@ -322,7 +325,7 @@ function PersonRow({
 // own values moved
 const MemoPersonRow = memo(PersonRow);
 
-function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
+function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
   // a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
@@ -641,6 +644,19 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   });
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
+  // §4.62: rematch is offered when every targeted person is an active
+  // UnknownN holding at least one pending face
+  const rematchInMenu =
+    menuTargets.length > 0 &&
+    menuTargets.every((id) => {
+      const p = byId.get(id);
+      return (
+        p != null &&
+        p.state !== "deleted" &&
+        isUnknownName(p.name) &&
+        p.counts.provisional > 0
+      );
+    });
 
   // ------------------------------------------------------------ drag & drop (§4.16)
 
@@ -1104,6 +1120,13 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled:
                       (persons.find((p) => p.id === menu.id)?.counts.provisional ?? 0) === 0 ||
                       manyInMenu,
+                  },
+                  {
+                    // §4.62: re-scan the confirmed named corpus for the
+                    // selected UnknownN persons' pending faces
+                    label: "Rematch onto known persons",
+                    onClick: () => onRematchPersons?.(menuTargets),
+                    disabled: !rematchInMenu,
                   },
                 ],
               },

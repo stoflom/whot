@@ -31,6 +31,7 @@ const shared: Omit<SectionProps, keyof SectionViewOnly> = {
   onReject: noop,
   onDelete: noop,
   onDeleteGroup: noop,
+  onRematchGroup: noop,
   onAccept: noop,
   onAcceptGroup: noop,
   onRejectGroup: noop,
@@ -102,6 +103,7 @@ describe("sectionPropsEqual (#283 N8 — the SectionView memo comparator)", () =
     expect(churn({ onAccept: () => {} })).toBe(false);
     expect(churn({ onAcceptGroup: () => {} })).toBe(false);
     expect(churn({ onRejectGroup: () => {} })).toBe(false);
+    expect(churn({ onRematchGroup: () => {} })).toBe(false); // §4.62 handler identity
     expect(churn({ onEditCard: () => {} })).toBe(false);
     expect(churn({ onEditGroup: () => {} })).toBe(false);
     expect(churn({ onFaceDragStart: () => {} })).toBe(false);

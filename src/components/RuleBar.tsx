@@ -5,16 +5,21 @@
 // confirm (Q2/Q9) — the Edit dialog's scope selector is the only
 // object-vs-selection disambiguation. Selection actions grey out at
 // N = 0. There is no Apply (the dialog commits directly) and no Undo
-// (a committed edit is undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · Revert ·
+// (a committed edit is undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · ⇄ · Revert ·
 // clear` (§4.61 — the icon-table actions are icon-only buttons,
 // their tooltips carrying the names) — 🗑 (§4.58) is the permanent
-// discard; Revert (§4.59) restores the import-time provisional link.
+// discard; ⇄ (§4.62) rematches the selection's pending `UnknownN`
+// faces onto the known persons; Revert (§4.59) restores the
+// import-time provisional link.
 
 interface Props {
   count: number;
   /** (rule 45): a verdict on part of the selection is in flight
       — Accept/Reject disable until it lands */
   verdictInFlight?: boolean;
+  /** (§4.62): how many selected faces are eligible to rematch — the
+      ⇄ entry greys out when none are */
+  rematchable: number;
   /** open the Edit dialog scoped to the selection */
   onAssign: () => void;
   /** accept the selection (advances in Review) */
@@ -22,6 +27,8 @@ interface Props {
   onReject: () => void;
   /** §4.58: permanently discard the selection — no dialog */
   onDelete: () => void;
+  /** §4.62: rematch the selection's eligible pending faces */
+  onRematch: () => void;
   /** §4.59: restore the selection's import-time provisional link
       — the DB-based undo; no dialog */
   onRevert: () => void;
@@ -31,10 +38,12 @@ interface Props {
 export default function RuleBar({
   count,
   verdictInFlight,
+  rematchable,
   onAssign,
   onAccept,
   onReject,
   onDelete,
+  onRematch,
   onRevert,
   onClear,
 }: Props) {
@@ -84,6 +93,18 @@ export default function RuleBar({
         title={`Delete the ${count} selected face(s) — permanently discards them; they leave every view, count and corpus for good`}
       >
         🗑
+      </button>
+      <button
+        className="rematch"
+        disabled={none || rematchable === 0}
+        onClick={onRematch}
+        title={
+          rematchable > 0
+            ? `Rematch ${rematchable} pending face(s) onto the known persons — re-scan the confirmed named corpus; unmatched faces stay put`
+            : "Rematch pending faces onto the known persons — only provisional faces of UnknownN clusters are eligible"
+        }
+      >
+        ⇄
       </button>
       <button
         disabled={none}

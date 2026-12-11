@@ -63,6 +63,7 @@ button.bad { background: color-mix(in srgb, var(--bad) 25%, var(--panel2)); bord
    delete red; Edit wears sky blue; cancel/close/dismiss wear the gray */
 button.reject { background: color-mix(in srgb, var(--reject) 25%, var(--panel2)); border-color: var(--reject); }
 button.edit { color: var(--edit); }
+button.rematch { color: var(--rematch); }
 button.cancel { color: var(--cancel); }
 button.dismiss, .refcrop-x, .dp-group-x { color: var(--cancel); }
 

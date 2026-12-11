@@ -12,6 +12,7 @@ import GroupListEditor from "./GroupListEditor";
 import type { SuggestOption } from "./SuggestInput";
 import { selectAll } from "../autoText";
 import { isRejectedBin } from "../personNames";
+import { isRematchEligible } from "../rematch";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 import { personPaneMenuGroups, refcropMenuGroups } from "../menus";
 
@@ -52,6 +53,8 @@ interface Props {
   /** the centre already shows this person's faces — the menu entry is
       disabled (the view is already there) */
   facesOpen?: boolean;
+  /** §4.62 — rematch this person's eligible pending faces */
+  onRematchFaces?: (ids: number[]) => void;
 }
 
 function Editable({
@@ -151,12 +154,21 @@ function RefcropThumb({ faceId, rotation }: { faceId: number; rotation: number }
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
   // (§4.28 — refused as merge targets, excluded from detection)
   const mergeAnchorable = !system && !/^unknown/i.test(person.name);
+  // §4.62: the eligible pending faces of THIS person — the backend
+  // additionally skips faces without a usable embedding
+  const rematchIds = useMemo(
+    () =>
+      (snapshot?.faces ?? [])
+        .filter((f) => f.person_id === person.id && isRematchEligible(f, person))
+        .map((f) => f.id),
+    [snapshot, person]
+  );
   // the refcrop image context menu (row-local state — the
   // menu's own outside-click/Esc handling lives in ContextMenu)
   const [rcMenu, setRcMenu] = useState<{ faceId: number } & Pick<MenuState, "x" | "y"> | null>(null);
@@ -409,6 +421,28 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         onClick={() => onMergeSimilar?.(person.id)}
       >
         ⧉ Merge similar
+      </button>
+      {/* §4.62: rematch this UnknownN person's pending faces onto the
+          known persons — icon-only per §4.61, disabled when none are
+          eligible. The backend filters faces without a usable embedding.
+          Appended after Merge similar: the pane's action stack keeps its
+          adjacency contracts — Update person directly above Remove person
+          (§4.38, C33) and Merge similar directly after Remove (§4.28, C65). */}
+      <button
+        type="button"
+        className="rematch dp-rematch"
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={rematchIds.length === 0}
+        title={
+          rematchIds.length > 0
+            ? `Rematch this person's ${rematchIds.length} pending face(s) onto the known persons — unmatched faces stay put`
+            : /^unknown/i.test(person.name)
+              ? "No pending faces to rematch (a usable face embedding is required)"
+              : "Rematch applies to the pending faces of UnknownN clusters"
+        }
+        onClick={() => onRematchFaces?.(rematchIds)}
+      >
+        ⇄
       </button>
       <h3>
         Reference faces ({refcrops.length})

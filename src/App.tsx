@@ -108,6 +108,9 @@ import {
   type ImageSel,
 } from "./imageSelect";
 import { faceMenuGroups, imageAreaMenuGroups, rollBranchMenuGroups, thumbMenuGroups } from "./menus";
+// §4.62 — the rematch eligibility predicate and toast wording are the
+// pure, co-tested helpers (rematch.ts); App binds them to the command
+import { isRematchEligible, rematchableFaceIds, rematchMessage } from "./rematch";
 // §4.44: the centre-pane section derivations are the
 // pure, co-tested buildSections/sectionsForImageOf; App owns only the
 // identities (see the rules there)
@@ -868,6 +871,27 @@ export default function App() {
         : Promise.resolve(false),
     [mutate]
   );
+  // §4.62: Rematch re-scans the confirmed named corpus for the scope's
+  // eligible pending `UnknownN` faces — each face is scored
+  // independently, so one cluster may split across several known
+  // persons, and the winners move as proposals (link_status stays
+  // provisional; the user still accepts or rejects by name). No
+  // confirmation dialog and no dry run: the quiet info toast reports
+  // matched-of-considered and the targets, and the selection is
+  // neither cleared nor followed — a bad match stays where the user
+  // can act on it. The backend re-checks eligibility (embeddings
+  // included) and remains the authority.
+  const doRematch = useCallback(
+    (ids: number[]) =>
+      ids.length === 0
+        ? Promise.resolve(false)
+        : mutate(async () => {
+            const r = await api.rematchFaces(ids);
+            setInfo(rematchMessage(r.considered, r.matched, r.by_person));
+            return r;
+          }, false),
+    [mutate]
+  );
   // (§4.14): per-card inputs honour the same scope — editing the
   // description of a card inside a multi-selection updates the whole
   // selection; applied sequentially because each call re-assigns seq
@@ -1026,6 +1050,24 @@ export default function App() {
       toggleMany(ids, true);
     },
     [snap, toggleMany]
+  );
+  // §4.62: the tree's person-row scope — the selected `UnknownN`
+  // persons' eligible pending faces (single and multi selection);
+  // the backend re-checks eligibility and remains the authority
+  const doRematchPersons = useCallback(
+    (personIds: number[]) => {
+      const targets = new Set(personIds);
+      const ids = (snap?.faces ?? [])
+        .filter(
+          (f) =>
+            f.person_id != null &&
+            targets.has(f.person_id) &&
+            isRematchEligible(f, personsById.get(f.person_id))
+        )
+        .map((f) => f.id);
+      doRematch(ids);
+    },
+    [snap, personsById, doRematch]
   );
   const paneNote = useCallback(
     (id: number, n: string) => mutate(() => api.setPersonNote(id, n)),
@@ -1635,6 +1677,14 @@ export default function App() {
       doReject,
       doDelete,
       doRevert,
+      doRematch,
+      // §4.62: the eligible subset of the effective scope — the entry
+      // disables when none are (the backend re-checks the rest)
+      rematchIds: rematchableFaceIds(
+        actionScope(id),
+        facesByIdRef.current,
+        personsByIdRef.current
+      ),
       doPrimary,
       doRefcrop,
       rotateFace,
@@ -1648,7 +1698,7 @@ export default function App() {
       addFaceGroup: (ids) => setFaceAddGroup({ ids }),
       splitImageId,
     }));
-  }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete, doRevert,
+  }, [actionScope, toggle, toggleMany, doAccept, doReject, doDelete, doRevert, doRematch,
       doPrimary, doRefcrop, splitImageId, openMenu, openEdit, changeSel,
       confirmContext, rotateFace,
       // the refs are stable (useSelectionState members)
@@ -2020,6 +2070,10 @@ export default function App() {
     onAcceptGroup: (ids: number[]) => acceptFlowRef.current(ids),
     onRejectGroup: (ids: number[]) => doReject(ids),
     onDeleteGroup: (ids: number[]) => doDelete(ids),
+    // §4.62: the cluster header's ⇄ — this sub-cluster's eligible
+    // pending faces only (the backend re-checks the rest)
+    onRematchGroup: (ids: number[]) =>
+      doRematch(rematchableFaceIds(ids, facesById, personsById)),
     // the grid's only editable surface — one dialog. (§4.24):
     // inside a multi-face selection the scope defaults to the whole
     // selection (the actionScope the card's accept/reject already
@@ -2037,7 +2091,7 @@ export default function App() {
     onFaceDragLeave,
     onFaceDropOnCard,
   }), [facesById, personsById, faceMenu, toggle, selectOnly, rangeSelect,
-      toggleMany, doPrimary, doRefcrop, doReject, doDelete, actionScope, openEdit,
+      toggleMany, doPrimary, doRefcrop, doReject, doDelete, doRematch, actionScope, openEdit,
       confirmContext, onFaceDragStart, onFaceDragEnd, onFaceDragOver,
       onFaceDragLeave, onFaceDropOnCard]);
 
@@ -2508,6 +2562,13 @@ export default function App() {
     [sel, inFlight]
   );
 
+  // §4.62: the selection's eligible pending faces — the rule bar's ⇄
+  // count and scope (the backend re-checks the rest)
+  const rematchSelIds = useMemo(
+    () => rematchableFaceIds([...sel], facesById, personsById),
+    [sel, facesById, personsById]
+  );
+
   // person stepping: ‹ › and ← → walk the persons in the tree's
   // current (filtered) display order (stepIds/stepIdx declared early —
   //); the shortcut set is listed in the settings popover
@@ -2886,6 +2947,8 @@ export default function App() {
             onDropFaces={onFacesDropped}
             onRenameSelection={renamePersons}
             onSelectPending={selectPendingFaces}
+            // §4.62 — rematch the selected UnknownN persons' pending faces
+            onRematchPersons={doRematchPersons}
           />
         </aside>
         <div
@@ -3225,6 +3288,9 @@ export default function App() {
                   facesOpen={
                     mode === "person" && imageId == null && splitImageId == null
                   }
+                  // §4.62 — the pane's ⇄ acts on this person's eligible
+                  // pending faces (the pane computes the scope)
+                  onRematchFaces={doRematch}
                 />
               )}
             </>
@@ -3235,10 +3301,12 @@ export default function App() {
       <RuleBar
         count={sel.size}
         verdictInFlight={barInFlight} // (rule 45)
+        rematchable={rematchSelIds.length} // §4.62 — ⇄ greys out when none are
         onAssign={() => openEdit("selection")}
         onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}
         onDelete={() => doDelete([...selRef.current])} // §4.58
+        onRematch={() => doRematch(rematchSelIds)} // §4.62
         onRevert={() => doRevert([...selRef.current])} // §4.59
         onClear={() => changeSel(new Set())}
       />

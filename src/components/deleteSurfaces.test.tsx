@@ -125,6 +125,7 @@ describe("cluster header Delete (#411, §4.58)", () => {
     onAcceptGroup: noop,
     onRejectGroup: noop,
     onDeleteGroup: noop,
+    onRematchGroup: noop,
     onEditCard: noop,
     onEditGroup: noop,
     onFaceDragStart: noop,

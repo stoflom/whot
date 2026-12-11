@@ -56,7 +56,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
             min={0}
             max={1}
             step={0.05}
-            title="0–1: minimum similarity for faces to group under one person"
+            title="0–1: minimum similarity for faces to group under one person, and for rematch onto the known persons (§4.62)"
             value={threshold}
             onChange={(e) => setThreshold(parseFloat(e.target.value) || 0)}
           />
