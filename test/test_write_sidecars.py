@@ -382,7 +382,9 @@ class PreservationTests(Base):
         state = ws.read_state(sc)
         self.assertEqual(sorted(state["dc"]), ["Flower", "Garden"])
 
-    def test_backup_created_and_refreshed(self):
+    def test_backup_never_clobbers_numbered(self):
+        """§9.2/W4: the backup takes the first free name; an existing file is
+        never overwritten — a second write lands on .orig1, .orig stays."""
         sc = self.pics / "IMG_0009.JPG.xmp"
         img = make_image(self.pics / "IMG_0009.JPG")
         digest = b3sum(img)
@@ -402,14 +404,45 @@ class PreservationTests(Base):
             (digest, str(img)))
         self.con.commit()
         self.add_face(img)
+        # first write: .orig is free -> backup lands on .orig
         self.run_ws(*self.ws_args(img))
         self.assertEqual(sc.with_suffix(".xmp.orig").read_text(), original,
                          ".orig must hold the pre-write bytes")
-        # second write with a different tag root refreshes the backup
+        # second write: .orig exists -> backup lands on .orig1, .orig untouched
         self.run_ws(*self.ws_args(img, tag_root="Custom", force=True))
         self.assertIn("Custom|Familie|Otte|Albie Otte", sc.read_text())
+        self.assertEqual(sc.with_suffix(".xmp.orig").read_text(), original,
+                         ".orig must NOT be overwritten by the second write")
         self.assertIn("People|Familie|Otte|Albie Otte",
-                      sc.with_suffix(".xmp.orig").read_text())
+                      sc.with_suffix(".xmp.orig1").read_text(),
+                      "the second backup lands on .orig1")
+
+    def test_user_saved_orig_not_clobbered(self):
+        """The rationale case: a .orig the USER saved before WhoT ever ran
+        must survive; WhoT's own backup goes to the next free name."""
+        img = self.add_image(name="IMG_0012.JPG")
+        sc = img.with_suffix(".JPG.xmp")
+        digest = b3sum(img)
+        sc.write_text(
+            '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?>\n'
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/">\n'
+            ' <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n'
+            '  <rdf:Description rdf:about=""'
+            ' xmlns:acdsee="http://ns.acdsee.com/iptc/1.0/">'
+            f'   <acdsee:notes>hash:{digest}</acdsee:notes>\n'
+            '  </rdf:Description>\n'
+            ' </rdf:RDF>\n'
+            '</x:xmpmeta>\n<?xpacket end="w"?>\n')
+        user_orig = sc.with_suffix(".xmp.orig")
+        user_orig.write_text("USER-SAVED ORIGINAL - must never be touched")
+        self.add_face(img)
+        rc, statuses, _ = self.run_ws(*self.ws_args(img))
+        self.assertEqual(statuses["IMG_0012.JPG"], "updated")
+        self.assertEqual(user_orig.read_text(),
+                         "USER-SAVED ORIGINAL - must never be touched",
+                         "a user-saved .orig must never be clobbered")
+        self.assertTrue(sc.with_suffix(".xmp.orig1").exists(),
+                        "WhoT's backup goes to the next free name (.orig1)")
 
     def test_no_backup_with_flag(self):
         img = self.add_image()

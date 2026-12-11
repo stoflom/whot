@@ -19,7 +19,9 @@ Invariants (sidecar-design §2):
      to IPTC keywords and cannot write it reliably in sidecars that already
      carry keywords (design §8, v1.3 finding).
   W3 no write on tool failure.
-  W4 .orig backup before every write (default); --no-backup opts out.
+  W4 backup before every write (default): the first free name in .orig,
+     .orig1, .orig2, ... — an existing file is never overwritten (a .orig may
+     be a user-saved original); --no-backup opts out.
   W5 idempotence — an up-to-date sidecar is never written or backed up.
   W6 a new sidecar is a minimal skeleton with verified namespace URIs.
   W7 verify-after-write, two tiers — always: re-parse + target-field
@@ -635,6 +637,33 @@ class Result:
         self.detail = detail
 
 
+def _backup(sidecar: Path) -> Path:
+    """Preserve sidecar as the first FREE backup name — .orig, .orig1,
+    .orig2, ... — claimed atomically (O_CREAT|O_EXCL). An existing file is
+    never overwritten (a .orig may be a user-saved original, §9.2/W4), and
+    concurrent runs cannot pick the same slot. Returns the backup path."""
+    base = sidecar.name + ".orig"
+    src_stat = sidecar.stat()
+    data = sidecar.read_bytes()
+    n = 0
+    while True:
+        target = sidecar.with_name(base if n == 0 else f"{base}{n}")
+        try:
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            n += 1
+            continue
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            os.chmod(target, src_stat.st_mode & 0o777)
+            os.utime(target, (src_stat.st_atime, src_stat.st_mtime))
+        except OSError:
+            target.unlink(missing_ok=True)
+            raise
+        return target
+
+
 def process_image(image: Path, sidecar: Path | None, con, root: str,
                   styles: list[str], args, digest: str | None) -> Result:
     """The full per-image pipeline for one work item (§10.1 statuses)."""
@@ -700,7 +729,7 @@ def process_image(image: Path, sidecar: Path | None, con, root: str,
     before = sidecar.read_bytes() if sidecar.is_file() else None
     if not args.no_backup and sidecar.is_file():
         try:
-            shutil.copy2(sidecar, sidecar.with_name(sidecar.name + ".orig"))
+            _backup(sidecar)
         except OSError as e:
             return Result(image, "error", "backup failed: %s" % e)
     if not sidecar.is_file():
