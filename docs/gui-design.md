@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.1**
+**Version: 28.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1041,7 +1041,8 @@ global filter). The
     hit-test via the section's `data-section-key`) — falling back
     to the hovered/last-selected card's section; **Space** toggles
     the card itself, **Ctrl-A** selects
-    all cards of the current view, **A**/**R** accept/reject the
+    all cards of the current view, **Ctrl-U** clears the selection (the
+    keyboard twin of the rule bar's Clear, §4.61), **A**/**R** accept/reject the
     selection (the rule-bar buttons' scope), ←/→ step persons (**not in
     browsing Rolls**; with a full image open in Rolls they step the
     film roll's images — rule 46) and
@@ -1516,7 +1517,8 @@ global filter). The
       the split's lifecycle is unchanged (§4.15) — a verdict there
       closes nothing and focuses nothing.
     - **Bottom bar**: `✎ · ✓ · ✕ · 🗑 · Revert · clear`
-      (§4.61 — icon-only, tooltip-named) — every action scoped to
+      (§4.61 — icon-only, tooltip-named; **clear** is **Ctrl-U**, §4.22) —
+      every action scoped to
       the selection with no confirmation dialog; selection actions
       grey out at N = 0. `✎` opens the shared Edit dialog with scope
       preset to Selection; `🗑` is the permanent discard (§4.58);
@@ -2659,7 +2661,7 @@ Three related changes to the top bar's right corner:
 - **Help screen**: a ghost **`?`** button sits in the top bar beside the
   ⚙ settings button and opens a dedicated modal **Shortcuts** dialog —
   the keyboard/mouse idiom list (`←`/`→`, `Ctrl-G`, `Space`, `Ctrl-A`,
-  `A`/`R`, click idioms, `Esc`, `Enter`, name-assign, double-click,
+  `Ctrl-U`, `A`/`R`, click idioms, `Esc`, `Enter`, name-assign, double-click,
   right-click). The list moved **out of the settings popover**, which it
   crowded while the popover's job is value fields; the help screen owns
   that documentation now, and every other doc pointer to the "settings
