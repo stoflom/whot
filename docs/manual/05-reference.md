@@ -51,7 +51,8 @@ matching Ch. 0.3's tour.*
   the group; their other groups (if any) stay. **Drag a selection onto a
   person** — merges the selection into that person (confirmed first).
 - **Right-click menus** — person rows: rename, move/add group, open,
-  select their pending faces, merge into…, remove. Group branches: rename
+  select their pending faces, rematch their pending faces onto known
+  persons, merge into…, remove. Group branches: rename
   or move the group, delete the group, remove everyone in the branch.
   Removing a person **cannot be undone** — their faces go to the Rejected
   bin (assignable back one by one), the person row is gone.
@@ -103,8 +104,9 @@ picture sits a strip of that image's face cards.
 - **Person detail** (Review/Person) — the person's name, their **group
   list** (each row removable ×, plus an add field; commits with
   **✓ Update person**), note, representative picture (click it to open the
-  picture), reference faces, and the **⧉ Merge similar** and
-  **🗑 Remove person** actions. **Right-click** anywhere on it (except a
+  picture), reference faces, and the **⧉ Merge similar**, **⇄ Rematch
+  pending faces** and **🗑 Remove person** actions. **Right-click**
+  anywhere on it (except a
   text field or a reference image, which have their own menus) for
   **Open faces in centre panel**: the person's faces open in the centre's
   Person view, and the toolbar's **← back** button returns you to where
@@ -118,13 +120,14 @@ picture sits a strip of that image's face cards.
 ## 5.6 Rule bar (bottom)
 
 Appears whenever faces are selected:
-`N selected · [✎] [✓] [✕] [🗑] [Revert] [clear]` — the action buttons
+`N selected · [✎] [✓] [✕] [🗑] [⇄] [Revert] [clear]` — the action buttons
 are icon-only, their tooltips naming them. **✎** opens the shared Edit
 dialog on the selection, **✓** accepts the faces, **✕** rejects their
 links (recoverable), **🗑** deletes the faces permanently (no undo),
-**Revert** restores a face's import-time provisional link, **clear**
-empties the selection. In Review, `A` and `Enter` accept the selection,
-`R` rejects it.
+**⇄** rematches the selection's pending `Unknown…` faces onto known
+persons (Ch. 1.2), **Revert** restores a face's import-time provisional
+link, **clear** empties the selection. In Review, `A` and `Enter` accept
+the selection, `R` rejects it.
 
 ## 5.7 Dialogs
 

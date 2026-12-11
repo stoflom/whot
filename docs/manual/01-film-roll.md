@@ -72,6 +72,16 @@ The way out of Review is choosing **Rolls** or **Person** in the top bar.
 rule bar (or press `A`). They stay with their `Unknown…` group but count as
 reviewed. Faces you have already rejected are skipped by plain accept.
 
+**Rematching against people you have named since**: if an `Unknown…`
+group was imported before you named someone (a legacy harvest, or a later
+naming round), its pending faces can be checked again against everyone
+already confirmed. Right-click the person row or a face card, or select
+faces and use the rule bar, the cluster header or the person pane, and
+choose **Rematch pending faces onto known persons** (`⇄`). A face that
+now clearly matches a named person moves there but stays pending, so you
+still confirm it in Review. A face that matches nobody — or that is not
+really a face, or belongs to another unknown person — stays where it was.
+
 **Rejecting**: select faces and click the **✕** Reject button (or press `R`). Rejected
 faces move to the **Rejected bin**; the tree lists those `Rejected…`
 persons under **All** or the **Rejected** filter, and the `✕` total in the

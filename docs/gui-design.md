@@ -3190,6 +3190,70 @@ paragraph and above the action row.
       (§4.49) — distinct code points, distinct colours, distinct
       positions (verdict actions vs dismissal corners).
 
+62. **Rematch pending faces onto the known persons** ⇒ the `⇄` action
+    re-runs the importer's association for a **face scope** against the
+    **confirmed corpus of named persons** — the "the reference set grew
+    after a legacy harvest" path. It re-scans; it decides nothing.
+
+    - **The unit is the face.** Each face is scored independently, so
+      one `UnknownN` cluster may split across several known persons.
+      Rematching a suspicious few without dragging their neighbours
+      along is the point of the action.
+    - **Eligible faces**: provisional, not discarded, owned by an
+      active `UnknownN` person (the reserved name prefix, case-
+      insensitive) and carrying a usable embedding. Ineligible faces in
+      a mixed scope are skipped and never touched; a scope with no
+      eligible face disables the entry (it is not an error).
+    - **Corpus**: the confirmed, not-discarded faces of active named
+      persons (`name NOT LIKE 'Unknown%'`) with a usable embedding on
+      `MODEL_TAG`. `Unknown…` and Rejected persons are never targets,
+      and pending faces never match pending faces.
+    - **Rule**: a face joins the person of its best-matching confirmed
+      face by `cosine` similarity, and moves only at or above
+      `settings.cluster_threshold` — the same nearest-neighbour rule
+      and default 0.40 as the importer's `associate` (§4.12), the
+      person view's clustering and reject re-homing. A missing or
+      corrupt vector scores nothing: the face is considered, not
+      matched. The settings/tooltip wording names rematch as one of the
+      threshold's users, so the two are connected for the user.
+    - **Moved faces**: they keep `link_status='provisional'` — the
+      match is a proposal, not a verdict; the user still accepts or
+      rejects by name. They keep their own description and take the
+      §4.7 gap-proof `seq` in that description group on the target.
+      Unmatched faces stay where they are; an emptied `UnknownN` is
+      swept (§4.27).
+    - **Bookkeeping**: the source and target persons re-derive their
+      primary face and refcrops, and their status seat (§4.35); the
+      command returns the usual `Delta`.
+    - **Feedback**: a quiet info toast reports `matched` of
+      `considered` and the targets by name (for example *matched 7 of
+      12 — Alice 5, Bob 2*), capped at three names then "P persons".
+      The selection is neither cleared nor followed, so the page does
+      not jump and a bad match stays where the user can act on it.
+    - **Revert**: moved faces stay provisional, so Revert (§4.59)
+      restores their import-time `UnknownN` link while that cluster
+      still exists — the normal face-scoped case. When a whole-cluster
+      rematch empties the cluster, the normal sweep applies and Revert
+      falls back to a fresh `UnknownN`; exact-cluster undo after an
+      emptied cluster is not part of this rule.
+    - **Surfaces** (each expands to its own eligible face scope; the
+      icon-only ones carry `⇄`, §4.61, context menus the text entry):
+      the face card's context menu beside *Revert* (the §4.14
+      effective action scope); the bottom rule bar (the selection); the
+      cluster header (that sub-cluster only, and only when the person
+      is `UnknownN`); the person tree row (single and multi selection —
+      the pending faces of the selected `UnknownN` persons); and the
+      person detail pane (a named action beside the person actions).
+      The Edit dialog is excluded: its action row is verdicts, not a
+      field. Tree branches and the whole `New` seat are deferred until
+      the bulk wording and confirmation are settled; the eventual
+      branch entry is generic to any branch, since unknown clusters may
+      be filed in user groups.
+    - **No confirmation dialog and no dry run** in this rule: the
+      action is idempotent and reports its counts. It only fixes a face
+      that is wrong by ownership; a face that is not a face, or that
+      belongs to another unknown person, still needs assign/reject.
+
 ## 5. Related documents
 
 | Document | Contents |

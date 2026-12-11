@@ -459,6 +459,11 @@ full-refreshes instead).
   single-level — the provisional pointer is never rewritten, a NULL one
   is an informed no-op, a vanished/soft-deleted provisional person is
   replaced by a fresh `UnknownN`)
+- `rematch_faces(face_ids)` — §4.62 (re-run the importer's association
+  for the eligible provisional `UnknownN` faces: best confirmed named
+  person at `cluster_threshold`, moved faces stay provisional and take
+  the gap-proof seq; returns `{ ...Delta, considered, matched,
+  by_person: [{person_id, name, count}] }`)
 - `rotate_image(image_id, delta)` / `rotate_face(face_id, delta)` /
   `rotate_images(image_ids, delta)` — display rotation in 90° steps
   (§4.32; the plural is the one-call batch for the thumbnail-scope

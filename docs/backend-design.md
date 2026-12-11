@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 2.10**
+**Version: 3.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -348,6 +348,14 @@ person) — see `docs/schema-design.md` §5.
   gui-design §4.12).
 - Matching runs in bulk per call; ~10k faces × 512 dims is trivially
   fast in f32 — no index, no precomputation, by design (gui-design §2).
+- `rematch_faces()` is the GUI-side twin of the importer's
+  `load_known_corpus` + best-match (gui-design §4.62): it scores each
+  eligible provisional `UnknownN` face against the named persons'
+  confirmed vectors only, at `cluster_threshold`, and moves the winners
+  while keeping them provisional. It never clusters, never creates a
+  person, and never compares `Unknown`-against-`Unknown`. The result is
+  the usual `Delta` flattened beside `considered`, `matched` and the
+  per-target `by_person` counts the info toast reports.
 
 ## 7. Import runner
 
