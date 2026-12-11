@@ -9811,6 +9811,191 @@ def c90_rematch_pending_faces(t):
            f"({st and st['status']}) toast={tmsg!r}")
 
 
+def c91_card_glyph_scope(t):
+    """ (§4.14 scope model, #426): the card's glyphs act on the CARD —
+    the card's ✎ opens the dialog at Card scope even inside a
+    multi-selection; ✕ on one card of the selection rejects THAT card
+    only (the other stays provisional — the old selection-wins bug
+    rejected the whole selection); and right-click never adds to the
+    selection (the menu scopes to the hovered card, offering Select).
+    The bar/menu selection-wins scope stays pinned in C3/C30/C85."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def statuses(ids):
+        return js(t, r"""
+          const want = new Set(arguments[0]);
+          return window.__MOCK_SNAP.faces
+            .filter(f => want.has(f.id))
+            .map(f => `${f.id}:${f.link_status}`);
+        """, ids)
+
+    def sel_ids():
+        return js(t, "return [...document.querySelectorAll('.face-card.selected')].map(c => Number(c.dataset.faceId))")
+
+    def card(fid):
+        return t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+
+    ids = js(t, r"""
+      for (const s of document.querySelectorAll('.face-section')) {
+        const cards = [...s.querySelectorAll('.face-card')];
+        if (cards.length >= 2)
+          return cards.slice(0, 2).map(c => Number(c.dataset.faceId));
+      }
+      return null;
+    """)
+    if not ids:
+        record("C91 card glyphs act on the card (§4.14/#426)", True,
+               "need a section holding two cards — vacuous")
+        return
+    a, b = ids
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card(a))
+    time.sleep(0.3)
+    card(a).click()
+    time.sleep(0.4)
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card(b))
+    time.sleep(0.3)
+    modclick(t, Keys.CONTROL, card(b))
+    time.sleep(0.4)
+    sel_before = sel_ids()
+
+    # ── phase A: the card's ✎ opens the dialog at Card scope even
+    # inside the selection (the old code opened Selection) ────────────
+    click_safe(t, t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{b}'] .card-edit"))
+    time.sleep(0.6)
+    scope_active = js(t, r"""
+      const el = document.querySelector('.edit-dialog .scope-seg button.active');
+      return el ? el.textContent.trim() : null;
+    """)
+    edit_card_ok = scope_active is not None and scope_active.startswith("Card")
+    AC(t.driver).send_keys(Keys.ESCAPE).perform()  # close the dialog
+    time.sleep(0.5)
+
+    # ── phase B: ✕ on one card of the selection rejects THAT card
+    # only — the other stays provisional (the card's glyphs never widen
+    # to the selection; the card's onClick guard keeps the selection
+    # intact while acting) ────────────────────────────────────────────
+    t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{a}'] .card-reject").click()
+    time.sleep(1.2)
+    st = statuses([a, b])
+    a_rej = f"{a}:rejected" in st
+    b_prov = f"{b}:provisional" in st
+
+    # ── phase C: right-click never adds to the selection — clear via
+    # the bar's Clear, then right-click: the selection stays empty and
+    # the menu offers Select over the hovered card (no auto-select) ───
+    clear_btns = [x for x in t.find_elements(By.CSS_SELECTOR, ".rulebar button.secondary")
+                  if x.text.strip() == "clear"]
+    if clear_btns:
+        click_safe(t, clear_btns[0])
+        time.sleep(0.5)
+    sel_cleared = sel_ids() == []
+    ctxclick(t, card(b))
+    time.sleep(0.6)
+    menu = js(t, r"""
+      // the label is the item's own text node; the shortcut hint lives
+      // in .ctx-hint — strip it so 'Select' is not read as 'SelectSpace'
+      const lab = (x) => {
+        const c = x.cloneNode(true);
+        c.querySelectorAll('.ctx-hint').forEach((h) => h.remove());
+        return c.textContent.trim();
+      };
+      const items = [...document.querySelectorAll('.ctx-item')].map(lab);
+      return {items, sel: document.querySelectorAll('.face-card.selected').length};
+    """)
+    no_auto = menu["sel"] == 0
+    select_ok = "Select" in menu["items"] and "Deselect" not in menu["items"]
+    AC(t.driver).send_keys(Keys.ESCAPE).perform()  # close the menu
+    time.sleep(0.4)
+
+    ok = (set(sel_before) == {a, b} and edit_card_ok and a_rej and b_prov
+          and sel_cleared and no_auto and select_ok)
+    record("C91 card glyphs act on the card (§4.14/#426)", ok,
+           f"sel={sel_before} ✎ scope={scope_active!r} ✕ {a}: {st} "
+           f"cleared={sel_cleared} right-click sel={menu['sel']} "
+           f"Select={select_ok}")
+
+
+def c92_ctrl_u_clears_selection(t):
+    """ (#427/§4.22): Ctrl-U clears the selection — the keyboard twin
+    of the rule bar's Clear. It empties the selection (cards deselect,
+    the bar greys at N=0), is a no-op on an empty selection, and the ?
+    help screen lists it."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def sel_ids():
+        return js(t, "return [...document.querySelectorAll('.face-card.selected')].map(c => Number(c.dataset.faceId))")
+
+    def card(fid):
+        return t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+
+    def ctrl_u():
+        # DOM-dispatch the chord — the suite's accommodation for the X11
+        # input forwarding (the real modifier chords wedge it, the
+        # modclick/ctxclick pattern); React's window keydown listener
+        # receives the identical event
+        js(t, r"""
+          document.body.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'u', ctrlKey: true, bubbles: true, cancelable: true}));
+          return true;
+        """)
+
+    ids = js(t, r"""
+      for (const s of document.querySelectorAll('.face-section')) {
+        const cards = [...s.querySelectorAll('.face-card')];
+        if (cards.length >= 2)
+          return cards.slice(0, 2).map(c => Number(c.dataset.faceId));
+      }
+      return null;
+    """)
+    if not ids:
+        record("C92 Ctrl-U clears the selection (#427)", True,
+               "need a section holding two cards — vacuous")
+        return
+    a, b = ids
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card(a))
+    time.sleep(0.3)
+    card(a).click()
+    time.sleep(0.4)
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card(b))
+    time.sleep(0.3)
+    modclick(t, Keys.CONTROL, card(b))
+    time.sleep(0.4)
+    sel_before = sel_ids()
+
+    ctrl_u()
+    time.sleep(0.5)
+    sel_after = sel_ids()
+    cleared = sel_after == []
+    bar_grey = js(t, "return document.querySelector('.rulebar button.ok')?.disabled ?? null")
+
+    # no-op on an empty selection — still empty, no error
+    ctrl_u()
+    time.sleep(0.4)
+    still_empty = sel_ids() == []
+
+    # the ? help screen lists Ctrl-U
+    help_btns = [x for x in t.find_elements(By.CSS_SELECTOR, ".topbar button")
+                 if x.get_attribute("title") == "Keyboard shortcuts"]
+    listed = False
+    if help_btns:
+        click_safe(t, help_btns[0])
+        time.sleep(0.6)
+        listed = js(t, r"""
+          return [...document.querySelectorAll('li')]
+            .some(li => li.textContent.includes('Ctrl-U'));
+        """)
+        AC(t.driver).send_keys(Keys.ESCAPE).perform()  # close the help screen
+        time.sleep(0.4)
+
+    ok = (set(sel_before) == {a, b} and cleared and bar_grey is True
+          and still_empty and listed)
+    record("C92 Ctrl-U clears the selection (#427/§4.22)", ok,
+           f"sel={sel_before} -> {sel_after} bar_grey={bar_grey} "
+           f"no-op={still_empty} help_lists={listed}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9830,7 +10015,7 @@ def main():
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
       c88_person_soft_delete, c89_delete_every_surface,
-      c90_rematch_pending_faces, r3_tree_commit_ms):
+      c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

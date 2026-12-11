@@ -137,6 +137,27 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
     expect(item(g, "Accept (1 selected)")).toBeFalsy();
   });
 
+  it("an empty selection scopes the menu to the card and offers Select — right-click never selects (#426/§4.14)", () => {
+    const f = face({ id: 1 });
+    const calls: number[][] = [];
+    const g = faceMenuGroups({
+      ...faceCb,
+      id: 1,
+      face: f,
+      sel: new Set<number>(), // empty — the cursor-as-target fallback
+      section: null,
+      facesById: new Map<number, Face>([[1, f]]),
+      actionScope: (id: number) => [id],
+      doAccept: (ids: number[]) => calls.push(ids),
+    });
+    // the entry reflects the card's actual selection state — not a
+    // phantom auto-selection
+    expect(item(g, "Select")).toBeTruthy();
+    expect(item(g, "Deselect")).toBeFalsy();
+    item(g, "Accept")!.onClick();
+    expect(calls).toEqual([[1]]); // the card only — the selection stays empty
+  });
+
   it("offers the rematch entry, disabled without eligible faces (§4.62)", () => {
     const base = {
       ...faceCb,

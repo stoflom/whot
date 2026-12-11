@@ -142,6 +142,18 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
   });
 
+  it("Ctrl-U clears the selection (#427/§4.22 — the bar's Clear twin)", () => {
+    const { input } = mount();
+    key(document.body, "u", { ctrlKey: true });
+    expect(input.changeSel).toHaveBeenCalledWith(new Set());
+  });
+
+  it("Ctrl-U is suppressed while a dialog or menu owns the keyboard (Q8)", () => {
+    const { input } = mount({ input: { overlayCount: 1 } });
+    key(document.body, "u", { ctrlKey: true });
+    expect(input.changeSel).not.toHaveBeenCalled();
+  });
+
   it("Space toggles the hovered/last card (#75 cursor-as-target)", () => {
     const { input, internals } = mount({
       internals: { hoverRef: { current: 7 } },
