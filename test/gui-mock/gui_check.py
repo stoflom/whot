@@ -5026,14 +5026,16 @@ def c46_edit_dialog_group_list(t):
         """, list(exclude))
 
     def open_dialog(fid):
-        """the card's Edit… button — the window can slide between
-        the call-site scroll and this click (the mapping corrects as
-        heights measure), so re-scroll and retry until the dialog is up"""
+        """the card's ✎ opener (button.card-edit — the glyph is the
+        card's label; 'Edit…' is the header/menu wording) — the window
+        can slide between the call-site scroll and this click (the
+        mapping corrects as heights measure), so re-scroll and retry
+        until the dialog is up"""
         for _ in range(4):
             up = js(t, r"""
               const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
               if (!c) return false;
-              const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
+              const b = c.querySelector('button.card-edit');
               if (!b) return false;
               b.scrollIntoView({block: 'center'});
               b.click();
@@ -5081,6 +5083,16 @@ def c46_edit_dialog_group_list(t):
           return true;
         """, sel, text)
 
+    # the dialog's action buttons are icon-only (§4.61 — the wording
+    # lives in the title, not the text); address them by class
+    def dlg_btn(cls):
+        return js(t, """
+          const b = document.querySelector(`.edit-dialog .dialog-actions button.${arguments[0]}`);
+          if (!b) return false;
+          b.click();
+          return true;
+        """, cls)
+
     def set_add(v, enter=False):
         js(t, r"""
           const el = document.querySelector('.edit-dialog .dp-add-group .typeahead input');
@@ -5118,7 +5130,7 @@ def c46_edit_dialog_group_list(t):
     click_btn(".edit-dialog .dp-add-btn", "Add group")
     time.sleep(0.4)
     untouched = groups_of(a["pid"]) == a["groups"]    # staged only
-    click_btn(".edit-dialog .dialog-actions button", "Accept")
+    dlg_btn("ok")
     time.sleep(1.5)
     a_after = groups_of(a["pid"])
     dialog_gone = not js(t, "return !!document.querySelector('.edit-dialog')")
@@ -5137,7 +5149,7 @@ def c46_edit_dialog_group_list(t):
         set_name("Ck46NewPerson")
         pb = rows()
         b_ok = (not pb["list"] and pb["single"])
-        click_btn(".edit-dialog .dialog-actions button", "cancel")
+        dlg_btn("cancel")
         time.sleep(0.4)
 
     # ── phase C: a name MERGE — the ops land on the target ───────────
@@ -5160,7 +5172,7 @@ def c46_edit_dialog_group_list(t):
         click_btn(".edit-dialog .dp-add-btn", "Add group")
         time.sleep(0.4)
         c_before = groups_of(a["pid"])   # still ['Ck46|G2'] — staged only
-        click_btn(".edit-dialog .dialog-actions button", "Accept")
+        dlg_btn("ok")
         time.sleep(1.8)
         c_after = groups_of(a["pid"])
         merged_face = js(t, r"""
@@ -5202,7 +5214,7 @@ def c46_edit_dialog_group_list(t):
         set_add("Ck46|Seat", enter=True)    # Enter = 'add new group'
         pd2 = rows()
         staged_only = groups_of(d["pid"]) == d["groups"]
-        click_btn(".edit-dialog .dialog-actions button", "Accept")
+        dlg_btn("ok")
         time.sleep(1.8)
         d_after = groups_of(d["pid"])
         d_state = {"open": pd, "emptyHint": pd_empty_hint, "afterEnter": pd2, "stagedOnly": staged_only, "after": d_after}
@@ -5828,7 +5840,7 @@ def c51_scope_switch_keeps_typed_fields(t):
     opened = js(t, r"""
       const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
       if (!c) return false;
-      const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
+      const b = c.querySelector('button.card-edit');
       if (!b) return false;
       b.scrollIntoView({block: 'center'});
       b.click();
@@ -5893,9 +5905,18 @@ def c52_committed_desc_prefills_reopened_dialog(t):
     """ (§4.24): the prefill is what the card SHOWS —
     the committed value (there is no staged overlay). Commit a
     description via the dialog's Accept, reopen the Edit dialog on the
-    same card: the field opens with the COMMITTED value."""
+    same card: the field opens with the COMMITTED value. Person mode
+    (C19's route): fresh() boots in Review, where the dialog's Accept
+    confirms the face and advances it OUT of the grid — the card could
+    never be reopened; the Person tab pins the mode and the tree-row
+    click scopes the grid to the person, so the committed description
+    regroups the person's sections in place."""
     fresh(t)
     set_show_filter(t, "all")
+    # Person mode — the Accept advance is Review-only (§4.30); pin the
+    # mode before anything commits
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")
+    time.sleep(0.8)
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
       const SEATS = ['New', 'Accepted', 'Rejected'];
@@ -5913,24 +5934,41 @@ def c52_committed_desc_prefills_reopened_dialog(t):
         record("C52 committed desc prefills the reopened dialog (#199)", True,
                "need a provisional face of a filed person — vacuous")
         return
-    row = next((e for e in t.find_elements(By.CSS_SELECTOR, ".tree-person")
-                if e.find_element(By.CSS_SELECTOR, ".tree-name").text.strip() == pick["name"]), None)
-    if row is None:
-        record("C52 committed desc prefills the reopened dialog (#199)", False, "person row not in the tree")
+    # the tree is windowed too — reveal the person's row first (the
+    # name filter + scroll-mount), then click it by id
+    if not reveal_tree_person(t, pick["pid"]):
+        record("C52 committed desc prefills the reopened dialog (#199)", False, "person row not reachable in the tree")
         return
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['pid']}']")
     row.click()
+    time.sleep(0.8)
+    tree_filter(t, "")  # restore the full tree (reveal_tree_person filtered it)
     time.sleep(0.8)
 
     def open_dialog(fid):
-        return js(t, r"""
-          const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
-          if (!c) return false;
-          const b = [...c.querySelectorAll('button')].find(x => x.textContent.trim() === 'Edit…');
-          if (!b) return false;
-          b.scrollIntoView({block: 'center'});
-          b.click();
-          return true;
-        """, fid)
+        """the card's ✎ opener — scroll-reach + retry: the Accept
+        re-render can slide the windowed grid off the card between the
+        close and this reopen (find_element scroll-reaches it)"""
+        for _ in range(4):
+            up = js(t, r"""
+              const c = document.querySelector(`.face-card[data-face-id='${arguments[0]}']`);
+              if (!c) return false;
+              const b = c.querySelector('button.card-edit');
+              if (!b) return false;
+              b.scrollIntoView({block: 'center'});
+              b.click();
+              return true;
+            """, fid)
+            if up:
+                time.sleep(0.5)
+                if js(t, "return !!document.querySelector('.edit-dialog')"):
+                    return True
+            else:
+                js(t, "arguments[0].scrollIntoView({block:'center'})",
+                   t.find_element(By.CSS_SELECTOR,
+                                  f".face-card[data-face-id='{fid}']"))
+                time.sleep(0.4)
+        return False
 
     def set_desc(v):
         js(t, r"""
@@ -5952,8 +5990,7 @@ def c52_committed_desc_prefills_reopened_dialog(t):
     d0 = js(t, "return document.querySelector('.edit-dialog .input-desc')?.value ?? null")
     set_desc("zz-committed")
     accepted = js(t, r"""
-      const b = [...document.querySelectorAll('.edit-dialog .dialog-actions button')]
-        .find(x => x.textContent.trim() === 'Accept');
+      const b = document.querySelector('.edit-dialog button.ok');
       if (!b) return false;
       b.click();
       return true;
