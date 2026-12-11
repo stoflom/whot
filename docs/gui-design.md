@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.0**
+**Version: 28.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -543,8 +543,8 @@ global filter). The
   label rows (descriptions are `|`-separated tags), **accuracy + ✎**,
   then the action row — star (set as primary), status badge
   (provisional/confirmed/rejected), ✓ accept, ✕ reject and 🗑 Delete
-  (§4.58 — the permanent discard, under the §4.14 effective scope: the
-  selection when the card is part of one, else the card).
+  (§4.58 — the permanent discard; the card's glyphs act on the card
+  itself, §4.14 scope model).
   An **empty** group or description label shows a **dimmed hint** instead of
   a bare dash — group: e.g. `Friends|School`, description: the neutral word
   **`description`** — so the row reads as “where this may go / what may be
@@ -793,27 +793,35 @@ global filter). The
     branch menus (§3). There is no removal path that discards faces —
     faces are only ever rejected/claimed through the face actions
     (§4.2/§4.58).
-14. **Selection-scoped face actions** ⇒ every face action has one
-    *effective scope*: the active selection when the invoked card is part
-    of it (`sel.size > 1`), otherwise just that card. Context-menu entries
-    (*Accept*, *Reject*, *Edit…*) and the card's ✕/undo button
-    all honour this scope — the same ids the rule-bar buttons would act
-    on — so "select whole section → reject" rejects the section from any
-    entry point. **One-item-only actions are greyed out (disabled)
-    whenever the effective scope would exceed one item — never silently
-    applied to a single one**: on the face side
+14. **The face-action scope model** ⇒ every face action has one
+    *effective scope*, and the scope follows the **surface that invokes
+    it** — never the selection alone:
+
+    | Surface | Effective scope |
+    |---|---|
+    | Card glyph (✓ ✕ 🗑) | the card itself — immediate |
+    | Card ★ / ◈ | one face — gated (disabled inside a multi-selection) |
+    | Cluster header glyph (✓ ✕ 🗑 ⇄) | the whole cluster (sub-cluster) |
+    | Bottom bar (✓ ✕ 🗑 ✎ ⇄ Revert, clear) | the selection |
+    | Face context menu | the whole selection when the card is part of it, else the card only |
+    | Edit dialog | the scope its opener chose — the card's ✎ opens **Card** scope, the menu's *Edit…* keeps selection-wins (§4.24) |
+
+    The card's glyphs are **immediate, card-scoped actions**: clicking
+    ✕ on one card rejects that card even inside a ten-face selection —
+    a card glyph never widens or narrows the selection, and right-click
+    **never adds to the selection** (§4.25 keeps the menu's
+    cursor-as-target scope without touching it). "Select the whole
+    section → act" stays available through the bar and the context
+    menu, which honour the selection. **One-item-only actions are
+    greyed out (disabled) whenever their scope would exceed one item —
+    never silently applied to a single one**: on the face side
     **★ set as primary**, **◈ add as reference**, **Rotate crop 90° …**
     and **Open full image** (focus mode shows one image); on the
     thumbnail side **Open image**; on
     the tree person menu **Open person**, **Rename…** (inline rename is
     single-person — the multi-scope has *Rename N persons to…*) and
     **Select their pending faces** (the move/add/merge/remove entries
-    already speak N). **Opening the shared Edit dialog
-    follows the selection** (§4.24): on a card inside the current
-    selection the selection is kept — an active selection, **of any size,
-    including a single face**, is itself the answer to "just this
-    face or whole group?"; on a card outside it, the selection becomes
-    that card. Cards and headers carry labels, not inputs (§4.24).
+    already speak N). Cards and headers carry labels, not inputs (§4.24).
 15. **Split-pane lifecycle** ⇒ the double-click image
     split:
     - a **tree-row select** (plain, ctrl/cmd or shift) and **person
@@ -1234,12 +1242,13 @@ global filter). The
       / set name, group, description).
 25. **Cursor-as-target rule** ⇒ with no explicit
     selection the mouse cursor decides the target: a face-card context
-    menu opened on an **empty selection selects that card first**
-    (anchor + last-selected), so the menu's scope, the rule bar and the
-    letter shortcuts all agree; **A**/**R** fall back to the hovered
-    card instead of no-oping. Ctrl-G's cursor hit-test (§4.22) and
-    Space's hovered-card scope are the same rule — the cursor is the
-    implicit selection whenever there is no explicit one. **←/→**
+    menu opened on an **empty selection acts on that card** — the menu's
+    scope falls back to the card under the cursor and right-click
+    **never adds to the selection** (§4.14 scope model); **A**/**R**
+    fall back to the hovered card instead of no-oping. Ctrl-G's cursor
+    hit-test (§4.22) and Space's hovered-card scope are the same rule —
+    the cursor is the implicit selection whenever there is no explicit
+    one. **←/→**
     stepping honours it too: with no selected person the first
     step starts from the person under the cursor (tree rows expose
     `data-person-id`); when the cursor is over no person row (e.g. it is
@@ -2406,9 +2415,8 @@ global filter). The
    verdicts everywhere:
    - **Card tick**: the face card's action row gains **✓** beside ✕ —
      accept the card **as is**, with the bar's Accept semantics
-     (the §4.30 advance in Review)
-     under the §4.14 effective-action-scope rule (the selection
-     when the card is part of it, else the card). It renders for every
+     (the §4.30 advance in Review), scoped to **the card itself**
+     (§4.14 scope model — the selection is untouched). It renders for every
      face the accept can address: **provisional** accepts; **rejected**
      yields the existing *assign a person to bring it back* guidance
      (§4.2/§4.35 — plain accept never un-rejects); a **confirmed** card
@@ -3061,9 +3069,9 @@ paragraph and above the action row.
     - **Scope and entry points**: `Delete` is reachable from **every
       face-action surface** — the rule bar (the selection), the
       **cluster header** (the whole group, ✓/✕ parity), the **face
-      card's action row** (the §4.14 effective scope: the selection
-      when the card is part of one, else the card), the **face
-      context menu** (the same effective scope) and the **Edit
+      card's action row** (the card itself — §4.14 scope model), the
+      **face context menu** (the selection when the card is part of it,
+      else the card) and the **Edit
       dialog** (its current scope); every surface runs the one
       `doDelete(ids)` command with **no confirmation dialog**
       (§4.30 — the actions act on the selection directly), and the
@@ -3203,7 +3211,11 @@ paragraph and above the action row.
       active `UnknownN` person (the reserved name prefix, case-
       insensitive) and carrying a usable embedding. Ineligible faces in
       a mixed scope are skipped and never touched; a scope with no
-      eligible face disables the entry (it is not an error).
+      eligible face disables the entry (it is not an error). An invoke
+      that still computes an empty eligible scope — the tree gate
+      counts provisional faces, eligibility is judged at click time —
+      reports the quiet info toast (*nothing to rematch*) instead of
+      doing nothing silently.
     - **Corpus**: the confirmed, not-discarded faces of active named
       persons (`name NOT LIKE 'Unknown%'`) with a usable embedding on
       `MODEL_TAG`. `Unknown…` and Rejected persons are never targets,
@@ -3242,7 +3254,10 @@ paragraph and above the action row.
       effective action scope); the bottom rule bar (the selection); the
       cluster header (that sub-cluster only, and only when the person
       is `UnknownN`); the person tree row (single and multi selection —
-      the pending faces of the selected `UnknownN` persons); and the
+      the pending faces of the selected `UnknownN` persons; the entry
+      is offered when **any** targeted person holds pending faces, so a
+      mixed multi-selection is not wholly greyed out — the action
+      rematches the eligible subset); and the
       person detail pane (a named action beside the person actions).
       The Edit dialog is excluded: its action row is verdicts, not a
       field. Tree branches and the whole `New` seat are deferred until
