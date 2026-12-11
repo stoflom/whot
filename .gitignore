@@ -30,6 +30,11 @@ dist/
 # local scratch area (annotation exports etc. — never commit)
 scratch/
 
+# sample face photos for the #419 manual screenshots — downloaded inputs
+# (kuutti-ry/kumpa-app-demo-photos, CC0 1.0), never tracked in git; only the
+# final screendumps and the manual's source credit are committed
+sample/
+
 # runtime data: faces.db, import copies, import reports — never commit
 /data/
 
