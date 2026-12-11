@@ -73,7 +73,10 @@ its sidecar naming to the bare stem — if you use that setting, choose
 - A sidecar that already carries face data is skipped, not overwritten;
   `--force` updates it anyway.
 - Before an existing sidecar is written, a copy is kept beside it as
-  `<sidecar>.orig` (refreshed on each write); `--no-backup` skips this.
+  `<sidecar>.orig`. If that name is already taken — for instance by an
+  original sidecar you saved yourself — the next free name (`.orig1`,
+  `.orig2`, …) is used, so nothing you already have is ever overwritten.
+  `--no-backup` skips this.
 - Running it again is safe: unchanged pictures are reported `up-to-date`
   and nothing is rewritten.
 
