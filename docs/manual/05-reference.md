@@ -126,8 +126,9 @@ dialog on the selection, **✓** accepts the faces, **✕** rejects their
 links (recoverable), **🗑** deletes the faces permanently (no undo),
 **⇄** rematches the selection's pending `Unknown…` faces onto known
 persons (Ch. 1.2), **Revert** restores a face's import-time provisional
-link, **clear** empties the selection. In Review, `A` and `Enter` accept
-the selection, `R` rejects it.
+link, **clear** empties the selection (`Ctrl-U` does the same from the
+keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects
+it.
 
 ## 5.7 Dialogs
 
@@ -155,9 +156,9 @@ the selection, `R` rejects it.
 
 ## 5.8 Messages
 
-- **Quiet hints** (info) — "nothing to apply", "no more persons to
-  review", "assign a person to bring it back". They go away on the next
-  action.
+- **Quiet hints** (info) — "nothing to apply", "nothing to rematch", "no
+  more persons to review", "assign a person to bring it back". They go
+  away on the next action.
 - **Errors** — red, stay until dismissed, always with a **Copy** button
   that captures the full message for a problem report.
 - **Reserved character reminder** — descriptors may not contain the `|`
