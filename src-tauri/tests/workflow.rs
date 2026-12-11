@@ -84,6 +84,56 @@ fn seed(con: &Connection) {
     }
 }
 
+// ---------------------------------------------------------------- rematch helpers
+
+/// Seed an extra named person with one confirmed face (a rematch target),
+/// bypassing `assign_person` so the fixture's Unknown clusters stay intact.
+fn add_named_person(con: &Connection, id: i64, name: &str, seat: &str) {
+    con.execute(
+        "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
+        params![id, name, NOW],
+    ).unwrap();
+    con.execute(
+        "INSERT INTO person_groups(person_id, path) VALUES (?, ?)",
+        params![id, seat],
+    ).unwrap();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_face(
+    con: &Connection,
+    id: i64,
+    image_id: i64,
+    person_id: i64,
+    x: i64,
+    seq: i64,
+    description: Option<&str>,
+    link_status: &str,
+    state: &str,
+    vec: [f32; 4],
+) {
+    let key = description.unwrap_or("");
+    con.execute(
+        "INSERT INTO faces(id, image_id, x, y, w, h, person_id, name, seq, description,
+                           description_key, link_status, state, preview,
+                           detected_in_import_id, created_at)
+         VALUES (?, ?, ?, 0, 10, 10, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+        params![
+            id, image_id, x, person_id, format!("X-{seq}"), seq, description, key,
+            link_status, state, vec![0u8; 8], NOW
+        ],
+    ).unwrap();
+    con.execute(
+        "INSERT INTO face_embeddings(face_id, model, dim, vector, created_at)
+         VALUES (?, 'insightface:buffalo_l', 4, ?, ?)",
+        params![
+            id,
+            vec.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+            NOW
+        ],
+    ).unwrap();
+}
+
 // ---------------------------------------------------------------- baseline
 
 #[test]
@@ -2500,5 +2550,90 @@ fn reject_multigroup_seq_monotonic_220() {
     let names: std::collections::HashSet<&str> =
         rows.iter().map(|(_, _, _, n)| n.as_str()).collect();
     assert_eq!(names.len(), rows.len(), "no duplicate names after the batch");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+// ---------------------------------------------------------------- rematch (§4.62)
+
+#[test]
+fn rematch_moves_eligible_faces_and_splits_a_cluster() {
+    let p = fixture_paths("rematch");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        // confirmed corpus: Alice ~ [1,0,0,0], Bob ~ [0,1,0,0]
+        add_named_person(&con, 10, "Alice", "Accepted");
+        add_face(&con, 100, 3, 10, 100, 1, None, "confirmed", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+        add_named_person(&con, 11, "Bob", "Accepted");
+        add_face(&con, 101, 3, 11, 140, 1, None, "confirmed", "detected",
+                 [0.0, 1.0, 0.0, 0.0]);
+        // an extra Unknown3 face that matches nobody; stays put
+        add_face(&con, 7, 3, 3, 40, 3, None, "provisional", "detected",
+                 [0.0, 0.0, 0.0, 1.0]);
+    }
+    // appearances on the sources: 1+2 share "beard", 6 carries "hat"
+    db::set_face_description(&p, 1, "beard").unwrap();
+    db::set_face_description(&p, 2, "beard").unwrap();
+    db::set_face_description(&p, 6, "hat").unwrap();
+
+    // face 100 is confirmed (ineligible); faces 1,2,3,6,7 are eligible
+    let r = db::rematch_faces(&p, &[1, 2, 3, 6, 7, 100]).unwrap();
+    assert_eq!(r.considered, 5, "only provisional UnknownN faces count");
+    assert_eq!(r.matched, 4, "face 7 matches nobody");
+    assert_eq!(
+        r.by_person.iter().map(|t| (t.name.as_str(), t.count)).collect::<Vec<_>>(),
+        vec![("Alice", 3), ("Bob", 1)],
+        "per-target counts, highest first"
+    );
+
+    let s = db::snapshot(&p).unwrap();
+    let f = |id: i64| s.faces.iter().find(|x| x.id == id).unwrap();
+    let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
+    let bob = s.persons.iter().find(|x| x.name == "Bob").unwrap();
+    // moved faces keep their provisional proposal status and description
+    for (id, pid) in [(1, alice.id), (2, alice.id), (6, alice.id), (3, bob.id)] {
+        assert_eq!(f(id).person_id, Some(pid), "face {id}");
+        assert_eq!(f(id).link_status, "provisional", "face {id} stays a proposal");
+    }
+    assert_eq!(f(1).description.as_deref(), Some("beard"));
+    assert_eq!(f(1).seq, 1);
+    assert_eq!(f(2).seq, 2);
+    assert_eq!(f(1).name, "Alice-beard-1");
+    assert_eq!(f(2).name, "Alice-beard-2");
+    assert_eq!(f(6).name, "Alice-hat-1", "a separate appearance starts at seq 1");
+    assert_eq!(f(3).name, "Bob-2", "the target's existing empty-appearance face keeps seq 1");
+    // unmatched face stays with its Unknown cluster
+    assert_eq!(f(7).person_id, Some(3));
+    assert_eq!(f(7).link_status, "provisional");
+    // emptied clusters are swept; Unknown3 (face 7) survives
+    assert!(s.persons.iter().all(|x| x.name != "Unknown1" && x.name != "Unknown2"));
+    assert!(s.persons.iter().any(|x| x.name == "Unknown3"));
+    assert!(r.delta.removed.contains(&1) && r.delta.removed.contains(&2));
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn rematch_skips_ineligible_and_unusable_faces() {
+    let p = fixture_paths("rematch-noop");
+    // a confirmed face is not eligible; considered = 0, not an error
+    db::set_link_status(&p, &[4, 5], "confirmed").unwrap();
+    let r = db::rematch_faces(&p, &[4, 5]).unwrap();
+    assert_eq!((r.considered, r.matched), (0, 0));
+    assert!(r.by_person.is_empty());
+    assert!(r.delta.removed.is_empty());
+
+    // a provisional UnknownN face with no embedding is considered, not matched
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("DELETE FROM face_embeddings WHERE face_id = 3", []).unwrap();
+    }
+    let r = db::rematch_faces(&p, &[3]).unwrap();
+    assert_eq!((r.considered, r.matched), (1, 0));
+    let s = db::snapshot(&p).unwrap();
+    let f3 = s.faces.iter().find(|f| f.id == 3).unwrap();
+    assert_eq!(f3.person_id, Some(2), "unmatched face stays put");
+    assert_eq!(f3.link_status, "provisional");
+
+    assert!(db::rematch_faces(&p, &[]).is_err(), "empty scope is a caller error");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }

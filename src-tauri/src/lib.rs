@@ -400,6 +400,17 @@ async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<
     run_blocking(move || db::revert_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
 }
 
+/// §4.62 — rematch provisional UnknownN faces onto the confirmed
+/// named corpus; the delta rides beside the toast counts.
+#[tauri::command]
+async fn rematch_faces(
+    state: State<'_, AppState>,
+    face_ids: Vec<i64>,
+) -> Result<db::RematchResult, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::rematch_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
+}
+
 /// rotate the full image ±90° (server state; refresh follows).
 #[tauri::command]
 async fn rotate_image(state: State<'_, AppState>, image_id: i64, delta: i64) -> Result<Delta, String> {
@@ -658,6 +669,7 @@ pub fn run() {
             reject_faces,
             discard_faces,
             revert_faces,
+            rematch_faces,
             rotate_image,
             rotate_images,
             rotate_face,

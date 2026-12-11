@@ -2630,6 +2630,222 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     )
 }
 
+// ------------------------------------------------------------ rematch (§4.62)
+
+/// One target's share of a rematch, for the info toast (§4.62).
+#[derive(Serialize, Clone, Debug)]
+pub struct RematchTarget {
+    pub person_id: i64,
+    pub name: String,
+    pub count: i64,
+}
+
+/// The `rematch_faces` result: the usual `Delta` flattened beside the
+/// §4.62 counts the toast reports.
+#[derive(Serialize, Clone, Debug)]
+pub struct RematchResult {
+    #[serde(flatten)]
+    pub delta: Delta,
+    /// eligible faces in the scope (status/owner), embedding or not
+    pub considered: i64,
+    /// faces that scored at or above `cluster_threshold` and moved
+    pub matched: i64,
+    /// per target person, highest count first then name
+    pub by_person: Vec<RematchTarget>,
+}
+
+/// gui-design §4.62 — rematch eligible provisional `UnknownN` faces
+/// onto the confirmed corpus of named persons. The unit is the face:
+/// each face is scored independently, so one `UnknownN` cluster may
+/// split across several known persons.
+///
+/// Eligible faces are provisional, not discarded, owned by an active
+/// `UnknownN` person and (for a move) carry a usable embedding.
+/// Ineligible faces in a mixed scope are skipped — a missing or corrupt
+/// vector is still "considered" but scores nothing. Moved faces keep
+/// `link_status='provisional'` (a proposal, not a verdict) and their
+/// description, taking the §4.7 gap-proof `seq` in that description
+/// group on the target; unmatched faces stay put and an emptied
+/// `UnknownN` is swept (§4.27). Never compares `Unknown` against
+/// `Unknown`, never creates a person and never clusters.
+pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
+    if face_ids.is_empty() {
+        bail!("no faces selected");
+    }
+    let mut ids: Vec<i64> = face_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    // the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let settings = get_settings(paths)?;
+    let threshold = settings.cluster_threshold;
+    let tx = con.transaction()?;
+
+    // Eligible sources: provisional, not discarded, owner an active
+    // `UnknownN`. LIKE is ASCII-case-insensitive, matching the reserved
+    // prefix rule. Missing ids are simply not eligible — a stale scope
+    // is skipped like any other ineligible face, never an error.
+    let sources: Vec<(i64, i64, String)> = {
+        let list = ids_list(&ids);
+        let mut st = tx.prepare(&format!(
+            "SELECT f.id, f.person_id, f.description_key
+               FROM faces f JOIN persons p ON p.id = f.person_id
+              WHERE f.id IN ({list})
+                AND f.link_status = 'provisional'
+                AND f.state != 'discarded'
+                AND p.state != 'deleted'
+                AND p.name LIKE 'Unknown%'
+              ORDER BY f.id"
+        ))?;
+        st.query_map([], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let considered = sources.len() as i64;
+
+    // Corpus: confirmed, not-discarded faces of active named persons
+    // (`Unknown…` excluded). The reject-bin family is never a target;
+    // its faces are normally not confirmed, but the canonical name
+    // guard also keeps the legacy `Rejected` person and any stray
+    // confirmed row out.
+    let corpus: Vec<(i64, String, Vec<f32>)> = {
+        let rows: Vec<(i64, String, i64)> = {
+            let mut st = tx.prepare(
+                "SELECT f.person_id, p.name, f.id
+                   FROM faces f JOIN persons p ON p.id = f.person_id
+                  WHERE f.link_status = 'confirmed'
+                    AND f.state != 'discarded'
+                    AND p.state != 'deleted'
+                    AND p.name NOT LIKE 'Unknown%'
+                  ORDER BY f.id",
+            )?;
+            st.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        let rows: Vec<(i64, String, i64)> = rows
+            .into_iter()
+            .filter(|(_, name, _)| name != "Rejected" && !is_rejected_cluster_name(name))
+            .collect();
+        let fids: Vec<i64> = rows.iter().map(|(_, _, fid)| *fid).collect();
+        let vectors = if fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &fids)? };
+        rows.into_iter()
+            .zip(vectors)
+            .filter(|(_, v)| !v.is_empty())
+            .map(|((pid, name, _), v)| (pid, name, v))
+            .collect()
+    };
+
+    // Score each eligible face against the corpus. The corpus is
+    // id-ordered and the comparison is strict-greater, so the
+    // lowest-id confirmed face wins a tie (the importer's rule). A
+    // non-finite cosine is no match evidence, like every other
+    // similarity path.
+    let source_fids: Vec<i64> = sources.iter().map(|(fid, _, _)| *fid).collect();
+    let source_vectors =
+        if source_fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &source_fids)? };
+    let mut by_target: BTreeMap<(i64, String), Vec<i64>> = BTreeMap::new();
+    let mut target_names: HashMap<i64, String> = HashMap::new();
+    let mut target_counts: HashMap<i64, i64> = HashMap::new();
+    let mut old_owners: HashSet<i64> = HashSet::new();
+    let mut matched = 0i64;
+    for ((fid, owner, key), vector) in sources.iter().zip(source_vectors) {
+        if vector.is_empty() {
+            continue; // considered, not matched — no usable embedding
+        }
+        let mut best_sim = -1.0f64;
+        let mut best: Option<(i64, &str)> = None;
+        for (pid, name, cvec) in &corpus {
+            let sim = cosine(&vector, cvec);
+            if !sim.is_finite() {
+                continue;
+            }
+            if sim > best_sim {
+                best_sim = sim;
+                best = Some((*pid, name.as_str()));
+            }
+        }
+        let Some((pid, name)) = best else { continue };
+        if best_sim < threshold {
+            continue;
+        }
+        by_target.entry((pid, key.clone())).or_default().push(*fid);
+        target_names.entry(pid).or_insert_with(|| name.to_string());
+        *target_counts.entry(pid).or_insert(0) += 1;
+        old_owners.insert(*owner);
+        matched += 1;
+    }
+
+    // Move set-based per (target, description_key), keeping the
+    // provisional status (a proposal) and the face's own description;
+    // §4.7 gap-proof base + ROW_NUMBER, like assign_person/revert.
+    for ((target, key), fids) in &by_target {
+        tx.execute(
+            &format!(
+                "WITH base AS (
+                     SELECT COALESCE(MAX(seq), 0) AS m FROM faces
+                       WHERE person_id = {target} AND description_key = ?1),
+                  n AS (
+                     SELECT id, ROW_NUMBER() OVER (ORDER BY id) AS rn
+                       FROM faces WHERE id IN ({}))
+                 UPDATE faces SET
+                   person_id = {target},
+                   link_status = 'provisional',
+                   seq = base.m + n.rn
+                 FROM n, base WHERE faces.id = n.id",
+                ids_list(fids)
+            ),
+            params![key],
+        )?;
+        refresh_person_names(&tx, *target)?;
+    }
+
+    let mut targets: Vec<i64> = by_target.keys().map(|(pid, _)| *pid).collect();
+    targets.sort_unstable();
+    targets.dedup();
+    let mut affected: Vec<i64> = old_owners.into_iter().collect();
+    affected.extend(targets.iter().copied());
+    affected.sort_unstable();
+    affected.dedup();
+    // release stale primaries before any recompute claims a face
+    // (UNIQUE `persons.primary_face_id`)
+    for pid in &affected {
+        clear_stale_primary(&tx, *pid)?;
+    }
+    for pid in &affected {
+        recompute_person(&tx, *pid, &settings)?;
+        reseat(&tx, *pid)?; // §4.35: a source seat re-derives; a target no-op
+    }
+    // (§4.27): an UnknownN emptied by the move is a stale shell.
+    let mut removed = sweep_stale_shells(&tx)?;
+    removed.sort_unstable();
+    removed.dedup();
+    tx.commit()?;
+
+    let mut moved: Vec<i64> = by_target.values().flatten().copied().collect();
+    moved.sort_unstable();
+    moved.dedup();
+    let mut by_person: Vec<RematchTarget> = target_counts
+        .into_iter()
+        .map(|(pid, count)| RematchTarget {
+            person_id: pid,
+            name: target_names.remove(&pid).unwrap_or_default(),
+            count,
+        })
+        .collect();
+    by_person.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.person_id.cmp(&b.person_id))
+    });
+    let delta = delta_after(paths, &con, v1, &affected, &targets, &moved, &[], removed)?;
+    Ok(RematchResult { delta, considered, matched, by_person })
+}
+
 /// image display rotation, set-based: the images UPDATE and the faces
 /// cascade are ONE statement each for the whole id set, and a missing
 /// image rolls the whole batch back (matched rows < ids ⇒ bail before
