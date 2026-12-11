@@ -22,6 +22,10 @@
 //   - #165/§4.35: reject re-homes onto the system person `Rejected`;
 //     accept never un-rejects; every person keeps >= 1 group row (an empty
 //     group input seats by state: provisional ⇒ New, else Accepted).
+//   - rematch_faces (§4.62) emulates the structural rules — eligibility,
+//     the named-confirmed corpus, provisional preservation, the shell
+//     sweep — with a description-equality stand-in kernel (no embedding
+//     math; the real cosine rule is pinned in workflow.rs).
 //
 // window.__MOCK_SNAP exposes the live in-memory snapshot to test scripts.
 // window.__MOCK_CALLS__ counts every invoked command (fresh per page
@@ -399,6 +403,75 @@
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
       sweepShells(); // #407: reverting a shell's last face away sweeps it
     },
+    // §4.62 (#422): Rematch re-scans the confirmed NAMED corpus for the
+    // scope's eligible provisional UnknownN faces — the face is the unit
+    // (one cluster may split across several known persons). FIDELITY: the
+    // mock has no embedding math — the stand-in kernel is description
+    // equality (a source scores 1.0 against a named person holding a
+    // confirmed face of the same description, else 0.0); the corpus scan
+    // is id-ordered with a strict-greater comparison, mirroring the
+    // backend's lowest-id tie-break. The real cosine rule, gap-proof seqs
+    // and corrupt-vector skips are pinned in src-tauri/tests/workflow.rs.
+    // The structural rules ARE emulated: eligibility (provisional, not
+    // discarded, active UnknownN owner), the named-confirmed corpus
+    // (Unknown… and the Rejected family never target), the threshold, the
+    // provisional preservation (a proposal, not a verdict), derived
+    // names/seqs, seats and the emptied-shell sweep (§4.27).
+    rematch_faces: ({ faceIds }) => {
+      if (!faceIds || faceIds.length === 0) throw new Error("no faces selected");
+      const scope = new Set(faceIds);
+      const byId = new Map(SNAP.persons.map((p) => [p.id, p]));
+      const isUnknown = (n) => /^unknown/i.test(n || "");
+      // the corpus owner rule — named, active, never the Rejected family
+      // (the bare legacy `Rejected` and the canonical RejectedN both out)
+      const corpusOwner = (p) =>
+        p != null && p.state !== "deleted" && !isUnknown(p.name) &&
+        p.name !== "Rejected" && !/^Rejected\d+$/i.test(p.name);
+      const corpus = SNAP.faces
+        .filter((f) => f.link_status === "confirmed" && f.state !== "discarded" &&
+                       corpusOwner(byId.get(f.person_id)))
+        .sort((a, b) => a.id - b.id);
+      const threshold = SNAP.settings?.cluster_threshold ?? 0.4;
+      let considered = 0;
+      let matched = 0;
+      const counts = new Map();
+      const sources = SNAP.faces
+        .filter((f) => scope.has(f.id))
+        .sort((a, b) => a.id - b.id);
+      for (const f of sources) {
+        const owner = byId.get(f.person_id);
+        // ineligible faces are skipped, never touched (§4.62)
+        if (f.state === "discarded" || f.link_status !== "provisional" ||
+            owner == null || owner.state === "deleted" || !isUnknown(owner.name))
+          continue;
+        considered += 1;
+        let best = null;
+        let bestSim = -1;
+        for (const c of corpus) {
+          const sim = (c.description ?? "") === (f.description ?? "") ? 1 : 0;
+          if (sim > bestSim) {
+            bestSim = sim;
+            best = byId.get(c.person_id);
+          }
+        }
+        if (best == null || bestSim < threshold) continue; // no match — stays put
+        f.person_id = best.id;
+        f.link_status = "provisional"; // a proposal, not a verdict
+        matched += 1;
+        counts.set(best.id, (counts.get(best.id) ?? 0) + 1);
+      }
+      rederiveNames(); recount(); fixPrimaries(); reseatAll();
+      sweepShells(); // §4.27: an UnknownN emptied by the move is a stale shell
+      const by_person = [...counts.entries()]
+        .map(([person_id, count]) => ({
+          person_id,
+          name: byId.get(person_id)?.name ?? "",
+          count,
+        }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) ||
+                       a.person_id - b.person_id);
+      return { considered, matched, by_person };
+    },
     set_face_description: ({ faceId, description }) => {
       const f = SNAP.faces.find((x) => x.id === faceId);
       if (!f) throw new Error("no face");
@@ -714,7 +787,8 @@
     "set_face_descriptions", "set_primary_face", "set_person_name",
     "set_person_group", "set_person_note", "move_persons_to_group",
     "move_persons_between_groups", "rename_group", "delete_group",
-    "remove_persons", "discard_faces", "revert_faces", "add_refcrop", "remove_refcrop",
+    "remove_persons", "discard_faces", "revert_faces", "rematch_faces",
+    "add_refcrop", "remove_refcrop",
     "rotate_image", "rotate_images", "rotate_face",
   ]) {
     const orig = cmd[name];
@@ -737,18 +811,22 @@
                 .map((f) => f.id)
             : [];
       const base = stampOf(snapText()); // #281: pre-write stamp
-      // #407 (§4.27): Delete/Revert sweep emptied family shells in the
-      // same write — the swept ids ride `removed` so the GUI drops the
-      // rows instead of keeping stale shells until a full refresh
+      // #407 (§4.27): Delete/Revert/Rematch sweep emptied family shells
+      // in the same write — the swept ids ride `removed` so the GUI drops
+      // the rows instead of keeping stale shells until a full refresh
       const preFam =
-        name === "discard_faces" || name === "revert_faces"
+        name === "discard_faces" || name === "revert_faces" || name === "rematch_faces"
           ? new Set(SNAP.persons.filter(isFamilyPerson).map((p) => p.id))
           : null;
-      orig(args);
+      const res = orig(args);
       if (preFam)
         for (const id of preFam)
           if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
-      return delta(removed, base, removedFaces);
+      const d = delta(removed, base, removedFaces);
+      // §4.62 (#422): RematchResult carries the toast counts beside the
+      // delta — the handler's extra fields ride the delta (the other
+      // handlers in this list return nothing)
+      return res && typeof res === "object" ? { ...d, ...res } : d;
     };
   }
 

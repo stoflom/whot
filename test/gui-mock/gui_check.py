@@ -7018,7 +7018,13 @@ def c64_roll_branch_reimport_recursive(t):
       const under = snap.images.filter(im =>
         im.primary_path === abs || im.primary_path.startsWith(abs + '/'));
       const ids = new Set(under.map(i => i.id));
-      const fs = snap.faces.filter(f => ids.has(f.image_id));
+      // the roll header counts the faces the APP holds — the snapshot
+      // AFTER the discard filter (snapText / get_snapshot hide
+      // state='discarded', §4.24) — so the oracle filters the same way
+      // (harness convention: discarded rows stay in __MOCK_SNAP, checks
+      // filter them; unfiltered it over-counts ✕ on dumps that carry
+      // discarded faces under the branch)
+      const fs = snap.faces.filter(f => ids.has(f.image_id) && f.state !== 'discarded');
       return {img: under.length,
               pending: fs.filter(f => f.link_status === 'provisional').length,
               done: fs.filter(f => f.link_status === 'confirmed').length,
@@ -9551,6 +9557,207 @@ def c89_delete_every_surface(t):
            f"dialog closed={closed}")
 
 
+def c90_rematch_pending_faces(t):
+    """§4.62 (#422): the ⇄ rematch — the rule bar and the face menu
+    re-scan the confirmed named corpus for a scope's eligible pending
+    `UnknownN` faces. The face is the unit: each eligible face scores
+    against the named persons' confirmed faces and the winners move as
+    PROPOSALS (link_status stays provisional — the user still accepts or
+    rejects by name); unmatched faces stay put. No confirmation dialog
+    (§4.30): a quiet info toast reports matched-of-considered and the
+    targets, and the selection is neither cleared nor followed.
+
+    The setup plants a deterministic corpus through the mock's own
+    assign_person — a fresh named person holding a confirmed face of a
+    probe description — and points a mounted `UnknownN` provisional face
+    at that description; the mock's stand-in kernel (description equality
+    over the confirmed named corpus, id-ordered lowest-id tie-break) then
+    matches it. The real cosine rule, gap-proof seqs and corrupt-vector
+    skips are pinned in src-tauri/tests/workflow.rs. Phase B pins the
+    eligibility rule from the owner side: the person pane's ⇄ greys out
+    for a NAMED person (their faces are never eligible, whatever the
+    status) and is live for an UnknownN (§4.62 — not an error)."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    PROBE = "rematch-probe-c90"
+    PERSON = "RematchProbe-C90"
+
+    def plant():
+        """Pick a mounted corpus seed (any face but the source) and a
+        mounted `UnknownN` provisional source, plant the probe description
+        on both, and assign the seed to a fresh named person (the corpus).
+        Returns {fid, gid, pid} or null when the view mounts neither."""
+        out = js(t, r"""
+          const S = window.__MOCK_SNAP;
+          const cards = [...document.querySelectorAll('.face-card')];
+          const of = (card) => S.faces.find(x => x.id === Number(card.dataset.faceId));
+          const owner = (f) => f.person_id != null
+            ? S.persons.find(p => p.id === f.person_id) : null;
+          const vis = cards.map(of)
+            .filter((f) => f && f.state !== 'discarded' && owner(f));
+          const src = vis.find((f) => f.link_status === 'provisional'
+            && /^unknown/i.test(owner(f).name));
+          if (!src) return null;
+          const seed = vis.find((f) => f.id !== src.id);
+          if (!seed) return null;
+          src.description = arguments[0];
+          seed.description = arguments[0];
+          return {fid: src.id, gid: seed.id};
+        """, PROBE)
+        if out is None:
+            return None
+        # the corpus: assign the seed face to a fresh named person — the
+        # mock's assign_person creates it and CLAIMS the face (confirmed).
+        # The invoke rides the mock directly (the App need not render the
+        # corpus); the promise resolves to null so no 12 MB delta crosses
+        # the WebDriver boundary
+        js(t, r"""
+          return window.__TAURI_INTERNALS__.invoke("assign_person",
+            {faceIds: [arguments[0]], name: arguments[1], group: null})
+            .then(() => null);
+        """, out["gid"], PERSON)
+        pid = js(t, r"""
+          const p = window.__MOCK_SNAP.persons.find(x => x.name === arguments[0]);
+          return p ? p.id : null;
+        """, PERSON)
+        return {"fid": out["fid"], "gid": out["gid"], "pid": pid}
+
+    def raw(fid):
+        return js(t, r"""
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+          const p = f && f.person_id != null
+            ? window.__MOCK_SNAP.persons.find(x => x.id === f.person_id) : null;
+          return f ? {person: p ? p.name : null, pid: f.person_id,
+                      status: f.link_status, name: f.name} : null;
+        """, fid)
+
+    def toast():
+        return js(t, r"""
+          const e = document.querySelector('.toast.info .toast-text');
+          return e ? e.textContent.trim() : 'none';
+        """)
+
+    # ── phase A: the bar's ⇄ moves the eligible pending face ──────────
+    sc = plant()
+    if sc is None or sc["pid"] is None:
+        record("C90 rematch moves pending UnknownN faces (§4.62/#422)", True,
+               "no mounted UnknownN provisional source or no corpus — vacuous")
+        return
+    fid = sc["fid"]
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    card.click()
+    time.sleep(0.3)
+    bar = t.find_elements(By.CSS_SELECTOR, ".rulebar button.rematch")
+    if len(bar) != 1 or bar[0].get_attribute("disabled"):
+        record("C90 rematch moves pending UnknownN faces (§4.62/#422)", False,
+               f"rule bar ⇄ missing/disabled (found {len(bar)})")
+        return
+    bar[0].click()
+    time.sleep(1.5)
+    st = raw(fid)
+    tmsg = toast()
+    dialog = js(t, "return !!document.querySelector('.dialog')")
+    calls = js(t, "return window.__MOCK_CALLS__.rematch_faces ?? 0")
+    moved = st is not None and st["pid"] == sc["pid"]
+    ok = (moved and st["status"] == "provisional"
+          and st["name"].startswith(PERSON)
+          and "matched 1 of 1" in tmsg and PERSON in tmsg
+          and not dialog and calls == 1)
+    record("C90 rematch moves pending UnknownN faces (§4.62/#422)", ok,
+           f"face {fid} -> {st and st['person']} ({st and st['status']}, "
+           f"{st and st['name']}) toast={tmsg!r} dialog={dialog} calls={calls}")
+
+    # ── phase B: the pane's ⇄ greys out for a named person and is live
+    #    for an UnknownN (§4.62 — eligibility is the OWNER's name, so a
+    #    named person's faces are never eligible whatever their status).
+    #    Both anchors come from the live snapshot: a named person holding
+    #    faces, and the owner of a mounted pending card (an UnknownN with
+    #    eligible faces). No planting — the rule is owner-based. ────────
+    fresh(t)
+    set_show_filter(t, "all")
+    anchors = js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const named = S.persons.find(x => x.state !== 'deleted'
+        && x.name !== 'Rejected' && !/^unknown/i.test(x.name)
+        && !/^rejected/i.test(x.name)
+        && S.faces.some(f => f.person_id === x.id && f.state !== 'discarded'));
+      const cards = [...document.querySelectorAll('.face-card')];
+      let unk = null;
+      for (const card of cards) {
+        const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
+        if (!f || f.state === 'discarded' || f.person_id == null
+            || f.link_status !== 'provisional') continue;
+        const p = S.persons.find(x => x.id === f.person_id);
+        if (p && /^unknown/i.test(p.name) && p.state !== 'deleted') { unk = p.id; break; }
+      }
+      return {named: named ? named.id : null, unk};
+    """)
+    if not anchors or anchors["named"] is None or anchors["unk"] is None:
+        record("C90 pane rematch greys out outside UnknownN (§4.62/#422)", True,
+               "no named/UnknownN anchor reachable — vacuous")
+    else:
+        # the named side: the pane's ⇄ is disabled and its title says why
+        ok_n = False
+        det_n = "named anchor unreachable"
+        if reveal_tree_person(t, anchors["named"]):
+            t.find_element(By.CSS_SELECTOR,
+                           f".tree-person[data-person-id='{anchors['named']}']").click()
+            time.sleep(1.0)
+            btn = t.find_elements(By.CSS_SELECTOR, "button.dp-rematch")
+            dis = btn[0].get_attribute("disabled") if len(btn) == 1 else None
+            title = (btn[0].get_attribute("title") or "") if len(btn) == 1 else ""
+            ok_n = len(btn) == 1 and bool(dis) and "UnknownN" in title
+            det_n = f"named ⇄ present={len(btn) == 1} disabled={dis!r} title={title!r}"
+        # the UnknownN side: the same pane's ⇄ is live (the person holds
+        # eligible pending faces)
+        ok_u = False
+        det_u = "UnknownN anchor unreachable"
+        if reveal_tree_person(t, anchors["unk"]):
+            t.find_element(By.CSS_SELECTOR,
+                           f".tree-person[data-person-id='{anchors['unk']}']").click()
+            time.sleep(1.0)
+            btn = t.find_elements(By.CSS_SELECTOR, "button.dp-rematch")
+            dis = btn[0].get_attribute("disabled") if len(btn) == 1 else None
+            ok_u = len(btn) == 1 and not dis
+            det_u = f"UnknownN ⇄ present={len(btn) == 1} disabled={dis!r}"
+        record("C90 pane rematch greys out outside UnknownN (§4.62/#422)",
+               ok_n and ok_u, f"{det_n}; {det_u}")
+
+    # ── phase C: the face menu carries the same action ────────────────
+    fresh(t)
+    set_show_filter(t, "all")
+    sc = plant()
+    if sc is None or sc["pid"] is None:
+        record("C90 menu rematch moves too (§4.62/#422)", True,
+               "no mounted UnknownN provisional source — vacuous")
+        return
+    fid = sc["fid"]
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    ctxclick(t, card)
+    time.sleep(0.6)
+    item = js(t, r"""
+      const el = [...document.querySelectorAll('.ctx-item')]
+        .find(x => x.textContent.trim().startsWith('Rematch onto known persons'));
+      if (!el) return null;
+      const dis = el.disabled;
+      el.click();
+      return {dis};
+    """)
+    time.sleep(1.5)
+    st = raw(fid)
+    tmsg = toast()
+    ok_c = (item is not None and not item["dis"]
+            and st is not None and st["pid"] == sc["pid"]
+            and st["status"] == "provisional"
+            and "matched 1 of 1" in tmsg)
+    record("C90 menu rematch moves too (§4.62/#422)", ok_c,
+           f"menu item={item} face {fid} -> {st and st['person']} "
+           f"({st and st['status']}) toast={tmsg!r}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -9570,7 +9777,7 @@ def main():
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
       c88_person_soft_delete, c89_delete_every_surface,
-      r3_tree_commit_ms):
+      c90_rematch_pending_faces, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
