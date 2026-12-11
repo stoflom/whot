@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.5**
+**Version: 2.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -110,9 +110,10 @@ Each chapter file opens with a one-line status note
   (collect → try on a copy), fixing photos that cannot be found (path
   mapping in plain words), checking the result, keeping or discarding.
 - **Ch. 4 — Sharing your data.** Sending WhoT's face knowledge to other
-  applications: darktable and digiKam (WhoT writes its person names into the
-  pictures' sidecar files), Lap (WhoT updates a copy of its own database
-  that Lap can read). What is written, what is not touched, how to verify.
+  applications: darktable, digiKam and Lightroom (WhoT writes person names
+  and the face rectangles into the pictures' sidecar files), Lap (WhoT
+  updates a copy of its own database that Lap can read). What is written,
+  what is not touched, how to verify.
   The Lap section is written against preliminary scripts in the separate
   `lap` workspace (`scripts/import_person_faces.py`; `scripts/import_darktable_tags.py`
   is the *reverse* direction — darktable tags/ratings into Lap — Ch. 3's

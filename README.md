@@ -17,21 +17,24 @@ The output is also not coupled to a specific asset management tool and again the
 the data from the faces database can be exported to any other tool via a script or direct integration.
 
 NOTE:
-This project is still in very early stage. Future functionality will include:
-  i) Script to export data to Lap asset management (available for testing —
+This project is still in very early stage. Sharing with other applications
+is available today:
+  i) `scripts/write_sidecars.py` writes WhoT's face knowledge — named
+     persons, their groups and face rectangles — into the XMP sidecars that
+     darktable, digiKam and Lightroom read (design
+     `docs/sidecar-design.md`, manual Ch. 4.2).
+  ii) Script to export data to Lap asset management (available for testing —
      preliminary scripts live in the separate `lap` workspace; manual
-     Ch. 4.3 documents them, §4.2 marks the darktable/digiKam sidecar
-     writer as planned)
-  ii) Script to export person tag group hierarchy to darktable sidecars.
+     Ch. 4.3 documents them).
 
 Recovering person/face knowledge from digiKam, Lightroom and darktable
-sidecars is available today for testing — see [Legacy recovery](#legacy-recovery-harvest--import).
+sidecars is available today — see [Legacy recovery](#legacy-recovery-harvest--import).
 
 **User manual**: `docs/manual/` — a non-technical manual covering how a
 film roll is imported, reviewed, edited and exported (Ch. 1), re-imported
 (Ch. 2), how legacy data is recovered (Ch. 3), how the data is shared with
-darktable, digiKam and Lap (Ch. 4), a reference for every mode, pane and
-dialog (Ch. 5), and installation on Linux (Ch. 6). This README is the
+darktable, digiKam, Lightroom and Lap (Ch. 4), a reference for every mode,
+pane and dialog (Ch. 5), and installation on Linux (Ch. 6). This README is the
 developer-facing reference; where the two overlap, the manual is the
 user-facing telling and this file keeps the technical detail — each
 section below points to its manual chapter instead of repeating it.
@@ -48,6 +51,7 @@ section below points to its manual chapter instead of repeating it.
 | Rebuild verify | `scripts/compare_rebuild.py` | verify a rebuilt `faces.db` against the pre-rebuild baseline + `ann.json` (counts, annotation diffs, v2.0 invariants; `docs/scripts-design.md`) |
 | Status-group fix | `scripts/fix_status_groups.py` | data fix: upgrades a v1.6 `faces.db` in place to the v1.7 status-group layout (`docs/gui-design.md` §4.35) — it reaches v1.7 only; the current schema is reached via annotation snapshot (export → recreate → restore) |
 | Staging schema | `database/harvest_schema.sql` | harvest staging DB, created by `harvest_legacy.py` |
+| Sidecar writer | `scripts/write_sidecars.py` | writes accepted face knowledge into darktable/digiKam/Lightroom XMP sidecars (`docs/sidecar-design.md`) |
 | GUI | repo root (Tauri 2 + React + TS, Rust backend in `src-tauri/`) | review/naming/annotation; serves images from DB BLOBs, no Python at runtime |
 | Config | `.env` (paths, repo checkout) — `config/whotrc.json` (GUI settings; created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use) | |
 
@@ -62,6 +66,7 @@ section below points to its manual chapter instead of repeating it.
   `lib64/python*/` (some platforms, e.g. Fedora, install packages into the
   `lib64` half) and prefer the directory that contains `insightface`.
 - Node 22+, Rust (Tauri prerequisites: webkit2gtk-4.1, gtk3).
+- Sidecar writer (and its tests): `exiv2` ≥ 0.27 and `b3sum` on `PATH`.
 - Paths (data, config, insightface, input directories) live in `.env` —
   copy the committed `env.sample` template and adjust. `${VAR}` references
   resolve against other `.env` keys first, then the process environment
@@ -235,6 +240,76 @@ Developer-level specifics that stay here:
 with real Lightroom/digiKam/darktable person data for trying the pipeline
 end to end before pointing it at the full archive (manual Ch. 3.4 points
 the reader at it too).
+
+### Write sidecars
+
+The write-side mirror of the harvester: it exports the face knowledge WhoT
+already holds — named persons, their groups and face rectangles — into the
+XMP companion files that darktable, digiKam and Lightroom read (design
+`docs/sidecar-design.md`; non-technical walkthrough in manual Ch. 4.2).
+`faces.db` is opened read-only and the picture files are never modified;
+only sidecars are written.
+
+```sh
+python3 scripts/write_sidecars.py --style darktable --dry-run "${ROLL_DIR}"
+python3 scripts/write_sidecars.py --style darktable "${ROLL_DIR}"
+```
+
+`PATH` may be a directory (top level only; `--recursive` descends), an
+image file, or an existing sidecar file.
+
+- **`--style lightroom|darktable|digikam`** — mandatory and repeatable;
+  the style fixes both the XMP dialect and the sidecar name. `lightroom`
+  uses the bare stem (`IMG_0001.xmp`); `darktable` and `digikam` use the
+  full name (`IMG_0001.CR3.xmp`). An existing sidecar under either name is
+  used as-is; when styles disagree, the first style on the command line
+  decides a new sidecar's name. digiKam's "compatible with commercial
+  programs" setting switches it to the bare stem — pair that with
+  `--style lightroom`.
+- **Identity is the content hash** (BLAKE3, via `b3sum`): the picture must
+  be imported in WhoT and its on-disk hash must still match the database
+  row; a sidecar's `hash:` notes line (`acdsee:notes`, HASH.md format) is
+  checked when present and never written. Unimported pictures
+  (`not-imported`) and hash mismatches are skipped and reported.
+- **Gate:** only faces with `link_status = 'confirmed'` travel —
+  provisional/rejected links and discarded faces never do, nor do
+  `Unknown*` placeholders or the `Rejected`/`RejectedN` family. The
+  default image gate is "at least one face passes"; `--strict` also
+  requires the person to sit in the `Accepted` seat.
+- **Hierarchy:** `People|<group>|<person>`, using the person's first group
+  row (rowid order); status seats (`New`, `Accepted`, `Rejected`,
+  `RejectedN`, `Ungrouped`, `Unknown`) are excluded, a leading `People|`
+  is stripped, and a person with no group row sits directly under
+  `People`. `--tag-root` overrides the root, but the harvester reads back
+  only `People|`-rooted paths — a custom root breaks the write→harvest
+  round trip.
+- **Face rectangles** are written as MWG-RS regions in stored
+  (pre-orientation) space (WhoT's display-space rectangles are mapped back
+  through the inverse of the `import_roll.py` §4.29 transform), with
+  centre-based normalized areas and `AppliedToDimensions` set to the
+  stored size.
+- **Protected fields:** only `lr:hierarchicalSubject`, `mwg-rs:Regions`
+  and (lightroom only) `Iptc4xmpExt.PersonInImage` are written.
+  Everything else — other tags, ratings, camera data, `darktable:*`,
+  `crs:*`, `acdsee:notes`, `dc.subject` — passes through untouched. A
+  sidecar that already carries face/person data is skipped
+  (`skipped-tagged`); `--force` updates WhoT's own content there. Every
+  write is re-read and verified.
+- **Backups never clobber:** before a write, the existing sidecar is
+  copied to the first **free** name — `<sidecar>.orig`, then `.orig1`,
+  `.orig2`, … — claimed atomically. An existing file is never
+  overwritten (a `.orig` may be one you saved yourself), backups
+  accumulate across writes, and WhoT never deletes `.orig*` files.
+  `--no-backup` skips the backup. An `up-to-date` file is not backed up.
+- **Rehearse and verify:** `--dry-run` reports and writes nothing;
+  `--check` verifies existing sidecars' hash lines against WhoT without
+  writing (files without a hash line are reported `missing`, not
+  failures); `--verify` adds the non-target preservation check to a real
+  run. Unchanged pictures are reported `up-to-date` and not rewritten.
+- **Requirements:** `exiv2` ≥ 0.27 (the library darktable and digiKam use)
+  and `b3sum`, checked up front; a missing tool is a usage error. Exit
+  codes: `0` ok, `1` errors/hash mismatches, `2` usage. `--faces-db PATH`
+  overrides the resolved `FACES_DB`.
 
 ### Annotation snapshot
 
@@ -480,11 +555,13 @@ whot/
     fix_status_groups.py           # data fix: v1.6 -> v1.7 status-group layout
     harvest_legacy.py              # scripts-design §8: read-only archival harvester
     import_harvested.py            # scripts-design §9: attach harvested persons (copy-only)
+    write_sidecars.py              # sidecar-design: XMP sidecar writer (darktable/digiKam/Lightroom)
   database/
     schema.sql                     # faces.db DDL (v2.0)
     harvest_schema.sql             # staging DDL for harvest_legacy.py (v1.2)
   test/
-    test_*.py                      # Python unit tests (import + harvest helpers)
+    test_*.py                      # Python unit tests (import + harvest + sidecar helpers)
+    fixtures/sidecars/             # darktable/digiKam/Lightroom sidecar fixtures (sidecar-design §11)
     gui-mock/                      # GUI contract checks against a mocked backend (see test/gui-mock/README.md)
   docs/                            # design documents (see Docs below)
   config/whotrc.json               # created at runtime
@@ -501,11 +578,12 @@ npx tsc --noEmit                  # TypeScript
 npm run lint                      # ESLint (incl. react-hooks rules)
 npm run build                     # dist/ first — cargo test and gui-mock need it
 (cd src-tauri && cargo test)      # Rust integration tests (fixture DB built from database/schema.sql)
-python3 -m pytest test/ -q       # Python: harvest + import + annotation helpers
-                                 # (needs numpy + blake3; the import_roll
-                                 # decode/detector tests run when cv2, PIL and
-                                 # tifffile are also installed — CI covers them
-                                 # nightly)
+python3 -m pytest test/ -q       # Python: import + harvest + sidecar + annotation helpers
+                                 # (needs numpy + blake3; the sidecar writer
+                                 # tests need exiv2 + b3sum + PIL, the import_roll
+                                 # decode/detector tests cv2, PIL and tifffile —
+                                 # each class self-skips without its tools, CI
+                                 # covers them nightly)
 
 # GUI contract checks against the mocked backend (WebKitGTK by
 # default — the engine Tauri ships; needs selenium, the system
@@ -554,11 +632,12 @@ processes before (and, for ones this run spawned, after) the GUI suite.
 - `docs/manual/` — **the user manual** (non-technical): `README.md` front
   page, Ch. 0 concepts, Ch. 1 a film roll (import/review/edit/export),
   Ch. 2 re-import, Ch. 3 legacy recovery, Ch. 4 sharing with darktable,
-  digiKam and Lap, Ch. 5 reference, Ch. 6 installation (Linux)
+  digiKam, Lightroom and Lap, Ch. 5 reference, Ch. 6 installation (Linux)
 - `docs/manual-design.md` — the manual's governing design document
-  (v2.2): audience, style rules, terminology, chapter briefs
+  (v2.6): audience, style rules, terminology, chapter briefs
 - `docs/gui-design.md` — GUI design document (versioned; the primary design doc — app version tracks it)
 - `docs/scripts-design.md` — Python tooling: §8 harvest, §9 harvest import
+- `docs/sidecar-design.md` — XMP sidecar writer: identity, accepted gate, dialects, backups, tests
 - `docs/schema-design.md` — `faces.db` DDL design: identities, version gate, drop & recreate
 - `docs/backend-design.md` — Rust backend architecture (`lib.rs`/`db.rs`)
 - `test/gui-mock/README.md` — the mocked-backend GUI contract harness (the `C`/`R` checks; `gui_check.py`'s list is authoritative and the suite prints its own count)

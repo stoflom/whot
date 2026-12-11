@@ -32,11 +32,15 @@ are never touched, and WhoT's own records are only ever read.
 
 - The person names, organised the same way as in WhoT — under a `People`
   branch that mirrors your groups, e.g. `People|family|Smith|John Smith`.
+  `--tag-root` renames that top branch; keep the default `People`, because
+  the recovery described in Ch. 3 only looks under `People`.
 - The face rectangles, so the app knows where each person is in the
   picture.
-- Only people you have actually named travel: placeholder names
-  (`Unknown1`, …) and the Rejected bin never leave WhoT, and a picture
-  with no named face is skipped and reported.
+- Only faces you have accepted travel, and only under a real person's
+  name: placeholder names (`Unknown1`, …) and the Rejected bin never leave
+  WhoT, and a picture with no accepted named face is skipped and reported.
+- `--strict` narrows it further: only persons with no undecided faces left
+  travel at all, so a person you are still reviewing stays out entirely.
 
 **Rehearse first** — from the WhoT folder, this reports exactly what would
 change and writes nothing:
@@ -47,7 +51,9 @@ python3 scripts/write_sidecars.py --style darktable --dry-run ~/Pictures/2026
 
 Then run it for real (the same command without `--dry-run`). Point it at a
 folder, a single picture, or an existing sidecar file; add `--recursive` to
-walk subfolders.
+walk subfolders. If you use more than one of these programs, repeat
+`--style` in the same command (e.g. `--style darktable --style lightroom`)
+to write both dialects in one run.
 
 **Sidecar file names per app:**
 
@@ -101,6 +107,8 @@ its sidecar naming to the bare stem — if you use that setting, choose
 - A picture is only written if it is imported in WhoT and its content
   still matches WhoT's record — a sidecar carrying a different photo's
   identity line is skipped and reported.
+- The writer needs two small standard tools, `exiv2` and `b3sum`; if one
+  is missing it stops before writing anything and says which one.
 
 <!-- screenshot: the sidecar writer's report — tracked by #419 -->
 

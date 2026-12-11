@@ -96,6 +96,11 @@ produce the packages themselves.
    of the WebKitGTK development package, but naming them costs nothing.
    Your distribution's Tauri documentation lists the exact set for it.
 
+4. **The sidecar writer's helper tools** (Ch. 4.2) — `exiv2` (version 0.27
+   or newer) and `b3sum`, available from your distribution's repositories
+   under those names. Only sharing with darktable, digiKam or Lightroom
+   needs them; the rest of WhoT works without them.
+
 ### Minimal route — just get it running
 
 ```sh
@@ -131,7 +136,8 @@ npm test                    # frontend unit tests
 npx tsc --noEmit            # type check
 npm run lint
 (cd src-tauri && cargo test)   # engine tests
-python3 -m pytest test/ -q  # import/recovery script tests (needs numpy + blake3)
+python3 -m pytest test/ -q  # script tests (needs numpy + blake3; the sidecar
+                            # writer tests also need exiv2 + b3sum + Pillow)
 npm run tauri build         # produces the .deb / .rpm / AppImage of §6.1
 ```
 
