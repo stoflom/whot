@@ -1,10 +1,10 @@
 # WhoT Sidecar Design — writing face knowledge to XMP sidecars
 
-**Version: 1.3**
+**Version: 1.4**
 
-Revision history lives in the GitHub issues (tracked by #420); the version
-above is bumped with every change and referenced in the closing comment of
-the issue(s) it implements.
+Revision history lives in the GitHub issues (tracked by #420; this revision
+by #421); the version above is bumped with every change and referenced in
+the closing comment of the issue(s) it implements.
 
 This document describes the current designed behaviour only.
 
@@ -59,11 +59,14 @@ The writer's safety contract. Code, tests and comments cite these.
   other fields pass through untouched.
 - **W3 — no write on tool failure.** If exiv2 reports failure for a file,
   that file counts as an error and nothing further is attempted for it.
-- **W4 — backup before write.** By default the existing sidecar is preserved
-  as `<sidecar>.orig` immediately before the write (§9.2); `--no-backup`
-  opts out. `.orig` is only ever written, never read, and is refreshed on
-  each subsequent write (it always means "the file as it was before the
-  most recent change").
+- **W4 — backup before write, never clobber.** By default the existing
+  sidecar is preserved immediately before the write (§9.2) as the first
+  **free** name in `<sidecar>.orig`, `<sidecar>.orig1`, `<sidecar>.orig2`,
+  … — an existing file is never overwritten. Rationale: a `.orig` may be a
+  file the user saved themselves (e.g. an original Lightroom sidecar kept
+  before opening the picture in darktable); clobbering it would be data
+  loss. `--no-backup` opts out. Backups are only ever written, never read,
+  and never deleted by WhoT.
 - **W5 — idempotence.** Re-running changes nothing when a sidecar already
   holds exactly what the writer would write: counted `up-to-date`, no write,
   no backup, mtime preserved.
@@ -351,9 +354,25 @@ unreadable by all of them.
 
 ### §9.2 Backup
 
-Default: the existing sidecar is copied to `<sidecar>.orig` before the write
-(W4); `.orig` is refreshed on each subsequent write. `--no-backup` writes in
-place. An `up-to-date` file is never backed up (nothing changes).
+Default: the existing sidecar is preserved before the write as the first
+**free** name in the sequence `<sidecar>.orig`, `<sidecar>.orig1`,
+`<sidecar>.orig2`, … — a name is free when no file exists there, so an
+existing file is **never overwritten** (W4). This matters because a `.orig`
+may be one the user saved themselves (e.g. an original Lightroom sidecar
+kept before opening the picture in darktable); the writer must never clobber
+user data.
+
+Consequences:
+
+- Backups **accumulate** across writes — each changing write adds the next
+  free numbered file (append-only history; there is no last-wins refresh).
+- WhoT **never deletes** `.orig*` files — some may be user-saved originals,
+  so there is no automatic pruning at any count.
+- `--no-backup` writes in place with no backup.
+- An `up-to-date` file is never backed up (nothing changes).
+
+The first-free-name search takes the lowest unused number; a name is claimed
+atomically (`O_CREAT|O_EXCL`) so two concurrent runs cannot collide.
 
 ## §10 CLI surface and reporting
 
@@ -409,8 +428,9 @@ Extensive, fixture-driven; all of it runs in the repo-level pytest suite
   history, masks, `acdsee:notes`, `crs:*`, IPTC — after a write, every
   non-whitelisted field matches the pre-write snapshot (semantic
   preservation, exiv2's re-serialisation allowed); idempotence (second run:
-  zero change, mtime preserved); backup creation/refresh; verify catches a
-  corrupted write; no-write-on-tool-failure.
+  zero change, mtime preserved); backup creation and the never-clobber rule
+  (W4: existing `.orig` → `.orig1`, …, nothing overwritten, nothing deleted);
+  verify catches a corrupted write; no-write-on-tool-failure.
 - **T3 — fixture corpus (`test/fixtures/sidecars/`):** per-app samples plus
   synthetic edge cases (empty `RegionList`, missing `AppliedToDimensions`,
   non-face region types, oriented images, bare-stem vs full-name naming).
