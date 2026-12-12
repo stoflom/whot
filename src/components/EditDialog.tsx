@@ -173,8 +173,11 @@ export default function EditDialog({
   // (§4.24): `stay` marks the accept-but-stay-open path (a field's
   // {Enter}) — the dialog keeps its mounted fields and goes back to
   // prefill-driven, so App's post-commit prefill rebase lands in every
-  // field; the Accept button commits with `stay=false` and closes
-  const done = (stay = false) => {
+  // field; the Accept button commits with `stay=false` and closes.
+  // #432: `scopeOverride` lets a scope button commit ITS scope in the
+  // same click (the state update would not be visible to this closure)
+  const done = (stay = false, scopeOverride?: StageScope) => {
+    const useScope = scopeOverride ?? scope;
     const live = (
       el: HTMLInputElement | HTMLTextAreaElement | null,
       v: string,
@@ -190,7 +193,7 @@ export default function EditDialog({
     // pending) — the flushed set is what Accept commits
     const flushed = groupFlush.current?.() ?? groupOps;
     onDone({
-      scope,
+      scope: useScope,
       values: { name: n.value, group: g.value, desc: d.value, note: nt.value },
       touched: {
         name: touched.name || n.touched,
@@ -280,15 +283,23 @@ export default function EditDialog({
             ✓
           </button>
         </div>
-        {/* §4.24: which faces the action covers — the tooltip
-            stays reference-free (§4.43) */}
-        <div className="scope-seg" title="Which faces the action covers — the selection unless you choose otherwise">
+        {/* §4.24 + #432: which faces the action covers — clicking a
+            scope button sets the scope AND immediately Accepts it (the
+            same commit as ✓, closing the dialog and advancing in
+            Review). The buttons are blur-proof so the click acts as
+            Enter in the focused field first. */}
+        <div className="scope-seg" title="Which faces the action covers — clicking a scope sets it and immediately accepts (✓ does the same for the current scope)">
           {SCOPES.map((s) => (
             <button
               key={s.id}
               className={scope === s.id ? "active" : ""}
               disabled={counts[s.id] === 0 && scope !== s.id}
-              onClick={() => setScope(s.id)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setScope(s.id);
+                done(false, s.id);
+              }}
+              title={`Set the scope to ${s.label} and accept it now — writes the touched fields, accepts this scope and advances in Review`}
             >
               {s.label} ({counts[s.id]})
             </button>
