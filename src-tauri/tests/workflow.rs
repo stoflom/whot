@@ -403,6 +403,15 @@ fn settings_face_filter_and_cluster_group_defaults_and_roundtrip() {
     let s3 = db::get_settings(&p).unwrap();
     assert_eq!(s3.face_filter, db::FaceFilter::Confirmed, "must round-trip");
     assert_eq!(s3.cluster_group, db::ClusterGroup::Description, "must round-trip");
+    // #429: the third cluster group persists as "status"
+    let mut s4 = s3;
+    s4.cluster_group = db::ClusterGroup::Status;
+    db::set_settings(&p, s4).unwrap();
+    assert_eq!(
+        db::get_settings(&p).unwrap().cluster_group,
+        db::ClusterGroup::Status,
+        "status must round-trip"
+    );
     // UI vocabulary alias: a hand-edited "accepted" parses as Confirmed
     std::fs::write(
         &p.config,

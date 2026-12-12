@@ -14,7 +14,11 @@
 // latest-value refs stay App-owned.
 
 import type { AppearanceGroup, Face, Person, Snapshot } from "./api";
-import { groupByDescription, type ClusterGroup } from "./viewFilters";
+import {
+  groupByDescription,
+  groupByStatus,
+  type ClusterGroup,
+} from "./viewFilters";
 import { renameGroupFor } from "./groupList";
 import { isRejectedBin } from "./personNames";
 import type { Section } from "./components/FaceGrid";
@@ -132,6 +136,31 @@ export function buildSections(inp: SectionInputs): Section[] {
           ruleDefaultGroup: rg,
         });
       });
+    } else if (clusterGroup === "status") {
+      // Status mode (#429): the person's faces grouped by their
+      // effective verdict — New / Accepted / Rejected, in that order.
+      // Discarded faces leave every view (§4.58); rejected faces live
+      // in the Rejected section here, so the appended section below is
+      // skipped (one section per face). No similarity IPC runs.
+      const visible = snap.faces.filter(
+        (f) => f.person_id === personId && f.state !== "discarded"
+      );
+      const titles: Record<string, string> = {
+        provisional: "New",
+        confirmed: "Accepted",
+        rejected: "Rejected",
+      };
+      groupByStatus(visible.map((f) => ({ id: f.id, link_status: f.link_status })))
+        .forEach((g) => {
+          out.push({
+            key: `st-${g.status}`,
+            title: titles[g.status] ?? g.status,
+            faceIds: g.faceIds,
+            ruleDefaultName: pname,
+            ruleDefaultGroup: rg,
+          });
+        });
+      return out;
     } else {
       const groups = clusters ?? [];
       const multi = groups.length > 1;

@@ -535,6 +535,9 @@ pub enum ClusterGroup {
     Accuracy,
     /// one section per description — no similarity split, no IPC
     Description,
+    /// one section per verdict (New / Accepted / Rejected) — no
+    /// similarity split, no IPC (#429)
+    Status,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -551,8 +554,9 @@ pub struct Settings {
     /// status. Unknown keys in whotrc.json are ignored.
     #[serde(default)]
     pub face_filter: FaceFilter,
-    /// persons-view cluster grouping: Accuracy (default) or
-    /// Description — one section per distinct description.
+    /// persons-view cluster grouping: Accuracy (default), Description
+    /// (one section per distinct description) or Status (one section
+    /// per verdict).
     #[serde(default)]
     pub cluster_group: ClusterGroup,
     /// Merge Similar Persons (§4.28): max Damerau-Levenshtein

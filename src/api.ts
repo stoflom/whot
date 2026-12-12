@@ -69,8 +69,8 @@ export interface Settings {
   /** (§4.10): the Person Tree's status filter — tree-local:
       it prunes the tree's person list only; replaces show_rejected */
   face_filter: "all" | "provisional" | "confirmed" | "rejected";
-  /** (§4.9): persons-view cluster grouping */
-  cluster_group: "accuracy" | "description";
+  /** (§4.9): persons-view cluster grouping (status #429) */
+  cluster_group: "accuracy" | "description" | "status";
   /** Merge Similar Persons: max Damerau-Levenshtein distance, 1..3 */
   merge_name_distance: number;
   /** generational-suffix alias groups, e.g. [["J","Jr","Junior"]] */

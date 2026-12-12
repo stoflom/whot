@@ -13,8 +13,10 @@ import type { Face } from "./api";
 
 /** whotrc `face_filter` — 'confirmed' is labelled **Accepted** in the UI */
 export type FaceFilter = "all" | "provisional" | "confirmed" | "rejected";
-/** whotrc `cluster_group` — how the person view forms sections */
-export type ClusterGroup = "accuracy" | "description";
+/** whotrc `cluster_group` — how the person view forms sections.
+    #429: `status` groups by the face's verdict (new / accepted /
+    rejected) instead of description or similarity. */
+export type ClusterGroup = "accuracy" | "description" | "status";
 
 /** does a face of this link_status pass the TREE's status filter?
     `all` means every face, including `rejected` (#305/§4.10). #389:
@@ -67,6 +69,37 @@ export function personTreeMembers<
     if (f.person_id != null && matchesStatusFilter(f.link_status, filter))
       visible.add(f.person_id);
   return persons.filter((p) => visible.has(p.id) || p.state === "deleted");
+}
+
+/** Status mode (#429): one section per effective verdict over the
+    faces given — New (provisional), Accepted (confirmed), Rejected —
+    in that fixed order. The caller passes the person's faces with
+    discarded ones already excluded; every face lands in exactly one
+    bucket, and a non-canonical link status (legacy data) keeps its own
+    section after the canonical ones instead of being dropped. Empty
+    buckets are omitted. */
+export function groupByStatus(
+  faces: Pick<Face, "id" | "link_status">[],
+): { status: string; faceIds: number[] }[] {
+  const order = ["provisional", "confirmed", "rejected"];
+  const buckets = new Map<string, number[]>(
+    order.map((s) => [s, [] as number[]])
+  );
+  const extras = new Map<string, number[]>();
+  for (const f of faces) {
+    let ids = buckets.get(f.link_status);
+    if (!ids) {
+      ids = extras.get(f.link_status);
+      if (!ids) {
+        ids = [];
+        extras.set(f.link_status, ids);
+      }
+    }
+    ids.push(f.id);
+  }
+  return [...buckets.entries(), ...extras.entries()]
+    .filter(([, ids]) => ids.length > 0)
+    .map(([status, faceIds]) => ({ status, faceIds }));
 }
 
 /** Description mode: one cluster per distinct description over the
