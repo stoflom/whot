@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.2**
+**Version: 28.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -282,10 +282,15 @@ global filter). The
   `link_status`; hover highlights the rectangle and its card (bidirectional),
   click toggles the face's selection **and moves the right pane to that
   face's person (§4.37 — a rect click is a face selection, so it
-  anchors)** — and opening **a face's** full image anchors the right
-  pane on that face's person; an open **without face context** (the
-  thumbnail double-click, the path-filter file entry, the *Open image*
-  menu, a faceless open) **keeps the current pane** (§4.37).
+  anchors)**, and **reveals the face's card in the face cards grid pane
+  below (#428)** — the focus pane's film roll (§4.19) or the Rolls
+  image-detail grid: grow-then-scroll through the surface's own windowing
+  (rule 31 — the roll re-derives on its own scroll clock, the detail grid
+  rides the centre reveal hold), then scrolls the card into view — and
+  opening **a face's** full image anchors the right pane on that face's
+  person; an open **without face context** (the thumbnail double-click,
+  the path-filter file entry, the *Open image* menu, a faceless open)
+  **keeps the current pane** (§4.37).
   **The header shows where the original lives, in ONE bar**: both full-image surfaces — the focus mode's pinned header
   row (§4.19) and the Rolls image-detail header — are the **same single
   bar** directly above the image (no stacked second toolbar): the
