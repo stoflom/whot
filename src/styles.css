@@ -219,7 +219,15 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .tree-node[draggable="true"] { cursor: grab; }
 .tree-person[draggable="true"] { cursor: grab; }
 .tree-arrow { width: 12px; color: var(--dim); flex: none; }
-.tree-node-name { font-weight: 600; }
+/* #438 — the branch name stretches so its face badges right-align like
+   the person rows (`.tree-name`); long group paths ellipsise */
+.tree-node-name {
+  font-weight: 600;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .tree-person {
   display: flex;
