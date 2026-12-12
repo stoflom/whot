@@ -9996,6 +9996,175 @@ def c92_ctrl_u_clears_selection(t):
            f"no-op={still_empty} help_lists={listed}")
 
 
+def c93_rect_click_reveals_card(t):
+    """ (#428/§4.11): a rect click in a full-image view reveals the
+    clicked face's card in the grid pane below — the card is scrolled
+    into the pane's viewport and selected (§4.37 toggles it ON from
+    unselected), through the surface's OWN windowing. Phase A: the focus
+    pane's film roll (a card double-click opens the image). Phase B: the
+    Rolls image-detail grid (the path filter opens the image). Both
+    surfaces share the grow-then-scroll reveal; each is gated on its own
+    scroller and window state."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def viewport(card_sel, scroller_sel):
+        return js(t, r"""
+          const card = document.querySelector(arguments[0]);
+          const sc = document.querySelector(arguments[1]);
+          if (!card || !sc) return {card: !!card, scroller: !!sc};
+          const c = card.getBoundingClientRect();
+          const s = sc.getBoundingClientRect();
+          const mid = c.top + c.height / 2;
+          return {
+            card: true, scroller: true,
+            visible: mid > s.top + 1 && mid < s.bottom - 1,
+            selected: card.classList.contains("selected"),
+          };
+        """, card_sel, scroller_sel)
+
+    def wait_visible(card_sel, scroller_sel, timeout=4.0):
+        st = viewport(card_sel, scroller_sel)
+        deadline = time.time() + timeout
+        while time.time() < deadline and not (st.get("card") and st.get("visible")):
+            time.sleep(0.3)
+            st = viewport(card_sel, scroller_sel)
+        return st
+
+    # pick an image with many faces and many sections: the opening face O
+    # is provisional (the review grid holds it) and the target T sits in
+    # the DEEPEST section whose person differs from O's — deep enough to
+    # be out of the pane's viewport at the top scroll, so the reveal has
+    # work to do. Order mirrors sectionsForImage (snapshot face order,
+    # one section per person, first appearance wins).
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const byImg = new Map();
+      for (const f of snap.faces) {
+        let arr = byImg.get(f.image_id);
+        if (!arr) { arr = []; byImg.set(f.image_id, arr); }
+        arr.push(f);
+      }
+      let best = null;
+      for (const [img, faces] of byImg) {
+        if (faces.length < 24) continue;
+        const secOf = new Map();
+        for (const f of faces) {
+          const k = f.person_id == null ? "null" : String(f.person_id);
+          if (!secOf.has(k)) secOf.set(k, secOf.size);
+        }
+        const open = faces.find((f) => f.link_status === "provisional" && f.person_id != null);
+        if (!open) continue;
+        const openKey = String(open.person_id);
+        // TWO deep targets: phase A clicks targetId, phase B clicks
+        // target2Id — the selection from phase A must NOT leak into
+        // phase B's toggle-on (both start unselected). Walk down from the
+        // last section, one face per distinct person (≠ the opening's).
+        const targets = [];
+        for (let s = secOf.size - 1; s >= 0 && targets.length < 2; s--) {
+          for (let i = faces.length - 1; i >= 0; i--) {
+            const x = faces[i];
+            const k = x.person_id == null ? "null" : String(x.person_id);
+            if (secOf.get(k) === s && k !== openKey && !targets.some((tt) => tt.id === x.id)) {
+              targets.push({id: x.id, sec: s});
+              break;
+            }
+          }
+        }
+        if (targets.length < 2 || targets[1].sec < 2) continue;
+        const row = snap.images.find((x) => x.id === img);
+        if (!row) continue;
+        const cand = {img, openId: open.id, targetId: targets[0].id, target2Id: targets[1].id,
+                      path: row.primary_path, nFaces: faces.length, nSec: secOf.size,
+                      targetSec: targets[0].sec};
+        if (!best || cand.nFaces > best.nFaces) best = cand;
+      }
+      return best;
+    """)
+    if not pick:
+        record("C93 rect click reveals the card (#428)", True,
+               "no image with a deep multi-person target — vacuous")
+        return
+
+    # ── phase A: the focus pane's film roll ──────────────────────────
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['openId']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    card.click()  # pre-click: absorb the selection re-render (WebKit dblclick window)
+    time.sleep(0.4)
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['openId']}']")
+    dblclick(t, card)
+    time.sleep(1.2)  # the split opens; the roll's window derives at its top
+
+    opened = js(t, "return !!document.querySelector('.focus-pane')")
+    top = js(t, r"""
+      const r = document.querySelector('.film-roll');
+      if (!r) return null;
+      r.scrollTop = 0;
+      return {max: Math.round(r.scrollHeight - r.clientHeight)};
+    """)
+    if not opened or top is None or top["max"] <= 0:
+        record("C93 rect click reveals the card (#428)", False,
+               f"split did not open or the roll is not scrollable: opened={opened} top={top} pick={pick}")
+        return
+
+    tgt_sel = f".face-card[data-face-id='{pick['targetId']}']"
+    before = viewport(tgt_sel, ".film-roll")
+    if before.get("visible"):
+        record("C93 rect click reveals the card (#428)", False,
+               f"target card already visible at the roll top: {before} pick={pick}")
+        return
+
+    rect = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['targetId']}']")
+    click_rect(t, rect)
+    time.sleep(0.6)
+    after = wait_visible(tgt_sel, ".film-roll")
+    a_ok = after.get("visible") is True and after.get("selected") is True
+
+    # ── phase B: the Rolls image-detail grid ─────────────────────────
+    nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
+    nav[1].click()  # Rolls — explicit navigation ends the focus mode
+    time.sleep(1.0)
+    js(t, r"""
+      const el = document.querySelector('.roll-filter input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, arguments[0]);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+      el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    """, pick["path"])
+    time.sleep(0.8)
+    detail = js(t, "return !!document.querySelector('.image-detail')")
+    if not detail:
+        record("C93 rect click reveals the card (#428)", False,
+               f"phase B: the image detail did not open for {pick['path']}")
+        return
+    # phase B targets a SECOND deep face: phase A's selection must not
+    # leak in (targetId is already selected there — a rect click would
+    # toggle it OFF, not ON)
+    tgt2_sel = f".face-card[data-face-id='{pick['target2Id']}']"
+    top2 = js(t, r"""
+      const c = document.querySelector('.center-scroll');
+      if (!c) return null;
+      c.scrollTop = 0;
+      return {max: Math.round(c.scrollHeight - c.clientHeight)};
+    """)
+    before2 = viewport(tgt2_sel, ".center-scroll")
+    if before2.get("visible"):
+        record("C93 rect click reveals the card (#428)", False,
+               f"phase B: target card already visible at the top: {before2}")
+        return
+
+    rect2 = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['target2Id']}']")
+    click_rect(t, rect2)
+    time.sleep(0.6)
+    after2 = wait_visible(tgt2_sel, ".center-scroll")
+    b_ok = after2.get("visible") is True and after2.get("selected") is True
+
+    ok = a_ok and b_ok
+    record("C93 rect click reveals the card (#428/§4.11)", ok,
+           f"pick={pick} A: before={before} after={after} B: before={before2} after={after2}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -10015,7 +10184,8 @@ def main():
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
       c88_person_soft_delete, c89_delete_every_surface,
-      c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection, r3_tree_commit_ms):
+      c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
+      c93_rect_click_reveals_card, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
