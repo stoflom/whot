@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.0**
+**Version: 3.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -171,10 +171,14 @@ An unknown `show_rejected` key is ignored (the setting is the 4-state
 - `connect()` opens SQLite with `foreign_keys = ON` and immediately runs
   `check_schema`: exact match against `SCHEMA_VERSION` (`'2.0'`, equal to
   `database/schema.sql`'s marker row) — a mismatch is refused up-front
-  with recreate instructions. A stale `'1.6'` marker additionally names
-  `scripts/fix_status_groups.py`, which only reaches `'1.7'` (an optional
-  data repair), then the annotation export → recreate → restore path.
-  Never worked around (no migrations; `docs/schema-design.md` §5).
+  with the COMPLETE annotation-preserving recipe: `annotation_snapshot.py
+  export` → recreate from `database/schema.sql` → `annotation_snapshot.py
+  restore` (#430 — the remedy must name both the export and the restore,
+  so the annotations can come back after the recreate). A stale `'1.6'`
+  marker additionally names `scripts/fix_status_groups.py`, which only
+  reaches `'1.7'` (an optional data repair), then the same export →
+  recreate → restore path. Never worked around (no migrations;
+  `docs/schema-design.md` §5).
 - The derived-state machinery of `db.rs` (names, primaries, refcrops)
   additionally owns the **status seats** and the **`RejectedN`
   cluster-person family** — behaviour rules in gui-design §4.35; both are
