@@ -355,6 +355,7 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
     const withSec = faceMenuGroups(inp);
     expect(item(withSec, "Select whole section")!.disabled).toBe(false);
     expect(item(withSec, "Select whole section")!.hint).toBe("Ctrl-G");
+    expect(item(withSec, "Clear selection")!.hint).toBe("Ctrl-U"); // #437
     expect(item(withSec, "Deselect")).toBeTruthy();
     const outside = faceMenuGroups({ ...inp, sel: new Set([2]) });
     expect(item(outside, "Select")).toBeTruthy();
@@ -451,6 +452,7 @@ describe("thumbMenuGroups (#174/§4.39, #182)", () => {
     });
     expect(item(withFaces, "Select all")!.disabled).toBe(false);
     expect(item(withFaces, "Clear selection")!.disabled).toBe(true);
+    expect(item(withFaces, "Clear selection")!.hint).toBe("Ctrl-U"); // #437
   });
 });
 
