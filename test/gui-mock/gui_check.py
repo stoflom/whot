@@ -276,7 +276,8 @@ else:
 from selenium.webdriver.common.action_chains import ActionChains as AC
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from selenium.common.exceptions import ElementClickInterceptedException
+from selenium.common.exceptions import (ElementClickInterceptedException,
+                                        StaleElementReferenceException)
 
 URL = "http://127.0.0.1:{port}/"
 
@@ -376,6 +377,20 @@ def rect_dispatch(t, el):
     regardless of what paints above it."""
     js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {"
           "bubbles: true, cancelable: true, view: window, button: 0}))", el)
+
+
+def stale_retry(fn, tries=6, delay=0.25):
+    """Re-run fn on StaleElementReferenceException — the windowed grid
+    re-renders and detaches a held element between the locate and the
+    action (a sleep across a window-slide orients on a dead node). fn must
+    re-locate its element on each attempt (pass a lambda that finds + acts),
+    so a retry lands on a live node."""
+    for _ in range(tries):
+        try:
+            return fn()
+        except StaleElementReferenceException:
+            time.sleep(delay)
+    return fn()
 
 
 # the centre surfaces are WINDOWED now (gui-design rule
@@ -4869,13 +4884,16 @@ def c44_rotate_image_cascades(t):
         """, pick["imgId"])
 
     fid = pick["provFid"]
-    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
-    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    sel = f".face-card[data-face-id='{fid}']"
+    # scroll-reach + stale-safe clicks: the windowed grid re-renders across
+    # the settle and detaches a held card (StaleElementReference), so every
+    # locate+act re-finds under stale_retry rather than holding a reference
+    js(t, "arguments[0].scrollIntoView({block:'center'})",
+       t.find_element(By.CSS_SELECTOR, sel))
     time.sleep(0.3)
-    card.click()
+    stale_retry(lambda: t.find_element(By.CSS_SELECTOR, sel).click())
     time.sleep(0.5)
-    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
-    dblclick(t, card)
+    stale_retry(lambda: dblclick(t, t.find_element(By.CSS_SELECTOR, sel)))
     time.sleep(1.0)
     before = rots()
 
@@ -4892,10 +4910,9 @@ def c44_rotate_image_cascades(t):
     # close the focus (Esc), then a CROP rotation via the face menu
     AC(t.driver).send_keys(Keys.ESCAPE).perform()
     time.sleep(0.8)
-    t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']").click()  # single scope
+    stale_retry(lambda: t.find_element(By.CSS_SELECTOR, sel).click())  # single scope
     time.sleep(0.4)
-    ctxclick(t, t.find_element(By.CSS_SELECTOR,
-             f".face-card[data-face-id='{fid}']"))
+    stale_retry(lambda: ctxclick(t, t.find_element(By.CSS_SELECTOR, sel)))
     time.sleep(0.6)
     items = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
              if b.text.strip() == "Rotate crop 90° CW"]
