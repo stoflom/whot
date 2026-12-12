@@ -3,11 +3,12 @@
 
 // §4.24 — the Edit dialog's Note field and the blur-proof
 // commit: the note commits raw through Accept like every field
-// (Accept is the one commit), the mixed placeholder applies, a touched
-// note survives a scope switch
-//, and the buttons never lose typed text — the commit reads each
+// (Accept is the one commit), the mixed placeholder applies,
+// a touched note survives a prefill re-base (a snapshot refresh),
+// and the buttons never lose typed text — the commit reads each
 // field's LIVE DOM value (an engine-lost input event counts as touched),
-// and the action buttons' mousedown keeps the focus.
+// and the action buttons' mousedown keeps the focus. #432: a scope
+// button sets the scope AND accepts it in the same click.
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -113,7 +114,8 @@ describe("Edit dialog Note field (#307, §4.24)", () => {
     expect(noteBox().value).toBe("kept");
   });
 
-  it("a scope switch keeps the touched note, re-bases an untouched one (#197)", () => {
+  it("a scope button sets that scope and immediately Accepts it (#432)", () => {
+    const onDone = vi.fn();
     renderDialog({
       counts: { card: 1, group: 0, selection: 2 },
       prefills: {
@@ -121,15 +123,29 @@ describe("Edit dialog Note field (#307, §4.24)", () => {
         card: { note: "card-note" },
         group: {},
       },
+      onDone,
     });
     expect(noteBox().value).toBe("sel-note");
-    // untouched → the scope switch re-bases
+    // the click carries the button's scope — no prior switch needed
     fireEvent.click(scopeBtn("Card (1)"));
-    expect(noteBox().value).toBe("card-note");
-    // touched → the switch keeps the user's text
+    expect(onDone).toHaveBeenCalledTimes(1);
+    const r = onDone.mock.calls[0][0] as EditResult;
+    expect(r.scope).toBe("card");
+    expect(r.stay).toBe(false); // plain Accept semantics — the dialog closes
+    // the LIVE fields ride along: type, then click the scope
     fireEvent.change(noteBox(), { target: { value: "mine" } });
     fireEvent.click(scopeBtn("Selection (2)"));
-    expect(noteBox().value).toBe("mine");
+    const r2 = onDone.mock.calls[1][0] as EditResult;
+    expect(r2.scope).toBe("selection");
+    expect(r2.stay).toBe(false);
+    expect(r2.values.note).toBe("mine");
+    expect(r2.touched.note).toBe(true);
+  });
+
+  it("the scope buttons' mousedown never takes the focus from a field (#432/#307)", () => {
+    renderDialog({ counts: { card: 1, group: 0, selection: 2 } });
+    const btn = scopeBtn("Card (1)");
+    expect(fireEvent.mouseDown(btn)).toBe(false);
   });
 
   it("Enter in the note field inserts a newline (multiline) — never a submit", () => {

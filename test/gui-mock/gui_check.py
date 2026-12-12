@@ -87,8 +87,9 @@ Checks (contract refs: docs/gui-design.md):
       faces (as well as under Rejected), and the tree seg's tooltip
       spells the tree-local contract out (§4.10)
   C30 the dialog's Accept commits the field edits AND accepts the
-      scope's faces — the whole selection, not just one card (
-      §4.30/§4.24)
+      scope's faces — the whole selection, not just one card; the
+      Selection scope button does the same in one click (#432, §4.30/
+      §4.24)
   C31 the Rolls import pane (§4.36): committing a real,
       not-yet-imported directory (typed or via browse…) opens the pane in
       the RIGHT pane (DetailPane gone, rolls tree still interactive) with
@@ -167,10 +168,10 @@ Checks (contract refs: docs/gui-design.md):
       as the typeahead), styles it selected and drops it from the
       moving set (summary math matches typing); the other chip moves
       the target; Esc leaves the data untouched
-  C51 a scope switch keeps every field the user already touched in the
-      Edit dialog session (§4.24) — the typed description
-      survives Card → Selection, the untouched name re-bases, and the
-      desc placeholder becomes the mixed-scope hint
+  C51 a scope button sets the scope AND accepts it in one click (§4.24/
+      #432): the typed fields commit to that button's scope, the
+      dialog closes (plain Accept semantics) and the selection
+      neighbour outside that scope is untouched
   C52 the Edit prefill is what the card shows (§4.24): a
       description committed via the dialog's Accept prefills the
       reopened dialog (the card shows the committed value)
@@ -1348,7 +1349,7 @@ def c30_dialog_accept_takes_selection(t):
       return cands[0] ?? null;
     """)
     if not pick:
-        record("C30 dialog Accept takes the selection (#166)", True,
+        record("C30 Accept takes the selection (#166/#432)", True,
                "no person with 3+ visible faces in the dump — vacuous")
         return
     set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
@@ -1376,26 +1377,27 @@ def c30_dialog_accept_takes_selection(t):
     t.find_element(By.CSS_SELECTOR,
                    f".face-card[data-face-id='{pick['a']}'] .card-edit").click()
     time.sleep(0.6)
-    sel_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog .scope-seg button")
-               if b.text.strip().startswith("Selection")]
-    if not sel_btn:
-        record("C30 dialog Accept takes the selection (#166)", False,
-               "dialog has no 'Selection' scope button")
-        return
-    sel_btn[0].click()
-    time.sleep(0.3)
     inp = t.find_element(By.CSS_SELECTOR, ".edit-dialog .input-desc")
     inp.click()
     inp.clear()
     inp.send_keys("side")
-    t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()
+    # #432: the scope button sets the scope AND immediately Accepts —
+    # the typed description commits to the whole selection (no second ✓)
+    sel_btn = [b for b in t.find_elements(By.CSS_SELECTOR, ".edit-dialog .scope-seg button")
+               if b.text.strip().startswith("Selection")]
+    if not sel_btn:
+        record("C30 Accept takes the selection (#166/#432)", False,
+               "dialog has no 'Selection' scope button")
+        return
+    sel_btn[0].click()
     time.sleep(1.6)
     after = js(t, r"""
       const ids = [Number(arguments[0]), Number(arguments[1])];
       const fs = window.__MOCK_SNAP.faces.filter(f => ids.includes(f.id));
       return {total: fs.length,
               confirmed: fs.filter(f => f.link_status === 'confirmed').length,
-              side: fs.filter(f => (f.description ?? '') === 'side').length};
+              side: fs.filter(f => (f.description ?? '') === 'side').length,
+              dialogGone: !document.querySelector('.edit-dialog')};
     """, pick["a"], pick["b"])
     # the committed desc regroups the Description-mode sections (C19)
     grouped = js(t, r"""
@@ -1409,10 +1411,12 @@ def c30_dialog_accept_takes_selection(t):
         : null;
     """, pick["pid"], pick["a"], pick["b"])
     ok = (after["total"] == 2 and after["confirmed"] == 2
-          and after["side"] == 2 and grouped is not None and "side" in grouped)
-    record("C30 dialog Accept takes the selection (#166)", ok,
+          and after["side"] == 2 and after["dialogGone"]
+          and grouped is not None and "side" in grouped)
+    record("C30 Accept takes the selection (#166/#432)", ok,
            f"confirmed={after['confirmed']}/{after['total']}, "
-           f"side-desc={after['side']}, section-title={grouped!r}")
+           f"side-desc={after['side']}, dialogGone={after['dialogGone']}, "
+           f"section-title={grouped!r}")
 
 
 def c18_rolls_path_tree(t):
@@ -5710,15 +5714,13 @@ def c50_merge_chips_pick_target(t):
            f"esc-untouched ok={c_ok} {rep}")
 
 
-def c51_scope_switch_keeps_typed_fields(t):
-    """ (§4.24): a scope switch keeps every field the user already
-    touched in this dialog session; untouched fields re-base on the new
-    scope's prefill. routes the open: Edit… on a card inside a
-    multi-face selection opens at scope SELECTION — a 2-face selection
-    spanning two descriptions opens the mixed field (empty value + the
-    'various' placeholder). Type a description, switch to the Card
-    scope: the typed description survives, the untouched name re-bases
-    (same person → same value, never cleared)."""
+def c51_scope_button_sets_and_accepts(t):
+    """ (§4.24/#432): a scope button sets the scope AND immediately
+    Accepts it in one click — the typed fields commit to THAT scope and
+    the dialog closes (plain Accept semantics). The card's ✎ opens at
+    Card even inside a multi-face selection (§4.14), so clicking the
+    active Card button accepts only that card: its selection neighbour
+    keeps its description and stays provisional."""
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -5735,21 +5737,15 @@ def c51_scope_switch_keeps_typed_fields(t):
         byPid.get(p.id).push(f);
       }
       for (const [pid, faces] of byPid) {
-        // f1 with a non-empty desc (the typed value must differ from
-        // every prefill it could re-base onto), f2 a different one
-        const f1 = faces.find(f => (f.description ?? '') !== '') ?? faces[0];
-        const d1 = f1.description ?? '';
-        const f2 = faces.find(f => f.id !== f1.id && (f.description ?? '') !== d1);
-        if (!f2) continue;
-        const p = byId.get(pid);
-        return {fid1: f1.id, fid2: f2.id, pid,
-                name: p.name, d1, d2: f2.description ?? ''};
+        if (faces.length < 2) continue;
+        return {fid1: faces[0].id, fid2: faces[1].id, pid,
+                d2: faces[1].description ?? ''};
       }
       return null;
     """)
     if pick is None:
-        record("C51 scope switch keeps typed fields (#197)", True,
-               "need a filed person with 2 faces of 2 different descs — vacuous")
+        record("C51 a scope button sets the scope and accepts (#432)", True,
+               "need a filed person with 2 provisional faces — vacuous")
         return
 
     def set_input(sel, v):
@@ -5763,12 +5759,12 @@ def c51_scope_switch_keeps_typed_fields(t):
         """, sel, v)
         time.sleep(0.4)
 
-    row = next((e for e in t.find_elements(By.CSS_SELECTOR, ".tree-person")
-                if e.find_element(By.CSS_SELECTOR, ".tree-name").text.strip() == pick["name"]), None)
-    if row is None:
-        record("C51 scope switch keeps typed fields (#197)", False, "person row not in the tree")
-        return
-    row.click()
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+    time.sleep(0.8)
+    reveal_tree_person(t, pick["pid"])
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{pick['pid']}']").click()
+    tree_filter(t, "")
     time.sleep(0.8)
     c1 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid1']}']")
     c2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid2']}']")
@@ -5786,58 +5782,49 @@ def c51_scope_switch_keeps_typed_fields(t):
       return true;
     """, pick["fid1"])
     time.sleep(0.6)
+    if not opened:
+        record("C51 a scope button sets the scope and accepts (#432)", False,
+               "dialog did not open")
+        return
     st1 = js(t, r"""
-      const desc = document.querySelector('.edit-dialog .input-desc');
-      const sel = [...document.querySelectorAll('.scope-seg button')]
-        .find(x => x.textContent.trim().startsWith('Selection'));
+      const active = document.querySelector('.edit-dialog .scope-seg button.active');
       return {
         opened: !!document.querySelector('.edit-dialog'),
-        desc: desc?.value ?? null,
-        descPh: desc?.placeholder ?? null,
-        name: document.querySelector('.edit-dialog .typeahead input')?.value ?? null,
-        selActive: sel ? sel.className.includes('active') : null,
+        active: active ? active.textContent.trim() : null,
+        desc: document.querySelector('.edit-dialog .input-desc')?.value ?? null,
       };
     """)
-    if not opened:
-        record("C51 scope switch keeps typed fields (#197)", False, "dialog did not open")
-        return
 
-    set_input(".edit-dialog .input-desc", "zz-retained")
+    set_input(".edit-dialog .input-desc", "zz-scope")
+    # the ACTIVE Card button: set (no-op) + accept THAT card in one click
     js(t, r"""
-      const b = [...document.querySelectorAll('.scope-seg button')]
+      const b = [...document.querySelectorAll('.edit-dialog .scope-seg button')]
         .find(x => x.textContent.trim().startsWith('Card'));
       if (b) b.click();
     """)
-    time.sleep(0.6)
-    st2 = js(t, r"""
-      const desc = document.querySelector('.edit-dialog .input-desc');
-      const seg = (label) => [...document.querySelectorAll('.scope-seg button')]
-        .find(x => x.textContent.trim().startsWith(label));
-      const card = seg('Card'), sel = seg('Selection');
+    time.sleep(1.6)
+    after = js(t, r"""
+      const a = Number(arguments[0]), b = Number(arguments[1]);
+      const fs = window.__MOCK_SNAP.faces;
+      const fa = fs.find(f => f.id === a) ?? {};
+      const fb = fs.find(f => f.id === b) ?? {};
       return {
-        desc: desc?.value ?? null,
-        descPh: desc?.placeholder ?? null,
-        name: document.querySelector('.edit-dialog .typeahead input')?.value ?? null,
-        cardActive: card ? card.className.includes('active') : null,
-        selActive: sel ? sel.className.includes('active') : null,
+        aStatus: fa.link_status ?? null, aDesc: fa.description ?? null,
+        bStatus: fb.link_status ?? null, bDesc: fb.description ?? null,
+        dialogGone: !document.querySelector('.edit-dialog'),
       };
-    """)
-    # the card-in-selection opens at Selection scope — the mixed
-    # two-desc selection reads the empty value + the mixed hint; the
-    # switch to Card keeps the TYPED desc and re-bases the
-    # untouched name (same person → same value, never cleared)
-    ok = (st1["desc"] == "" and st1["descPh"] == "various — type to set all"
-          and st1["name"] == pick["name"] and st1["selActive"] is True
-          and st2["desc"] == "zz-retained"
-          and st2["name"] == pick["name"]
-          and st2["cardActive"] is True and st2["selActive"] is False)
-    AC(t.driver).send_keys(Keys.ESCAPE).perform()
-    time.sleep(0.4)
-    record("C51 scope switch keeps typed fields (#197/#230 route)", ok,
-           f"open (Selection) desc={st1['desc']!r} ph={st1['descPh']!r} name={st1['name']!r} "
-           f"active={st1['selActive']}; after switch to Card: "
-           f"desc={st2['desc']!r} name={st2['name']!r} "
-           f"card={st2['cardActive']} sel={st2['selActive']}")
+    """, pick["fid1"], pick["fid2"])
+    ok = (st1["opened"] and (st1["active"] or "").startswith("Card")
+          and after["dialogGone"]
+          and after["aStatus"] == "confirmed" and after["aDesc"] == "zz-scope"
+          and after["bStatus"] == "provisional"
+          and (after["bDesc"] or "") == pick["d2"])
+    record("C51 a scope button sets the scope and accepts (#432)", ok,
+           f"open active={st1['active']!r} desc={st1['desc']!r}; after the "
+           f"Card click: a={after['aStatus']}/{after['aDesc']!r} "
+           f"b={after['bStatus']}/{after['bDesc']!r} "
+           f"(want confirmed/zz-scope, provisional/{pick['d2']!r}), "
+           f"dialogGone={after['dialogGone']}")
 
 
 def c52_committed_desc_prefills_reopened_dialog(t):
@@ -10201,7 +10188,7 @@ def main():
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
-    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_cluster_stepping, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
+    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_cluster_stepping, c50_merge_chips_pick_target, c51_scope_button_sets_and_accepts, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
       c63_rolls_image_stepping, c64_roll_branch_reimport_recursive, c65_person_pane_merge_similar,
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,
