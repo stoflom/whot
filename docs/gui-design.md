@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.3**
+**Version: 28.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -358,15 +358,19 @@ global filter). The
   handlers: the rename input owns the interaction, blur (click-away)
   commits via `onLeave` exactly as documented above.
 - **Section stepping**: ‹ › buttons in the center toolbar — and the
-  `←`/`→` **shortcuts** — step through the persons in the tree's current
-  (filtered) display order, selecting each (person view); disabled at the
-  ends, `n/m` indicator in the toolbar. Not in the **browsing** Rolls
-  view: no toolbar is rendered there and the shortcuts are
-  inert — person stepping can only land in the person view, so ‹/← have
-  no target in Rolls; with a full image open in Rolls, ‹ › and ←/→
-  step the film roll's images instead (rule 46). Shortcuts never fire while an
-  input or dialog has focus; the current set is listed in the **?
-  shortcuts help screen** (§4.48 — `Esc` closes overlays, `Enter` commits fields).
+  `←`/`→` **shortcuts** — step through the anchored person's **clusters
+  (sections)** in the **person view** (#431): each step reveals the
+  next/previous cluster and marks it current, clamped at the ends (no
+  automatic person switch, no blank pane), `n/m` cluster indicator in
+  the toolbar. In **Review** the same controls keep stepping the
+  **persons** in the tree's current (filtered) display order, selecting
+  each (#95). Not in the **browsing** Rolls view: no toolbar is rendered
+  there and the shortcuts are inert — stepping can only land in the
+  person view, so ‹/← have no target in Rolls; with a full image open in
+  Rolls, ‹ › and ←/→ step the film roll's images instead (rule 46).
+  Shortcuts never fire while an input or dialog has focus; the current
+  set is listed in the **? shortcuts help screen** (§4.48 — `Esc` closes
+  overlays, `Enter` commits fields).
 - **Context menus**: face cards, person rows and image thumbs show a
   right-click menu with grouped entries — *selection* (select/deselect/
   select-all/clear) and *actions* (accept/reject, primary, reference,
@@ -2393,10 +2397,13 @@ global filter). The
      right pane shows the **status Overview** (rule 57).
    - **The empty state says what to do next**: the anchored person
      with **no faces at all** (a faceless shell) gets guidance, not a
-     bare *nothing to show*: *This person has no faces — pick another
-     person in the list, or click **›** to step to the next person.*
-     Without an anchored person (and everywhere the pane has no person
-     context — Rolls, image detail) the bare *nothing to show* stays.
+     bare *nothing to show*: *This person has no faces.* (#431 retired
+     the old "click **›** to step to the next person" clause — the person
+     view's ‹ › stepper steps clusters, not persons.) The **Review** grid
+     always renders the pending set (§4.30) and is not person-scoped, so
+     its only empty state gets its own guidance: *No new faces to review.*
+     (#431). Without an anchored person (and everywhere the pane has no
+     person context — Rolls, image detail) the bare *nothing to show* stays.
    - **Verdicts never move the anchor** (rule 57): Accept/Reject acts
      on the selection; the right pane stays on the anchored person
      through the whole run of verdicts.
