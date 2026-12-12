@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.9**
+**Version: 28.10**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -288,10 +288,11 @@ global filter). The
 - **Full-image views** (§4.11): every full-size image — the Rolls image
   detail and the card double-click split — always draws one **active,
   name-labelled rectangle** per visible face of that image, colour-coded by
-  `link_status`; hover highlights the rectangle and its card (bidirectional),
-  click toggles the face's selection **and moves the right pane to that
-  face's person (§4.37 — a rect click is a face selection, so it
-  anchors)**, and **reveals the face's card in the face cards grid pane
+  `link_status`; hover highlights the rectangle and its card (bidirectional);
+  a rect click follows the grid's selection semantics (§4.17, #436) —
+  **plain click focuses + anchors the selection on the face's person
+  (§4.37), Ctrl/⌘-click toggles, Shift-click ranges** — and every click
+  **reveals the face's card in the face cards grid pane
   below (#428)** — the focus pane's film roll (§4.19) or the Rolls
   image-detail grid: grow-then-scroll through the surface's own windowing
   (rule 31 — the roll re-derives on its own scroll clock, the detail grid
@@ -786,8 +787,12 @@ global filter). The
     per visible face from `faces.x/y/w/h` against the canonical
     `images.width/height` coordinate space, percentage-scaled so it stays
     correct at any rendered size. Rectangles are active: hover highlights
-    rectangle + card (shared hover state), click toggles selection **and
-    re-anchors the right pane on the face's person (§4.37)**; colours
+    rectangle + card (shared hover state); a rect click follows the
+    face-card grid's selection semantics (§4.17, #436) — **plain click
+    focuses + anchors the selection on the face's person (§4.37), Ctrl/⌘-click
+    toggles it, Shift-click selects the range from the anchor over the
+    image's faces** — and every click reveals the face's card below (#428);
+    colours
     follow `link_status` (warn/ok/bad). `no-face` images
     draw no rectangles — every face of every image draws one (no filter hides a face, §4.10), except discarded faces (§4.58) and
     the faces of soft-deleted persons (§4.60), which draw none.
