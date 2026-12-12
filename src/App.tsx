@@ -336,6 +336,13 @@ export default function App() {
   // grow-then-scroll reveal, but it WAITS while the face is absent (the
   // Show-filter switch refetches the grid a beat later)
   const [focusFace, setFocusFace] = useState<number | null>(null);
+  // #428 — the rect-click reveal: a full-image rect click reveals the
+  // clicked face's card in the grid pane below (the focus pane's film
+  // roll, or the Rolls image-detail grid). One state; the two layout
+  // effects below serve the two surfaces — only one is ever open (the
+  // render branches on splitRow first), and each effect is gated on its
+  // surface being the open one.
+  const [rectReveal, setRectReveal] = useState<number | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   // the centre shows the HIERARCHY (no image open, no focus split) —
   // the detail views need the full width again (§4.39)
@@ -524,6 +531,16 @@ export default function App() {
     sectionsForImageRef,
     splitImageId,
   });
+  // #428 — a rect click in a full-image view keeps its §4.37/§4.11
+  // semantics (toggle the selection, anchor the right pane) AND arms the
+  // reveal of the face's card in the grid pane below
+  const rectClick = useCallback(
+    (id: number) => {
+      rectToggle(id);
+      setRectReveal(id);
+    },
+    [rectToggle],
+  );
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
   // (§4.10) / the TREE-LOCAL status filter — it
   // decides only which persons the left pane's tree lists
@@ -2321,6 +2338,81 @@ export default function App() {
   );
   splitPrefixRef.current = splitPrefix;
 
+  // #428 — the rect-click reveal, FOCUS surface: the film roll is its
+  // OWN windowed surface (own window state, heights, prefix, scroller —
+  // the centre's window is derived from .center-scroll, overflow:hidden
+  // in focus mode), so the reveal grows the ROLL's window, then scrolls
+  // the roll. No hold is armed: the roll's own poll re-derives its window
+  // from the scroll place every tick, which is the hold's job here.
+  useLayoutEffect(() => {
+    if (rectReveal == null || splitImageId == null) return;
+    const sec = splitSectionsRef.current;
+    const idx = sec.findIndex((s) => s.faceIds.includes(rectReveal));
+    if (idx < 0) {
+      setRectReveal(null); // not on this image's roll — nothing to reveal
+      return;
+    }
+    // the window mounts the target before the scroll runs
+    if (idx < splitWin.start || idx >= splitWin.end) {
+      applySplitWindow(
+        windowForTarget(
+          idx,
+          sec.length,
+          splitScrollRef.current?.clientHeight ?? 600,
+          sec,
+          splitPrefixRef.current,
+        ),
+      );
+      return;
+    }
+    document
+      .querySelector(`[data-face-id="${rectReveal}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+    setRectReveal(null);
+  }, [rectReveal, splitWin, splitImageId, applySplitWindow]);
+  // #428 — the rect-click reveal, ROLLS DETAIL surface: the grid below
+  // the image is the centre grid (.center-scroll is the scroller there),
+  // so the reveal is the centre idiom — grow the window, scroll, and hold
+  // (nearest mode) while the window/measurement churn settles.
+  useLayoutEffect(() => {
+    if (rectReveal == null || splitImageId != null || imageId == null) return;
+    const idx = sectionsRef.current.findIndex(
+      (s) => s.faceIds.includes(rectReveal),
+    );
+    if (idx < 0) {
+      setRectReveal(null); // not in the grid — nothing to reveal
+      return;
+    }
+    // the window mounts the target before the scroll runs
+    if (idx < win.start || idx >= win.end) {
+      applyWindow(
+        windowForTarget(
+          idx,
+          sectionsRef.current.length,
+          centerScroll.ref.current?.clientHeight ?? 600,
+          sectionsRef.current,
+          sectionPrefixRef.current,
+        ),
+      );
+      return;
+    }
+    document
+      .querySelector(`[data-face-id="${rectReveal}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+    // hold the reveal — nearest mode (the accept-&-next idiom)
+    const holdKey = sectionsRef.current[idx].key;
+    if (holdKey != null) {
+      revealHoldRef.current = {
+        key: holdKey,
+        faceId: rectReveal,
+        stable: 0,
+        ticks: 0,
+      };
+    }
+    setRectReveal(null);
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [rectReveal, win, imageId, splitImageId, applyWindow, centerScroll.ref]);
+
   // §4.30 — Review mode: accept advances the context; person and
   // focus mode route to the plain accept (context only ever moves by the
   // user's own hand there). The plan comes from the pre-accept sections,
@@ -3040,7 +3132,7 @@ export default function App() {
                     height={splitRow.height}
                     faces={focusFaces}
                     sel={sel}
-                    onToggle={rectToggle}
+                    onToggle={rectClick}
                     onFaceContextMenu={faceMenu}
                     onImageContextMenu={(e) => imageAreaMenu(e, splitRow.id)}
                     rotation={splitRow.rotation}
@@ -3139,7 +3231,7 @@ export default function App() {
                   height={imgRow.height}
                   faces={detailFaces}
                   sel={sel}
-                  onToggle={rectToggle}
+                  onToggle={rectClick}
                   onFaceContextMenu={faceMenu}
                   onImageContextMenu={(e) => imageAreaMenu(e, imgRow.id)}
                   rotation={imgRow.rotation}
