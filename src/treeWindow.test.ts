@@ -135,13 +135,26 @@ describe("flattenVisibleRows (#365)", () => {
     expect(carol.indent).toBe(10 + 14); // person under a depth-1 branch
   });
 
-  it("counts a branch by its indexed subtree count and a person by total faces", () => {
+  it("accumulates branch face totals and a person's total faces (#433)", () => {
     const { rows } = flatten(makePersons());
-    expect(rows.find((r) => r.key === "b:Family")!.count).toBe(4); // Alice+Bob+Eve+Carol
-    expect(rows.find((r) => r.key === "b:Family/Kids")!.count).toBe(1); // Carol
-    expect(rows.find((r) => r.key === "b:Work")!.count).toBe(2); // Dave+Eve
-    expect(rows.find((r) => r.key === "b:Unknown")!.count).toBe(1);
+    // Family: Alice 5 + Bob 3 + Eve 1 + Carol 2 = 11 (Carol sits in Kids,
+    // a descendant, and rolls up); Kids: Carol 2; Work: Dave 4 + Eve 1
+    expect(rows.find((r) => r.key === "b:Family")!.count).toBe(11);
+    expect(rows.find((r) => r.key === "b:Family/Kids")!.count).toBe(2);
+    expect(rows.find((r) => r.key === "b:Work")!.count).toBe(5);
+    expect(rows.find((r) => r.key === "b:Unknown")!.count).toBe(2);
     expect(rows.find((r) => r.key === "p:1@Family")!.count).toBe(5); // Alice's faces
+  });
+
+  it("carries the accumulated provisional count on every row (#433)", () => {
+    const persons = makePersons();
+    persons[0].counts.provisional = 2; // Alice
+    persons[3].counts.provisional = 1; // Dave
+    const { rows } = flatten(persons);
+    expect(rows.find((r) => r.key === "b:Family")!.prov).toBe(2);
+    expect(rows.find((r) => r.key === "b:Family/Kids")!.prov).toBe(0);
+    expect(rows.find((r) => r.key === "b:Work")!.prov).toBe(1);
+    expect(rows.find((r) => r.key === "p:1@Family")!.prov).toBe(2);
   });
 
   it("renders a multi-group person under every path (#156)", () => {
@@ -364,6 +377,7 @@ describe("treeWindowForTarget (#365 — the reveal rule)", () => {
       groupPath: "G",
       indent: 10,
       count: 1,
+      prov: 0,
     }));
 
   const linearRowAt = (prefix: number[], y: number) => {
@@ -447,8 +461,8 @@ describe("tree window at board scale (#365)", () => {
     const isBranch = i % 501 === 0; // a branch every 500 persons
     rows.push(
       isBranch
-        ? { key: `b:g${i}`, kind: "branch", depth: 0, path: `g${i}`, groupPath: `g${i}`, indent: 8, count: 500, setsize: 501, posinset: 1 }
-        : { key: `p:${i}@g${i - 1}`, kind: "person", depth: 1, path: "", groupPath: `g${i - 1}`, indent: 22, count: 1, setsize: 500, posinset: i % 500 },
+        ? { key: `b:g${i}`, kind: "branch", depth: 0, path: `g${i}`, groupPath: `g${i}`, indent: 8, count: 500, prov: 0, setsize: 501, posinset: 1 }
+        : { key: `p:${i}@g${i - 1}`, kind: "person", depth: 1, path: "", groupPath: `g${i - 1}`, indent: 22, count: 1, prov: 0, setsize: 500, posinset: i % 500 },
     );
   }
   const viewportH = 600;

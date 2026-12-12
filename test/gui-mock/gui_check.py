@@ -225,6 +225,10 @@ Checks (contract refs: docs/gui-design.md):
       blanks nor slices the roll — it opens at the image's top
   C82 the film roll scrolls in its OWN window: scrolling past the initial
       window mounts the rest (the roll's scroll re-derives it)
+  C95 branch rows badge the accumulated face totals (§3/§4.10/#433):
+      the provisional count (only above zero) + the subtree total, per
+      placement; the status filter prunes which persons feed the sum
+      but never re-scales their raw counts
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -10181,6 +10185,91 @@ def c94_status_cluster_mode(t):
            f"(want {want}); cards={ui['cards']} (want {want_total})")
 
 
+def c95_branch_face_totals(t):
+    """ (#433): branch rows badge accumulated face totals — the
+    provisional count (shown only above zero) + the total, summed over
+    every listed person in the subtree (per placement, like the flat
+    person rows). The status filter prunes WHICH persons feed the sum
+    (presence) but never re-scales their raw counts, matching the
+    person rows (§3/§4.10)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const alive = snap.persons.filter(p => p.state !== 'deleted');
+      const tops = new Set();
+      for (const p of alive) for (const g of p.groups) {
+        const top = g.split('|').filter(Boolean)[0];
+        if (top) tops.add(top);
+      }
+      const SEATS = ['New', 'Accepted', 'Rejected', 'Deleted', 'Unknown', 'Ungrouped'];
+      let best = null;
+      for (const top of tops) {
+        if (SEATS.includes(top)) continue;
+        const scored = (onlyProv) => {
+          let total = 0, prov = 0, rows = 0;
+          for (const p of alive) {
+            if (onlyProv && (p.counts?.provisional ?? 0) <= 0) continue;
+            for (const g of p.groups) {
+              if (g.split('|').filter(Boolean)[0] !== top) continue;
+              total += p.counts?.total ?? 0;
+              prov += p.counts?.provisional ?? 0;
+              rows++;
+            }
+          }
+          return {total, prov, rows};
+        };
+        const all = scored(false);
+        const newOnly = scored(true);
+        if (all.total <= 0 || all.prov <= 0 || newOnly.rows <= 0) continue;
+        if (best === null || all.rows < best.all.rows) best = {top, all, prov: newOnly};
+      }
+      return best;
+    """)
+    if pick is None:
+        record("C95 branch rows accumulate face totals (#433/§3/§4.10)", True,
+               "no top-level branch with provisional faces — vacuous")
+        return
+    tree_filter(t, pick["top"])
+
+    def read():
+        return js(t, r"""
+          const n = [...document.querySelectorAll('.tree-node')]
+            .find(x => x.getAttribute('data-group-path') === arguments[0]);
+          if (!n) return null;
+          return {
+            prov: n.querySelector('.tree-count.prov')?.textContent.trim() ?? null,
+            total: n.querySelector('.tree-count.total')?.textContent.trim() ?? null,
+          };
+        """, pick["top"])
+
+    all_rows = read()
+    set_show_filter(t, "provisional")
+    time.sleep(0.6)
+    new_rows = read()
+    set_show_filter(t, "all")
+    tree_filter(t, "")
+    time.sleep(0.4)
+
+    def match(row, want):
+        if row is None:
+            return False
+        total_ok = row["total"] == str(want["total"])
+        prov_ok = (row["prov"] == str(want["prov"])) if want["prov"] > 0 else (
+            row["prov"] is None)
+        return total_ok and prov_ok
+
+    all_ok = match(all_rows, pick["all"])
+    new_ok = match(new_rows, pick["prov"])
+    record("C95 branch rows accumulate face totals (#433/§3/§4.10)",
+           all_ok and new_ok,
+           f"branch={pick['top']!r}; All badge={all_rows} "
+           f"(want prov/total={pick['all']['prov']}/{pick['all']['total']}, "
+           f"{pick['all']['rows']} placements); New-filtered={new_rows} "
+           f"(want {pick['prov']['prov']}/{pick['prov']['total']}, "
+           f"{pick['prov']['rows']} placements)")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -10201,7 +10290,8 @@ def main():
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
       c88_person_soft_delete, c89_delete_every_surface,
       c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
-      c93_rect_click_reveals_card, c94_status_cluster_mode, r3_tree_commit_ms):
+      c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
+      r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

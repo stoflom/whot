@@ -20,7 +20,8 @@ function person(
   id: number,
   name: string,
   groups: string[],
-  total = 1
+  total = 1,
+  provisional = 0
 ): Person {
   return {
     id,
@@ -31,7 +32,7 @@ function person(
     primary_pinned: 0,
     created_at: "",
     groups,
-    counts: { total, provisional: 0, confirmed: 0, rejected: 0 },
+    counts: { total, provisional, confirmed: 0, rejected: 0 },
   } as Person;
 }
 
@@ -90,6 +91,36 @@ function referenceCount(node: TreeNode, persons: Person[], filter: string): numb
   return countPersons(node);
 }
 
+/** the per-node accumulated face totals (#433 — the branch badges) */
+function referenceFaces(
+  node: TreeNode,
+  persons: Person[],
+  filter: string
+): { total: number; provisional: number } {
+  const byId = new Map(persons.map((p) => [p.id, p]));
+  const f = filter.trim().toLowerCase();
+  const matches = (p: Person) =>
+    f === "" ||
+    p.name.toLowerCase().includes(f) ||
+    p.groups.some((g) => g.toLowerCase().includes(f));
+  const sum = (n: TreeNode): { total: number; provisional: number } => {
+    const out = { total: 0, provisional: 0 };
+    for (const id of n.personIds) {
+      const p = byId.get(id);
+      if (!p || !matches(p)) continue;
+      out.total += p.counts.total;
+      out.provisional += p.counts.provisional;
+    }
+    for (const c of n.children) {
+      const e = sum(c);
+      out.total += e.total;
+      out.provisional += e.provisional;
+    }
+    return out;
+  };
+  return sum(node);
+}
+
 const fixture = [
   person(1, "John Smith", ["Friends", "Friends|PHS"], 19),
   person(2, "Jane Smith", ["Friends", "Friends|PHS"], 30),
@@ -125,6 +156,11 @@ describe("indexTree (#223) — one pass answers the walks", () => {
       for (const node of subtrees(tree)) {
         const e = idx.get(node)!;
         expect(e.count).toBe(referenceCount(node, persons, filter));
+        // (#433): the branch badges accumulate the listed persons' raw
+        // face totals per placement — identical to the reference sum
+        expect({ total: e.total, provisional: e.provisional }).toEqual(
+          referenceFaces(node, persons, filter)
+        );
         // match ⇔ the subtree holds a visible person (count > 0 — the
         // same predicate subtreeMatch computed, recursion included)
         expect(e.match).toBe(e.count > 0);
@@ -141,6 +177,38 @@ describe("indexTree (#223) — one pass answers the walks", () => {
     // Rejected once each — 8 placements over 6 persons
     expect(idx.get(friends)!.count).toBe(4);
     expect(idx.get(tree)!.count).toBe(8);
+  });
+
+  it("accumulates the per-state face totals up the branches (#433)", () => {
+    const ps = [
+      person(1, "Ann", ["A"], 5, 2),
+      person(2, "Ben", ["A"], 3, 1),
+      person(3, "Cat", ["A|B"], 2, 1),
+    ];
+    const tree = buildTree(ps as Person[]);
+    const idx = indexTree(tree, new Map(ps.map((p) => [p.id, p as Person])), "");
+    const a = tree.children.find((c) => c.name === "A")!;
+    const ab = a.children.find((c) => c.name === "B")!;
+    // A: Ann + Ben + Cat = 10 faces, 4 provisional; A|B: Cat only
+    expect(idx.get(a)).toMatchObject({ total: 10, provisional: 4 });
+    expect(idx.get(ab)).toMatchObject({ total: 2, provisional: 1 });
+    // the root sums the placements once (each person files once here)
+    expect(idx.get(tree)).toMatchObject({ total: 10, provisional: 4 });
+    // the status filter changes WHO is summed, never a counter
+    const filtered = indexTree(tree, new Map(ps.map((p) => [p.id, p as Person])), "ann");
+    expect(filtered.get(a)).toMatchObject({ count: 1, total: 5, provisional: 2 });
+  });
+
+  it("a deleted person's seat accumulates zero faces (§4.60)", () => {
+    const ghost = {
+      ...person(9, "Ghost", [], 0),
+      state: "deleted",
+    } as Person;
+    const ps = [...(fixture as Person[]), ghost];
+    const tree = buildTree(ps);
+    const idx = indexTree(tree, new Map(ps.map((p) => [p.id, p])), "");
+    const deleted = tree.children.find((c) => c.name === "Deleted")!;
+    expect(idx.get(deleted)).toMatchObject({ count: 1, total: 0, provisional: 0 });
   });
 
   it("a filter matching only a deep descendant marks every ancestor", () => {
