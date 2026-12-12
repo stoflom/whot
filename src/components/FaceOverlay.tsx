@@ -8,7 +8,7 @@ import { displayDims, rotatedRect } from "../rotation";
 
 // Full-size image with one active, name-labelled rectangle per visible face
 // (design §4.11): percentage-scaled from the canonical images.width/height
-// space, status-coloured, click toggles selection. The card ↔ rect hover
+// space, status-coloured, click selects (§4.17 semantics, #436). The card ↔ rect hover
 // highlight is synced imperatively via data-sync-hover (App's delegated
 // mousemove listener) — no hover props, no re-render.
 
@@ -21,7 +21,9 @@ interface Props {
       hides a face — the rectangles draw them all, status-coloured) */
   faces: Face[];
   sel: Set<number>;
-  onToggle: (id: number) => void;
+  /** #436 — dispatches by modifier: plain focuses + anchors (§4.37),
+      Ctrl/Cmd toggles, Shift ranges (§4.17) */
+  onRectClick: (id: number, e: ReactMouseEvent) => void;
   /** right-click menu on the face rectangles; the image area gets its own
       functional menu (open in system viewer) because the webkit default
       menu entries don't work in Tauri (#32/#33) */
@@ -38,7 +40,7 @@ function FaceOverlay({
   height,
   faces,
   sel,
-  onToggle,
+  onRectClick,
   onFaceContextMenu,
   onImageContextMenu,
   rotation = 0,
@@ -71,7 +73,7 @@ function FaceOverlay({
             title={`${f.name} — ${Math.round(f.confidence * 100)}% (click to select)`}
             onClick={(e) => {
               e.stopPropagation();
-              onToggle(f.id);
+              onRectClick(f.id, e);
             }}
             onContextMenu={(e) => onFaceContextMenu?.(f.id, e)}
           >

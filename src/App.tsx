@@ -523,7 +523,6 @@ export default function App() {
     changeSel,
     toggle,
     toggleMany,
-    rectToggle,
     actionScope,
     selectOnly,
     rangeSelect,
@@ -538,15 +537,27 @@ export default function App() {
     sectionsForImageRef,
     splitImageId,
   });
-  // #428 — a rect click in a full-image view keeps its §4.37/§4.11
-  // semantics (toggle the selection, anchor the right pane) AND arms the
-  // reveal of the face's card in the grid pane below
+  // #436 — a rect click in a full-image view follows the face-card grid's
+  // selection semantics (§4.17): a plain click focuses + anchors the
+  // selection on the face (§4.37 — selectOnly's anchorToFace moves the right
+  // pane to the face's person), Ctrl/Cmd-click toggles it (the split-gated
+  // followCrop anchors inside the focus split), Shift-click selects the
+  // range from the anchor over the image's faces; EVERY click also arms the
+  // reveal of the face's card in the grid pane below (#428).
+  // NOTE: rectToggle (useSelectionState) is now production-unused — the
+  // dispatch below replaces it; its removal + test pins land in the test phase
   const rectClick = useCallback(
-    (id: number) => {
-      rectToggle(id);
+    (id: number, e?: ReactMouseEvent) => {
+      if (e?.shiftKey) {
+        rangeSelect(id);
+      } else if (e?.ctrlKey || e?.metaKey) {
+        toggle(id);
+      } else {
+        selectOnly(id);
+      }
       setRectReveal(id);
     },
-    [rectToggle],
+    [rangeSelect, toggle, selectOnly],
   );
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
   // (§4.10) / the TREE-LOCAL status filter — it
@@ -3211,7 +3222,7 @@ export default function App() {
                     height={splitRow.height}
                     faces={focusFaces}
                     sel={sel}
-                    onToggle={rectClick}
+                    onRectClick={rectClick}
                     onFaceContextMenu={faceMenu}
                     onImageContextMenu={(e) => imageAreaMenu(e, splitRow.id)}
                     rotation={splitRow.rotation}
@@ -3310,7 +3321,7 @@ export default function App() {
                   height={imgRow.height}
                   faces={detailFaces}
                   sel={sel}
-                  onToggle={rectClick}
+                  onRectClick={rectClick}
                   onFaceContextMenu={faceMenu}
                   onImageContextMenu={(e) => imageAreaMenu(e, imgRow.id)}
                   rotation={imgRow.rotation}
