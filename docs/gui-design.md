@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.7**
+**Version: 28.8**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -177,7 +177,10 @@ global filter). The
   per-person counts, so a person filed under several groups contributes
   to every branch that lists them. Rolled-up branch counts always
   include the hidden descendants; the plain person count is implicit in
-  the rows below and no longer rendered.
+  the rows below and no longer rendered. The badges are **right-adjusted
+  on the row** — the branch name stretches (`.tree-node-name { flex: 1 }`,
+  ellipsised like a person name) so the counts sit at the right edge,
+  matching the person rows (#438).
 - **Modes** (the top-bar selector): `Review · Rolls · Person` are
   proper **modes**, not tabs over one layout — the selector is the mode
   switch and each mode owns its centre panel and the default content of
