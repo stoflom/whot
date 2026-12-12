@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.6**
+**Version: 28.7**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -171,7 +171,13 @@ global filter). The
   is display-only: filtering auto-expands matching paths while a filter is
   active without mutating it, and the previous roll-up state applies
   again when the filter is cleared (× button or *Clear* menu entry).
-  Rolled-up branch counts always include the hidden descendants.
+  **Branch rows carry the same face badges as the person rows** (#433):
+  the branch's provisional count (shown only when above zero) and its
+  face total, summed over every listed person in the subtree — raw
+  per-person counts, so a person filed under several groups contributes
+  to every branch that lists them. Rolled-up branch counts always
+  include the hidden descendants; the plain person count is implicit in
+  the rows below and no longer rendered.
 - **Modes** (the top-bar selector): `Review · Rolls · Person` are
   proper **modes**, not tabs over one layout — the selector is the mode
   switch and each mode owns its centre panel and the default content of
@@ -748,7 +754,10 @@ global filter). The
       every status filter — so a
       soft-deleted person stays recoverable. The badges of the listed persons carry
       their **raw totals**: the filter changes who is listed, never any
-      counter. When the filter matches nobody, the tree's scroll area
+      counter. Branch rows badge the same raw totals **accumulated up the
+      branch** (#433 — provisional + total over every listed person in
+      the subtree), so the filter prunes which persons feed a branch's
+      sum but never re-scales a face. When the filter matches nobody, the tree's scroll area
       shows a dim *no persons match this filter* line.
     - **Nothing else is filtered** (beyond the two lifecycle exclusions:
       discarded faces, §4.58, and the faces of deleted persons, §4.60).
