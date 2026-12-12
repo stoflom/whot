@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   FACELESS_SHELL_HINT,
   groupByDescription,
+  groupByStatus,
   matchesStatusFilter,
   NO_PENDING_HINT,
   personTreeMembers,
@@ -138,6 +139,34 @@ describe("groupByDescription", () => {
       { description: "glasses", faceIds: [3] },
       { description: "", faceIds: [2] },
     ]);
+  });
+});
+
+describe("groupByStatus (#429 — Status mode)", () => {
+  it("one bucket per verdict in New → Accepted → Rejected order", () => {
+    expect(
+      groupByStatus([
+        { id: 1, link_status: "confirmed" },
+        { id: 2, link_status: "provisional" },
+        { id: 3, link_status: "rejected" },
+        { id: 4, link_status: "provisional" },
+        { id: 5, link_status: "confirmed" },
+      ])
+    ).toEqual([
+      { status: "provisional", faceIds: [2, 4] },
+      { status: "confirmed", faceIds: [1, 5] },
+      { status: "rejected", faceIds: [3] },
+    ]);
+  });
+
+  it("omits empty buckets and keeps a legacy status in its own trailing bucket", () => {
+    expect(groupByStatus([{ id: 9, link_status: "unknown" }])).toEqual([
+      { status: "unknown", faceIds: [9] },
+    ]);
+  });
+
+  it("an empty face set yields no sections", () => {
+    expect(groupByStatus([])).toEqual([]);
   });
 });
 

@@ -10104,6 +10104,96 @@ def c93_rect_click_reveals_card(t):
            f"pick={pick} A: before={before} after={after} B: before={before2} after={after2}")
 
 
+def c94_status_cluster_mode(t):
+    """ (#429): the person view's cluster-group seg gains a **Status**
+    mode — the anchored person's faces form one section per effective
+    verdict (New → Accepted → Rejected, empty ones omitted), every
+    visible face lands in exactly one section, the section keys carry
+    the `st-` prefix (no similarity IPC), and the choice persists as
+    `cluster_group: "status"` in whotrc (set_settings)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    # a small person with at least two distinct non-discarded verdicts
+    # (chosen over the SNAPSHOT: the windowed tree mounts one window)
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const bucket = new Map();
+      for (const f of snap.faces) {
+        if (f.person_id == null || f.state === 'discarded') continue;
+        if (!bucket.has(f.person_id)) bucket.set(f.person_id, new Map());
+        const m = bucket.get(f.person_id);
+        m.set(f.link_status, (m.get(f.link_status) ?? 0) + 1);
+      }
+      const alive = new Set(snap.persons.filter(p => p.state !== 'deleted')
+        .map(p => p.id));
+      let best = null;
+      for (const [pid, m] of bucket) {
+        if (!alive.has(pid) || m.size < 2) continue;
+        const total = [...m.values()].reduce((a, b) => a + b, 0);
+        if (best === null || total < best.total)
+          best = {pid, total, counts: Object.fromEntries(m)};
+      }
+      return best;
+    """)
+    if pick is None:
+        record("C94 Status cluster mode groups by verdict (#429/§4.9)", True,
+               "no person with 2+ non-discarded verdicts — vacuous")
+        return
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+    time.sleep(0.8)
+    reveal_tree_person(t, pick["pid"])
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{pick['pid']}']").click()
+    tree_filter(t, "")
+    time.sleep(0.8)
+
+    seg = js(t, r"""
+      const s = document.querySelector('.center-toolbar .seg')
+             ?? document.querySelector('.seg');
+      const btn = [...(s?.querySelectorAll('button') ?? [])]
+        .find(b => b.textContent.trim() === 'Status');
+      if (!btn) return {found: false};
+      if (!btn.classList.contains('active')) btn.click();
+      return {found: true};
+    """)
+    time.sleep(1.0)
+    if not seg.get("found"):
+        record("C94 Status cluster mode groups by verdict (#429/§4.9)", False,
+               "the cluster-group seg has no 'Status' button")
+        return
+
+    ui = js(t, r"""
+      return {
+        active: document.querySelector('.center-toolbar .seg button.active')
+          ?.textContent.trim() ?? null,
+        persisted: window.__MOCK_SNAP.settings?.cluster_group ?? null,
+        sections: [...document.querySelectorAll('.face-section')].map(s => ({
+          key: s.getAttribute('data-section-key'),
+          title: s.querySelector('.face-section-title')?.textContent.trim() ?? '',
+          count: Number((s.querySelector('.face-section-count')
+            ?.textContent ?? '').match(/\d+/)?.[0] ?? -1),
+        })),
+        cards: [...document.querySelectorAll('.face-card')].length,
+      };
+    """)
+    title_of = {"provisional": "New", "confirmed": "Accepted", "rejected": "Rejected"}
+    order = [k for k in ("provisional", "confirmed", "rejected")
+             if k in pick["counts"]]
+    want = [{"key": f"st-{k}", "title": title_of[k],
+             "count": pick["counts"][k]} for k in order]
+    want_total = sum(pick["counts"].values())
+    ok = (
+        ui["active"] == "Status"
+        and ui["persisted"] == "status"
+        and ui["sections"] == want
+        and ui["cards"] == want_total
+    )
+    record("C94 Status cluster mode groups by verdict (#429/§4.9)", ok,
+           f"person={pick['pid']} active={ui['active']!r} "
+           f"persisted={ui['persisted']!r} sections={ui['sections']} "
+           f"(want {want}); cards={ui['cards']} (want {want_total})")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -10124,7 +10214,7 @@ def main():
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
       c88_person_soft_delete, c89_delete_every_surface,
       c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
-      c93_rect_click_reveals_card, r3_tree_commit_ms):
+      c93_rect_click_reveals_card, c94_status_cluster_mode, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

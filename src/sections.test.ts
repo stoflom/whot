@@ -410,6 +410,73 @@ describe("person view — description mode (§4.9)", () => {
   });
 });
 
+describe("person view — status mode (#429)", () => {
+  it("one section per verdict in New → Accepted → Rejected order, every face once", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 5 }, ["Friends"])],
+      [
+        face({ id: 11, person: 1, status: "confirmed", desc: "hat" }),
+        face({ id: 12, person: 1, status: "provisional", desc: null }),
+        face({ id: 13, person: 1, status: "rejected", desc: "old" }),
+        face({ id: 14, person: 1, status: "provisional", desc: "beard" }),
+        face({ id: 15, person: 1, status: "confirmed", desc: null }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+    });
+    expect(out.map((x) => [x.title, x.faceIds])).toEqual([
+      ["New", [12, 14]],
+      ["Accepted", [11, 15]],
+      ["Rejected", [13]],
+    ]);
+    // every face lands in exactly one section
+    const ids = out.flatMap((s) => s.faceIds).sort((a, b) => a - b);
+    expect(ids).toEqual([11, 12, 13, 14, 15]);
+    // rule defaults carry the person + their group path
+    expect(out[0].ruleDefaultName).toBe("Anna");
+    expect(out[0].ruleDefaultGroup).toBe("Friends");
+  });
+
+  it("discarded faces stay out of the grid; empty statuses are omitted", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 1, status: "confirmed", state: "discarded" }),
+        face({ id: 13, person: 1, state: "discarded" }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+    });
+    expect(out.map((x) => [x.title, x.faceIds])).toEqual([["New", [11]]]);
+  });
+
+  it("groups only the anchored person's faces", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 1 }), person(2, "Bert", { total: 1 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 2, status: "confirmed" }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+    });
+    expect(out.map((x) => x.faceIds)).toEqual([[11]]);
+  });
+});
+
 // ----------------------------------------------------------------
 
 describe("sectionsPersonKey (#222 F-H3)", () => {
