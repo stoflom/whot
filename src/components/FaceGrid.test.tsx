@@ -112,5 +112,6 @@ describe("sectionPropsEqual (#283 N8 — the SectionView memo comparator)", () =
     expect(churn({ onFaceDragLeave: () => {} })).toBe(false);
     expect(churn({ onFaceDropOnCard: () => {} })).toBe(false);
     expect(churn({ descTargetId: 3 })).toBe(false);
+    expect(churn({ current: true })).toBe(false); // #431 current-cluster marker
   });
 });

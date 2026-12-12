@@ -31,6 +31,7 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   acceptAndNext: vi.fn(),
   doReject: vi.fn(),
   stepPerson: vi.fn(),
+  stepCluster: vi.fn(),
   stepImage: vi.fn(),
   stepSplitFace: vi.fn(),
   ...over,
@@ -185,12 +186,23 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     expect(input.doReject).toHaveBeenCalledWith([5]);
   });
 
-  it("arrows step persons (non-Rolls) — both directions (#95)", () => {
+  it("arrows step persons in Review (non-Rolls, no split) — both directions (#95)", () => {
     const { input } = mount();
     key(document.body, "ArrowRight");
     expect(input.stepPerson).toHaveBeenCalledWith(1);
     key(document.body, "ArrowLeft");
     expect(input.stepPerson).toHaveBeenCalledWith(-1);
+    expect(input.stepImage).not.toHaveBeenCalled();
+    expect(input.stepCluster).not.toHaveBeenCalled();
+  });
+
+  it("arrows step CLUSTERS in the person view, not persons (#431)", () => {
+    const { input } = mount({ input: { mode: "person" } });
+    key(document.body, "ArrowRight");
+    expect(input.stepCluster).toHaveBeenCalledWith(1);
+    key(document.body, "ArrowLeft");
+    expect(input.stepCluster).toHaveBeenCalledWith(-1);
+    expect(input.stepPerson).not.toHaveBeenCalled();
     expect(input.stepImage).not.toHaveBeenCalled();
   });
 

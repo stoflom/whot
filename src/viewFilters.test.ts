@@ -8,6 +8,7 @@ import {
   FACELESS_SHELL_HINT,
   groupByDescription,
   matchesStatusFilter,
+  NO_PENDING_HINT,
   personTreeMembers,
 } from "./viewFilters";
 
@@ -140,11 +141,21 @@ describe("groupByDescription", () => {
   });
 });
 
-describe("FACELESS_SHELL_HINT (#194, §4.41, simplified by #390)", () => {
+describe("FACELESS_SHELL_HINT (#194, §4.41, simplified by #390, #431)", () => {
   it("is the faceless-shell guidance, and never points at the retired Show filter", () => {
-    expect(FACELESS_SHELL_HINT).toBe(
-      "This person has no faces — pick another person in the list, or click › to step to the next person.",
-    );
+    expect(FACELESS_SHELL_HINT).toBe("This person has no faces.");
     expect(FACELESS_SHELL_HINT).not.toContain("Show to All");
+  });
+  it("#431: no longer tells the user to click › to step to the next person", () => {
+    // the Person view's ‹ › stepper steps CLUSTERS, not persons, so the
+    // old "click › to step to the next person" clause is retired
+    expect(FACELESS_SHELL_HINT).not.toContain("next person");
+    expect(FACELESS_SHELL_HINT).not.toContain("›");
+  });
+});
+
+describe("NO_PENDING_HINT (#431, §4.41)", () => {
+  it("is the Review grid's empty-state guidance", () => {
+    expect(NO_PENDING_HINT).toBe("No new faces to review.");
   });
 });

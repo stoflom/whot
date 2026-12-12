@@ -5463,190 +5463,129 @@ def c48_branch_rename_clash_merges(t):
            f"'{g}' gone={src_gone} '{X}' branch={dst_branch}; rows={rows} (want 1)")
 
 
-def c49_step_from_empty_state(t):
-    """ (§4.10/§4.41): there are no filter-named empty states
-    ('No New faces to show…') and no §4.41 guard — the tree-local filter
-    never empties the anchored
-    person's view (every face renders whatever the filter), so the
-    centre is never empty for a person with faces and simplifies
-    the hint helper. What survives of the contract: (A) a filter switch
-    prunes the anchor OUT of the step list (nav-pos '–/N') while the
-    centre KEEPS rendering the anchor's faces — and › continues from
-    the LAST anchored position (clamped), not the list start; (B) a
-    verdict drain prunes the anchor the same way; (C) a faceless shell
-    (total 0) gets its own guidance hint."""
-    HINT_SHELL = ("This person has no faces — pick another person in the list, "
-                  "or click › to step to the next person.")
+def c49_cluster_stepping(t):
+    """ (#431, §4.9/§4.41): the Person view's ‹ › stepper steps the
+    anchored person's CLUSTERS (sections), not persons — Review keeps
+    person-stepping (#95). It is clamped at both ends: ‹ is disabled on
+    the first cluster and › on the last, so it never auto-switches person
+    and never blanks the pane. nav-pos reads the cluster position and the
+    current cluster carries the .current marker. A faceless shell
+    (total 0) keeps its own guidance hint — #431 retired the confusing
+    "click › to step to the next person" clause (the stepper no longer
+    changes person)."""
 
-    def step_ids(t):
-        """distinct tree-list ids in display order (the step list)"""
-        return js(t, r"""
-          const seen = new Set(); const ids = [];
-          for (const el of document.querySelectorAll('.tree-person')) {
-            const id = String(el.getAttribute('data-person-id'));
-            if (!seen.has(id)) { seen.add(id); ids.push(id); }
-          }
-          return ids;
-        """)
-
-    def click_next(t):
-        b = t.find_element(By.CSS_SELECTOR,
-                           ".center-toolbar .toolbar-left button[title='next person (→)']")
-        b.click()
-        time.sleep(1.2)
-
-    def landed_id(t):
-        return js(t, "return Number(document.querySelector('.tree-person.selected')?.getAttribute('data-person-id'))")
+    HINT_SHELL = "This person has no faces."
 
     def nav_pos(t):
         return js(t, "return document.querySelector('.center-toolbar .nav-pos')?.textContent?.trim() ?? null")
 
-    def face_count(t):
-        return js(t, "return document.querySelectorAll('.face-card').length")
+    def nav_btns(t):
+        return js(t, r"""
+          const bs = [...document.querySelectorAll('.center-toolbar .toolbar-left button')];
+          const prev = bs.find(b => b.title.includes('previous'));
+          const next = bs.find(b => b.title.includes('next'));
+          return { prev: prev ? prev.disabled : null, next: next ? next.disabled : null };
+        """)
 
-    # ── A: a filter switch prunes the anchor — the centre keeps
-    # rendering its faces; › from last position ────────────────────
+    def cur_count(t):
+        return js(t, "return document.querySelectorAll('.face-section.current').length")
+
+    def step(t, which):
+        js(t, r"""
+          const bs = [...document.querySelectorAll('.center-toolbar .toolbar-left button')];
+          const b = bs.find(x => x.title.includes(arguments[0]));
+          if (b) b.click();
+        """, which)
+        time.sleep(1.0)
+
+    # ── A: a two-section person — clean clamps at both ends ────────
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
-      const ids = [];
-      const seen = new Set();
-      for (const el of document.querySelectorAll('.tree-person')) {
-        const id = String(el.getAttribute('data-person-id'));
-        if (!seen.has(id)) { seen.add(id); ids.push(id); }
-      }
       const snap = window.__MOCK_SNAP;
-      for (let i = 1; i < ids.length; i++) { // i ≥ 1 so last-pos ≠ 0
-        const fs = snap.faces.filter(f => f.person_id === Number(ids[i]));
-        if (fs.length > 0 && fs.every(f => f.link_status === 'provisional'))
-          return {id: ids[i], idx: i};
+      // discover over the SNAPSHOT, not the mounted window — the tree
+      // renders only the first window of a large corpus; the name filter
+      // reveals the chosen person afterwards
+      const descs = new Map(); const rej = new Set();
+      for (const f of snap.faces) {
+        const pid = f.person_id;
+        if (pid == null) continue;
+        if (f.link_status === 'rejected') { rej.add(pid); continue; }
+        if (f.state === 'discarded') continue;
+        if (!descs.has(pid)) descs.set(pid, new Set());
+        descs.get(pid).add(f.description ?? '');
+      }
+      for (const p of snap.persons) {
+        if (p.state === 'deleted') continue;
+        const d = descs.get(p.id);
+        const n = (d ? d.size : 0) + (rej.has(p.id) ? 1 : 0);
+        if (n === 2) return p.id;
       }
       return null;
     """)
-    if not pick:
-        record("C49 step after the anchor leaves the list: centre keeps rendering + › from last anchored position (#194, #389)", True,
-               "no provisional-only person past index 0 — vacuous")
-        return
-    t.find_element(By.CSS_SELECTOR,
-                   f".tree-person[data-person-id='{pick['id']}']").click()
-    time.sleep(1.0)
-    # switch to the Person tab (the anchor holds a new face —
-    # a plain mode switch)
-    [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
-     if "Person" in b.text][0].click()
-    time.sleep(1.0)
-    # filter → Accepted: the tree prunes the anchor (it holds no
-    # confirmed face) — but the centre is NOT empty (the
-    # tree-local filter never hides a face), so no empty-state hint renders
-    set_show_filter(t, "confirmed")
-    time.sleep(1.4)
-    hint_a = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
-    faces_a = face_count(t)
-    pos_a = nav_pos(t)
-    newlist_a = step_ids(t)
-    # the centre keeps rendering the anchor's (provisional) faces
-    hint_a_ok = (hint_a is None and faces_a > 0)
-    # nav-pos reads '–/N' while the anchor is out of the list
-    pruned_a = pos_a is not None and pos_a.startswith("–")
-    click_next(t)
-    want_a_idx = min(min(pick["idx"], len(newlist_a) - 1) + 1, len(newlist_a) - 1)
-    want_a = int(newlist_a[want_a_idx]) if newlist_a else None
-    landed_a = landed_id(t)
-    a_ok = hint_a_ok and pruned_a and want_a is not None and landed_a == want_a
-
-    # ── B: a verdict drain prunes the anchor the same way ────────────
-    fresh(t)
-    set_show_filter(t, "provisional")
-    pick2 = js(t, r"""
-      const snap = window.__MOCK_SNAP;
-      const seen = new Set(); const ids = [];
-      for (const el of document.querySelectorAll('.tree-person')) {
-        const id = String(el.getAttribute('data-person-id'));
-        if (!seen.has(id)) { seen.add(id); ids.push(id); }
-      }
-      for (let i = 1; i < ids.length; i++) { // i ≥ 1 so last-pos ≠ 0
-        const fs = snap.faces.filter(f => f.person_id === Number(ids[i]));
-        if (fs.length === 1 && fs[0].link_status === 'provisional')
-          return {id: ids[i], idx: i};
-      }
-      return null;
-    """)
-    b_ok = False
-    detail_b = "no single-new-face person past index 0 — vacuous"
-    if pick2:
+    a_ok = False
+    detail_a = "no two-section person in the tree — vacuous"
+    if pick is not None:
+        # the windowed tree mounts ~one window; reveal the discovered
+        # person through the name filter before clicking its row
+        reveal_tree_person(t, pick)
         t.find_element(By.CSS_SELECTOR,
-                       f".tree-person[data-person-id='{pick2['id']}']").click()
+                       f".tree-person[data-person-id='{pick}']").click()
         time.sleep(1.0)
         [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
          if "Person" in b.text][0].click()
         time.sleep(1.0)
-        # Description mode: the mock only clusters CONFIRMED faces, so an
-        # accuracy-mode section for a provisional-only person is empty —
-        # description sections are built straight from the visible faces.
+        # Description mode: sections are built straight from the visible
+        # faces (the mock only clusters CONFIRMED faces, so Accuracy would
+        # leave a provisional-only person section-less)
         js(t, r"""
           const b = [...document.querySelectorAll('.center-toolbar .seg button')]
             .find(x => x.textContent.trim() === 'Description');
           if (b) b.click();
-          window.__C49seg = !!b;
         """)
         time.sleep(0.8)
-        # accept the anchor's single new face from the Person view (✓)
-        # one face ⇒ exactly one section ⇒ one section-accept button
-        js(t, r"""
-          const b = document.querySelector('.face-section .sec-accept');
-          if (b) b.click();
-          window.__C49 = !!b;
-        """)
-        time.sleep(2.2)
-        # no guard dialog (there is no §4.41 sticky-person guard)
-        # and no empty state — the drain prunes the anchor
-        # from the step list (the filter is New; the drained person holds
-        # no provisional face any more) while the centre KEEPS rendering
-        # the anchor's now-confirmed face
-        pos_b = nav_pos(t)
-        faces_b = face_count(t)
-        newlist_b = step_ids(t)
-        pruned_b = pos_b is not None and pos_b.startswith("–")
-        click_next(t)
-        want_b_idx = min(min(pick2["idx"], len(newlist_b) - 1) + 1, len(newlist_b) - 1)
-        want_b = int(newlist_b[want_b_idx]) if newlist_b else None
-        landed_b = landed_id(t)
-        b_ok = (js(t, "return window.__C49seg")
-                and js(t, "return window.__C49")
-                and pruned_b and faces_b > 0
-                and want_b is not None and landed_b == want_b)
-        detail_b = (f"drained {pick2['id']} (idx {pick2['idx']}) → pruned={pruned_b} "
-                    f"faces={faces_b}; › landed {landed_b} want {want_b} (list {len(newlist_b)})")
+        pos1 = nav_pos(t); btn1 = nav_btns(t); cur1 = cur_count(t)
+        start_ok = (pos1 == "1/2" and btn1["prev"] is True and btn1["next"] is False)
+        step(t, "next cluster")
+        pos2 = nav_pos(t); btn2 = nav_btns(t); cur2 = cur_count(t)
+        end_ok = (pos2 == "2/2" and btn2["next"] is True and btn2["prev"] is False)
+        step(t, "previous cluster")
+        pos3 = nav_pos(t)
+        back_ok = (pos3 == "1/2")
+        a_ok = start_ok and end_ok and back_ok and cur1 >= 1 and cur2 >= 1
+        detail_a = (f"person {pick}: start={pos1} prev/next-disabled="
+                    f"{btn1['prev']}/{btn1['next']} → next={pos2} "
+                    f"{btn2['prev']}/{btn2['next']} → back={pos3}; "
+                    f"current-markers {cur1}/{cur2} (ok={a_ok})")
 
-    # ── C: a faceless shell's own hint (there is no §4.41 guard) ──
+    # ── B: a faceless shell's own hint (#431 wording) ──────────────
     fresh(t)
     set_show_filter(t, "all")
     shell = js(t, r"""
       const snap = window.__MOCK_SNAP;
-      for (const el of document.querySelectorAll('.tree-person')) {
-        const id = Number(el.getAttribute('data-person-id'));
-        const p = snap.persons.find(x => x.id === id);
-        if (p && (p.counts?.total ?? 0) === 0) return id;
-      }
-      return null;
+      // discover over the SNAPSHOT (the windowed tree mounts one window);
+      // reveal_tree_person brings the shell into the DOM
+      const p = snap.persons.find(
+        x => x.state !== 'deleted' && (x.counts?.total ?? 0) === 0);
+      return p ? p.id : null;
     """)
-    c_ok = False
-    detail_c = "no faceless shell in the tree — vacuous"
+    b_ok = False
+    detail_b = "no faceless shell in the tree — vacuous"
     if shell is not None:
+        reveal_tree_person(t, shell)
         t.find_element(By.CSS_SELECTOR,
                        f".tree-person[data-person-id='{shell}']").click()
         time.sleep(1.0)
         [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
          if "Person" in b.text][0].click()
         time.sleep(1.0)
-        hint_c = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
-        c_ok = (hint_c == HINT_SHELL)
-        detail_c = f"shell {shell} → hint={hint_c!r} (ok={c_ok})"
+        hint = js(t, "return document.querySelector('.center .empty')?.textContent?.trim() ?? null")
+        b_ok = (hint == HINT_SHELL)
+        detail_b = f"shell {shell} → hint={hint!r} (ok={b_ok})"
 
-    ok = a_ok and (b_ok or "vacuous" in detail_b) and (c_ok or "vacuous" in detail_c)
-    record("C49 step after the anchor leaves the list: centre keeps rendering + › from last anchored position (#194, #389)", ok,
-           f"A filter-switch: hint_ok={hint_a_ok} pruned={pruned_a} landed {landed_a} want {want_a}; "
-           f"B verdict-drain: {detail_b}; C shell: {detail_c}")
+    ok = a_ok and (b_ok or "vacuous" in detail_b)
+    record("C49 Person ‹ › steps clusters, clamped at both ends + faceless-shell hint (#431, §4.9/§4.41)", ok,
+           f"A cluster-stepping: {detail_a}; B shell: {detail_b}")
 
 
 def c50_merge_chips_pick_target(t):
@@ -10172,7 +10111,7 @@ def main():
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
-    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_step_from_empty_state, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
+    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_cluster_stepping, c50_merge_chips_pick_target, c51_scope_switch_keeps_typed_fields, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
       c63_rolls_image_stepping, c64_roll_branch_reimport_recursive, c65_person_pane_merge_similar,
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,
