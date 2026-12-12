@@ -454,10 +454,15 @@ scripts/annotation_snapshot.py export, then\n  sqlite3 {} \
                 db.display()
             )
         } else {
+            // #430: the remedy must give the COMPLETE recipe — export,
+            // recreate, AND restore — so the annotations can come back;
+            // naming only export + recreate left the user without the
+            // import step (the v1.6 branch above already had it)
             format!(
-                "no migrations by policy. Preserve annotations first if wanted:\n\
-                 scripts/annotation_snapshot.py export, then recreate with:\n\
-                 sqlite3 {} < database/schema.sql",
+                "no migrations by policy. Preserve the annotations and recreate:\n\
+                 scripts/annotation_snapshot.py export, then\n\
+                 sqlite3 {} < database/schema.sql, then\n\
+                 scripts/annotation_snapshot.py restore",
                 db.display()
             )
         };
