@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.4**
+**Version: 28.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -256,7 +256,7 @@ global filter). The
   **left pane's header** as the tree's own filter (§4.10) — the top bar
   keeps only the whot mark, the mode selector, the status totals and
   the help/settings buttons. The center pane's toolbar right side carries the
-  persons-mode cluster-group toggle `[Description | Accuracy]`, and
+  persons-mode cluster-group toggle `[Description | Accuracy | Status]`, and
   **only in the person view**: `cluster_group` shapes only how
 
   the person view forms its sections (§4.9), so the seg is hidden in
@@ -309,8 +309,8 @@ global filter). The
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
   the grid, which returns at its saved scroll place. The path is the
   original file's location — never the `/tmp` viewer-fallback copy
-  (above). The Description/Accuracy seg stays with the **Person grid**
-  toolbar only — it does not move into the full-image bar.
+  (above). The Description/Accuracy/Status seg stays with the **Person
+  grid** toolbar only — it does not move into the full-image bar.
 - **Card double-click — full-image focus** (§4.19): double-clicking a
   face card opens the center pane's **focus mode**: the annotated full
   image spans the pane's full width (height-fitted, §4.11 overlay)
@@ -722,8 +722,15 @@ global filter). The
    Sections
    are ordered by first appearance with the empty description last,
    titled `(no description)`, and make no
-   similarity claims in this mode. The choice persists as
-   `cluster_group` in `whotrc.json` (`accuracy` default).
+   similarity claims in this mode. `Status` (#429) groups the person's
+   faces by their **effective verdict** — one section each for **New**
+   (`provisional`), **Accepted** (`confirmed`) and **Rejected**
+   (`rejected`), in that fixed order; empty verdict groups are omitted,
+   discarded faces stay out of every view (§4.58), and no similarity
+   IPC runs. Every visible face lands in exactly one section, and the
+   section headers' ✓/✕/🗑 actions act on that verdict group. The choice
+   persists as `cluster_group` in `whotrc.json` (`accuracy` default;
+   accepted values `accuracy` | `description` | `status`).
 10. **Status filter — tree-local** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
     **left pane's pinned header** (the tree's own filter):
@@ -2457,7 +2464,7 @@ global filter). The
    absence across tooltips, toasts, hints and labels (C54).
 
 44. **Frontend decomposition: pure derivations leave App** ⇒ the centre pane's section derivations — the image detail
-  grouping (§4.24), the person view (both cluster-group modes, §4.9),
+  grouping (§4.24), the person view (every cluster-group mode, §4.9),
   the rejected section (§4.35) and the review grouping (§4.30) — are
   PURE data mappings over the snapshot (no state ownership, no DOM
   access, no IPC): they live in a dedicated module with a co-located
