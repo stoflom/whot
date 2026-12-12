@@ -565,6 +565,28 @@ fn schema_gate_v16_remedy_names_remaining_steps() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #430 — the GENERIC mismatch remedy must give the complete recipe:
+/// export AND restore, so the annotations can come back after the
+/// recreate (the v1.6 branch already did; the generic branch named only
+/// export + recreate and left the user without the import step).
+#[test]
+fn schema_gate_generic_remedy_includes_restore_430() {
+    let p = fixture_paths("schemaver430");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("UPDATE schema_version SET version = '1.4'", [])
+            .unwrap();
+    }
+    let msg = db::connect(&p).unwrap_err().to_string();
+    assert!(msg.contains("annotation_snapshot.py export"), "{msg}");
+    assert!(msg.contains("database/schema.sql"), "{msg}");
+    assert!(
+        msg.contains("annotation_snapshot.py restore"),
+        "the remedy must name the restore step after the recreate: {msg}"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// §4.9/§4.12 — the person view partitions faces by appearance and clusters
 /// by similarity *inside* each partition; the primary's appearance first.
 #[test]
