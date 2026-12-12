@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.5**
+**Version: 28.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1120,18 +1120,21 @@ global filter). The
       current selection the selection is kept; **outside**, the
       selection becomes that card (header → that cluster). The
       **scope default follows the invocation site**: Edit on a **card
-      → `Selection` when that card sits inside a multi-face selection,
-      else `Card`**, Edit on a **header →
-      `Group`**, bottom bar → **`Selection`** (greyed at N = 0); the
-      selector switches scope explicitly; **Accept commits the touched
-      fields to the chosen scope's faceIds** and
-      then accepts the **chosen scope** (the field writes supply the
-      edits, never the acceptance scope). A scope switch **keeps every
-      field the user already touched in this dialog session** — only
-      untouched fields re-base on the new scope's prefill (the group
-      mirroring the scope's person); a snapshot refresh re-basing the
-      prefills obeys the same retention rule, so in-progress typing is
-      never silently discarded. The **group prefill is the person's
+      → `Card`** (even inside a multi-face selection — the card's glyphs
+      act on the card, §4.14), Edit on a **header →
+      `Group`**, bottom bar → **`Selection`** (greyed at N = 0).
+      **The selector's buttons set the scope and immediately Accept it**
+      (#432) in the same click: full Accept semantics — the touched
+      fields commit to that scope's faceIds, the scope is accepted, the
+      dialog closes and Review advances; the separate **✓** button does
+      the same for the **currently selected scope**. The scope buttons
+      are blur-proof like the action row (mousedown never takes the
+      focus; the commit reads each field's LIVE DOM value).
+      **Prefill retention**: a snapshot refresh re-basing the
+      prefills keeps every field the user already touched in this
+      dialog session — only untouched fields re-base on the new scope's
+      prefill (the group mirroring the scope's person), so in-progress
+      typing is never silently discarded. The **group prefill is the person's
       first real group** — a status seat never prefills (a seated
       person's group field opens **empty** = ungrouped, §4.35).
       The **note prefill is the owners' note**: the scope's
