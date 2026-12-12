@@ -362,6 +362,19 @@ def click_rect(t, el):
         js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {bubbles: true}))", el)
 
 
+def rect_dispatch(t, el):
+    """A plain DOM-dispatched click straight onto an overlay rect (#435).
+    The mock's 13×16 placeholder renders every .face-rect ~4×4, so the
+    rects of one image crowd together; a SELECTED sibling is z-ordered on
+    top (z-index: 2) and — on WebKit — a hit-tested click is delivered to
+    that topmost rect instead of the target, WITHOUT raising an intercept,
+    so click_rect's fallback never fires. Dispatching the MouseEvent
+    directly onto the target rect reaches the identical React onClick path
+    regardless of what paints above it."""
+    js(t, "arguments[0].dispatchEvent(new MouseEvent('click', {"
+          "bubbles: true, cancelable: true, view: window, button: 0}))", el)
+
+
 # the centre surfaces are WINDOWED now (gui-design rule
 # 31): only the sections in and just beyond the viewport are in the
 # DOM, and the window slides with the scroll place — a deep target is
@@ -3373,7 +3386,8 @@ def c33_person_group_list_update(t):
         and seat_empty is True                                         # dimmed empty hint
         and (merge_ok is not False and anchor is not None)
         and (mpick is None or (anchor["name"] == mpick["dstName"]
-                               and anchor["groups"] == mpick["dstGroups"]))  # re-anchored
+                               and anchor["groups"] == [g for g in mpick["dstGroups"]
+                                                        if g not in ("New", "Accepted", "Rejected")]))  # re-anchored; status seats are never rows (§4.35)
         and sys_ok is not False                                       # system person read-only
     )
     record("C33 group list + Update person (#172/#173, §4.38): stage ×/add, commit, seated person's list empty (#233), merge re-anchor, system read-only",
@@ -10046,7 +10060,7 @@ def c93_rect_click_reveals_card(t):
         return
 
     rect = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['targetId']}']")
-    click_rect(t, rect)
+    rect_dispatch(t, rect)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
     after = wait_visible(tgt_sel, ".film-roll")
     a_ok = after.get("visible") is True and after.get("selected") is True
@@ -10085,7 +10099,7 @@ def c93_rect_click_reveals_card(t):
         return
 
     rect2 = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['target2Id']}']")
-    click_rect(t, rect2)
+    rect_dispatch(t, rect2)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
     after2 = wait_visible(tgt2_sel, ".center-scroll")
     b_ok = after2.get("visible") is True and after2.get("selected") is True
