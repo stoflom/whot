@@ -93,7 +93,9 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           onClick: () => section && inp.toggleMany(section.faceIds, true),
           disabled: !section,
         },
-        { label: "Clear selection", onClick: () => inp.changeSel(new Set()), disabled: sel.size === 0 },
+        // #437 — the Ctrl-U twin advertises itself like every other
+        // shortcut-bearing entry (hint renders right-aligned)
+        { label: "Clear selection", hint: "Ctrl-U", onClick: () => inp.changeSel(new Set()), disabled: sel.size === 0 },
       ],
     },
     {
@@ -283,7 +285,9 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
           onClick: () => inp.changeSel(new Set(faces.map((f) => f.id))),
           disabled: faces.length === 0,
         },
-        { label: "Clear selection", onClick: () => inp.changeSel(new Set()), disabled: inp.sel.size === 0 },
+        // #437 — the Ctrl-U twin advertises itself like every other
+        // shortcut-bearing entry (hint renders right-aligned)
+        { label: "Clear selection", hint: "Ctrl-U", onClick: () => inp.changeSel(new Set()), disabled: inp.sel.size === 0 },
         {
           label: "Accept all pending",
           onClick: () => inp.doAccept(pending),
