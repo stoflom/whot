@@ -1782,12 +1782,17 @@ def c11_merge_focuses_target(t):
       const source = snap.persons.find(p => p.name === arguments[1]);
       const sections = [...document.querySelectorAll('.face-section')]
         .map(s => s.querySelector('.rule .rule-label')?.textContent.trim() ?? null);
-      const selName = document.querySelector('.tree-person.selected .tree-name')?.textContent.trim() ?? null;
+      // the windowed tree may not carry the selected row, so read WHO is
+      // selected from the model-state attribute (the hit-test contract) and
+      // resolve the name from the snapshot — windowing-independent
+      const selId = document.querySelector('.tree-scroll')?.getAttribute('data-selected-person');
+      const selPerson = selId && selId !== ''
+        ? snap.persons.find((p) => String(p.id) === selId) : null;
       return {
         targetCount: target ? target.counts.total : null,
         sourceGone: !source,
         centerHasTarget: sections.includes(arguments[0]),
-        selectedPerson: selName,
+        selectedPerson: selPerson ? selPerson.name : null,
       };
     """, pick["target"], pick["source"])
     ok = (rep["targetCount"] == pick["before"] and rep["sourceGone"]
@@ -1936,6 +1941,12 @@ def c12_face_drag_merges_into_person(t):
       const f2 = snap.faces.find(f => f.id === Number(arguments[3]));
       const sections = [...document.querySelectorAll('.face-section')]
         .map(s => s.querySelector('.rule .rule-label')?.textContent.trim() ?? null);
+      // the windowed tree may not carry the selected row — read WHO is
+      // selected from the model-state attribute + resolve the name from the
+      // snapshot (windowing-independent)
+      const selId = document.querySelector('.tree-scroll')?.getAttribute('data-selected-person');
+      const selPerson = selId && selId !== ''
+        ? snap.persons.find((p) => String(p.id) === selId) : null;
       return {
         dialog: !![...document.querySelectorAll('.overlay .dialog')]
           .some(x => /Merge \d+ face\(s\) into/.test(x.querySelector('h3')?.textContent ?? '')),
@@ -1943,7 +1954,7 @@ def c12_face_drag_merges_into_person(t):
         targetCount: target ? target.counts.total : null,
         sourceAfter: source ? source.counts.total : null,
         centerHasTarget: sections.includes(arguments[0]),
-        selectedPerson: document.querySelector('.tree-person.selected .tree-name')?.textContent.trim() ?? null,
+        selectedPerson: selPerson ? selPerson.name : null,
       };
     """, pick["target"], pick["source"], fid1, fid2)
     source_ok = (rep["sourceAfter"] is None if pick["sourceBefore"] == 2
