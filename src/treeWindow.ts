@@ -59,8 +59,12 @@ export interface TreeRow {
   groupPath: string;
   /** px left-inset for the row */
   indent: number;
-  /** branch: indexed subtree count; person: the person's total face count */
+  /** branch: accumulated subtree face total; person: the person's total
+      face count (#433 — the branch badge mirrors the person row) */
   count: number;
+  /** (#433) provisional faces of the same accumulation — a person row's
+      provisional count, a branch's summed provisional count */
+  prov: number;
   /** branch rows only */
   node?: TreeNode;
   /** person rows only */
@@ -169,7 +173,8 @@ export function flattenVisibleRows(
       path,
       groupPath,
       indent: 8 + depth * 14,
-      count: entry.count,
+      count: entry.total,
+      prov: entry.provisional,
       node,
       collapsible,
       collapsed: isCollapsed,
@@ -203,6 +208,7 @@ export function flattenVisibleRows(
         groupPath,
         indent: 10 + depth * 14,
         count: p.counts.total,
+        prov: p.counts.provisional,
         person: p,
         setsize: childCount,
         posinset: i + 1,

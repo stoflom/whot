@@ -905,7 +905,17 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
           <span className="tree-arrow" />
         )}
         <span className="tree-node-name">{node.name}</span>
-        <span className="tree-count dim">{row.count}</span>
+        {/* (#433): branch rows mirror the person-row badges — provisional
+            (if any) + accumulated total, summed over the subtree's
+            listed persons */}
+        {row.prov > 0 && (
+          <span className="tree-count prov" title="new (provisional) faces in this branch">
+            {row.prov}
+          </span>
+        )}
+        <span className="tree-count total" title="all faces in this branch">
+          {row.count}
+        </span>
       </div>
     );
   };

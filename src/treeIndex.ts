@@ -7,9 +7,10 @@
 // PersonTree (the pane never rebuilds it per render), and walks
 // it once for the step list (orderedVisiblePersonIdsFromTree).
 // • PersonTree indexes it ONCE per (tree, persons, filter) change —
-// one post-order pass producing every node's match/count — and the
-// render reads the entries instead of running per-node O(n·depth)
-// subtreeMatch walks and recursive countPersons sums.
+// one post-order pass producing every node's match, person count and
+// accumulated face totals — and the render reads the entries instead of
+// running per-node O(n·depth) subtreeMatch walks and recursive
+// countPersons sums.
 // Nothing here touches state, DOM or IPC (§4.44 rule 44 shape).
 
 import type { Person } from "./api";
@@ -95,6 +96,13 @@ export interface TreeIndexEntry {
       render has always shown; with an empty filter this is every
       placement, i.e. the old countPersons' unfiltered branch) */
   count: number;
+  /** (#433): accumulated face totals of those placements — the branch
+      rows mirror the person-row badges (provisional + total). Raw
+      per-person counts, so the status filter changes WHO is summed
+      (§4.10), never a counter; the `Deleted` seat stays zero because a
+      deleted person's counts are zero (§4.60). */
+  total: number;
+  provisional: number;
 }
 
 /** node -> view facts, one post-order pass over the tree */
@@ -123,17 +131,25 @@ export function indexTree(
   const idx: TreeIndex = new Map();
   const walk = (node: TreeNode): TreeIndexEntry => {
     let count = 0;
+    let total = 0;
+    let provisional = 0;
     for (const id of node.personIds) {
       const p = byId.get(id);
-      if (p && matches(p)) count++;
+      if (p && matches(p)) {
+        count++;
+        total += p.counts.total;
+        provisional += p.counts.provisional;
+      }
     }
     let match = count > 0;
     for (const c of node.children) {
       const e = walk(c);
       count += e.count;
+      total += e.total;
+      provisional += e.provisional;
       match = match || e.match;
     }
-    const entry = { match, count };
+    const entry = { match, count, total, provisional };
     idx.set(node, entry);
     return entry;
   };
