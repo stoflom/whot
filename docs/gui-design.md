@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.8**
+**Version: 28.9**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1070,7 +1070,9 @@ global filter). The
     to the hovered/last-selected card's section; **Space** toggles
     the card itself, **Ctrl-A** selects
     all cards of the current view, **Ctrl-U** clears the selection (the
-    keyboard twin of the rule bar's Clear, §4.61), **A**/**R** accept/reject the
+    keyboard twin of the rule bar's Clear, §4.61 — the **Clear selection**
+    context-menu entries carry it as their right-aligned hint, #437),
+    **A**/**R** accept/reject the
     selection (the rule-bar buttons' scope), ←/→ step persons (**not in
     browsing Rolls**; with a full image open in Rolls they step the
     film roll's images — rule 46) and
