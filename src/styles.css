@@ -267,6 +267,11 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   border-radius: var(--radius);
   overflow: hidden;
 }
+/* #431: the person view's current cluster — the ‹ › stepper marks the
+   section it points at (a subtle accent edge; the grid scrolls to it) */
+.face-section.current {
+  border-color: var(--accent);
+}
 .face-section-header {
   display: flex;
   align-items: center;

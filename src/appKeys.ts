@@ -35,6 +35,8 @@ export interface AppKeysInput {
   acceptAndNext: (ids: number[], claimed?: boolean) => unknown;
   doReject: (ids: number[]) => void;
   stepPerson: (dir: 1 | -1) => void;
+  /** #431: person view — step prev/next cluster (section) */
+  stepCluster: (dir: 1 | -1) => void;
   stepImage: (dir: 1 | -1) => void;
   /** the full-image focus bar's face step — the arrows
       mirror its ‹ › while the split is open (Person/Review) */
@@ -67,7 +69,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         sel, splitImageId, imageId,
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
-        stepPerson, stepImage, stepSplitFace,
+        stepPerson, stepCluster, stepImage, stepSplitFace,
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
@@ -174,8 +176,13 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
             // a no-op at the first/last face, like the disabled arrows)
             e.preventDefault();
             stepSplitFace(dir);
+          } else if (mode === "person") {
+            // #431 — the person view steps the anchored person's
+            // CLUSTERS (sections), not persons (Review keeps persons)
+            e.preventDefault();
+            stepCluster(dir);
           } else {
-            // plain arrows step persons (§4.22) — they were
+            // Review — plain arrows step persons (§4.22) — they were
             // dead because this block returned before the arrow checks
             e.preventDefault();
             stepPerson(dir);

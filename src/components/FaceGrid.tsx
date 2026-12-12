@@ -89,6 +89,9 @@ interface GridProps extends GridShared {
       rule 31); unset renders everything (nothing may mount a full
       list in review mode — the window is the App-owned geometry) */
   win?: GridWindow;
+  /** #431: the section the person view's cluster stepper points at —
+      that section renders with the `current` marker (null = none) */
+  currentKey?: string | null;
   /** the App-owned prefix sums — (measured ?? estimated) section
       heights; the spacer height and the window offsets both derive
       from it (one mapping, never two) */
@@ -120,6 +123,9 @@ export interface SectionViewProps {
       set only on the one section a drag hovers, stable `undefined`
       elsewhere, so a hover move re-renders one or two sections */
   descTargetId?: number;
+  /** #431: this section is the person view's current cluster — the
+      stepper's ‹ n/m › points at it (renders the `current` marker) */
+  current?: boolean;
 }
 
 const SectionView = memo(
@@ -154,6 +160,7 @@ const SectionView = memo(
     onFaceDragLeave,
     onFaceDropOnCard,
     descTargetId,
+    current,
   }: SectionViewProps & GridShared) {
     // rebuild this section's selection from its signature — the
     // body runs only when the memo lets the section through
@@ -187,7 +194,10 @@ const SectionView = memo(
     // the compact one-row layout was withdrawn (a heading beside a
     // single card left a tall black column and read as broken).
     return (
-      <section className="face-section" data-section-key={section.key}>
+      <section
+        className={current ? "face-section current" : "face-section"}
+        data-section-key={section.key}
+      >
 
         <div className="face-section-header">
           <label className="select-all" title="Select whole group">
@@ -375,7 +385,8 @@ export function sectionPropsEqual(
     a.onFaceDragOver === b.onFaceDragOver &&
     a.onFaceDragLeave === b.onFaceDragLeave &&
     a.onFaceDropOnCard === b.onFaceDropOnCard &&
-    a.descTargetId === b.descTargetId
+    a.descTargetId === b.descTargetId &&
+    a.current === b.current
   );
 }
 
@@ -388,6 +399,7 @@ function FaceGrid({
   win,
   prefix,
   onMeasure,
+  currentKey,
   ...shared
 }: GridProps) {
   // the bounded window (gui-design rule 31) — the grid mounts only
@@ -448,6 +460,7 @@ function FaceGrid({
                 inFlightSig={inFlightSig}
                 selSize={selSig ? sel.size : undefined}
                 descTargetId={descTargetId}
+                current={s.key === currentKey}
                 {...shared}
               />
             );

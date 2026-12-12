@@ -18,6 +18,13 @@ interface Props {
   stepIds: number[];
   /** the anchored person's index in stepIds (-1 = not in it) */
   stepIdx: number;
+  /** #431 Person view: the anchored person's section (cluster) count —
+      the ‹ n/m › denominator; 0 outside the person view */
+  clusterCount: number;
+  /** #431 Person view: the stepper's current cluster position */
+  clusterIdx: number;
+  /** #431 Person view: step prev/next cluster (section) */
+  stepCluster: (dir: 1 | -1) => void;
   /** Person view only: how faces form sections (§4.9) */
   clusterGroup: ClusterGroup;
   stepImage: (dir: 1 | -1) => void;
@@ -35,6 +42,9 @@ export default function CenterToolbar({
   imgStepIdx,
   stepIds,
   stepIdx,
+  clusterCount,
+  clusterIdx,
+  stepCluster,
   clusterGroup,
   stepImage,
   stepPerson,
@@ -87,7 +97,33 @@ export default function CenterToolbar({
               ›
             </button>
           </>
+        ) : mode === "person" ? (
+          // #431 — the person view steps the anchored person's CLUSTERS
+          // (sections), not persons: the counter is the cluster position;
+          // disabled at the ends (the existing stepper's clamping)
+          <>
+            <button
+              className="ghost"
+              onClick={() => stepCluster(-1)}
+              disabled={clusterCount === 0 || clusterIdx <= 0}
+              title="previous cluster (←)"
+            >
+              ‹
+            </button>
+            <span className="nav-pos">
+              {clusterCount > 0 ? `${clusterIdx + 1}/${clusterCount}` : "–"}
+            </span>
+            <button
+              className="ghost"
+              onClick={() => stepCluster(1)}
+              disabled={clusterCount === 0 || clusterIdx >= clusterCount - 1}
+              title="next cluster (→)"
+            >
+              ›
+            </button>
+          </>
         ) : (
+          // Review — ‹ › keep stepping persons (the tree's filtered order)
           <>
             <button
               className="ghost"

@@ -64,6 +64,7 @@ import { acceptAdvancePlan } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   FACELESS_SHELL_HINT,
+  NO_PENDING_HINT,
   personTreeMembers,
   type ClusterGroup,
   type FaceFilter,
@@ -343,6 +344,12 @@ export default function App() {
   // render branches on splitRow first), and each effect is gated on its
   // surface being the open one.
   const [rectReveal, setRectReveal] = useState<number | null>(null);
+  // #431 — the person view's cluster stepper: ‹ › (and ←/→) walk the
+  // anchored person's CLUSTERS (sections), not persons. clusterIdx is the
+  // stepper's position over the sections; clusterReveal arms the
+  // grow-then-scroll to the stepped section (the layout effect below).
+  const [clusterIdx, setClusterIdx] = useState(0);
+  const [clusterReveal, setClusterReveal] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   // the centre shows the HIERARCHY (no image open, no focus split) —
   // the detail views need the full width again (§4.39)
@@ -1494,6 +1501,39 @@ export default function App() {
     // churn settles, then releases
     revealHoldRef.current = { key, stable: 0, ticks: 0 };
   }, [reanchor, mode, win, applyWindow]);
+  // #431 — the cluster stepper's reveal: grow-then-scroll to the stepped
+  // section (person view only — the centre grid is the scroller here),
+  // then hold it top-aligned while the window/measurement churn settles,
+  // the same idiom as the review re-anchor above.
+  useLayoutEffect(() => {
+    if (clusterReveal == null || mode !== "person") return;
+    const idx = sectionsRef.current.findIndex((s) => s.key === clusterReveal);
+    if (idx < 0) {
+      setClusterReveal(null); // the section is gone — nothing to reveal
+      return;
+    }
+    // the window mounts the target before the scroll runs
+    if (idx < win.start || idx >= win.end) {
+      applyWindow(
+        windowForTarget(
+          idx,
+          sectionsRef.current.length,
+          centerScroll.ref.current?.clientHeight ?? 600,
+          sectionsRef.current,
+          sectionPrefixRef.current
+        )
+      );
+      return;
+    }
+    setClusterReveal(null);
+    document
+      .querySelector(`.face-section[data-section-key="${clusterReveal}"]`)
+      ?.scrollIntoView({ block: "start" });
+    // hold the reveal — the poll keeps this section mounted and
+    // top-aligned (or bottom-clamped) while the churn settles
+    revealHoldRef.current = { key: clusterReveal, stable: 0, ticks: 0 };
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [clusterReveal, mode, win, applyWindow, centerScroll.ref]);
   // the accept-&-next reveal (§4.30) — the same grow-then-scroll
   // pattern as the re-anchor above; one-shot
   useLayoutEffect(() => {
@@ -2717,16 +2757,51 @@ export default function App() {
     },
     [stepIdx, stepIds, splitImageId, confirmContext, mode]
   );
+  // #431 — the person view's cluster stepper. ‹ › / ← → walk the
+  // anchored person's sections (clusters): the counter is the cluster
+  // position, stepping scrolls the grid to the neighbouring section and
+  // marks it current. Reset to the first cluster when the anchor moves;
+  // clamped when the grouping changes the section count. Review keeps
+  // stepping persons (stepPerson above); Rolls keeps stepping images.
+  useEffect(() => {
+    setClusterIdx(0);
+  }, [personId]);
+  useEffect(() => {
+    setClusterIdx((i) =>
+      sections.length === 0 ? 0 : Math.min(i, sections.length - 1)
+    );
+  }, [sections.length]);
+  const stepCluster = useCallback(
+    (dir: 1 | -1) => {
+      const count = sections.length;
+      if (count === 0) return;
+      const base = Math.min(Math.max(clusterIdx, 0), count - 1);
+      const next = Math.min(Math.max(base + dir, 0), count - 1);
+      setClusterIdx(next);
+      setClusterReveal(sections[next].key);
+    },
+    [clusterIdx, sections]
+  );
+  // the stepper's display values + the current section's highlight key
+  // (person view only — the grid marks the section the stepper points at)
+  const clusterCount = mode === "person" ? sections.length : 0;
+  const clusterPos = clusterCount > 0 ? Math.min(clusterIdx, clusterCount - 1) : 0;
+  const currentKey =
+    mode === "person" ? sections[clusterPos]?.key ?? null : null;
   // §4.41 — the empty state says what to do next. made
   // the filter tree-local, so the only empty state a person view can
   // still show is the faceless shell (total 0): an anchored person with
-  // faces always renders them. Person context only (Person mode +
-  // anchored + shell); everywhere else the bare message stays (the grid
-  // falls back when the hint is undefined rule 57 no-anchor).
+  // faces always renders them. #431: the person stepper steps clusters,
+  // so the faceless hint drops its "click ›" clause; the Review grid
+  // always renders the pending set (§4.30), so its only empty state is
+  // "nothing new" (#431). Everywhere else the bare message stays (the
+  // grid falls back when the hint is undefined).
   const emptyHint =
     mode === "person" && selectedPerson && selectedPerson.counts.total === 0
       ? FACELESS_SHELL_HINT
-      : undefined;
+      : mode === "review" && sections.length === 0
+        ? NO_PENDING_HINT
+        : undefined;
   // section under the mouse cursor: Ctrl-G must work with the
   // cursor anywhere inside a group, without a prior click/hover on one
   // of its cards — the cursor position is tracked, the DOM resolves it
@@ -2804,6 +2879,7 @@ export default function App() {
       acceptAndNext,
       doReject,
       stepPerson,
+      stepCluster,
       stepImage,
       stepSplitFace: (d) => stepSplitFaceRef.current(d),
     },
@@ -3077,6 +3153,9 @@ export default function App() {
               clusterGroup={clusterGroup}
               stepImage={stepImage}
               stepPerson={stepPerson}
+              clusterCount={clusterCount}
+              clusterIdx={clusterPos}
+              stepCluster={stepCluster}
               setClusterGroup={setClusterGroup}
               // (rule 54): the one-deep back — rendered only while
               // the saved view is live
@@ -3258,6 +3337,7 @@ export default function App() {
               prefix={sectionPrefix}
               onMeasure={handleMeasure}
               {...gridHandlers}
+              currentKey={currentKey}
               primaryFaceId={mode === "person" ? selectedPerson?.primary_face_id ?? null : null}
             />
           )}

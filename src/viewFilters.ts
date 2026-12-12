@@ -24,15 +24,21 @@ export function matchesStatusFilter(status: string, filter: FaceFilter): boolean
   return filter === "all" || status === filter;
 }
 
-/** (§4.41), simplified by — the faceless-shell guidance, the
+/** (§4.41), simplified by #431 — the faceless-shell guidance, the
     only empty state a person view can still show: #389 made the status
     filter tree-local, so an anchored person WITH faces always renders
-    them (a filtered-empty grid is unreachable) and a no-anchor view
-    keeps the bare "nothing to show" (#388 rule 57). The filter
-    parameterisation and the "set Show to All" wording retired with the
-    #176 guard dialogs (#390). */
-export const FACELESS_SHELL_HINT =
-  "This person has no faces — pick another person in the list, or click › to step to the next person.";
+    them (a filtered-empty grid is unreachable). #431: the person view's
+    ‹ › stepper steps that person's CLUSTERS (not persons), so the old
+    "click › to step to the next person" clause is retired — the shell
+    keeps one honest sentence. The filter parameterisation and the
+    "set Show to All" wording retired with the #176 guard dialogs (#390). */
+export const FACELESS_SHELL_HINT = "This person has no faces.";
+
+/** (§4.41, #431) — the Review grid's empty state. Review always
+    renders the pending set (§4.30) and is not person-scoped, so its
+    only empty state is "nothing new to review" — guidance, not the bare
+    "nothing to show". */
+export const NO_PENDING_HINT = "No new faces to review.";
 
 /** (§4.10, rewritten by; scoped tree-local by):
     the left-pane tree's person presence. Under 'all' — every face,
