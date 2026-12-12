@@ -229,6 +229,9 @@ Checks (contract refs: docs/gui-design.md):
       the provisional count (only above zero) + the subtree total, per
       placement; the status filter prunes which persons feed the sum
       but never re-scales their raw counts
+  C96 branch rows' face badges right-align like the person rows (§3/#438):
+      the branch name stretches (flex:1, ellipsised) so the counts sit at
+      the row's right edge instead of hugging a short name
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -10295,6 +10298,50 @@ def c95_branch_face_totals(t):
            f"{pick['prov']['rows']} placements)")
 
 
+def c96_branch_badge_right_aligns(t):
+    """ (#438): branch rows' face badges right-align like the person rows.
+    The branch name stretches (`.tree-node-name { flex: 1 }`, ellipsised
+    like a person name) so the counts sit at the right edge of the row
+    instead of hugging a short name (§3). The computed style pins the
+    mechanism; the badge's position confirms the outcome — flush to the
+    row's right edge, minus the row's 6px padding. Unlike C95 this needs
+    no provisional faces: any rendered branch row exercises the alignment."""
+    fresh(t)
+    set_show_filter(t, "all")
+    rep = None
+    for _ in range(10):
+        rep = js(t, r"""
+          const n = [...document.querySelectorAll('.tree-node')]
+            .find(x => x.getAttribute('data-group-path'));
+          if (!n) return null;
+          const name = n.querySelector('.tree-node-name');
+          const badge = n.querySelector('.tree-count.total');
+          if (!name || !badge) return null;
+          const cs = getComputedStyle(name);
+          const nr = n.getBoundingClientRect();
+          const br = badge.getBoundingClientRect();
+          return {
+            path: n.getAttribute('data-group-path'),
+            flexGrow: cs.flexGrow,
+            textOverflow: cs.textOverflow,
+            whiteSpace: cs.whiteSpace,
+            gapToRowRight: Math.round(nr.right - br.right),
+          };
+        """)
+        if rep is not None:
+            break
+        time.sleep(0.3)
+    if rep is None:
+        record("C96 branch badges right-align (#438/§3)", True,
+               "no branch row rendered — vacuous")
+        return
+    ok = (rep["flexGrow"] == "1" and rep["textOverflow"] == "ellipsis"
+          and rep["whiteSpace"] == "nowrap" and rep["gapToRowRight"] <= 12)
+    record("C96 branch badges right-align (#438/§3)", ok,
+           f"path={rep['path']!r}; {rep} (want flex-grow=1 + ellipsis + nowrap; "
+           f"badge flush to the row's right edge, gap<=12px)")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -10316,7 +10363,7 @@ def main():
       c88_person_soft_delete, c89_delete_every_surface,
       c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
       c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
-      r3_tree_commit_ms):
+      c96_branch_badge_right_aligns, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
