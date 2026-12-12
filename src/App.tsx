@@ -526,6 +526,7 @@ export default function App() {
     actionScope,
     selectOnly,
     rangeSelect,
+    rectSelect,
     selPersons,
     setSelPersons,
   } = useSelectionState({
@@ -538,26 +539,16 @@ export default function App() {
     splitImageId,
   });
   // #436 — a rect click in a full-image view follows the face-card grid's
-  // selection semantics (§4.17): a plain click focuses + anchors the
-  // selection on the face (§4.37 — selectOnly's anchorToFace moves the right
-  // pane to the face's person), Ctrl/Cmd-click toggles it (the split-gated
-  // followCrop anchors inside the focus split), Shift-click selects the
-  // range from the anchor over the image's faces; EVERY click also arms the
-  // reveal of the face's card in the grid pane below (#428).
-  // NOTE: rectToggle (useSelectionState) is now production-unused — the
-  // dispatch below replaces it; its removal + test pins land in the test phase
+  // selection semantics (§4.17): the modifier dispatch lives in the hook's
+  // `rectSelect` (plain focuses + anchors §4.37, Ctrl/Cmd toggles, Shift
+  // ranges); every click also arms the reveal of the face's card in the
+  // grid pane below (#428)
   const rectClick = useCallback(
     (id: number, e?: ReactMouseEvent) => {
-      if (e?.shiftKey) {
-        rangeSelect(id);
-      } else if (e?.ctrlKey || e?.metaKey) {
-        toggle(id);
-      } else {
-        selectOnly(id);
-      }
+      rectSelect(id, e);
       setRectReveal(id);
     },
-    [rangeSelect, toggle, selectOnly],
+    [rectSelect],
   );
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
   // (§4.10) / the TREE-LOCAL status filter — it

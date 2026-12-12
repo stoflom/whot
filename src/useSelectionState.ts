@@ -7,7 +7,7 @@
 // merge target), the range anchor and the selection origin
 // (rule 57: the right pane anchors on the card that STARTED the
 // selection), plus the whole ref-driven handler family: `changeSel`,
-// `toggle`, `toggleMany`, `rectToggle`, `actionScope`, `selectOnly`,
+// `toggle`, `toggleMany`, `rectSelect`, `actionScope`, `selectOnly`,
 // `rangeSelect` and `renderedIds`. Also the tree's `selPersons` state
 // (its select logic — the context confirm, the re-anchor,
 // the mode routing — stays in App's `handleTreeSelect`; only the state
@@ -133,21 +133,6 @@ export function useSelectionState(deps: SelectionDeps) {
     },
     [changeSel, anchorToFace]
   );
-  // §4.37 — a rect click in a full-image view toggles the
-  // selection AND moves the right pane to that face's person:
-  // a plain anchor (no context change, no view switch — deliberately
-  // not handleTreeSelect's §4.15 yank); a NULL person_id (legacy rows)
-  // leaves the anchor untouched. FaceOverlay renders only in the focus
-  // split and the rolls detail, so this is scoped to the full-image
-  // surfaces by construction.
-  const rectToggle = useCallback(
-    (id: number) => {
-      toggle(id);
-      anchorToFace(id); // (§4.37): the rect's person owns the pane
-    },
-    [toggle, anchorToFace]
-  );
-
   // §4.14 — effective action scope: the active selection when the
   // invoked card is part of it, otherwise just that card. Reads selRef so
   // the callback identity never changes with the selection.
@@ -198,6 +183,30 @@ export function useSelectionState(deps: SelectionDeps) {
     [renderedIds, selectOnly, changeSel]
   );
 
+  // #436 — a rect click in a full-image view follows the face-card grid's
+  // selection semantics (§4.17): a plain click focuses + anchors the
+  // selection on the face (selectOnly — §4.37's anchorToFace moves the right
+  // pane to the face's person), Ctrl/Cmd-click toggles it, Shift-click
+  // selects the range from the anchor over the image's faces. The event's
+  // modifiers drive the dispatch; FaceOverlay renders only in the focus
+  // split and the rolls detail, so this is scoped to the full-image
+  // surfaces by construction.
+  const rectSelect = useCallback(
+    (
+      id: number,
+      e?: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }
+    ) => {
+      if (e?.shiftKey) {
+        rangeSelect(id);
+      } else if (e?.ctrlKey || e?.metaKey) {
+        toggle(id);
+      } else {
+        selectOnly(id);
+      }
+    },
+    [rangeSelect, toggle, selectOnly]
+  );
+
   return {
     sel,
     setSel,
@@ -207,7 +216,7 @@ export function useSelectionState(deps: SelectionDeps) {
     changeSel,
     toggle,
     toggleMany,
-    rectToggle,
+    rectSelect,
     actionScope,
     renderedIds,
     selectOnly,

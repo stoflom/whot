@@ -86,7 +86,7 @@ describe("identity (#98)", () => {
       changeSel: result.current.changeSel,
       actionScope: result.current.actionScope,
       selectOnly: result.current.selectOnly,
-      rectToggle: result.current.rectToggle,
+      rectSelect: result.current.rectSelect,
     };
     act(() => result.current.changeSel(new Set([1, 2])));
     rerender();
@@ -96,7 +96,7 @@ describe("identity (#98)", () => {
     expect(result.current.changeSel).toBe(before.changeSel);
     expect(result.current.actionScope).toBe(before.actionScope);
     expect(result.current.selectOnly).toBe(before.selectOnly);
-    expect(result.current.rectToggle).toBe(before.rectToggle);
+    expect(result.current.rectSelect).toBe(before.rectSelect);
   });
 });
 
@@ -156,23 +156,47 @@ describe("toggleMany (#53/#88)", () => {
   });
 });
 
-// ---------------------------------------------------------- rectToggle
+// ---------------------------------------------------------- rectSelect
 
-describe("rectToggle (#171/§4.37)", () => {
-  it("toggles AND anchors the right pane on the face's person", () => {
+describe("rectSelect (#436/§4.17/§4.37)", () => {
+  it("a plain click focuses + anchors: selectOnly keeps the §4.37 pane anchor", () => {
     const { deps, spies } = mkDeps();
     const { result } = renderHook(() => useSelectionState(deps));
-    act(() => result.current.rectToggle(1)); // person_id 10
+    act(() => result.current.rectSelect(1, {})); // person_id 10
     expect(result.current.sel).toEqual(new Set([1]));
-    expect(spies.setPersonId).toHaveBeenCalledWith(10);
+    expect(spies.setPersonId).toHaveBeenCalledWith(10); // §4.37 anchor preserved
   });
 
-  it("a NULL person_id (legacy row) leaves the anchor untouched", () => {
+  it("a plain click on a NULL person_id leaves the anchor untouched", () => {
     const { deps, spies } = mkDeps();
     const { result } = renderHook(() => useSelectionState(deps));
-    act(() => result.current.rectToggle(2)); // person_id null
+    act(() => result.current.rectSelect(2, {})); // person_id null
     expect(result.current.sel).toEqual(new Set([2]));
     expect(spies.setPersonId).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-click toggles and never yanks the pane outside the split", () => {
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.rectSelect(1, { ctrlKey: true })); // select 1
+    act(() => result.current.rectSelect(2, { ctrlKey: true })); // toggle 2 on
+    expect(result.current.sel).toEqual(new Set([1, 2]));
+    expect(spies.setPersonId).not.toHaveBeenCalled(); // toggle does not anchor
+  });
+
+  it("Cmd-click toggles too", () => {
+    const { deps } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.rectSelect(1, { metaKey: true }));
+    expect(result.current.sel).toEqual(new Set([1]));
+  });
+
+  it("Shift-click selects the range from the anchor over the rendered order", () => {
+    const { deps } = mkDeps();
+    const { result } = renderHook(() => useSelectionState(deps));
+    act(() => result.current.rectSelect(1, {})); // anchor = 1, sel = {1}
+    act(() => result.current.rectSelect(3, { shiftKey: true })); // range 1..3
+    expect(result.current.sel).toEqual(new Set([1, 2, 3]));
   });
 });
 
