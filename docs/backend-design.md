@@ -354,12 +354,19 @@ person) — see `docs/schema-design.md` §5.
   fast in f32 — no index, no precomputation, by design (gui-design §2).
 - `rematch_faces()` is the GUI-side twin of the importer's
   `load_known_corpus` + best-match (gui-design §4.62): it scores each
-  eligible provisional `UnknownN` face against the named persons'
-  confirmed vectors only, at `cluster_threshold`, and moves the winners
-  while keeping them provisional. It never clusters, never creates a
-  person, and never compares `Unknown`-against-`Unknown`. The result is
-  the usual `Delta` flattened beside `considered`, `matched` and the
-  per-target `by_person` counts the info toast reports.
+  eligible provisional face against the named persons' confirmed vectors
+  only, at `cluster_threshold`, and moves the winners while keeping them
+  provisional. Eligibility (#446) is provisional + not discarded + an
+  **active** owner — `UnknownN` **or named** — because the corpus may have
+  grown since the roll was imported; the reserved-prefix test is not part
+  of it. A face whose best match is its own person **and** appearance group
+  is a no-op (§4.47): considered, never counted as `matched`, and its
+  `seq`/description untouched. It never clusters, never creates a person,
+  never compares `Unknown`-against-`Unknown`, and the sweep only reclaims
+  `UnknownN`/`RejectedN` shells — a named person emptied of its provisional
+  faces is never swept. The result is the usual `Delta` flattened beside
+  `considered`, `matched` and the per-target `by_person` counts the info
+  toast reports.
 
 ## 7. Import runner
 

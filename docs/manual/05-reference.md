@@ -126,8 +126,8 @@ Appears whenever faces are selected:
 are icon-only, their tooltips naming them. **✎** opens the shared Edit
 dialog on the selection, **✓** accepts the faces, **✕** rejects their
 links (recoverable), **🗑** deletes the faces permanently (no undo),
-**⇄** rematches the selection's pending `Unknown…` faces onto known
-persons (Ch. 1.2), **Revert** restores a face's import-time provisional
+**⇄** rematches the selection's pending faces — `Unknown…` or named —
+onto known persons (Ch. 1.2), **Revert** restores a face's import-time provisional
 link, **clear** empties the selection (`Ctrl-U` does the same from the
 keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects
 it.

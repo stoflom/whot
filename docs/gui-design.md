@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.14**
+**Version: 28.15**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3287,15 +3287,21 @@ paragraph and above the action row.
 62. **Rematch pending faces onto the known persons** ⇒ the `⇄` action
     re-runs the importer's association for a **face scope** against the
     **confirmed corpus of named persons** — the "the reference set grew
-    after a legacy harvest" path. It re-scans; it decides nothing.
+    after a legacy harvest" path. Every **provisional** face is in scope,
+    `UnknownN` or named (#446): the corpus may have grown since the roll
+    was imported, so a face already on a named person is re-judgeable too.
+    It re-scans; it decides nothing.
 
     - **The unit is the face.** Each face is scored independently, so
       one `UnknownN` cluster may split across several known persons.
       Rematching a suspicious few without dragging their neighbours
       along is the point of the action.
-    - **Eligible faces**: provisional, not discarded, owned by an
-      active `UnknownN` person (the reserved name prefix, case-
-      insensitive) and carrying a usable embedding. Ineligible faces in
+    - **Eligible faces** (#446): provisional, not discarded, owned by an
+      **active** person — `UnknownN` **or named** — and carrying a usable
+      embedding. The reference corpus may have grown since the roll was
+      imported, so a face already sitting on a named person is exactly the
+      case worth re-judging; the reserved-prefix test is **not** part of
+      eligibility (it stays a naming rule, §4.35). Ineligible faces in
       a mixed scope are skipped and never touched; a scope with no
       eligible face disables the entry (it is not an error). An invoke
       that still computes an empty eligible scope — the tree gate
@@ -3322,7 +3328,16 @@ paragraph and above the action row.
       the target. Only provisional faces are eligible, so an accepted
       (confirmed) face's description is never overwritten.
       Unmatched faces stay where they are; an emptied `UnknownN` is
-      swept (§4.27).
+      swept (§4.27) — the sweep only reclaims `UnknownN`/`RejectedN`
+      shells, so a **named** person emptied of its provisional faces is
+      never swept; it keeps its confirmed faces and re-derives its seat.
+    - **The no-op** (#446, the §4.47 rule): a face whose best match is the
+      person **and** appearance group it already has is already where it
+      belongs — it is considered, never counted as `matched`, and its
+      `seq`/description are untouched (the move UPDATE would otherwise
+      re-number it off `MAX(seq)` — churn on a face nothing moves). A match
+      on a *different* group of the same person **is** a real move: the
+      face takes that group's description.
     - **Bookkeeping**: the source and target persons re-derive their
       primary face and refcrops, and their status seat (§4.35); the
       command returns the usual `Delta`.
@@ -3341,12 +3356,11 @@ paragraph and above the action row.
       icon-only ones carry `⇄`, §4.61, context menus the text entry):
       the face card's context menu beside *Revert* (the §4.14
       effective action scope); the bottom rule bar (the selection); the
-      cluster header (that sub-cluster only, and only when the person
-      is `UnknownN`); the person tree row (single and multi selection —
-      the pending faces of the selected `UnknownN` persons; the entry
-      is offered when **any** targeted person holds pending faces, so a
-      mixed multi-selection is not wholly greyed out — the action
-      rematches the eligible subset); and the
+      cluster header (that sub-cluster only); the person tree row (single
+      and multi selection — the pending faces of the selected persons,
+      `UnknownN` or named; the entry is offered when **any** targeted
+      person holds pending faces, so a mixed multi-selection is not wholly
+      greyed out — the action rematches the eligible subset); and the
       person detail pane (a named action beside the person actions).
       The Edit dialog is excluded: its action row is verdicts, not a
       field. Tree branches and the whole `New` seat are deferred until
