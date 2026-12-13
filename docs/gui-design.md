@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.10**
+**Version: 28.11**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -67,7 +67,10 @@ soft-deleted — §4.13/§4.60.)
 
 App root = repository root (`package.json`, `src/`, `src-tauri/`).
 DB path resolved like `import_roll.py`: parse `.env` (`FACES_DB`, default
-`data/faces.db`), relative to project root.
+`data/faces.db`), relative to project root. Image `primary_path` values
+are resolved to an absolute path against the project root when served to
+the GUI, so the Rolls path hierarchy (§4.39) mirrors the real filesystem
+path even when the database stores a relative path.
 
 The database carries a single-row `schema_version` table (currently `'2.0'`).
 The GUI (`db::connect`) and `import_roll.py` verify it on every connection
@@ -491,14 +494,15 @@ global filter). The
   centre starts at the left pane's width, drags clamp 10%..70% of the
   window, double-click returns to the left-following default).
 - **Person view**: clicking a person in the tree shows *that person's* faces
-  in the center pane, **partitioned by appearance** (distinct description)
-  and then **grouped by similarity to the primary face** within each
-  appearance (single-linkage, `cluster_threshold`, section shows min
-  similarity) so impostors stand out; when a person has more than one
-  appearance, section headers carry the appearance name. **Every face of
-  the person renders whatever the tree's status filter** (§4.10) —
-  rejected faces sit in the person's Rejected section (greyed, §4.10).
-  Same selection/operations as Review.
+  in the center pane, **grouped by similarity to the primary face**
+  (single-linkage, `cluster_threshold`, section shows min similarity) so
+  impostors stand out — the clustering runs over the person's whole face
+  set with **no description partition** (Accuracy mode): new faces carry
+  no description, and grouping visually similar faces together regardless
+  of their current description is what makes assigning descriptions
+  easier. **Every face of the person renders whatever the tree's status
+  filter** (§4.10) — rejected faces sit in the person's Rejected section
+  (greyed, §4.10). Same selection/operations as Review.
 - **Right pane — person detail** (when a person is selected — the pane is
   **strictly coupled** to the selection, rule 57): name (editable
   for known persons), group path (editable, `|`-separated; empty ⇒
@@ -707,11 +711,13 @@ global filter). The
    cosine rule and default 0.40 threshold as the importer — it is a display
    aid for impostors, it does *not* re-cluster or reassign anything; the
    importer's grouping is authoritative (no redundant global re-clustering).
-   The clustering runs **within each appearance group** (distinct
-   `COALESCE(description,'')`), against the same primary-face reference
-   (§4.9/§3), so another legitimate appearance reads as its own appearance
-   section instead of an impostor cluster — and a true impostor still shows
-   as a low-similarity cluster inside the appearance it impersonates.
+   The clustering runs over the person's **whole eligible face set**
+   against the primary-face reference (§4.9/§3) — **no description
+   partition** (Accuracy mode): visually similar faces cluster together
+   regardless of their current description, which eases assigning
+   descriptions; a true impostor still shows as a low-similarity cluster.
+   The former within-appearance partition was dropped — new faces carry no
+   description, so partitioning by it was meaningless.
    The clustering is display-only code that must **degrade, not panic**,
    on corrupted embeddings: a non-finite cosine result (`NaN`/±inf)
    is treated exactly like the missing-embedding case — no similarity
@@ -806,7 +812,11 @@ global filter). The
     none), takes its `seq` from that `(person, description)` group, and its
     label derives accordingly — imported matches arrive already labelled
     with the appearance they matched. Faces with no match above threshold
-    still cluster into new `UnknownN` persons.
+    still cluster into new `UnknownN` persons. The same inheritance governs
+    **re-import re-link** (§4.47) and **⇄ rematch** (§4.62): a re-linked or
+    rematched face takes the winning group's description, unless it is
+    **accepted (confirmed)** — an accepted face's description is never
+    overwritten.
 13. **Removing a person — soft delete** ⇒
     `remove_persons(person_ids)`, one transaction per call: each person
     becomes `persons.state='deleted'`. Its **faces remain linked** (not
@@ -2667,11 +2677,13 @@ Per-image processing (existing images only):
   person at `link_status='provisional'` or joins an existing/new
   UnknownN cluster by the same rule. A `rejected` face re-links even
   when it re-matches the **same** person: the re-scan is the user's
-  deliberate rework of the roll. Re-linking rewrites `person_id`,
-  `link_status`, `seq` (next-in-group for the *new* person, MAX+1) and
-  `name`; the face's own `description`, box, preview and confidence are
-  **kept** — appearance inheritance is not re-applied to an existing
-  face, and the original geometry is never replaced by the new box.
+  deliberate rework of the roll. Re-linking rewrites `person_id`, `link_status`, `seq` (next-in-group
+  for the *new* person, MAX+1), `name` **and `description`** — the
+  re-linked face takes the winning group's description (§4.12 inheritance:
+  a face re-matching `Chris+baby` arrives prefilled `baby`); box, preview
+  and confidence are **kept**, and the original geometry is never replaced
+  by the new box. Only provisional/rejected faces are re-linked, so an
+  **accepted (confirmed)** face's description is never touched.
   A face re-matching the person it already has is a no-op (no seq
   churn). A person receiving a re-linked provisional face is re-seated
   to `New` exactly as in a fresh import (group invariant, §4.35). If a
@@ -3273,8 +3285,11 @@ paragraph and above the action row.
       threshold's users, so the two are connected for the user.
     - **Moved faces**: they keep `link_status='provisional'` — the
       match is a proposal, not a verdict; the user still accepts or
-      rejects by name. They keep their own description and take the
-      §4.7 gap-proof `seq` in that description group on the target.
+      rejects by name. They take the **winning group's description**
+      (§4.12 inheritance: a face rematched to `Chris+baby` is prefilled
+      `baby`) and the §4.7 gap-proof `seq` in that description group on
+      the target. Only provisional faces are eligible, so an accepted
+      (confirmed) face's description is never overwritten.
       Unmatched faces stay where they are; an emptied `UnknownN` is
       swept (§4.27).
     - **Bookkeeping**: the source and target persons re-derive their
