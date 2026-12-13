@@ -3858,11 +3858,10 @@ pub fn cluster_cache_hits(paths: &Paths, person_id: i64, threshold: f64) -> usiz
         .unwrap_or(0)
 }
 
-/// §4.9 — display-side grouping of one person's faces: partitioned by
-/// appearance (distinct description), then single-linkage around the
-/// primary face *within* each appearance. Rejected/discarded excluded.
-/// results are cached per (person, threshold) behind the input
-/// fingerprint above.
+/// §4.9 — display-side grouping of one person's faces: single-linkage
+/// around the primary face over the whole eligible face set — no
+/// description partition (#440). Rejected/discarded excluded. Results
+/// are cached per (person, threshold) behind the input fingerprint above.
 pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Result<Vec<AppearanceGroup>> {
     let con = connect(paths)?;
     let faces: Vec<(i64, f64, bool, String)> = {
@@ -3946,63 +3945,44 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
         })
         .collect();
 
-    // §4.12: partition by appearance, cluster inside each partition
-    let mut part_order: Vec<(String, Vec<usize>)> = Vec::new();
-    for (i, (_, _, _, desc)) in faces.iter().enumerate() {
-        match part_order.iter_mut().find(|(d, _)| d.as_str() == desc.as_str()) {
-            Some((_, members)) => members.push(i),
-            None => part_order.push((desc.clone(), vec![i])),
-        }
-    }
-
-    let mut grouped: Vec<(String, Vec<Vec<usize>>)> = Vec::new();
-    for (desc, members) in part_order {
-        // single-linkage: each face joins the first cluster with a member at ≥ threshold
-        let mut clusters: Vec<Vec<usize>> = Vec::new();
-        let mut order = members;
-        // NaN must not panic the command — Equal is fine for corrupt data
-        order.sort_by(|&a, &b| sims[b].partial_cmp(&sims[a]).unwrap_or(std::cmp::Ordering::Equal));
-        for i in order {
-            let mut joined = false;
-            for cluster in clusters.iter_mut() {
-                if cluster.iter().any(|&j| cosine(&vectors[i], &vectors[j]) >= threshold) {
-                    cluster.push(i);
-                    joined = true;
-                    break;
-                }
-            }
-            if !joined {
-                clusters.push(vec![i]);
+    // #440: no description partition — the whole eligible face set is
+    // clustered by similarity to the primary face (single-linkage). New
+    // faces carry no description, so partitioning by it was meaningless;
+    // grouping visually similar faces together regardless of description
+    // is what eases assigning descriptions.
+    let mut clusters: Vec<Vec<usize>> = Vec::new();
+    let mut order: Vec<usize> = (0..faces.len()).collect();
+    // NaN must not panic the command — Equal is fine for corrupt data
+    order.sort_by(|&a, &b| sims[b].partial_cmp(&sims[a]).unwrap_or(std::cmp::Ordering::Equal));
+    for i in order {
+        let mut joined = false;
+        for cluster in clusters.iter_mut() {
+            if cluster.iter().any(|&j| cosine(&vectors[i], &vectors[j]) >= threshold) {
+                cluster.push(i);
+                joined = true;
+                break;
             }
         }
-        clusters.sort_by(|a, b| sims[b[0]].partial_cmp(&sims[a[0]]).unwrap_or(std::cmp::Ordering::Equal));
-        grouped.push((desc, clusters));
+        if !joined {
+            clusters.push(vec![i]);
+        }
     }
-    // most primary-like appearance first (the primary's own group tops:
-    // its head cluster contains the primary at sim 1.0)
-    grouped.sort_by(|a, b| {
-        let sa = a.1.first().and_then(|c| c.first()).map(|&i| sims[i]).unwrap_or(f64::MIN);
-        let sb = b.1.first().and_then(|c| c.first()).map(|&i| sims[i]).unwrap_or(f64::MIN);
-        sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
-    });
+    clusters.sort_by(|a, b| sims[b[0]].partial_cmp(&sims[a[0]]).unwrap_or(std::cmp::Ordering::Equal));
 
-    let out: Vec<AppearanceGroup> = grouped
-        .into_iter()
-        .map(|(description, clusters)| AppearanceGroup {
-            description,
-            clusters: clusters
-                .into_iter()
-                .map(|c| {
-                    c.into_iter()
-                        .map(|i| ClusterFace {
-                            face_id: faces[i].0,
-                            sim: sims[i],
-                        })
-                        .collect()
-                })
-                .collect(),
-        })
-        .collect();
+    let out: Vec<AppearanceGroup> = vec![AppearanceGroup {
+        description: String::new(),
+        clusters: clusters
+            .into_iter()
+            .map(|c| {
+                c.into_iter()
+                    .map(|i| ClusterFace {
+                        face_id: faces[i].0,
+                        sim: sims[i],
+                    })
+                    .collect()
+            })
+            .collect(),
+    }];
     // remember the result under its input fingerprint
     if let Ok(mut guard) = cluster_lock() {
         let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });

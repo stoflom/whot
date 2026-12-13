@@ -193,16 +193,16 @@ fn full_workflow() {
         "assignment claims (#165)"
     );
 
-    // 4) appearance-partitioned clusters on Carol: step 2 gave face 5 the
-    // description 'beard|glasses' ⇒ two appearances, one face each (§4.9)
+    // 4) #440: clustering ignores descriptions — Carol's faces 4+5 are
+    // cos .85 apart (>= 0.5) so they cluster together despite face 5's
+    // 'beard|glasses' description from step 2; one group, no partition
     let cl = db::person_face_clusters(&p, carol.id, 0.5).unwrap();
-    assert_eq!(cl.len(), 2, "descriptions partition the person view");
-    let mut descs: Vec<&str> = cl.iter().map(|g| g.description.as_str()).collect();
-    descs.sort();
-    assert_eq!(descs, vec!["", "beard|glasses"]);
-    assert!(cl.iter().all(|g| g.clusters.len() == 1 && g.clusters[0].len() == 1));
+    assert_eq!(cl.len(), 1, "similarity-only clustering: one group (#440)");
+    assert_eq!(cl[0].description, "", "no appearance partitioning (#440)");
     let total: usize = cl.iter().map(|g| g.clusters.iter().map(|c| c.len()).sum::<usize>()).sum();
     assert_eq!(total, 2);
+    let all: Vec<i64> = cl.iter().flat_map(|g| g.clusters.iter().flatten().map(|c| c.face_id)).collect();
+    assert!(all.contains(&4) && all.contains(&5), "both Carol faces clustered: {all:?}");
 
     // 5) name validation + no-op self rename
     assert!(db::assign_person(&p, &[3], "Unknown99", "").is_err());
@@ -596,28 +596,26 @@ fn schema_gate_generic_remedy_includes_restore_430() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// §4.9/§4.12 — the person view partitions faces by appearance and clusters
-/// by similarity *inside* each partition; the primary's appearance first.
+/// #440 — the person view clusters the whole face set by similarity to the
+/// primary face, with no description partition: descriptions must not split
+/// faces that are visually similar.
 #[test]
-fn clusters_partitioned_by_appearance() {
+fn clusters_ignore_descriptions_440() {
     let p = fixture_paths("appear");
     db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // cos(1,2)=.9, cos(1,6)=.8
     db::set_face_description(&p, 1, "beard").unwrap();          // primary = face 1
     db::set_face_description(&p, 2, "beard").unwrap();
     let cl = db::person_face_clusters(&p, 1, 0.4).unwrap();
-    // pooled, faces 1+2 would share a cluster; partitioned: beard={1,2}, ''={6}
-    assert_eq!(cl.len(), 2, "two appearance groups expected: {cl:?}");
-    let beard = cl.iter().find(|g| g.description == "beard").expect("beard group");
-    let none = cl.iter().find(|g| g.description.is_empty()).expect("no-description group");
-    let ids = |g: &db::AppearanceGroup| -> Vec<i64> {
-        let mut v: Vec<i64> = g.clusters.iter().flatten().map(|c| c.face_id).collect();
-        v.sort();
-        v
-    };
-    assert_eq!(ids(beard), vec![1, 2], "same-appearance faces cluster together");
-    assert_eq!(beard.clusters.len(), 1, "cos .9 >= threshold ⇒ one cluster");
-    assert_eq!(ids(none), vec![6]);
-    assert_eq!(cl[0].description, "beard", "primary's appearance sorts first");
+    // descriptions no longer partition: {1,2,6} all cluster — cos(1,2)=.9,
+    // cos(1,6)=.8, cos(2,6)=.98, all >= 0.4 under single linkage
+    assert_eq!(cl.len(), 1, "one group regardless of descriptions: {cl:?}");
+    let g = &cl[0];
+    assert_eq!(g.description, "", "no appearance label on the merged view");
+    let ids: Vec<i64> = g.clusters.iter().flatten().map(|c| c.face_id).collect();
+    let mut sorted = ids.clone();
+    sorted.sort();
+    assert_eq!(sorted, vec![1, 2, 6], "the whole eligible face set is clustered");
+    assert_eq!(g.clusters.len(), 1, "single linkage merges {ids:?} at threshold 0.4");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
