@@ -128,6 +128,25 @@ fn resolve_unknown_image_is_an_error() {
     assert!(db::resolve_open_image_target(&paths, 42).is_err());
 }
 
+// #443: an empty primary_path records NO location — it must never
+// resolve to the project root (the old join turned it into one) and
+// the open falls back to the preview (BLOB-only semantics).
+#[test]
+fn empty_primary_path_is_not_a_location_443() {
+    let paths = fixture("empty443", "", &[]);
+    assert!(
+        db::image_open_paths(&paths, 1).unwrap().is_empty(),
+        "empty primary_path is not a recorded location"
+    );
+    assert!(
+        matches!(
+            db::resolve_open_image_target(&paths, 1).unwrap(),
+            db::OpenImageTarget::Preview
+        ),
+        "no recorded location — the preview opens"
+    );
+}
+
 // #439: a relative primary_path (DB written from a relative FACES_DB
 // cwd, e.g. the sample/ demo DB) is resolved against the project root
 // when served — the Rolls hierarchy and the viewer need absolute

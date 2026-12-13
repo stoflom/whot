@@ -52,6 +52,14 @@ fn image_file_dir_none_for_an_unknown_image() {
     assert_eq!(got, None, "unknown id — the command rejects, no opener call");
 }
 
+// #443: an empty primary_path records no location — the file-dir query
+// returns None instead of the project root's parent.
+#[test]
+fn empty_primary_path_has_no_file_dir_443() {
+    let paths = fixture("empty443", 3, "");
+    assert_eq!(db::image_file_dir(&paths, 3).unwrap(), None);
+}
+
 // #439: a relative primary_path is resolved against the project root
 // before the parent is taken, so the file manager opens the real
 // directory rather than a relative one.

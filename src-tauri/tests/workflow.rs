@@ -2675,6 +2675,22 @@ fn rematch_skips_ineligible_and_unusable_faces() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+// #443: an empty primary_path is served unchanged — never joined to the
+// project root (which the Rolls hierarchy would treat as a directory
+// image path).
+#[test]
+fn snapshot_keeps_an_empty_primary_path_443() {
+    let p = fixture_paths("empty443-snapshot");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("UPDATE images SET primary_path = '' WHERE id = 1", []).unwrap();
+    }
+    let s = db::snapshot(&p).unwrap();
+    let img = s.images.iter().find(|i| i.id == 1).unwrap();
+    assert_eq!(img.primary_path, "", "empty primary_path stays empty");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 // #439: snapshot resolves a relative primary_path against the project
 // root, so the Rolls hierarchy gets absolute paths even when the DB was
 // written from a relative FACES_DB cwd (the sample/ demo DB).

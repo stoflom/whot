@@ -98,6 +98,11 @@ pub fn repo_paths(root: PathBuf) -> Paths {
 /// manager assume absolute paths. Absolute paths pass through
 /// unchanged — the no-op for the common case (#439).
 fn resolve_image_path(root: &std::path::Path, p: &str) -> String {
+    if p.is_empty() {
+        // an empty recorded path is not a location — joining it would
+        // turn it into the project root (#443)
+        return String::new();
+    }
     let path = std::path::Path::new(p);
     if path.is_absolute() {
         p.to_string()
@@ -1309,14 +1314,18 @@ pub fn image_open_paths(paths: &Paths, image_id: i64) -> Result<Vec<String>> {
         .prepare("SELECT path FROM image_paths WHERE image_id = ? ORDER BY path")?;
     let mut out: Vec<String> = Vec::new();
     if let Some(p) = primary {
-        out.push(resolve_image_path(&paths.root, &p));
+        let abs = resolve_image_path(&paths.root, &p);
+        // an empty primary_path records no location, not the root (#443)
+        if !abs.is_empty() {
+            out.push(abs);
+        }
     }
     for row in st
         .query_map(params![image_id], |r| r.get::<_, String>(0))?
         .flatten()
     {
         let row = resolve_image_path(&paths.root, &row);
-        if !out.contains(&row) {
+        if !row.is_empty() && !out.contains(&row) {
             out.push(row);
         }
     }
@@ -1367,6 +1376,10 @@ pub fn image_file_dir(paths: &Paths, image_id: i64) -> Result<Option<String>> {
         .optional()?;
     Ok(p.and_then(|s| {
         let abs = resolve_image_path(&paths.root, &s);
+        if abs.is_empty() {
+            // no recorded location — nothing to open (#443)
+            return None;
+        }
         std::path::Path::new(&abs)
             .parent()
             .map(|d| d.to_string_lossy().into_owned())
