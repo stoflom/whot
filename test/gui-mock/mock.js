@@ -12,9 +12,10 @@
 // Fidelity notes:
 //   - Image commands return small SVG placeholders (no BLOB reads): layout
 //     and interaction checks only, never pixel checks.
-//   - person_face_clusters returns one cluster per description over the
+//   - person_face_clusters returns ONE similarity cluster over the
 //     person's non-rejected faces (confirmed + provisional, sim 0.9) —
-//     no real embedding math (mirrors db.rs §4.9).
+//     no real embedding math and no description partition (#440), so
+//     the mock mirrors db.rs §4.9's flat cluster list.
 //   - assign_person emulates §4.1/#165: rename-in-place when the whole
 //     scope is one person with that name, otherwise move/create; the CLAIM
 //     rule (an assignment always confirms what it touches, incl. rejected
@@ -664,20 +665,13 @@
       // rendered an empty centre for a provisional-only person (a new
       // face could never appear in accuracy mode), which left the
       // person-view pickers vacuous once the dump held a person with
-      // ≥2 new faces
+      // ≥2 new faces. #440/#444: pure similarity, no description
+      // partition — ONE flat cluster list, never appearance groups.
       const fs = SNAP.faces.filter(
         (f) => f.person_id === personId && f.link_status !== "rejected"
         && f.state !== "discarded");
-      const byDesc = new Map();
-      for (const f of fs) {
-        const k = f.description ?? "";
-        if (!byDesc.has(k)) byDesc.set(k, []);
-        byDesc.get(k).push({ face_id: f.id, sim: 0.9 });
-      }
-      return [...byDesc.entries()].map(([description, clusters]) => ({
-        description,
-        clusters: [clusters],
-      }));
+      if (fs.length === 0) return [];
+      return [fs.map((f) => ({ face_id: f.id, sim: 0.9 }))];
     },
     get_settings: () => JSON.parse(JSON.stringify(SNAP.settings)),
     set_settings: ({ settings }) => {

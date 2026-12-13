@@ -13,7 +13,7 @@
 // per render in App and handed to the grid through sectionsRef; the
 // latest-value refs stay App-owned.
 
-import type { AppearanceGroup, Face, Person, Snapshot } from "./api";
+import type { ClusterFace, Face, Person, Snapshot } from "./api";
 import {
   groupByDescription,
   groupByStatus,
@@ -39,7 +39,7 @@ export interface SectionInputs {
   /** personsById.get(personId) ?? null — App's `selectedPerson` */
   selectedPerson: Person | null;
   /** §4.9 accuracy-mode similarity clusters (App's IPC state) */
-  clusters: AppearanceGroup[] | null;
+  clusters: ClusterFace[][] | null;
   facesById: Map<number, Face>;
   clusterGroup: ClusterGroup;
   /** the §4.24 grouping (same module, below) as a callback so the
@@ -163,42 +163,31 @@ export function buildSections(inp: SectionInputs): Section[] {
       return out;
     } else {
       const groups = clusters ?? [];
-      const multi = groups.length > 1;
       let n = 0;
-      groups.forEach((g, gi) => {
-        g.clusters.forEach((cl, ci) => {
-          // a stale index entry (face gone from the snapshot) is
-          // dropped and the similarity claim recomputed over the faces
-          // that survive. (§4.10): no status filter prunes
-          // the cluster — the IPC itself excludes rejected faces, which
-          // live in the Rejected section below (decision 6)
-          const ids = cl
-            .map((c) => c.face_id)
-            .filter((id) => facesById.get(id) != null);
-          if (ids.length === 0) return;
-          n += 1;
-          const kept = new Set(ids);
-          const minSim = Math.min(
-            ...cl.filter((c) => kept.has(c.face_id)).map((c) => c.sim)
-          );
-          // appearance prefix only when the person has more than one (§4.9)
-          const prefix = multi && g.description ? `${g.description} — ` : "";
-          out.push({
-            key: `cl-${gi}-${ci}`,
-            title:
-              n === 1
-                ? `${prefix}Group 1 — closest to primary`
-                : `${prefix}Group ${n}`,
-            subtitle: `≥ ${Math.round(minSim * 100)}% similar to primary`,
-            faceIds: ids,
-            ruleDefaultName: pname,
-            // the heading's description label shows the
-            // appearance (display only — the title stays cluster-derived,
-            //)
-            description: g.description || undefined,
-            // the rename keeps the person's current group path
-            ruleDefaultGroup: rg,
-          });
+      groups.forEach((cl, ci) => {
+        // a stale index entry (face gone from the snapshot) is
+        // dropped and the similarity claim recomputed over the faces
+        // that survive. (§4.10): no status filter prunes
+        // the cluster — the IPC itself excludes rejected faces, which
+        // live in the Rejected section below (decision 6)
+        const ids = cl
+          .map((c) => c.face_id)
+          .filter((id) => facesById.get(id) != null);
+        if (ids.length === 0) return;
+        n += 1;
+        const kept = new Set(ids);
+        const minSim = Math.min(
+          ...cl.filter((c) => kept.has(c.face_id)).map((c) => c.sim)
+        );
+        out.push({
+          key: `cl-${ci}`,
+          title:
+            n === 1 ? "Group 1 — closest to primary" : `Group ${n}`,
+          subtitle: `≥ ${Math.round(minSim * 100)}% similar to primary`,
+          faceIds: ids,
+          ruleDefaultName: pname,
+          // the rename keeps the person's current group path
+          ruleDefaultGroup: rg,
         });
       });
     }

@@ -344,7 +344,7 @@ async fn person_face_clusters(
     state: State<'_, AppState>,
     person_id: i64,
     threshold: f64,
-) -> Result<Vec<db::AppearanceGroup>, String> {
+) -> Result<Vec<Vec<db::ClusterFace>>, String> {
     // the O(n²) clustering runs on the blocking pool
     let paths = state.paths()?.clone();
     run_blocking(move || {

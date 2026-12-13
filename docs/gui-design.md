@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.12**
+**Version: 28.13**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -721,7 +721,10 @@ global filter). The
    regardless of their current description, which eases assigning
    descriptions; a true impostor still shows as a low-similarity cluster.
    The former within-appearance partition was dropped — new faces carry no
-   description, so partitioning by it was meaningless.
+   description, so partitioning by it was meaningless. The IPC therefore
+   returns a flat similarity-cluster list (no appearance-group wrapper),
+   and the cluster-cache fingerprint covers only the inputs the grouping
+   consumes — an edited description never invalidates it (#444).
    The clustering is display-only code that must **degrade, not panic**,
    on corrupted embeddings: a non-finite cosine result (`NaN`/±inf)
    is treated exactly like the missing-embedding case — no similarity

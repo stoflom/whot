@@ -14,7 +14,7 @@ import {
 } from "react";
 import * as api from "./api";
 import type {
-  AppearanceGroup,
+  ClusterFace,
   Delta,
   Face,
   ImageRow,
@@ -388,7 +388,7 @@ export default function App() {
     }
     setPaneSizes((s) => ({ ...s, right: Math.min(Math.max(s.right + (right ? -20 : 20), 200), 560) }));
   };
-  const [clusters, setClusters] = useState<AppearanceGroup[] | null>(null);
+  const [clusters, setClusters] = useState<ClusterFace[][] | null>(null);
   const [refcrops, setRefcrops] = useState<Refcrop[]>([]);
   // (§4.17): most recently selected card — Ctrl-G's fallback target
   // when nothing is hovered — lives in useSelectionState now (lastSelRef)

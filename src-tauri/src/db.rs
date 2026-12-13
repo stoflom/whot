@@ -3739,29 +3739,21 @@ pub struct ClusterFace {
     pub sim: f64,
 }
 
-/// One appearance group (distinct `COALESCE(description,'')`) of a person,
-/// holding its similarity clusters (§4.9/§4.12).
-#[derive(Serialize, Clone, Debug)]
-pub struct AppearanceGroup {
-    /// appearance; "" = no description
-    pub description: String,
-    pub clusters: Vec<Vec<ClusterFace>>,
-}
-
 /// display-side cluster cache. Key: (db path, person, threshold
 /// bits); value: (fingerprint of the input rows, clusters, hits served
 /// since the last compute). The fingerprint covers exactly the rows the
-/// clustering consumes (membership, id, confidence, primary flag,
-/// description — the vectors are immutable per face), so any input
-/// change misses and recomputes, while a change that feeds nothing here
-/// (e.g. a provisional→confirmed verdict) hits. Bounded crudely by
-/// clearing — the GUI only ever asks for the anchored person's clusters;
-/// the map is a per-process working set, not a store.
+/// clustering consumes (membership, id, confidence, primary flag — the
+/// vectors are immutable per face; descriptions are not an input), so
+/// any input change misses and recomputes, while a change that feeds
+/// nothing here (e.g. a provisional→confirmed verdict or an edited
+/// description) hits. Bounded crudely by clearing — the GUI only ever
+/// asks for the anchored person's clusters; the map is a per-process
+/// working set, not a store.
 /// cache key: (database path, person id, threshold bits) — the
 /// fingerprint lives in the value, not the key
 type ClusterKey = (PathBuf, i64, u64);
-/// cache value: (fingerprint, groups, hit count)
-type ClusterValue = (String, Vec<AppearanceGroup>, usize);
+/// cache value: (fingerprint, clusters, hit count)
+type ClusterValue = (String, Vec<Vec<ClusterFace>>, usize);
 
 struct ClusterCache {
     /// recency order: front = most-recently-used, back = evicted
@@ -3861,11 +3853,13 @@ fn cluster_lock() -> Result<std::sync::MutexGuard<'static, Option<ClusterCache>>
 
 /// The cluster inputs as one string — any difference means a possibly
 /// different result, so it doubles as the cache's validity stamp.
-fn cluster_fingerprint(rows: &[(i64, f64, bool, String)]) -> String {
+/// Descriptions are deliberately absent: clustering is pure similarity
+/// (#440), so an edited description must not invalidate the cache.
+fn cluster_fingerprint(rows: &[(i64, f64, bool)]) -> String {
     use std::fmt::Write;
-    let mut out = String::with_capacity(rows.len() * 40);
-    for (id, conf, primary, desc) in rows {
-        let _ = write!(out, "{id}:{:016x}:{}:{desc};", conf.to_bits(), *primary as u8);
+    let mut out = String::with_capacity(rows.len() * 32);
+    for (id, conf, primary) in rows {
+        let _ = write!(out, "{id}:{:016x}:{};", conf.to_bits(), *primary as u8);
     }
     out
 }
@@ -3885,18 +3879,20 @@ pub fn cluster_cache_hits(paths: &Paths, person_id: i64, threshold: f64) -> usiz
 
 /// §4.9 — display-side grouping of one person's faces: single-linkage
 /// around the primary face over the whole eligible face set — no
-/// description partition (#440). Rejected/discarded excluded. Results
-/// are cached per (person, threshold) behind the input fingerprint above.
-pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Result<Vec<AppearanceGroup>> {
+/// description partition (#440). Rejected/discarded excluded. The result
+/// is the flat cluster list (ordered by descending similarity of each
+/// cluster's first face); descriptions do not label clusters because
+/// they no longer drive the grouping (#444). Results are cached per
+/// (person, threshold) behind the input fingerprint above.
+pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Result<Vec<Vec<ClusterFace>>> {
     let con = connect(paths)?;
-    let faces: Vec<(i64, f64, bool, String)> = {
+    let faces: Vec<(i64, f64, bool)> = {
         let mut st = con.prepare(
             // NULL-safe: persons.primary_face_id is nullable — a
             // freshly imported/harvested person, or one whose faces are all
             // rejected — and `id = NULL` is NULL, not 0, which broke
             // r.get::<_, i64>. coalesce keeps 1/0 semantics.
-            "SELECT id, confidence, COALESCE(id = (SELECT primary_face_id FROM persons WHERE id = ?), 0) AS is_primary,
-                    COALESCE(description, '')
+            "SELECT id, confidence, COALESCE(id = (SELECT primary_face_id FROM persons WHERE id = ?), 0) AS is_primary
                FROM faces
               WHERE person_id = ? AND state != 'discarded' AND link_status != 'rejected'
               ORDER BY id",
@@ -3906,7 +3902,6 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
                 r.get::<_, i64>(0)?,
                 r.get::<_, f64>(1)?,
                 r.get::<_, i64>(2)? != 0,
-                r.get::<_, String>(3)?,
             ))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?
@@ -3923,7 +3918,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
         let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });
         // clone the result out before touching — the get_mut borrow must
         // end before the mutable touch (E0499)
-        let hit: Option<Vec<AppearanceGroup>> = match cache.map.get_mut(&key) {
+        let hit: Option<Vec<Vec<ClusterFace>>> = match cache.map.get_mut(&key) {
             Some(entry) if entry.0 == fp => {
                 entry.2 += 1;
                 Some(entry.1.clone())
@@ -3935,18 +3930,18 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
             return Ok(out);
         }
     }
-    let primary = faces.iter().find(|(_, _, p, _)| *p).map(|(id, _, _, _)| *id)
+    let primary = faces.iter().find(|(_, _, p)| *p).map(|(id, _, _)| *id)
         .or_else(|| {
             // NaN confidence must not panic — Equal is as good a
             // fallback rank as any for corrupt data
             faces.iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(id, _, _, _)| *id)
+                .map(|(id, _, _)| *id)
         });
-    let ids: Vec<i64> = faces.iter().map(|(id, _, _, _)| *id).collect();
+    let ids: Vec<i64> = faces.iter().map(|(id, _, _)| *id).collect();
     let vectors = l2_vectors(&con, &ids)?;
 
     // reference = primary face's vector (fallback: highest-confidence face)
-    let ref_idx = faces.iter().position(|(id, _, _, _)| Some(*id) == primary).unwrap_or(0);
+    let ref_idx = faces.iter().position(|(id, _, _)| Some(*id) == primary).unwrap_or(0);
     // a length-valid blob can still decode to non-finite
     // components; a non-finite cosine (NaN/±inf) is "no similarity
     // evidence", exactly like the missing-embedding 0.0 — this also
@@ -3956,7 +3951,7 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
     let sims: Vec<f64> = faces
         .iter()
         .enumerate()
-        .map(|(i, &(id, _, _, _))| {
+        .map(|(i, &(id, _, _))| {
             if Some(id) == primary {
                 1.0
             } else if vectors[i].is_empty() {
@@ -3994,20 +3989,17 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
     }
     clusters.sort_by(|a, b| sims[b[0]].partial_cmp(&sims[a[0]]).unwrap_or(std::cmp::Ordering::Equal));
 
-    let out: Vec<AppearanceGroup> = vec![AppearanceGroup {
-        description: String::new(),
-        clusters: clusters
-            .into_iter()
-            .map(|c| {
-                c.into_iter()
-                    .map(|i| ClusterFace {
-                        face_id: faces[i].0,
-                        sim: sims[i],
-                    })
-                    .collect()
-            })
-            .collect(),
-    }];
+    let out: Vec<Vec<ClusterFace>> = clusters
+        .into_iter()
+        .map(|c| {
+            c.into_iter()
+                .map(|i| ClusterFace {
+                    face_id: faces[i].0,
+                    sim: sims[i],
+                })
+                .collect()
+        })
+        .collect();
     // remember the result under its input fingerprint
     if let Ok(mut guard) = cluster_lock() {
         let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });

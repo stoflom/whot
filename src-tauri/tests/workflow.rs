@@ -195,13 +195,13 @@ fn full_workflow() {
 
     // 4) #440: clustering ignores descriptions — Carol's faces 4+5 are
     // cos .85 apart (>= 0.5) so they cluster together despite face 5's
-    // 'beard|glasses' description from step 2; one group, no partition
+    // 'beard|glasses' description from step 2; one flat cluster list and
+    // no appearance partition (#444)
     let cl = db::person_face_clusters(&p, carol.id, 0.5).unwrap();
-    assert_eq!(cl.len(), 1, "similarity-only clustering: one group (#440)");
-    assert_eq!(cl[0].description, "", "no appearance partitioning (#440)");
-    let total: usize = cl.iter().map(|g| g.clusters.iter().map(|c| c.len()).sum::<usize>()).sum();
+    assert_eq!(cl.len(), 1, "similarity-only clustering: one cluster (#440)");
+    let total: usize = cl.iter().map(|c| c.len()).sum();
     assert_eq!(total, 2);
-    let all: Vec<i64> = cl.iter().flat_map(|g| g.clusters.iter().flatten().map(|c| c.face_id)).collect();
+    let all: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
     assert!(all.contains(&4) && all.contains(&5), "both Carol faces clustered: {all:?}");
 
     // 5) name validation + no-op self rename
@@ -608,14 +608,12 @@ fn clusters_ignore_descriptions_440() {
     let cl = db::person_face_clusters(&p, 1, 0.4).unwrap();
     // descriptions no longer partition: {1,2,6} all cluster — cos(1,2)=.9,
     // cos(1,6)=.8, cos(2,6)=.98, all >= 0.4 under single linkage
-    assert_eq!(cl.len(), 1, "one group regardless of descriptions: {cl:?}");
-    let g = &cl[0];
-    assert_eq!(g.description, "", "no appearance label on the merged view");
-    let ids: Vec<i64> = g.clusters.iter().flatten().map(|c| c.face_id).collect();
+    assert_eq!(cl.len(), 1, "one similarity cluster regardless of descriptions: {cl:?}");
+    let ids: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
     let mut sorted = ids.clone();
     sorted.sort();
     assert_eq!(sorted, vec![1, 2, 6], "the whole eligible face set is clustered");
-    assert_eq!(g.clusters.len(), 1, "single linkage merges {ids:?} at threshold 0.4");
+    assert_eq!(cl[0].len(), 3, "single linkage merges {ids:?} at threshold 0.4");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -773,7 +771,7 @@ fn clusters_tolerate_null_primary() {
     let cl = db::person_face_clusters(&p, 1, 0.4).unwrap();
     assert!(!cl.is_empty(), "faces still cluster without a primary");
     // highest-confidence face stands in as reference (fallback, §4.9)
-    let ids: Vec<i64> = cl.iter().flat_map(|g| g.clusters.iter().flatten()).map(|c| c.face_id).collect();
+    let ids: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
     assert!(ids.contains(&1), "face 1 (conf .90) present: {ids:?}");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
@@ -924,11 +922,11 @@ fn embeddingless_face_reports_zero_sim() {
         con.execute("DELETE FROM face_embeddings WHERE face_id = 6", []).unwrap();
     }
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    let all: Vec<&db::ClusterFace> = cl.iter().flat_map(|g| g.clusters.iter().flatten()).collect();
+    let all: Vec<&db::ClusterFace> = cl.iter().flatten().collect();
     let f6 = all.iter().find(|c| c.face_id == 6).copied().expect("face 6 must be shown");
     assert_eq!(f6.sim, 0.0, "no embedding ⇒ no similarity evidence, not 100%");
     assert!(
-        cl.iter().any(|g| g.clusters.iter().any(|c| c.len() == 1 && c[0].face_id == 6)),
+        cl.iter().any(|c| c.len() == 1 && c[0].face_id == 6),
         "face 6 stays visible in its own cluster"
     );
     let f1 = all.iter().find(|c| c.face_id == 1).copied().unwrap();
@@ -957,7 +955,7 @@ fn corrupt_embedding_blob_degrades_not_bails_320() {
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
     let all: Vec<&db::ClusterFace> = cl
         .iter()
-        .flat_map(|g| g.clusters.iter().flatten())
+        .flatten()
         .collect();
     let f6 = all
         .iter()
@@ -1007,11 +1005,11 @@ fn nan_embedding_blob_degrades_not_panics() {
     }
     // must return Ok — the order sort below must not trip on this selection
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    let all: Vec<&db::ClusterFace> = cl.iter().flat_map(|g| g.clusters.iter().flatten()).collect();
+    let all: Vec<&db::ClusterFace> = cl.iter().flatten().collect();
     let f6 = all.iter().find(|c| c.face_id == 6).copied().expect("face 6 must be shown");
     assert_eq!(f6.sim, 0.0, "NaN embedding ⇒ no similarity evidence, not 100%");
     assert!(
-        cl.iter().any(|g| g.clusters.iter().any(|c| c.len() == 1 && c[0].face_id == 6)),
+        cl.iter().any(|c| c.len() == 1 && c[0].face_id == 6),
         "face 6 stays visible in its own cluster"
     );
     let f1 = all.iter().find(|c| c.face_id == 1).copied().unwrap();
@@ -1751,13 +1749,18 @@ fn cluster_cache_hits_until_inputs_change_211() {
     db::set_link_status(&p, &[2], "confirmed").unwrap();
     let _ = db::person_face_clusters(&p, 1, 0.5).unwrap();
     assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 2, "no input changed");
+    // #444: a description edit feeds no clustering input either — the
+    // cache fingerprint excludes it (clustering is pure similarity)
+    db::set_face_description(&p, 2, "beard").unwrap();
+    let _ = db::person_face_clusters(&p, 1, 0.5).unwrap();
+    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 3, "description edit still hits");
     // a reject drops the face from the input rows — recompute
     db::set_link_status(&p, &[1], "rejected").unwrap();
     let c = db::person_face_clusters(&p, 1, 0.5).unwrap();
     assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 0, "changed inputs recompute");
     let ids: Vec<i64> = c
         .iter()
-        .flat_map(|g| g.clusters.iter().flatten())
+        .flatten()
         .map(|f| f.face_id)
         .collect();
     assert!(!ids.contains(&1), "the rejected face is gone: {ids:?}");

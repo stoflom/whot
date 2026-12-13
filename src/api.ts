@@ -132,11 +132,6 @@ export interface ClusterFace {
   face_id: number;
   sim: number;
 }
-export interface AppearanceGroup {
-  /** appearance (distinct description); "" = none */
-  description: string;
-  clusters: ClusterFace[][];
-}
 /** §4.62 — one rematch target's share, for the info toast */
 export interface RematchTarget {
   person_id: number;
@@ -258,7 +253,7 @@ export const saveImageFile = (path: string, data: Uint8Array) =>
 export const openImageFile = (path: string) =>
   invoke<void>("open_image_file", { path });
 export const personFaceClusters = (personId: number, threshold: number) =>
-  invoke<AppearanceGroup[]>("person_face_clusters", { personId, threshold });
+  invoke<ClusterFace[][]>("person_face_clusters", { personId, threshold });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSettings = (settings: Settings) => invoke("set_settings", { settings });
 /** gui-design §4 rule 52 — the environment dialog's header: the

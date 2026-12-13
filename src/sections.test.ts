@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { buildSections, personFaceList, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
-import type { AppearanceGroup, Face, ImageRow, Person, Snapshot } from "./api";
+import type { ClusterFace, Face, ImageRow, Person, Snapshot } from "./api";
 
 let nextId = 100;
 
@@ -269,12 +269,12 @@ describe("the system person's rule defaults (§4.35)", () => {
 // ---------------------------------------------------------------- §4.9
 
 describe("person view — accuracy mode (§4.9)", () => {
-  const twoAps: AppearanceGroup[] = [
-    { description: "hat", clusters: [[{ face_id: 11, sim: 0.9 }, { face_id: 12, sim: 0.5 }] ] },
-    { description: "", clusters: [[{ face_id: 13, sim: 0.84 }]] },
+  const twoClusters: ClusterFace[][] = [
+    [{ face_id: 11, sim: 0.9 }, { face_id: 12, sim: 0.5 }],
+    [{ face_id: 13, sim: 0.84 }],
   ];
 
-  it("clusters become sections: appearance prefix over 1, min-sim subtitle, 'closest to primary' first", () => {
+  it("similarity clusters become sections: 'closest to primary' first, min-sim subtitle", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
@@ -287,14 +287,15 @@ describe("person view — accuracy mode (§4.9)", () => {
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
-      clusters: twoAps,
+      clusters: twoClusters,
     });
     expect(out.map((x) => [x.key, x.title])).toEqual([
-      ["cl-0-0", "hat — Group 1 — closest to primary"],
-      ["cl-1-0", "Group 2"],
+      ["cl-0", "Group 1 — closest to primary"],
+      ["cl-1", "Group 2"],
     ]);
     expect(out[0].subtitle).toBe("≥ 50% similar to primary");
-    expect(out[0].description).toBe("hat");
+    // no appearance label: descriptions do not drive Accuracy mode (#444)
+    expect(out[0].description).toBeUndefined();
     expect(out[1].description).toBeUndefined();
   });
 
@@ -306,11 +307,9 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 13, person: 1, status: "confirmed" }),
       ],
     );
-    const single: AppearanceGroup[] = [
-      { description: "", clusters: [
-        [{ face_id: 11, sim: 0.9 }],                       // not in the snapshot → drops
-        [{ face_id: 12, sim: 0.7 }, { face_id: 13, sim: 0.8 }],
-      ] },
+    const single: ClusterFace[][] = [
+      [{ face_id: 11, sim: 0.9 }],                       // not in the snapshot → drops
+      [{ face_id: 12, sim: 0.7 }, { face_id: 13, sim: 0.8 }],
     ];
     const out = build({
       mode: "person",
@@ -333,9 +332,7 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 14, person: 1, status: "rejected" }),
       ],
     );
-    const clusters: AppearanceGroup[] = [
-      { description: "", clusters: [[{ face_id: 11, sim: 0.9 }]] },
-    ];
+    const clusters: ClusterFace[][] = [[{ face_id: 11, sim: 0.9 }]];
     // (§4.9): every build appends the Rejected section last; the
     // tree's filter prunes the tree, nothing here
     const out = build({
@@ -344,7 +341,7 @@ describe("person view — accuracy mode (§4.9)", () => {
       selectedPerson: personsByIdFixture.get(1)!,
       clusters,
     });
-    expect(out.map((x) => x.key)).toEqual(["cl-0-0", "rejected"]);
+    expect(out.map((x) => x.key)).toEqual(["cl-0", "rejected"]);
     expect(out[1].faceIds).toEqual([14]);
   });
 
