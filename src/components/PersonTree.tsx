@@ -33,7 +33,7 @@ import { isUnknownName } from "../rematch";
 // (/): the tree structure and its queries are pure
 // (treeIndex.ts, co-tested) — the pane receives the App-built tree and
 // indexes it once per (tree, persons, filter) change
-import { indexTree, type TreeNode } from "../treeIndex";
+import { collapsedHidingPerson, indexTree, type TreeNode } from "../treeIndex";
 // the ONE APG roving-tabindex handler (treeKeys.ts) — the
 // model-driven variant walks the flattened visible list, not the DOM
 import { rovingTreeModelKey } from "../treeKeys";
@@ -468,6 +468,79 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       el.focus();
       pendingFocusRef.current = null;
     }
+  });
+  // #448 — reveal-on-anchor. The anchor is the model state the centre grid
+  // and the right pane follow; when it CHANGES from outside this pane (a
+  // card click, Review ‹ › stepping, a review advance) the anchored person's
+  // row must become visible. A collapsed branch is visible in principle, so
+  // the branches hiding the row are expanded FIRST, then the row is
+  // windowed and scrolled into view. DOM focus is NOT taken — the grid keeps
+  // its keyboard state and the roving tabindex stays where the user left it
+  // (the keyboard path above is the only one that focuses). The first paint
+  // does not reveal: the tree boots at its saved scroll place.
+  const lastAnchorRef = useRef<number | null>(selectedId);
+  const [revealId, setRevealId] = useState<number | null>(null);
+  useEffect(() => {
+    if (lastAnchorRef.current === selectedId) return;
+    lastAnchorRef.current = selectedId;
+    setRevealId(selectedId);
+  }, [selectedId]);
+  // open every collapsed branch hiding the anchor — App owns the set
+  // (rule 50), so the pane only asks; the rows re-derive on the change and
+  // the layout effect below scrolls once they land
+  useEffect(() => {
+    if (revealId == null) return;
+    const hiding = collapsedHidingPerson(tree, revealId, collapsed, f);
+    if (hiding.length === 0) return;
+    onSetCollapsed((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const p of hiding) {
+        if (next.delete(p)) changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [revealId, tree, collapsed, f, onSetCollapsed]);
+  // the reveal target's row — the FIRST visible placement of the anchor in
+  // the row order (a multi-group person renders under every path)
+  const revealKey = useMemo(() => {
+    if (revealId == null) return null;
+    const row = rows.find((r) => r.kind === "person" && r.person?.id === revealId);
+    return row?.key ?? null;
+  }, [rows, revealId]);
+  // window-then-scroll, NO focus — the same idiom as the focus effect above
+  // (no dep array, by design: it re-runs once the window lands). The
+  // setState terminates the chain: the target is cleared as soon as it is
+  // scrolled (or found gone), so a settled anchor never re-enters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- no dep array by design (the window-then-scroll idiom)
+  useLayoutEffect(() => {
+    const key = revealKey;
+    if (key == null) return;
+    const list = rowsRef.current;
+    const idx = list.findIndex((r) => r.key === key);
+    if (idx < 0) {
+      setRevealId(null); // filtered away — an informed no-op (#448)
+      return;
+    }
+    const start = Math.min(win.start, list.length);
+    const end = Math.max(start, Math.min(win.end, list.length));
+    if (idx < start || idx >= end) {
+      // viewport-covered target — window-then-scroll never leaves the
+      // target row unmounted (#448)
+      applyWindow(
+        treeWindowForTarget(
+          idx,
+          list.length,
+          scrollRef.current?.clientHeight ?? 600,
+          list,
+          prefixRef.current
+        )
+      );
+      return;
+    }
+    const el = winRef.current?.querySelector<HTMLElement>(`[data-tree-key="${key}"]`);
+    if (el) el.scrollIntoView({ block: "nearest" });
+    setRevealId(null);
   });
   // the window slides with the scroll place — onScroll + the shared
   // poll (ONE clock for every windowed surface — fast cadence during

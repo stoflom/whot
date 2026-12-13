@@ -91,6 +91,43 @@ export function sectionsForImage(
   });
 }
 
+/** #447 — the PENDING faces grouped by their person. Review's sections
+    exist only for the persons in this map (§4.30), so it is the one
+    predicate both the grid and the Review step list read — the two can
+    never drift. */
+export function pendingByPerson(faces: Face[]): Map<number | null, Face[]> {
+  const byPerson = new Map<number | null, Face[]>();
+  for (const f of faces.filter((x) => x.link_status === "provisional")) {
+    const arr = byPerson.get(f.person_id) ?? [];
+    arr.push(f);
+    byPerson.set(f.person_id, arr);
+  }
+  return byPerson;
+}
+
+/** #447 — the Review ‹ › step list: the tree's visible order PRUNED to the
+    persons that hold pending faces. Pure — App owns the two inputs (the tree
+    walk and the snapshot), this owns the pruning, so the counter and the grid
+    can never disagree about what a step can reach. A collapsed branch stays in
+    the list (it is visible in principle, #448) — the tree unrolls it on
+    reveal. */
+export function reviewStepOrder(treeOrder: readonly number[], faces: Face[]): number[] {
+  const pending = pendingPersonIds(faces);
+  return treeOrder.filter((id) => pending.has(id));
+}
+
+/** #447 — the person ids holding at least one pending face. The Review
+    ‹ › step list is the tree's visible order pruned to this set, so the
+    counter describes what a step can actually reach and every step lands
+    on a real face set. */
+export function pendingPersonIds(faces: Face[]): Set<number> {
+  const out = new Set<number>();
+  for (const id of pendingByPerson(faces).keys()) {
+    if (id != null) out.add(id);
+  }
+  return out;
+}
+
 /** the centre pane's sections for the CURRENT view — one call per
     render-time memo in App; every branch is deterministic over the
     snapshot and the screen state. */
@@ -204,12 +241,7 @@ export function buildSections(inp: SectionInputs): Section[] {
   // pending set (§4.30): Review has no status variant;
   // re-looking at accepted/rejected persons is the tree filter + the
   // Person view — grouped by importer person, UnknownN first
-  const byPerson = new Map<number | null, Face[]>();
-  for (const f of snap.faces.filter((x) => x.link_status === "provisional")) {
-    const arr = byPerson.get(f.person_id) ?? [];
-    arr.push(f);
-    byPerson.set(f.person_id, arr);
-  }
+  const byPerson = pendingByPerson(snap.faces);
   const order = [...snap.persons].sort((a, b) => {
     const au = a.name.startsWith("Unknown");
     const bu = b.name.startsWith("Unknown");

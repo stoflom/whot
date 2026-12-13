@@ -117,6 +117,7 @@ import { isRematchEligible, rematchableFaceIds, rematchMessage } from "./rematch
 // identities (see the rules there)
 import {
   buildSections,
+  reviewStepOrder,
   sectionsForImage as sectionsForImageOf,
   sectionsPersonKey,
 } from "./sections";
@@ -626,11 +627,30 @@ export default function App() {
     () => orderedVisiblePersonIdsFromTree(tree, treePersons, deferredStepFilter),
     [tree, treePersons, deferredStepFilter]
   );
+  // #447 — the Review step list: the tree's visible order PRUNED to the
+  // persons that hold pending faces. Review sections exist only for those
+  // (§4.30, and `pendingPersonIds` is the ONE predicate buildSections'
+  // review branch reads), so the counter describes what ‹ › can actually
+  // reach and every step lands on a real face set. A collapsed branch stays
+  // in the list — it is visible in principle — and the tree unrolls it when
+  // a step lands inside (#448).
+  // keyed on the FACES array, not the snapshot object (the (N1) rule): a
+  // person-only delta must not re-prune the step list
+  const reviewFaces = snap?.faces;
+  const reviewStepIds = useMemo(
+    () => (reviewFaces == null ? stepIds : reviewStepOrder(stepIds, reviewFaces)),
+    [reviewFaces, stepIds]
+  );
+  // the list ‹ › / ← → walks in the CURRENT mode: Review walks the pending
+  // holders in tree order (#447); every other mode walks the tree order
+  // (the person view's arrows step clusters, Rolls steps images — the list
+  // is only the tree's range there)
+  const stepList = mode === "review" ? reviewStepIds : stepIds;
   // the step index of the anchor — one O(n) scan per
-  // [stepIds, personId] change, not per render
+  // [stepList, personId] change, not per render
   const stepIdx = useMemo(
-    () => (personId != null ? stepIds.indexOf(personId) : -1),
-    [stepIds, personId]
+    () => (personId != null ? stepList.indexOf(personId) : -1),
+    [stepList, personId]
   );
 
   // one person-data signature per snapshot — the cluster and
@@ -2713,9 +2733,9 @@ export default function App() {
   const lastStepPosRef = useRef(-1);
   useEffect(() => {
     if (personId == null) return;
-    const i = stepIds.indexOf(personId);
+    const i = stepList.indexOf(personId);
     if (i !== -1) lastStepPosRef.current = i;
-  }, [personId, stepIds]);
+  }, [personId, stepList]);
   const stepPerson = useCallback(
     (dir: 1 | -1) => {
       // cursor-as-target (§4.25): with no selected person the
@@ -2730,18 +2750,18 @@ export default function App() {
         const v = el
           ?.closest("[data-person-id]")
           ?.getAttribute("data-person-id");
-        cursorIdx = v == null ? -1 : stepIds.indexOf(parseInt(v, 10));
+        cursorIdx = v == null ? -1 : stepList.indexOf(parseInt(v, 10));
       }
       // (§4.25): the base chain — anchored position, cursor, last
       // anchored position (clamped), else the start/end fallback below
-      const base = stepBase(stepIdx, cursorIdx, lastStepPosRef.current, stepIds.length);
+      const base = stepBase(stepIdx, cursorIdx, lastStepPosRef.current, stepList.length);
       const next =
         base === -1
           ? dir === 1
             ? 0
-            : Math.max(stepIds.length - 1, 0)
-          : Math.min(Math.max(base + dir, 0), stepIds.length - 1);
-      const id = stepIds[next];
+            : Math.max(stepList.length - 1, 0)
+          : Math.min(Math.max(base + dir, 0), stepList.length - 1);
+      const id = stepList[next];
       if (id == null) return;
       // attention shifted to the new person: the full image ends
       // whether they appear in it or not (§4.15, same rule as a tree-row
@@ -2754,10 +2774,17 @@ export default function App() {
         // INSIDE Review; the mode switch runs only from another mode
         // (the Rolls/Person tab clicks are the only Review exit)
         if (mode !== "review") setMode("person");
+        // #447 — the centre grid follows the step: the re-anchor reveal
+        // (grow-then-scroll + hold, the same idiom as the tree select)
+        // keeps the toolbar index and the visible place in agreement. A
+        // stepped person with no pending section has no `rev-<pid>` section
+        // and the reveal is an informed no-op, never a blank pane. The face
+        // SELECTION is untouched — a step is a pure place change.
+        if (mode === "review") setReanchor({ pid: id });
         setImageId(null);
       });
     },
-    [stepIdx, stepIds, splitImageId, confirmContext, mode]
+    [stepIdx, stepList, splitImageId, confirmContext, mode]
   );
   // #431 — the person view's cluster stepper. ‹ › / ← → walk the
   // anchored person's sections (clusters): the counter is the cluster
@@ -3150,7 +3177,7 @@ export default function App() {
               mode={mode}
               branchImageCount={branchThumbs.images.length}
               imgStepIdx={imgStepIdx}
-              stepIds={stepIds}
+              stepIds={stepList}
               stepIdx={stepIdx}
               clusterGroup={clusterGroup}
               stepImage={stepImage}

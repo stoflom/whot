@@ -192,3 +192,43 @@ export function orderedVisiblePersonIdsFromTree(
   return out;
 }
 
+/** #448 — the collapsed branch paths that HIDE a person from the tree's
+ * visible rows. `flattenVisibleRows` returns at a collapsed branch (its
+ * persons and sub-branches are never emitted), so a person filed under one
+ * — or under a descendant of one — has no row at all and the selection
+ * highlight is invisible. A collapsed branch is **visible in principle**,
+ * so the reveal EXPANDS these paths instead of skipping the person:
+ * `orderedVisiblePersonIdsFromTree` never consults the collapsed set, so
+ * the step list already counts those persons.
+ *
+ * Collapse only applies with an empty filter (the flatten's own rule,
+ * `collapsed.has(path) && f === ""`), so a non-empty filter hides nobody
+ * by collapse and this returns []. The root carries no path and is never
+ * collapsed. A multi-group person contributes the chain of EVERY placement,
+ * so all the branches listing them open — deterministic, and the reveal
+ * still scrolls the first visible placement. */
+export function collapsedHidingPerson(
+  tree: TreeNode,
+  personId: number,
+  collapsed: Set<string>,
+  filter: string,
+): string[] {
+  if (filter.trim() !== "") return [];
+  const out: string[] = [];
+  const walk = (node: TreeNode, path: string, chain: string[]) => {
+    // the root (path '') holds no persons and is never collapsed — the
+    // chain stays as it was; every real branch appends its own path
+    const here = path === "" ? chain : [...chain, path];
+    if (node.personIds.includes(personId)) {
+      for (const p of here) {
+        if (collapsed.has(p)) out.push(p);
+      }
+    }
+    for (const c of node.children) {
+      walk(c, path === "" ? c.name : `${path}/${c.name}`, here);
+    }
+  };
+  walk(tree, "", []);
+  return out;
+}
+
