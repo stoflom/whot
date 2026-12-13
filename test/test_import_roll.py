@@ -279,6 +279,17 @@ class AppearanceCorpusTest(unittest.TestCase):
         got = ir.associate([det(vec(0.1, 1.0, 0.0, 0.0))], corpus, [], 0.4)[0][1]
         self.assertEqual((got.person_id, got.description), (1, ""))
 
+    def test_corpus_uses_the_canonical_description_key_442(self):
+        """The corpus groups by `description_key`, the writer-maintained
+        canonical `COALESCE(description,'')` key. A legacy row whose
+        description and key diverge must follow the key (#442)."""
+        con = self._con()
+        con.execute("UPDATE faces SET description = 'beard', description_key = ''"
+                    " WHERE id = 1")
+        stubs = ir.load_known_corpus(con)
+        self.assertEqual(len(stubs), 1, "both faces share the canonical empty key")
+        self.assertEqual({s.description for s in stubs}, {""})
+
     def test_discarded_faces_never_teach_397(self):
         """§4.58 — a discarded (Deleted) face is garbage: its vector
         must not enter the matching corpus, even though it is confirmed.
