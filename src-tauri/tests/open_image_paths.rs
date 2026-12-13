@@ -127,3 +127,21 @@ fn resolve_unknown_image_is_an_error() {
     let paths = fixture("unknown", "/tmp/whot-resolve-unknown/a.jpg", &[]);
     assert!(db::resolve_open_image_target(&paths, 42).is_err());
 }
+
+// #439: a relative primary_path (DB written from a relative FACES_DB
+// cwd, e.g. the sample/ demo DB) is resolved against the project root
+// when served — the Rolls hierarchy and the viewer need absolute
+// paths. Absolute paths pass through unchanged (the tests above).
+#[test]
+fn relative_paths_resolve_against_the_root_439() {
+    let paths = fixture("rel439", "sample/aino/1.jpg", &["sample/aino/2.jpg"]);
+    let out = db::image_open_paths(&paths, 1).unwrap();
+    assert_eq!(
+        out,
+        vec![
+            paths.root.join("sample/aino/1.jpg").to_string_lossy().into_owned(),
+            paths.root.join("sample/aino/2.jpg").to_string_lossy().into_owned(),
+        ],
+        "relative primary + alias resolved against the project root"
+    );
+}

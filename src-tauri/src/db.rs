@@ -92,6 +92,20 @@ pub fn repo_paths(root: PathBuf) -> Paths {
     Paths { root, db, config, mode: "repo", env_source }
 }
 
+/// Resolve a stored image path against the project root. A DB written
+/// from a relative `FACES_DB` cwd stores `primary_path` relative to the
+/// repo root (`sample/aino/1.jpg`); the Rolls hierarchy and the file
+/// manager assume absolute paths. Absolute paths pass through
+/// unchanged — the no-op for the common case (#439).
+fn resolve_image_path(root: &std::path::Path, p: &str) -> String {
+    let path = std::path::Path::new(p);
+    if path.is_absolute() {
+        p.to_string()
+    } else {
+        root.join(path).to_string_lossy().into_owned()
+    }
+}
+
 /// Installed mode paths: `config_dir`/`data_home` are the
 /// caller-resolved per-user dirs (`user_config_dir` / `app_data_home`).
 /// On first use the user config is created by copying `default`
@@ -887,7 +901,7 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
         .collect::<std::result::Result<_, _>>()?
     };
 
-    let images: Vec<ImageRow> = {
+    let mut images: Vec<ImageRow> = {
         let mut st = con.prepare(
             "SELECT id, primary_path, width, height, orientation, rotation, type, state,
                     first_import_id, last_import_id FROM images ORDER BY id",
@@ -908,6 +922,10 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
         })?
         .collect::<std::result::Result<_, _>>()?
     };
+
+    for img in &mut images {
+        img.primary_path = resolve_image_path(&paths.root, &img.primary_path);
+    }
 
     let imports: Vec<ImportRow> = {
         let mut st = con.prepare("SELECT id, path, started_at FROM imports ORDER BY id DESC")?;
@@ -1039,7 +1057,7 @@ fn face_rows(con: &Connection, ids: &[i64]) -> Result<Vec<Face>> {
         .collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-fn image_rows(con: &Connection, ids: &[i64]) -> Result<Vec<ImageRow>> {
+fn image_rows(con: &Connection, ids: &[i64], root: &std::path::Path) -> Result<Vec<ImageRow>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -1048,7 +1066,7 @@ fn image_rows(con: &Connection, ids: &[i64]) -> Result<Vec<ImageRow>> {
         "SELECT id, primary_path, width, height, orientation, rotation, type, state,
                 first_import_id, last_import_id FROM images WHERE id IN ({list}) ORDER BY id"
     ))?;
-    Ok(st
+    let mut rows = st
         .query_map([], |r| {
             Ok(ImageRow {
                 id: r.get(0)?, primary_path: r.get(1)?, width: r.get(2)?, height: r.get(3)?,
@@ -1056,7 +1074,11 @@ fn image_rows(con: &Connection, ids: &[i64]) -> Result<Vec<ImageRow>> {
                 first_import_id: r.get(8)?, last_import_id: r.get(9)?,
             })
         })?
-        .collect::<std::result::Result<Vec<_>, _>>()?)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    for row in &mut rows {
+        row.primary_path = resolve_image_path(root, &row.primary_path);
+    }
+    Ok(rows)
 }
 
 /// build the `Delta` for a mutation that just committed: read the
@@ -1114,7 +1136,7 @@ pub fn delta_after(
     let images = if image_ids.is_empty() {
         None
     } else {
-        Some(image_rows(con, image_ids)?)
+        Some(image_rows(con, image_ids, &paths.root)?)
     };
     Ok(Delta {
         version: v2,
@@ -1287,12 +1309,13 @@ pub fn image_open_paths(paths: &Paths, image_id: i64) -> Result<Vec<String>> {
         .prepare("SELECT path FROM image_paths WHERE image_id = ? ORDER BY path")?;
     let mut out: Vec<String> = Vec::new();
     if let Some(p) = primary {
-        out.push(p);
+        out.push(resolve_image_path(&paths.root, &p));
     }
     for row in st
         .query_map(params![image_id], |r| r.get::<_, String>(0))?
         .flatten()
     {
+        let row = resolve_image_path(&paths.root, &row);
         if !out.contains(&row) {
             out.push(row);
         }
@@ -1343,7 +1366,8 @@ pub fn image_file_dir(paths: &Paths, image_id: i64) -> Result<Option<String>> {
         )
         .optional()?;
     Ok(p.and_then(|s| {
-        std::path::Path::new(&s)
+        let abs = resolve_image_path(&paths.root, &s);
+        std::path::Path::new(&abs)
             .parent()
             .map(|d| d.to_string_lossy().into_owned())
     }))

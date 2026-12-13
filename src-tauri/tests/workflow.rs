@@ -2668,3 +2668,19 @@ fn rematch_skips_ineligible_and_unusable_faces() {
     assert!(db::rematch_faces(&p, &[]).is_err(), "empty scope is a caller error");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
+
+// #439: snapshot resolves a relative primary_path against the project
+// root, so the Rolls hierarchy gets absolute paths even when the DB was
+// written from a relative FACES_DB cwd (the sample/ demo DB).
+#[test]
+fn snapshot_resolves_relative_primary_path_439() {
+    let p = fixture_paths("rel439-snapshot");
+    let s = db::snapshot(&p).unwrap();
+    let img = s.images.iter().find(|i| i.id == 1).unwrap();
+    assert_eq!(
+        img.primary_path,
+        p.root.join("a.jpg").to_string_lossy().into_owned(),
+        "relative primary_path resolved against the project root"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}

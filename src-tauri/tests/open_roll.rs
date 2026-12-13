@@ -51,3 +51,17 @@ fn image_file_dir_none_for_an_unknown_image() {
     let got = db::image_file_dir(&paths, 8).unwrap();
     assert_eq!(got, None, "unknown id — the command rejects, no opener call");
 }
+
+// #439: a relative primary_path is resolved against the project root
+// before the parent is taken, so the file manager opens the real
+// directory rather than a relative one.
+#[test]
+fn relative_primary_path_resolves_for_the_file_dir_439() {
+    let paths = fixture("rel439", 3, "sample/aino/1.jpg");
+    let got = db::image_file_dir(&paths, 3).unwrap();
+    assert_eq!(
+        got,
+        Some(paths.root.join("sample/aino").to_string_lossy().into_owned()),
+        "relative primary resolved against the root before taking the parent"
+    );
+}
