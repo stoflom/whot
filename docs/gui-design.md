@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.13**
+**Version: 28.14**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -379,9 +379,20 @@ global filter). The
   (sections)** in the **person view** (#431): each step reveals the
   next/previous cluster and marks it current, clamped at the ends (no
   automatic person switch, no blank pane), `n/m` cluster indicator in
-  the toolbar. In **Review** the same controls keep stepping the
-  **persons** in the tree's current (filtered) display order, selecting
-  each (#95). Not in the **browsing** Rolls view: no toolbar is rendered
+  the toolbar. In **Review** the same controls step **persons** (#95):
+  the list is the tree's current (filtered) display order **pruned to the
+  persons that hold pending faces** (#447) — Review sections exist only
+  for those (§4.30), so the counter describes what a step can actually
+  reach and every step lands on a real face set. A **collapsed branch stays
+  in the list** (it is visible in principle) and the tree **unrolls** it
+  when a step lands inside (#448). Each step **reveals the stepped
+  person's section in the centre grid** — grow-then-scroll through the
+  grid's own windowing and hold it top-aligned, the same idiom as the tree
+  re-anchor (§4.40) and #431 — so the toolbar index and the visible place
+  never disagree; a stepped person whose pending faces are all decided has
+  no section, and the step is an informed no-op, never a blank pane. The
+  face **selection is untouched** by a step (a pure place change), and the
+  left tree follows the anchor (#448). Not in the **browsing** Rolls view: no toolbar is rendered
   there and the shortcuts are inert — stepping can only land in the
   person view, so ‹/← have no target in Rolls; with a full image open in
   Rolls, ‹ › and ←/→ step the film roll's images instead (rule 46).
@@ -1765,12 +1776,23 @@ global filter). The
       knows the full visible order, so even a windowed AT experience
       knows the collection's size and the row's place in it), and the
       spacer/window wrappers are `role=none` so the treeitems sit
-      directly under the tree. **No
-      reveal-on-select** — an external select (‹ › stepping, review
-      advance) highlights the row when mounted but does NOT auto-scroll
-      the tree (the grid is the surface that re-anchors), and `stepPerson` stays model-driven (it
-      already walks `orderedVisiblePersonIdsFromTree`, not the DOM);
-      in-tree keyboard focus still scrolls into view. **Rule 31 holds**
+      directly under the tree. **Reveal-on-anchor** (#448) — when the
+      anchor (`selectedId`) **changes** from outside the tree (a card
+      click, Review ‹ › stepping, a review advance), the anchored person's
+      row becomes visible: the collapsed branches hiding it are
+      **expanded first** (a collapsed branch is visible in principle —
+      `orderedVisiblePersonIdsFromTree` never consults the collapsed set,
+      so the step list already counts those persons), then the row is
+      windowed and scrolled into view with `block: "nearest"` and **DOM
+      focus is NOT taken** (the grid keeps its keyboard state; the roving
+      tabindex stays where the user left it). The first paint does not
+      reveal — the tree boots at its saved scroll place. A selection
+      extension that does not move the anchor never scrolls, and an anchor
+      with no visible row (filtered away) is an informed no-op. A
+      multi-group person reveals at its **first** visible placement.
+      `stepPerson` stays model-driven (it walks
+      `orderedVisiblePersonIdsFromTree`, not the DOM); in-tree keyboard
+      focus still scrolls into view. **Rule 31 holds**
       — only window rows mount, spacers are estimates, measured heights
       correct the mapping, nothing a row holds is invented or guessed.
     - **Every windowed surface owns its window** — the focus film roll
