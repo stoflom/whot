@@ -53,9 +53,16 @@ describe("rematch eligibility (§4.62)", () => {
     expect(isRematchEligible(face(1, 7, { state: "discarded" }), person(7))).toBe(false);
   });
 
-  it("rejects named and soft-deleted owners, and missing owners", () => {
-    expect(isRematchEligible(face(1, 7), person(7, { name: "Alice" }))).toBe(false);
+  it("#446: accepts a provisional face of an active NAMED person too", () => {
+    // the reference corpus may have grown since the roll was imported, so a
+    // face already sitting on a named person is re-judgeable
+    expect(isRematchEligible(face(1, 7), person(7, { name: "Alice" }))).toBe(true);
+    expect(isRematchEligible(face(1, 7), person(7, { name: "Chris+baby" }))).toBe(true);
+  });
+
+  it("rejects soft-deleted owners and missing owners", () => {
     expect(isRematchEligible(face(1, 7), person(7, { state: "deleted" }))).toBe(false);
+    expect(isRematchEligible(face(1, 7, { state: "discarded" }), person(7, { name: "Alice" }))).toBe(false);
     expect(isRematchEligible(face(1, 7), undefined)).toBe(false);
     expect(isRematchEligible(face(1, null), undefined)).toBe(false);
   });
@@ -65,12 +72,16 @@ describe("rematch eligibility (§4.62)", () => {
       [1, face(1, 7)],
       [2, face(2, 7, { link_status: "confirmed" })],
       [3, face(3, 8)],
+      [4, face(4, 9, { state: "discarded" })],
     ]);
     const persons = new Map<number, Person>([
       [7, person(7)],
       [8, person(8, { name: "Alice" })],
+      [9, person(9, { state: "deleted" })],
     ]);
-    expect(rematchableFaceIds([1, 2, 3, 99], faces, persons)).toEqual([1]);
+    // #446: the named owner (8) is eligible, the confirmed face (2), the
+    // discarded face (4) and the deleted owner (9) are not
+    expect(rematchableFaceIds([1, 2, 3, 4, 99], faces, persons)).toEqual([1, 3]);
   });
 });
 

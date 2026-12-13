@@ -3141,7 +3141,8 @@ export default function App() {
             onDropFaces={onFacesDropped}
             onRenameSelection={renamePersons}
             onSelectPending={selectPendingFaces}
-            // §4.62 — rematch the selected UnknownN persons' pending faces
+            // §4.62/#446 — rematch the selected persons' pending faces
+            // (UnknownN or named)
             onRematchPersons={doRematchPersons}
           />
         </aside>

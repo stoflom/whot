@@ -422,12 +422,14 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
       >
         ⧉ Merge similar
       </button>
-      {/* §4.62: rematch this UnknownN person's pending faces onto the
-          known persons — icon-only per §4.61, disabled when none are
-          eligible. The backend filters faces without a usable embedding.
-          Appended after Merge similar: the pane's action stack keeps its
-          adjacency contracts — Update person directly above Remove person
-          (§4.38, C33) and Merge similar directly after Remove (§4.28, C65). */}
+      {/* §4.62/#446: rematch this person's pending faces onto the known
+          persons — icon-only per §4.61, disabled when none are eligible.
+          Any active person qualifies (UnknownN or named): the reference
+          corpus may have grown since the roll was imported. The backend
+          filters faces without a usable embedding. Appended after Merge
+          similar: the pane's action stack keeps its adjacency contracts —
+          Update person directly above Remove person (§4.38, C33) and Merge
+          similar directly after Remove (§4.28, C65). */}
       <button
         type="button"
         className="rematch dp-rematch"
@@ -436,9 +438,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         title={
           rematchIds.length > 0
             ? `Rematch this person's ${rematchIds.length} pending face(s) onto the known persons — unmatched faces stay put`
-            : /^unknown/i.test(person.name)
-              ? "No pending faces to rematch (a usable face embedding is required)"
-              : "Rematch applies to the pending faces of UnknownN clusters"
+            : "No pending faces to rematch (a usable face embedding is required)"
         }
         onClick={() => onRematchFaces?.(rematchIds)}
       >

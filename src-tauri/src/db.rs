@@ -2700,20 +2700,29 @@ pub struct RematchResult {
     pub by_person: Vec<RematchTarget>,
 }
 
-/// gui-design §4.62 — rematch eligible provisional `UnknownN` faces
-/// onto the confirmed corpus of named persons. The unit is the face:
-/// each face is scored independently, so one `UnknownN` cluster may
-/// split across several known persons.
+/// gui-design §4.62 — rematch eligible provisional faces onto the
+/// confirmed corpus of named persons. The unit is the face: each face is
+/// scored independently, so one `UnknownN` cluster may split across
+/// several known persons.
 ///
-/// Eligible faces are provisional, not discarded, owned by an active
-/// `UnknownN` person and (for a move) carry a usable embedding.
-/// Ineligible faces in a mixed scope are skipped — a missing or corrupt
-/// vector is still "considered" but scores nothing. Moved faces keep
-/// `link_status='provisional'` (a proposal, not a verdict) and their
-/// description, taking the §4.7 gap-proof `seq` in that description
-/// group on the target; unmatched faces stay put and an emptied
-/// `UnknownN` is swept (§4.27). Never compares `Unknown` against
-/// `Unknown`, never creates a person and never clusters.
+/// Eligible faces (#446) are provisional, not discarded and owned by an
+/// **active** person — `UnknownN` **or named** — and (for a move) carry a
+/// usable embedding. The corpus may have grown since the roll was
+/// imported, so a face already sitting on a named person is exactly the
+/// case worth re-judging. Ineligible faces in a mixed scope are skipped
+/// — a missing or corrupt vector is still "considered" but scores
+/// nothing. A face whose best match is the person AND appearance group it
+/// already has is a **no-op** (#446, the §4.47 rule): it is considered,
+/// never counted as matched, and its `seq`/description are untouched — no
+/// churn on a face that is already where it belongs. A match on a
+/// *different* group of the same person is a real move (the face takes
+/// that group's description). Moved faces keep `link_status='provisional'`
+/// (a proposal, not a verdict), taking the §4.7 gap-proof `seq` in that
+/// description group on the target; unmatched faces stay put. The sweep
+/// (§4.27) only ever reclaims `UnknownN`/`RejectedN` shells, so a named
+/// person emptied of its provisional faces is never swept — it keeps its
+/// confirmed faces and re-derives its seat. Never compares `Unknown`
+/// against `Unknown`, never creates a person and never clusters.
 pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     if face_ids.is_empty() {
         bail!("no faces selected");
@@ -2728,24 +2737,25 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     let threshold = settings.cluster_threshold;
     let tx = con.transaction()?;
 
-    // Eligible sources: provisional, not discarded, owner an active
-    // `UnknownN`. LIKE is ASCII-case-insensitive, matching the reserved
-    // prefix rule. Missing ids are simply not eligible — a stale scope
-    // is skipped like any other ineligible face, never an error.
-    let sources: Vec<(i64, i64)> = {
+    // Eligible sources (#446): provisional, not discarded, owner an
+    // ACTIVE person — `UnknownN` or named. The owner's canonical
+    // `description_key` rides along so the scorer can recognise a
+    // no-op (best match = the face's own person AND group). Missing ids
+    // are simply not eligible — a stale scope is skipped like any other
+    // ineligible face, never an error.
+    let sources: Vec<(i64, i64, String)> = {
         let list = ids_list(&ids);
         let mut st = tx.prepare(&format!(
-            "SELECT f.id, f.person_id
+            "SELECT f.id, f.person_id, COALESCE(f.description_key, '')
                FROM faces f JOIN persons p ON p.id = f.person_id
               WHERE f.id IN ({list})
                 AND f.link_status = 'provisional'
                 AND f.state != 'discarded'
                 AND p.state != 'deleted'
-                AND p.name LIKE 'Unknown%'
               ORDER BY f.id"
         ))?;
         st.query_map([], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?
     };
@@ -2802,7 +2812,7 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // there; the difference is immaterial because the tie means the
     // similarity evidence is identical, #442.) A non-finite cosine is no
     // match evidence, like every other similarity path.
-    let source_fids: Vec<i64> = sources.iter().map(|(fid, _)| *fid).collect();
+    let source_fids: Vec<i64> = sources.iter().map(|(fid, _, _)| *fid).collect();
     let source_vectors =
         if source_fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &source_fids)? };
     let mut by_target: BTreeMap<(i64, String), Vec<i64>> = BTreeMap::new();
@@ -2810,7 +2820,7 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     let mut target_counts: HashMap<i64, i64> = HashMap::new();
     let mut old_owners: HashSet<i64> = HashSet::new();
     let mut matched = 0i64;
-    for ((fid, owner), vector) in sources.iter().zip(source_vectors) {
+    for ((fid, owner, cur_key), vector) in sources.iter().zip(source_vectors) {
         if vector.is_empty() {
             continue; // considered, not matched — no usable embedding
         }
@@ -2830,6 +2840,16 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
         }
         let Some((pid, name, wdesc)) = best else { continue };
         if best_sim < threshold {
+            continue;
+        }
+        // #446 — the §4.47 no-op: the face already sits on the winning
+        // person AND the winning appearance group, so it is already where
+        // it belongs. Considered, never counted as matched, and its
+        // `seq`/description are untouched (the UPDATE would otherwise
+        // re-number it off MAX(seq) — churn on a face nothing moves).
+        // A match on a DIFFERENT group of the same person IS a real move:
+        // the face takes that group's description.
+        if pid == *owner && wdesc == cur_key.as_str() {
             continue;
         }
         by_target.entry((pid, wdesc.to_string())).or_default().push(*fid);

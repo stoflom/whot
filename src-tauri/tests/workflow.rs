@@ -2683,6 +2683,100 @@ fn rematch_skips_ineligible_and_unusable_faces() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+// #446: EVERY provisional face is re-matchable, not only the UnknownN ones —
+// the reference corpus may have grown since the roll was imported, so a face
+// already sitting on a named person is exactly the case worth re-judging.
+
+#[test]
+fn rematch_covers_a_provisional_face_on_a_named_person() {
+    let p = fixture_paths("rematch-named");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        // the confirmed corpus: Alice ~ [1,0,0,0], Bob ~ [0,1,0,0]
+        add_named_person(&con, 10, "Alice", "Accepted");
+        add_face(&con, 100, 3, 10, 100, 1, None, "confirmed", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+        add_named_person(&con, 11, "Bob", "Accepted");
+        add_face(&con, 101, 3, 11, 140, 1, None, "confirmed", "detected",
+                 [0.0, 1.0, 0.0, 0.0]);
+        // Carol holds a PROVISIONAL face that scores against Bob — #446: a
+        // named owner is eligible, the corpus may have grown since import
+        add_named_person(&con, 12, "Carol", "New");
+        add_face(&con, 102, 3, 12, 102, 1, None, "provisional", "detected",
+                 [0.0, 1.0, 0.0, 0.0]);
+    }
+    let r = db::rematch_faces(&p, &[102]).unwrap();
+    assert_eq!(r.considered, 1, "a provisional face on a NAMED person is eligible (#446)");
+    assert_eq!(r.matched, 1);
+    assert_eq!(
+        r.by_person.iter().map(|t| (t.name.as_str(), t.count)).collect::<Vec<_>>(),
+        vec![("Bob", 1)]
+    );
+
+    let s = db::snapshot(&p).unwrap();
+    let f = s.faces.iter().find(|x| x.id == 102).unwrap();
+    let bob = s.persons.iter().find(|x| x.name == "Bob").unwrap();
+    assert_eq!(f.person_id, Some(bob.id), "the face moved onto its best match");
+    assert_eq!(f.link_status, "provisional", "still a proposal, not a verdict");
+    // #446: a named person emptied of its provisional faces is NEVER swept —
+    // the sweep only reclaims UnknownN/RejectedN shells (§4.27)
+    assert!(
+        s.persons.iter().any(|x| x.name == "Carol"),
+        "Carol survives the sweep — the sweep is UnknownN/RejectedN only"
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn rematch_noop_when_the_face_is_already_on_the_winning_group() {
+    let p = fixture_paths("rematch-noop-group");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        add_named_person(&con, 10, "Alice", "Accepted");
+        // the confirmed corpus face: Alice ~ [1,0,0,0], group "beard"
+        add_face(&con, 100, 3, 10, 100, 1, Some("beard"), "confirmed", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+        // a PROVISIONAL face already on Alice in the SAME group — its best
+        // match is its own person and group, so it is already where it belongs
+        add_face(&con, 102, 3, 10, 102, 1, Some("beard"), "provisional", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+    }
+    let r = db::rematch_faces(&p, &[102]).unwrap();
+    assert_eq!(r.considered, 1, "considered — it is eligible");
+    assert_eq!(r.matched, 0, "already on the winning person AND group: a no-op (#446)");
+    assert!(r.by_person.is_empty(), "nothing moved, so no target is reported");
+
+    let s = db::snapshot(&p).unwrap();
+    let f = s.faces.iter().find(|x| x.id == 102).unwrap();
+    assert_eq!(f.seq, 1, "no seq churn on a face nothing moves");
+    assert_eq!(f.description.as_deref(), Some("beard"));
+    assert_eq!(f.link_status, "provisional");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn rematch_moves_a_named_person_face_to_a_different_group_of_the_same_person() {
+    let p = fixture_paths("rematch-same-person-group");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        add_named_person(&con, 10, "Alice", "Accepted");
+        add_face(&con, 100, 3, 10, 100, 1, Some("beard"), "confirmed", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+        // provisional on Alice but in the "hat" group — the winning group is
+        // Alice-beard, a DIFFERENT group of the SAME person: a real move
+        add_face(&con, 102, 3, 10, 102, 1, Some("hat"), "provisional", "detected",
+                 [1.0, 0.0, 0.0, 0.0]);
+    }
+    let r = db::rematch_faces(&p, &[102]).unwrap();
+    assert_eq!((r.considered, r.matched), (1, 1), "a different group is a real move");
+
+    let s = db::snapshot(&p).unwrap();
+    let f = s.faces.iter().find(|x| x.id == 102).unwrap();
+    assert_eq!(f.description.as_deref(), Some("beard"), "the winning group's description wins");
+    assert_eq!(f.seq, 2, "the corpus face keeps seq 1, the mover takes 2");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 // #443: an empty primary_path is served unchanged — never joined to the
 // project root (which the Rolls hierarchy would treat as a directory
 // image path).

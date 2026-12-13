@@ -180,9 +180,9 @@ const SectionView = memo(
       return s;
     }, [inFlightSig]);
     const groupInFlight = inFlightSig !== "";
-    // §4.62: the cluster header's ⇄ appears only when this sub-cluster
-    // holds eligible pending `UnknownN` faces (the backend filters the
-    // rest of the scope)
+    // §4.62/#446: the cluster header's ⇄ appears only when this sub-cluster
+    // holds eligible pending faces — UnknownN or named (the backend filters
+    // the rest of the scope)
     const rematchable = rematchableFaceIds(section.faceIds, faces, persons);
     // (§4.24): labels, not inputs — they show the
     // COMMITTED values; a direct commit re-renders the section from the
@@ -270,13 +270,13 @@ const SectionView = memo(
             >
               🗑
             </button>
-            {/* §4.62: rematch this sub-cluster only; shown when it
-                holds pending UnknownN faces */}
+            {/* §4.62/#446: rematch this sub-cluster only; shown when it
+                holds pending faces (UnknownN or named) */}
             {rematchable.length > 0 && (
               <button
                 className="ghost rematch"
                 onClick={() => onRematchGroup(section.faceIds)}
-                title={`Rematch the ${rematchable.length} pending face(s) of this UnknownN group onto the known persons — unmatched faces stay put`}
+                title={`Rematch the ${rematchable.length} pending face(s) of this group onto the known persons — unmatched faces stay put`}
               >
                 ⇄
               </button>

@@ -13,14 +13,18 @@ export function isUnknownName(name: string): boolean {
   return name.toLowerCase().startsWith("unknown");
 }
 
-/** provisional, not discarded, owned by an active `UnknownN` (§4.62). */
+/** provisional, not discarded, owned by an ACTIVE person — `UnknownN` or
+    named (#446). The reference corpus may have grown since the roll was
+    imported, so a face already sitting on a named person is exactly the case
+    worth re-judging. The backend re-checks eligibility and stays the
+    authority; it also skips a face whose best match is the person AND
+    appearance group it already has (a no-op, §4.47). */
 export function isRematchEligible(face: Face, person: Person | undefined): boolean {
   return (
     face.link_status === "provisional" &&
     face.state !== "discarded" &&
     person != null &&
-    person.state !== "deleted" &&
-    isUnknownName(person.name)
+    person.state !== "deleted"
   );
 }
 

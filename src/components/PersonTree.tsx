@@ -29,7 +29,6 @@ import TreeDialogs, { type TreeGroupDialog, type ConfirmDeleteGroup } from "./Tr
 // targets both read (the dup merge)
 import { faceDragLive } from "../faceDrop";
 import { isRejectedBin } from "../personNames";
-import { isUnknownName } from "../rematch";
 // (/): the tree structure and its queries are pure
 // (treeIndex.ts, co-tested) — the pane receives the App-built tree and
 // indexes it once per (tree, persons, filter) change
@@ -717,20 +716,17 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   });
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
-  // §4.62: rematch is offered when ANY targeted person is an active
-  // UnknownN holding at least one pending face — a mixed multi-selection
-  // is not wholly greyed out; the action rematches the eligible subset
-  // (an empty eligible set at click time reports the quiet toast)
+  // §4.62/#446: rematch is offered when ANY targeted person is an active
+  // person — UnknownN or named — holding at least one pending face. The
+  // reference corpus may have grown since the roll was imported, so a named
+  // owner's pending faces are re-judgeable too. A mixed multi-selection is
+  // not wholly greyed out; the action rematches the eligible subset (an
+  // empty eligible set at click time reports the quiet toast)
   const rematchInMenu =
     menuTargets.length > 0 &&
     menuTargets.some((id) => {
       const p = byId.get(id);
-      return (
-        p != null &&
-        p.state !== "deleted" &&
-        isUnknownName(p.name) &&
-        p.counts.provisional > 0
-      );
+      return p != null && p.state !== "deleted" && p.counts.provisional > 0;
     });
 
   // ------------------------------------------------------------ drag & drop (§4.16)

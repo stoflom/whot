@@ -8,8 +8,8 @@
 // (a committed edit is undone by Revert, §4.59). The bar is `✎ · ✓ · ✕ · 🗑 · ⇄ · Revert ·
 // clear` (§4.61 — the icon-table actions are icon-only buttons,
 // their tooltips carrying the names) — 🗑 (§4.58) is the permanent
-// discard; ⇄ (§4.62) rematches the selection's pending `UnknownN`
-// faces onto the known persons; Revert (§4.59) restores the
+// discard; ⇄ (§4.62/#446) rematches the selection's pending faces —
+// UnknownN or named — onto the known persons; Revert (§4.59) restores the
 // import-time provisional link.
 
 interface Props {
