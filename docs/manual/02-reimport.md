@@ -39,8 +39,9 @@ here too — a rehearsal that writes nothing.
 - **Second chance**: faces that were still **pending**, and faces you had
   **rejected**, are matched against what WhoT knows today. A face that now
   matches a named person is re-linked to them (still pending — you confirm
-  in Review as usual). Even a rejected face gets this second look: the
-  re-scan is your deliberate rework of the roll.
+  in Review as usual) and takes the description of the group it matched
+  into. Even a rejected face gets this second look: the re-scan is your
+  deliberate rework of the roll.
 - **New pictures** in the same folder import as usual, alongside the old.
 - **Left alone**: old face positions on a picture that the new look cannot
   match up are kept untouched and simply counted in the report.

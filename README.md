@@ -346,9 +346,11 @@ glyph and keyboard shortcut). In short:
   right-click menus on rows, branches and cards; dragging a row onto a
   branch re-homes that one membership.
 - **Centre pane** — by mode: Review groups the pending faces by the
-  importer's `UnknownN` clusters; Person partitions one person's faces by
-  appearance and similarity; Rolls mirrors the pictures' filesystem
-  paths. Double-clicking a card or thumbnail opens the annotated
+  importer's `UnknownN` clusters; Person groups one person's faces by
+  similarity to the primary face (`Accuracy`, the default — no
+  description partition) or, with the centre toolbar's cluster-group
+  toggle, one section per description or per verdict (§4.9); Rolls
+  mirrors the pictures' filesystem paths. Double-clicking a card or thumbnail opens the annotated
   full-size image with the `‹ n/m ›` stepper (§4.39, rule 46).
 - **Rule bar** (bottom) — the selection's `Edit… / Accept / Reject`
   actions.
@@ -395,13 +397,16 @@ rules are `docs/gui-design.md` §4, architecture is
   grouped by appearance (§4.6)` — metadata rows; the crop pixels load
   through `get_image_batch("face", …)`
 - `open_image(image_id) → ()` — open the image's **first actual
-  location** (primary, then alias set) with the system viewer; the
-  unique temp copy of `images.preview` is the fallback **only when no
-  location is recorded at all** (BLOB-only images) — when ≥ 1 recorded
-  location exists but none exists on disk (moved / unmounted volume) the
-  command is refused and the error toast names the looked-at paths
-  (opener plugin; gui-design §3; `image_viewer` in whotrc.json
-  overrides the system viewer)
+  location** (primary, then alias set) with the system viewer; recorded
+  paths may be relative — a repo-mode path resolves against the project
+  root, an installed-mode one against the per-user data home, and an
+  empty recorded path is no location (gui-design §2); the unique temp
+  copy of `images.preview` is the fallback **only when no location is
+  recorded at all** (BLOB-only images) — when ≥ 1 recorded location
+  exists but none exists on disk (moved / unmounted volume) the command
+  is refused and the error toast names the looked-at paths (opener
+  plugin; gui-design §3; `image_viewer` in whotrc.json overrides the
+  system viewer)
 - `open_roll(image_id) → ()` — open the directory containing the image
   file (parent of `images.primary_path`; the recursive roll import may
   place it in a subdirectory below the roll root `imports.path`) in the
@@ -421,9 +426,10 @@ rules are `docs/gui-design.md` §4, architecture is
   viewer). A stale (moved/deleted) path is a rejection — the
   caller's error toast names the path; it never fails the
   export, which already succeeded
-- `person_face_clusters(person_id, threshold) →
-  [{description, clusters: [[{face_id, sim}]]}]` — appearance partitions,
-  similarity clusters inside each (§4.9)
+- `person_face_clusters(person_id, threshold) → [[{face_id, sim}]]` — a
+  flat similarity-cluster list over the person's whole face set against
+  the primary face (§4.9, Accuracy mode — no description partition; the
+  Description and Status groupings make no IPC call)
 - `scan_import_dir(path) → bool` (§4.36) — does the path hold
   ≥ 1 image file at ANY depth (recursive, hidden dirs skipped, exact
   `IMAGE_SUFFIXES` parity with `import_roll.py`, early-exit on the first
@@ -462,8 +468,10 @@ full-refreshes instead).
 - `rematch_faces(face_ids)` — §4.62 (re-run the importer's association
   for the eligible provisional `UnknownN` faces: best confirmed named
   person at `cluster_threshold`, moved faces stay provisional and take
-  the gap-proof seq; returns `{ ...Delta, considered, matched,
-  by_person: [{person_id, name, count}] }`)
+  the winning group's description (§4.12 inheritance — a confirmed
+  face's description is never overwritten) plus the gap-proof seq;
+  returns `{ ...Delta, considered, matched, by_person: [{person_id,
+  name, count}] }`)
 - `rotate_image(image_id, delta)` / `rotate_face(face_id, delta)` /
   `rotate_images(image_ids, delta)` — display rotation in 90° steps
   (§4.32; the plural is the one-call batch for the thumbnail-scope

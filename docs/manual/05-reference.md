@@ -74,11 +74,13 @@ opens the import pane. Branch totals live in the header's tooltip and
 count every picture under the branch, whatever the person tree's status
 filter shows.
 
-**Person** — one person's faces, split into sections by appearance and
-similarity, so look-alikes stand out. The toolbar's `Description |
-Accuracy` switch chooses how sections are formed (per description tag, or
-by likeness). Same selection and actions as Review, minus the automatic
-hand-over.
+**Person** — one person's faces, split into sections so look-alikes stand
+out. The toolbar's `Description | Accuracy | Status` switch chooses how
+sections are formed: **Accuracy** (the default) groups faces that look
+alike, whatever their description says; **Description** gives one section
+per description tag; **Status** gives one section each for **New**
+(pending), **Accepted** and **Rejected** faces. Same selection and actions
+as Review, minus the automatic hand-over.
 
 **Double-click** a face card or thumbnail anywhere to open the annotated
 full-size view.

@@ -79,7 +79,10 @@ already confirmed. Right-click the person row or a face card, or select
 faces and use the rule bar, the cluster header or the person pane, and
 choose **Rematch pending faces onto known persons** (`⇄`). A face that
 now clearly matches a named person moves there but stays pending, so you
-still confirm it in Review. A face that matches nobody — or that is not
+still confirm it in Review; it also takes the description of the group it
+matched into (a face rematched into a `beard` group arrives tagged
+`beard`). Faces you already confirmed are never re-matched, so their
+descriptions never change. A face that matches nobody — or that is not
 really a face, or belongs to another unknown person — stays where it was.
 
 **Rejecting**: select faces and click the **✕** Reject button (or press `R`). Rejected
