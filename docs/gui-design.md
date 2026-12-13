@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.11**
+**Version: 28.12**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -68,9 +68,13 @@ soft-deleted — §4.13/§4.60.)
 App root = repository root (`package.json`, `src/`, `src-tauri/`).
 DB path resolved like `import_roll.py`: parse `.env` (`FACES_DB`, default
 `data/faces.db`), relative to project root. Image `primary_path` values
-are resolved to an absolute path against the project root when served to
-the GUI, so the Rolls path hierarchy (§4.39) mirrors the real filesystem
-path even when the database stores a relative path.
+are resolved to an absolute path when served to the GUI, so the Rolls
+path hierarchy (§4.39) mirrors the real filesystem path even when the
+database stores a relative path. A repo-mode relative path resolves
+against the project root; an installed-mode one resolves against the
+per-user data home (`Paths.root`, backend-design §2 — the same root a
+relative `FACES_DB` resolves against). An empty recorded path is served
+unchanged — it is never joined to the root.
 
 The database carries a single-row `schema_version` table (currently `'2.0'`).
 The GUI (`db::connect`) and `import_roll.py` verify it on every connection
