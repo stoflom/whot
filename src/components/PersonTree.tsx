@@ -20,6 +20,7 @@ import { useFaceImage } from "../hooks";
 import NameTypeahead from "./NameTypeahead";
 import { groupPathOptions } from "./PathTypeahead";
 import { rotStyle } from "../rotation";
+import { rematchOffered } from "../rematch";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 // the dialog cluster (group dialogs + delete confirm) moved to
 // TreeDialogs.tsx
@@ -717,17 +718,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
   // §4.62/#446: rematch is offered when ANY targeted person is an active
-  // person — UnknownN or named — holding at least one pending face. The
-  // reference corpus may have grown since the roll was imported, so a named
-  // owner's pending faces are re-judgeable too. A mixed multi-selection is
-  // not wholly greyed out; the action rematches the eligible subset (an
-  // empty eligible set at click time reports the quiet toast)
-  const rematchInMenu =
-    menuTargets.length > 0 &&
-    menuTargets.some((id) => {
-      const p = byId.get(id);
-      return p != null && p.state !== "deleted" && p.counts.provisional > 0;
-    });
+  // person — UnknownN or named — holding at least one pending face (the
+  // predicate lives in rematch.ts so it is unit-pinned). A mixed
+  // multi-selection is not wholly greyed out; the action rematches the
+  // eligible subset (an empty eligible set at click time reports the quiet
+  // toast)
+  const rematchInMenu = rematchOffered(menuTargets, byId);
 
   // ------------------------------------------------------------ drag & drop (§4.16)
 
@@ -1203,10 +1199,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                       manyInMenu,
                   },
                   {
-                    // §4.62: re-scan the confirmed named corpus for the
-                    // selected UnknownN persons' pending faces — offered
-                    // when any target holds pending faces (the eligible
-                    // subset is what the action rematches)
+                    // §4.62/#446: re-scan the confirmed named corpus for the
+                    // selected persons' pending faces, UnknownN or named —
+                    // offered when any target holds pending faces (the
+                    // eligible subset is what the action rematches)
                     label: "Rematch onto known persons",
                     onClick: () => onRematchPersons?.(menuTargets),
                     disabled: !rematchInMenu,

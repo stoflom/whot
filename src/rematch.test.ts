@@ -5,7 +5,12 @@
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Face, Person, RematchTarget } from "./api";
-import { isRematchEligible, rematchableFaceIds, rematchMessage } from "./rematch";
+import {
+  isRematchEligible,
+  rematchableFaceIds,
+  rematchMessage,
+  rematchOffered,
+} from "./rematch";
 
 const face = (id: number, personId: number | null, over: Partial<Face> = {}): Face => ({
   id,
@@ -81,6 +86,40 @@ describe("rematch eligibility (§4.62)", () => {
     // #446: the named owner (8) is eligible, the confirmed face (2), the
     // discarded face (4) and the deleted owner (9) are not
     expect(rematchableFaceIds([1, 2, 3, 4, 99], faces, persons)).toEqual([1, 3]);
+  });
+});
+
+describe("the tree menu's gate — rematchOffered (§4.62/#446)", () => {
+  const map = (...ps: Person[]) => new Map<number, Person>(ps.map((p) => [p.id, p]));
+  const idle = (id: number, name = "Alice") =>
+    person(id, { name, counts: { total: 3, provisional: 0, confirmed: 3, rejected: 0 } });
+
+  it("#446: offers the entry for a NAMED person holding pending faces", () => {
+    // the coarse gate is the same for UnknownN and named owners
+    expect(rematchOffered([7], map(person(7)))).toBe(true);
+    expect(rematchOffered([8], map(person(8, { name: "Alice" })))).toBe(true);
+  });
+
+  it("stays off for a person with nothing pending", () => {
+    expect(rematchOffered([8], map(idle(8)))).toBe(false);
+    expect(rematchOffered([8], map(idle(8, "Unknown8")))).toBe(false);
+  });
+
+  it("stays off for deleted owners, unknown ids and an empty selection", () => {
+    expect(rematchOffered([9], map(person(9, { state: "deleted" })))).toBe(false);
+    expect(rematchOffered([99], map(person(7)))).toBe(false);
+    expect(rematchOffered([], map(person(7)))).toBe(false);
+  });
+
+  it("a mixed multi-selection is not wholly greyed out", () => {
+    // one idle named person plus one pending named person → offered
+    expect(rematchOffered([8, 9], map(idle(8), person(9, { name: "Bob" })))).toBe(true);
+    // one idle UnknownN plus one pending named person → offered
+    expect(
+      rematchOffered([7, 9], map(idle(7, "Unknown7"), person(9, { name: "Bob" })))
+    ).toBe(true);
+    // all idle → off
+    expect(rematchOffered([7, 8], map(idle(7, "Unknown7"), idle(8)))).toBe(false);
   });
 });
 

@@ -28,6 +28,21 @@ export function isRematchEligible(face: Face, person: Person | undefined): boole
   );
 }
 
+/** the tree menu's COARSE gate: offered when ANY targeted person is active
+    and holds pending faces (§4.62 — the eligible subset is judged at click
+    time, so a mixed multi-selection is not wholly greyed out). #446: the
+    owner's NAME is not part of it — a named person's pending faces are
+    re-judgeable too. */
+export function rematchOffered(
+  personIds: readonly number[],
+  personsById: ReadonlyMap<number, Person>
+): boolean {
+  return personIds.some((id) => {
+    const p = personsById.get(id);
+    return p != null && p.state !== "deleted" && p.counts.provisional > 0;
+  });
+}
+
 /** the eligible subset of `ids` — the surfaces' enabled predicate; the
     backend additionally skips faces without a usable embedding. */
 export function rematchableFaceIds(
