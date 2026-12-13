@@ -47,6 +47,10 @@ matching Ch. 0.3's tour.*
   rejected face counts, always the true numbers.
 - **Click / Ctrl-click / Shift-click** — select, add to selection, select a
   range. **Double-click a row** to rename it in place.
+- **Following the focus** — when the person you are working on changes (a
+  card click, the `‹ ›` step, an accept-and-next), this list scrolls to
+  their row and opens a collapsed group if they sit inside one. It never
+  takes the keyboard focus away from the grid.
 - **Drag a row onto a group** — moves that one membership of the person to
   the group; their other groups (if any) stay. **Drag a selection onto a
   person** — merges the selection into that person (confirmed first).
@@ -61,8 +65,12 @@ matching Ch. 0.3's tour.*
 
 **Review** — pending faces grouped by their `Unknown…` groups. Each group
 header: select-all box, face count, name/group/description labels and one
-**✎** edit button. Accepting/naming a group hands over to the next group
-automatically; when nothing is left, WhoT says so.
+**✎** edit button, and **⇄** to re-check the group's pending faces against
+the known persons. The toolbar's `‹ n/m ›` steps through the persons in the
+left list's order, skipping anyone with nothing pending, and scrolls the
+group into view — the counter and what you see always agree. Accepting/naming
+a group hands over to the next group automatically; when nothing is left,
+WhoT says so.
 
 **Rolls** — your picture folders mirrored as an expandable tree of
 branches. A branch header expands/collapses **and selects** the branch; the
@@ -80,7 +88,8 @@ sections are formed: **Accuracy** (the default) groups faces that look
 alike, whatever their description says; **Description** gives one section
 per description tag; **Status** gives one section each for **New**
 (pending), **Accepted** and **Rejected** faces. Same selection and actions
-as Review, minus the automatic hand-over.
+as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
+through that person's sections and scrolls each into view.
 
 **Double-click** a face card or thumbnail anywhere to open the annotated
 full-size view.
@@ -182,8 +191,12 @@ it.
 | `★` | set as primary face (and the new-faces total) |
 | `◈` | add as reference face |
 | `⧉` | merge similar |
+| `⇄` | rematch pending faces onto the known persons |
 | `⌃` / `⌄` | roll groups up / down |
 | `⤓` | export the annotated picture |
-| `‹` / `›` | previous / next |
+| `‹` / `›` | previous / next (person in Review, cluster in Person) |
+| `←` | back (return to where you were) |
+| `↻` | refresh — re-read the database |
+| `⇩` | open the import pane on this branch |
 | `☐` / `☑` | include sub-branch pictures off / on |
 | `?` | help |

@@ -350,10 +350,19 @@ glyph and keyboard shortcut). In short:
   similarity to the primary face (`Accuracy`, the default — no
   description partition) or, with the centre toolbar's cluster-group
   toggle, one section per description or per verdict (§4.9); Rolls
-  mirrors the pictures' filesystem paths. Double-clicking a card or thumbnail opens the annotated
+  mirrors the pictures' filesystem paths. The centre toolbar's `‹ n/m ›`
+  steps the view — Review walks the persons in the left list's order,
+  skipping anyone with nothing pending; Person walks that person's
+  sections — and scrolls the grid to the stepped group, so the counter and
+  what you see agree (§4.62/#431). Double-clicking a card or thumbnail opens the annotated
   full-size image with the `‹ n/m ›` stepper (§4.39, rule 46).
-- **Rule bar** (bottom) — the selection's `Edit… / Accept / Reject`
-  actions.
+- **Rule bar** (bottom) — the selection's `Edit… / Accept / Reject /
+  Delete / ⇄ rematch / Revert / clear` actions.
+
+The three panes stay together on the person you are working on: the right
+pane describes them, the left list scrolls to their row (opening a
+collapsed group if they sit inside one), and the centre scrolls to their
+faces.
 
 The review flows themselves — naming an `UnknownN` cluster (accepts and
 names it), assigning faces to an existing or new person, rejecting into

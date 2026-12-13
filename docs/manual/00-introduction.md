@@ -52,6 +52,11 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
 The two dividers between the panes can be dragged to resize them;
 double-clicking a divider puts it back.
 
+The panes stay together on the person you are working on: the right pane
+describes them, the list on the left scrolls to their row — opening a
+collapsed group if they sit inside one — and the centre scrolls to their
+faces.
+
 ## 0.4 What happens to your photographs
 
 WhoT never edits, moves or renames your picture files. It keeps its own
@@ -77,6 +82,9 @@ inside WhoT at any time (Ch. 1.5).
 - **reject** — file a face away in the Rejected bin because it is not a
   face worth keeping (not a face at all, a pet, a poster…). Nothing is
   deleted.
+- **rematch** (`⇄`) — check pending faces again against everyone already
+  confirmed, in case the reference set grew since the roll was imported
+  (Ch. 1.2). It proposes; it never decides.
 - **film roll** — a folder of photographs brought into WhoT at one time.
 - **the Rejected bin** — where every rejected face goes. It looks like a
   person called `Rejected…` in the list; the tree's **Rejected** filter
