@@ -414,10 +414,13 @@
     // backend's lowest-id tie-break. The real cosine rule, gap-proof seqs
     // and corrupt-vector skips are pinned in src-tauri/tests/workflow.rs.
     // The structural rules ARE emulated: eligibility (provisional, not
-    // discarded, active UnknownN owner), the named-confirmed corpus
-    // (Unknown… and the Rejected family never target), the threshold, the
-    // provisional preservation (a proposal, not a verdict), derived
-    // names/seqs, seats and the emptied-shell sweep (§4.27).
+    // discarded, ACTIVE owner — UnknownN OR named, #446), the named-
+    // confirmed corpus (Unknown… and the Rejected family never target), the
+    // threshold, the §4.47 no-op (a face already on the winning person AND
+    // group is considered, never counted as matched), the provisional
+    // preservation (a proposal, not a verdict), derived names/seqs, seats
+    // and the emptied-shell sweep (§4.27 — isFamilyPerson only, so a named
+    // person emptied of its provisional faces is never swept).
     rematch_faces: ({ faceIds }) => {
       if (!faceIds || faceIds.length === 0) throw new Error("no faces selected");
       const scope = new Set(faceIds);
@@ -441,21 +444,30 @@
         .sort((a, b) => a.id - b.id);
       for (const f of sources) {
         const owner = byId.get(f.person_id);
-        // ineligible faces are skipped, never touched (§4.62)
+        // ineligible faces are skipped, never touched (§4.62). #446: the
+        // owner's NAME is not part of eligibility — a provisional face on a
+        // NAMED person is re-judgeable too, since the corpus may have grown
+        // since the roll was imported.
         if (f.state === "discarded" || f.link_status !== "provisional" ||
-            owner == null || owner.state === "deleted" || !isUnknown(owner.name))
+            owner == null || owner.state === "deleted")
           continue;
         considered += 1;
         let best = null;
         let bestSim = -1;
+        let bestDesc = "";
         for (const c of corpus) {
           const sim = (c.description ?? "") === (f.description ?? "") ? 1 : 0;
           if (sim > bestSim) {
             bestSim = sim;
             best = byId.get(c.person_id);
+            bestDesc = c.description ?? "";
           }
         }
         if (best == null || bestSim < threshold) continue; // no match — stays put
+        // §4.47 no-op (#446): already on the winning person AND group —
+        // considered, never counted as matched, nothing touched.
+        if (best.id === f.person_id && bestDesc === (f.description ?? ""))
+          continue;
         f.person_id = best.id;
         f.link_status = "provisional"; // a proposal, not a verdict
         matched += 1;

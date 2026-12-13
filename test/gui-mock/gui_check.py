@@ -6147,7 +6147,13 @@ def c55_review_sticky_on_step(t):
     advances the anchor INSIDE Review: the Review tab stays active and
     the step index moves on after a step (the Rolls/Person tab clicks
     are the only exit). The old legs are gone with the lock:
-    the Show select's disabled state and the padlock latch."""
+    the Show select's disabled state and the padlock latch.
+
+    #447/#448 ride along: the Review step list is the tree's visible order
+    pruned to the persons holding pending faces, so every anchor a step lands
+    on holds at least one pending face (the counter counts face sets, not
+    every person); and the tree follows the anchor — its row is mounted,
+    the window grown rather than left unmounted, collapsed branches unrolled."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -6189,6 +6195,50 @@ def c55_review_sticky_on_step(t):
     ok = (after["tab"] == "Review" and stepped)
     record("C55 review sticky: › steps inside Review (#200, §4.40)", ok,
            f"before={before} after={after}")
+
+    # ── #447/#448: every anchor a step lands on holds a pending face, and
+    #    the tree follows it (the row is mounted). Walk › a few places and
+    #    check each anchor against the snapshot's pending holders. ────────
+    holders = set(js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const s = new Set();
+      for (const f of S.faces) {
+        if (f.link_status === 'provisional' && f.state !== 'discarded'
+            && f.person_id != null) s.add(f.person_id);
+      }
+      return [...s];
+    """) or [])
+
+    def next_btn():
+        b = [x for x in t.find_elements(By.CSS_SELECTOR,
+                                       ".center-toolbar .toolbar-left button")
+             if x.text.strip() == "›"]
+        return b[0] if b and not b[0].get_attribute("disabled") else None
+
+    walked = []
+    bad = []
+    if after["anchor"] is not None:
+        walked.append(after["anchor"])
+        for _ in range(4):
+            b = next_btn()
+            if b is None:
+                break
+            b.click()
+            time.sleep(0.7)
+            st = state()
+            if st["anchor"] is None:
+                break
+            walked.append(st["anchor"])
+        for pid in walked:
+            if pid not in holders:
+                bad.append(f"anchor {pid} holds no pending face (#447)")
+            mounted = js(t, f"return !!document.querySelector("
+                            f"\".tree-person[data-person-id='{pid}']\")")
+            if not mounted:
+                bad.append(f"anchor {pid}'s tree row is unmounted (#448)")
+    record("C55 Review steps land on pending holders and the tree follows (#447/#448)",
+           bool(walked) and not bad,
+           f"anchors={walked} pendingHolders={len(holders)} problems={bad}")
 
 
 def c56_new_is_orange(t):
@@ -9570,25 +9620,31 @@ def c89_delete_every_surface(t):
 
 
 def c90_rematch_pending_faces(t):
-    """§4.62 (#422): the ⇄ rematch — the rule bar and the face menu
+    """§4.62 (#422, #446): the ⇄ rematch — the rule bar and the face menu
     re-scan the confirmed named corpus for a scope's eligible pending
-    `UnknownN` faces. The face is the unit: each eligible face scores
-    against the named persons' confirmed faces and the winners move as
-    PROPOSALS (link_status stays provisional — the user still accepts or
-    rejects by name); unmatched faces stay put. No confirmation dialog
-    (§4.30): a quiet info toast reports matched-of-considered and the
-    targets, and the selection is neither cleared nor followed.
+    faces. The face is the unit: each eligible face scores against the
+    named persons' confirmed faces and the winners move as PROPOSALS
+    (link_status stays provisional — the user still accepts or rejects by
+    name); unmatched faces stay put. No confirmation dialog (§4.30): a
+    quiet info toast reports matched-of-considered and the targets, and the
+    selection is neither cleared nor followed.
+
+    #446 widened eligibility: provisional + not discarded + an ACTIVE owner,
+    named OR UnknownN — the corpus may have grown since the roll was
+    imported, so a face already on a named person is re-judgeable. The §4.47
+    no-op also holds: a face already on the winning person AND group is
+    considered but never counted as matched.
 
     The setup plants a deterministic corpus through the mock's own
     assign_person — a fresh named person holding a confirmed face of a
-    probe description — and points a mounted `UnknownN` provisional face
-    at that description; the mock's stand-in kernel (description equality
-    over the confirmed named corpus, id-ordered lowest-id tie-break) then
-    matches it. The real cosine rule, gap-proof seqs and corrupt-vector
-    skips are pinned in src-tauri/tests/workflow.rs. Phase B pins the
-    eligibility rule from the owner side: the person pane's ⇄ greys out
-    for a NAMED person (their faces are never eligible, whatever the
-    status) and is live for an UnknownN (§4.62 — not an error)."""
+    probe description — and points a mounted provisional face at that
+    description; the mock's stand-in kernel (description equality over the
+    confirmed named corpus, id-ordered lowest-id tie-break) then matches it.
+    The real cosine rule, gap-proof seqs and corrupt-vector skips are pinned
+    in src-tauri/tests/workflow.rs. Phase B pins the gate from the owner
+    side: the person pane's ⇄ is live for any active person holding pending
+    faces — named or UnknownN — and disabled only when nothing is pending
+    (§4.62 — not an error)."""
     fresh(t)
     set_show_filter(t, "all")
 
@@ -9666,10 +9722,24 @@ def c90_rematch_pending_faces(t):
           return e ? e.textContent.trim() : 'none';
         """)
 
+    def toast_wait(limit=5.0):
+        """The info toast clears on the NEXT user action (rule 55), so it
+        never times out on its own — but under load the render can lag the
+        invoke (a 9k-face snapshot re-derives seats and refcrops after a
+        move). Poll instead of reading once, so the check measures the
+        toast and not the machine's mood."""
+        deadline = time.time() + limit
+        while time.time() < deadline:
+            msg = toast()
+            if msg != "none":
+                return msg
+            time.sleep(0.25)
+        return "none"
+
     # ── phase A: the bar's ⇄ moves the eligible pending face ──────────
     sc = plant()
     if sc is None or sc["pid"] is None:
-        record("C90 rematch moves pending UnknownN faces (§4.62/#422)", True,
+        record("C90 rematch moves pending faces (§4.62/#422)", True,
                "no mounted UnknownN provisional source or no corpus — vacuous")
         return
     fid = sc["fid"]
@@ -9678,13 +9748,13 @@ def c90_rematch_pending_faces(t):
     time.sleep(0.3)
     bar = t.find_elements(By.CSS_SELECTOR, ".rulebar button.rematch")
     if len(bar) != 1 or bar[0].get_attribute("disabled"):
-        record("C90 rematch moves pending UnknownN faces (§4.62/#422)", False,
+        record("C90 rematch moves pending faces (§4.62/#422)", False,
                f"rule bar ⇄ missing/disabled (found {len(bar)})")
         return
     bar[0].click()
     time.sleep(1.5)
     st = raw(fid)
-    tmsg = toast()
+    tmsg = toast_wait()
     dialog = js(t, "return !!document.querySelector('.dialog')")
     calls = js(t, "return window.__MOCK_CALLS__.rematch_faces ?? 0")
     moved = st is not None and st["pid"] == sc["pid"]
@@ -9692,65 +9762,72 @@ def c90_rematch_pending_faces(t):
           and st["name"].startswith(PERSON)
           and "matched 1 of 1" in tmsg and PERSON in tmsg
           and not dialog and calls == 1)
-    record("C90 rematch moves pending UnknownN faces (§4.62/#422)", ok,
+    record("C90 rematch moves pending faces (§4.62/#422)", ok,
            f"face {fid} -> {st and st['person']} ({st and st['status']}, "
            f"{st and st['name']}) toast={tmsg!r} dialog={dialog} calls={calls}")
 
-    # ── phase B: the pane's ⇄ greys out for a named person and is live
-    #    for an UnknownN (§4.62 — eligibility is the OWNER's name, so a
-    #    named person's faces are never eligible whatever their status).
-    #    Both anchors come from the live snapshot: a named person holding
-    #    faces, and the owner of a mounted pending card (an UnknownN with
-    #    eligible faces). No planting — the rule is owner-based. ────────
+    # ── phase B (#446): the pane's ⇄ is gated on PENDING FACES, not on the
+    #    owner's NAME. Any active person holding eligible pending faces —
+    #    named or UnknownN — gets a live ⇄; a person with nothing pending
+    #    gets the disabled one. Anchors come from the live snapshot, computed
+    #    with the same predicate the app uses (§4.62: provisional, not
+    #    discarded, owner non-null and active).
     fresh(t)
     set_show_filter(t, "all")
     anchors = js(t, r"""
       const S = window.__MOCK_SNAP;
-      const named = S.persons.find(x => x.state !== 'deleted'
-        && x.name !== 'Rejected' && !/^unknown/i.test(x.name)
-        && !/^rejected/i.test(x.name)
-        && S.faces.some(f => f.person_id === x.id && f.state !== 'discarded'));
-      const cards = [...document.querySelectorAll('.face-card')];
-      let unk = null;
-      for (const card of cards) {
-        const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
-        if (!f || f.state === 'discarded' || f.person_id == null
-            || f.link_status !== 'provisional') continue;
-        const p = S.persons.find(x => x.id === f.person_id);
-        if (p && /^unknown/i.test(p.name) && p.state !== 'deleted') { unk = p.id; break; }
-      }
-      return {named: named ? named.id : null, unk};
+      const byId = new Map(S.persons.map(x => [x.id, x]));
+      const elig = (f) => f.link_status === 'provisional' && f.state !== 'discarded'
+        && f.person_id != null;
+      const pend = (pid) => S.faces.filter(f => elig(f) && f.person_id === pid
+        && byId.get(pid)?.state !== 'deleted').length;
+      const ordinary = (p) => p.state !== 'deleted' && p.name !== 'Rejected'
+        && !/^unknown/i.test(p.name) && !/^rejected/i.test(p.name);
+      const named = S.persons.find(x => ordinary(x) && pend(x.id) > 0);
+      const unk = S.persons.find(x => /^unknown/i.test(x.name)
+        && x.state !== 'deleted' && pend(x.id) > 0);
+      const idle = S.persons.find(x => ordinary(x) && pend(x.id) === 0);
+      return {named: named ? named.id : null,
+              unk: unk ? unk.id : null,
+              idle: idle ? idle.id : null};
     """)
+
+    def pane_rematch(pid):
+        """Click the person's row and read the pane's ⇄ state."""
+        if not reveal_tree_person(t, pid):
+            return None
+        t.find_element(By.CSS_SELECTOR,
+                       f".tree-person[data-person-id='{pid}']").click()
+        time.sleep(1.0)
+        btn = t.find_elements(By.CSS_SELECTOR, "button.dp-rematch")
+        if len(btn) != 1:
+            return {"present": False}
+        return {"present": True,
+                "disabled": btn[0].get_attribute("disabled") is not None,
+                "title": btn[0].get_attribute("title") or ""}
+
     if not anchors or anchors["named"] is None or anchors["unk"] is None:
-        record("C90 pane rematch greys out outside UnknownN (§4.62/#422)", True,
-               "no named/UnknownN anchor reachable — vacuous")
+        record("C90 pane rematch is gated on pending faces, not the name (§4.62/#446)",
+               True, "no named/UnknownN pending anchor reachable — vacuous")
     else:
-        # the named side: the pane's ⇄ is disabled and its title says why
-        ok_n = False
-        det_n = "named anchor unreachable"
-        if reveal_tree_person(t, anchors["named"]):
-            t.find_element(By.CSS_SELECTOR,
-                           f".tree-person[data-person-id='{anchors['named']}']").click()
-            time.sleep(1.0)
-            btn = t.find_elements(By.CSS_SELECTOR, "button.dp-rematch")
-            dis = btn[0].get_attribute("disabled") if len(btn) == 1 else None
-            title = (btn[0].get_attribute("title") or "") if len(btn) == 1 else ""
-            ok_n = len(btn) == 1 and bool(dis) and "UnknownN" in title
-            det_n = f"named ⇄ present={len(btn) == 1} disabled={dis!r} title={title!r}"
-        # the UnknownN side: the same pane's ⇄ is live (the person holds
-        # eligible pending faces)
-        ok_u = False
-        det_u = "UnknownN anchor unreachable"
-        if reveal_tree_person(t, anchors["unk"]):
-            t.find_element(By.CSS_SELECTOR,
-                           f".tree-person[data-person-id='{anchors['unk']}']").click()
-            time.sleep(1.0)
-            btn = t.find_elements(By.CSS_SELECTOR, "button.dp-rematch")
-            dis = btn[0].get_attribute("disabled") if len(btn) == 1 else None
-            ok_u = len(btn) == 1 and not dis
-            det_u = f"UnknownN ⇄ present={len(btn) == 1} disabled={dis!r}"
-        record("C90 pane rematch greys out outside UnknownN (§4.62/#422)",
-               ok_n and ok_u, f"{det_n}; {det_u}")
+        # the named side: LIVE — #446 took the name out of eligibility
+        st_n = pane_rematch(anchors["named"])
+        ok_n = (st_n is not None and st_n.get("present") and not st_n["disabled"]
+                and "UnknownN" not in st_n["title"])
+        det_n = f"named ⇄ {st_n}"
+        # the UnknownN side: unchanged — still live
+        st_u = pane_rematch(anchors["unk"])
+        ok_u = st_u is not None and st_u.get("present") and not st_u["disabled"]
+        det_u = f"UnknownN ⇄ {st_u}"
+        # a person with nothing pending: the disabled entry, not an error
+        ok_i, det_i = True, "no idle anchor — skipped"
+        if anchors.get("idle") is not None:
+            st_i = pane_rematch(anchors["idle"])
+            ok_i = (st_i is not None and st_i.get("present") and st_i["disabled"]
+                    and "No pending faces" in st_i["title"])
+            det_i = f"idle ⇄ {st_i}"
+        record("C90 pane rematch is gated on pending faces, not the name (§4.62/#446)",
+               ok_n and ok_u and ok_i, f"{det_n}; {det_u}; {det_i}")
 
     # ── phase C: the face menu carries the same action ────────────────
     fresh(t)
@@ -9776,7 +9853,7 @@ def c90_rematch_pending_faces(t):
     """)
     time.sleep(1.5)
     st = raw(fid)
-    tmsg = toast()
+    tmsg = toast_wait()
     ok_c = (item is not None and not item["dis"]
             and st is not None and st["pid"] == sc["pid"]
             and st["status"] == "provisional"
