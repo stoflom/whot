@@ -2754,13 +2754,17 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // Corpus: confirmed, not-discarded faces of active named persons
     // (`Unknown…` excluded), keyed per (person, appearance group) — the
     // winning group's description is inherited by the moved face (#441,
-    // §4.12). The reject-bin family is never a target; its faces are
-    // normally not confirmed, but the canonical name guard also keeps
-    // the legacy `Rejected` person and any stray confirmed row out.
+    // §4.12). The canonical `description_key` (the writer-maintained
+    // `COALESCE(description,'')` group key) is read and written back so
+    // rematch stays aligned with `assign_seq`/`set_face_description`
+    // even if a legacy row ever diverges (#442). The reject-bin family
+    // is never a target; its faces are normally not confirmed, but the
+    // canonical name guard also keeps the legacy `Rejected` person and
+    // any stray confirmed row out.
     let corpus: Vec<(i64, String, String, Vec<f32>)> = {
         let rows: Vec<(i64, String, String, i64)> = {
             let mut st = tx.prepare(
-                "SELECT f.person_id, p.name, COALESCE(f.description, ''), f.id
+                "SELECT f.person_id, p.name, COALESCE(f.description_key, ''), f.id
                    FROM faces f JOIN persons p ON p.id = f.person_id
                   WHERE f.link_status = 'confirmed'
                     AND f.state != 'discarded'
@@ -2792,10 +2796,12 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     };
 
     // Score each eligible face against the corpus. The corpus is
-    // id-ordered and the comparison is strict-greater, so the
-    // lowest-id confirmed face wins a tie (the importer's rule). A
-    // non-finite cosine is no match evidence, like every other
-    // similarity path.
+    // id-ordered and the comparison is strict-greater, so the lowest-id
+    // confirmed face wins an exact tie. (The Python importer iterates
+    // its corpus group-first, so an exact tie can pick a different group
+    // there; the difference is immaterial because the tie means the
+    // similarity evidence is identical, #442.) A non-finite cosine is no
+    // match evidence, like every other similarity path.
     let source_fids: Vec<i64> = sources.iter().map(|(fid, _)| *fid).collect();
     let source_vectors =
         if source_fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &source_fids)? };

@@ -240,7 +240,8 @@ class SchemaCheckTest(unittest.TestCase):
 CORPUS_DDL = """
 CREATE TABLE persons (id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INT, link_status TEXT,
-                    description TEXT, state TEXT DEFAULT 'detected');
+                    description TEXT, state TEXT DEFAULT 'detected',
+                    description_key TEXT NOT NULL DEFAULT '');
 CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
                               created_at TEXT);
 """
@@ -249,8 +250,8 @@ CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
 def _seed_corpus(con: sqlite3.Connection) -> None:
     """Alice: face 1 = 'beard' vectors, face 2 = no-description vectors."""
     con.execute("INSERT INTO persons VALUES (1, 'Alice')")
-    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard', 'detected')")
-    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL, 'detected')")
+    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard', 'detected', 'beard')")
+    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL, 'detected', '')")
     for fid, v in ((1, vec(1.0, 0.0, 0.0, 0.0)), (2, vec(0.0, 1.0, 0.0, 0.0))):
         con.execute(
             "INSERT INTO face_embeddings VALUES (?, ?, 4, ?, ?)",
@@ -286,7 +287,7 @@ class AppearanceCorpusTest(unittest.TestCase):
         con = self._con()
         # a discarded face in its own appearance group ('hats') — if it
         # leaked into the corpus it would add a third stub
-        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'hats', 'discarded')")
+        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'hats', 'discarded', 'hats')")
         con.execute("INSERT INTO face_embeddings VALUES (3, ?, 4, ?, 't')",
                     (ir.MODEL_TAG, vec(2.0, 0.0, 0.0, 0.0).astype("<f4").tobytes()))
         stubs = ir.load_known_corpus(con)
@@ -960,6 +961,10 @@ class ReimportImageTest(unittest.TestCase):
                           " FROM faces WHERE id = 2").fetchone()
         self.assertEqual(row, (1, "beard", "beard", 2, "Alice-beard-2"),
                          "re-linked face takes the winning group's description (#441)")
+        row = con.execute("SELECT description, description_key FROM faces WHERE id = 1"
+                          ).fetchone()
+        self.assertEqual(row, ("beard", "beard"),
+                         "the confirmed corpus face keeps its description (#442)")
         row = con.execute("SELECT description, seq, name FROM faces WHERE id = 5").fetchone()
         self.assertEqual(row, ("beard", 3, "Alice-beard-3"),
                          "a rejected face re-links into the winning group too")

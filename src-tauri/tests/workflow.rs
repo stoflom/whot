@@ -2642,6 +2642,11 @@ fn rematch_moves_eligible_faces_and_splits_a_cluster() {
     assert_eq!(f(6).seq, 4);
     assert_eq!(f(6).name, "Alice-beard-4");
     assert_eq!(f(3).name, "Bob-2", "the target's existing empty-appearance face keeps seq 1");
+    // #442: the confirmed corpus face is ineligible — its description is
+    // never overwritten by a rematch
+    assert_eq!(f(100).description.as_deref(), Some("beard"),
+        "a confirmed corpus face keeps its description");
+    assert_eq!(f(100).link_status, "confirmed");
     // unmatched face stays with its Unknown cluster
     assert_eq!(f(7).person_id, Some(3));
     assert_eq!(f(7).link_status, "provisional");

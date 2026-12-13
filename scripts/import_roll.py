@@ -440,10 +440,12 @@ def load_known_corpus(con: sqlite3.Connection) -> list[PersonStub]:
     matching corpus (design 3.8, OQ-3; §4.12). The groups *partition* the
     person's pooled vectors, so the winning person and match/no-match are
     unchanged; what changes is that the winning stub carries its
-    description for inheritance at insert time. Row order is pinned with
-    ORDER BY faces.id for deterministic tie-breaks."""
+    description for inheritance at insert time. The group key is the
+    canonical `description_key` (writer-maintained `COALESCE(description,'')`),
+    so a legacy divergence cannot split a group (#442). Row order is pinned
+    with ORDER BY faces.id for deterministic tie-breaks."""
     rows = con.execute("""
-        SELECT f.person_id, p.name, e.vector, COALESCE(f.description, '')
+        SELECT f.person_id, p.name, e.vector, COALESCE(f.description_key, '')
           FROM faces f
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
