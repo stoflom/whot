@@ -5,7 +5,7 @@
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Face, Person, RematchTarget } from "./api";
-import { isRematchEligible, isUnknownName, rematchableFaceIds, rematchMessage } from "./rematch";
+import { isRematchEligible, rematchableFaceIds, rematchMessage } from "./rematch";
 
 const face = (id: number, personId: number | null, over: Partial<Face> = {}): Face => ({
   id,
@@ -43,8 +43,7 @@ const person = (id: number, over: Partial<Person> = {}): Person => ({
 describe("rematch eligibility (§4.62)", () => {
   it("accepts a provisional face of an active UnknownN person", () => {
     expect(isRematchEligible(face(1, 7), person(7))).toBe(true);
-    expect(isUnknownName("unknown12")).toBe(true);
-    expect(isUnknownName("Alice")).toBe(false);
+    expect(isRematchEligible(face(1, 7), person(7, { name: "unknown12" }))).toBe(true);
   });
 
   it("rejects confirmed, rejected and discarded faces", () => {

@@ -8,10 +8,10 @@
 
 import type { Face, Person, RematchTarget } from "./api";
 
-/** the reserved importer-cluster prefix (case-insensitive, §4.35) */
-export function isUnknownName(name: string): boolean {
-  return name.toLowerCase().startsWith("unknown");
-}
+// The reserved `Unknown` prefix (§4.35) is a NAMING rule the backend
+// enforces in SQL (`LIKE 'Unknown%'` for the corpus, the sweep's shells).
+// #446 took it out of eligibility, so the frontend has no predicate for it
+// any more — the helper that used to live here is gone rather than left dead.
 
 /** provisional, not discarded, owned by an ACTIVE person — `UnknownN` or
     named (#446). The reference corpus may have grown since the roll was
