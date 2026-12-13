@@ -2591,7 +2591,9 @@ fn rematch_moves_eligible_faces_and_splits_a_cluster() {
         let con = Connection::open(&p.db).unwrap();
         // confirmed corpus: Alice ~ [1,0,0,0], Bob ~ [0,1,0,0]
         add_named_person(&con, 10, "Alice", "Accepted");
-        add_face(&con, 100, 3, 10, 100, 1, None, "confirmed", "detected",
+        // the corpus face carries 'beard': the winning group's description
+        // is inherited by every face rematched onto it (#441)
+        add_face(&con, 100, 3, 10, 100, 1, Some("beard"), "confirmed", "detected",
                  [1.0, 0.0, 0.0, 0.0]);
         add_named_person(&con, 11, "Bob", "Accepted");
         add_face(&con, 101, 3, 11, 140, 1, None, "confirmed", "detected",
@@ -2619,17 +2621,23 @@ fn rematch_moves_eligible_faces_and_splits_a_cluster() {
     let f = |id: i64| s.faces.iter().find(|x| x.id == id).unwrap();
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     let bob = s.persons.iter().find(|x| x.name == "Bob").unwrap();
-    // moved faces keep their provisional proposal status and description
+    // moved faces keep their provisional proposal status and take the
+    // winning group's description (#441)
     for (id, pid) in [(1, alice.id), (2, alice.id), (6, alice.id), (3, bob.id)] {
         assert_eq!(f(id).person_id, Some(pid), "face {id}");
         assert_eq!(f(id).link_status, "provisional", "face {id} stays a proposal");
     }
     assert_eq!(f(1).description.as_deref(), Some("beard"));
-    assert_eq!(f(1).seq, 1);
-    assert_eq!(f(2).seq, 2);
-    assert_eq!(f(1).name, "Alice-beard-1");
-    assert_eq!(f(2).name, "Alice-beard-2");
-    assert_eq!(f(6).name, "Alice-hat-1", "a separate appearance starts at seq 1");
+    assert_eq!(f(1).seq, 2, "the corpus face keeps seq 1, the first mover takes 2");
+    assert_eq!(f(2).seq, 3);
+    assert_eq!(f(1).name, "Alice-beard-2");
+    assert_eq!(f(2).name, "Alice-beard-3");
+    // #441: face 6 carried 'hat' but the winning group is Alice-beard —
+    // the moved face takes the winning description, hat is overwritten
+    assert_eq!(f(6).description.as_deref(), Some("beard"),
+        "the winning group's description wins over the face's own (#441)");
+    assert_eq!(f(6).seq, 4);
+    assert_eq!(f(6).name, "Alice-beard-4");
     assert_eq!(f(3).name, "Bob-2", "the target's existing empty-appearance face keeps seq 1");
     // unmatched face stays with its Unknown cluster
     assert_eq!(f(7).person_id, Some(3));

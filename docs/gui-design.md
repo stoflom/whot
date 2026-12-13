@@ -2684,8 +2684,10 @@ Per-image processing (existing images only):
   and confidence are **kept**, and the original geometry is never replaced
   by the new box. Only provisional/rejected faces are re-linked, so an
   **accepted (confirmed)** face's description is never touched.
-  A face re-matching the person it already has is a no-op (no seq
-  churn). A person receiving a re-linked provisional face is re-seated
+  A face re-matching the person **and** appearance group it already has
+  is a no-op (no seq churn); a re-match that lands on a different group
+  of the same person moves the face there and rewrites its description.
+  A person receiving a re-linked provisional face is re-seated
   to `New` exactly as in a fresh import (group invariant, §4.35). If a
   re-linked face was the source person's primary face, the source's
   primary is recomputed with the machine rule (best eligible remaining

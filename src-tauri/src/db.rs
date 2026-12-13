@@ -2719,10 +2719,10 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // `UnknownN`. LIKE is ASCII-case-insensitive, matching the reserved
     // prefix rule. Missing ids are simply not eligible — a stale scope
     // is skipped like any other ineligible face, never an error.
-    let sources: Vec<(i64, i64, String)> = {
+    let sources: Vec<(i64, i64)> = {
         let list = ids_list(&ids);
         let mut st = tx.prepare(&format!(
-            "SELECT f.id, f.person_id, f.description_key
+            "SELECT f.id, f.person_id
                FROM faces f JOIN persons p ON p.id = f.person_id
               WHERE f.id IN ({list})
                 AND f.link_status = 'provisional'
@@ -2732,21 +2732,22 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
               ORDER BY f.id"
         ))?;
         st.query_map([], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?
     };
     let considered = sources.len() as i64;
 
     // Corpus: confirmed, not-discarded faces of active named persons
-    // (`Unknown…` excluded). The reject-bin family is never a target;
-    // its faces are normally not confirmed, but the canonical name
-    // guard also keeps the legacy `Rejected` person and any stray
-    // confirmed row out.
-    let corpus: Vec<(i64, String, Vec<f32>)> = {
-        let rows: Vec<(i64, String, i64)> = {
+    // (`Unknown…` excluded), keyed per (person, appearance group) — the
+    // winning group's description is inherited by the moved face (#441,
+    // §4.12). The reject-bin family is never a target; its faces are
+    // normally not confirmed, but the canonical name guard also keeps
+    // the legacy `Rejected` person and any stray confirmed row out.
+    let corpus: Vec<(i64, String, String, Vec<f32>)> = {
+        let rows: Vec<(i64, String, String, i64)> = {
             let mut st = tx.prepare(
-                "SELECT f.person_id, p.name, f.id
+                "SELECT f.person_id, p.name, COALESCE(f.description, ''), f.id
                    FROM faces f JOIN persons p ON p.id = f.person_id
                   WHERE f.link_status = 'confirmed'
                     AND f.state != 'discarded'
@@ -2755,20 +2756,25 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
                   ORDER BY f.id",
             )?;
             st.query_map([], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?
         };
-        let rows: Vec<(i64, String, i64)> = rows
+        let rows: Vec<(i64, String, String, i64)> = rows
             .into_iter()
-            .filter(|(_, name, _)| name != "Rejected" && !is_rejected_cluster_name(name))
+            .filter(|(_, name, _, _)| name != "Rejected" && !is_rejected_cluster_name(name))
             .collect();
-        let fids: Vec<i64> = rows.iter().map(|(_, _, fid)| *fid).collect();
+        let fids: Vec<i64> = rows.iter().map(|(_, _, _, fid)| *fid).collect();
         let vectors = if fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &fids)? };
         rows.into_iter()
             .zip(vectors)
             .filter(|(_, v)| !v.is_empty())
-            .map(|((pid, name, _), v)| (pid, name, v))
+            .map(|((pid, name, desc, _), v)| (pid, name, desc, v))
             .collect()
     };
 
@@ -2777,7 +2783,7 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // lowest-id confirmed face wins a tie (the importer's rule). A
     // non-finite cosine is no match evidence, like every other
     // similarity path.
-    let source_fids: Vec<i64> = sources.iter().map(|(fid, _, _)| *fid).collect();
+    let source_fids: Vec<i64> = sources.iter().map(|(fid, _)| *fid).collect();
     let source_vectors =
         if source_fids.is_empty() { Vec::new() } else { l2_vectors(&tx, &source_fids)? };
     let mut by_target: BTreeMap<(i64, String), Vec<i64>> = BTreeMap::new();
@@ -2785,35 +2791,39 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     let mut target_counts: HashMap<i64, i64> = HashMap::new();
     let mut old_owners: HashSet<i64> = HashSet::new();
     let mut matched = 0i64;
-    for ((fid, owner, key), vector) in sources.iter().zip(source_vectors) {
+    for ((fid, owner), vector) in sources.iter().zip(source_vectors) {
         if vector.is_empty() {
             continue; // considered, not matched — no usable embedding
         }
         let mut best_sim = -1.0f64;
-        let mut best: Option<(i64, &str)> = None;
-        for (pid, name, cvec) in &corpus {
+        // the winner carries its appearance group's description: the
+        // moved face inherits it (#441, §4.12)
+        let mut best: Option<(i64, &str, &str)> = None;
+        for (pid, name, cdesc, cvec) in &corpus {
             let sim = cosine(&vector, cvec);
             if !sim.is_finite() {
                 continue;
             }
             if sim > best_sim {
                 best_sim = sim;
-                best = Some((*pid, name.as_str()));
+                best = Some((*pid, name.as_str(), cdesc.as_str()));
             }
         }
-        let Some((pid, name)) = best else { continue };
+        let Some((pid, name, wdesc)) = best else { continue };
         if best_sim < threshold {
             continue;
         }
-        by_target.entry((pid, key.clone())).or_default().push(*fid);
+        by_target.entry((pid, wdesc.to_string())).or_default().push(*fid);
         target_names.entry(pid).or_insert_with(|| name.to_string());
         *target_counts.entry(pid).or_insert(0) += 1;
         old_owners.insert(*owner);
         matched += 1;
     }
 
-    // Move set-based per (target, description_key), keeping the
-    // provisional status (a proposal) and the face's own description;
+    // Move set-based per (target, winning description_key), keeping the
+    // provisional status (a proposal) and taking the winning group's
+    // description (#441, §4.12 — only provisional faces are eligible, so
+    // an accepted face's description is never overwritten);
     // §4.7 gap-proof base + ROW_NUMBER, like assign_person/revert.
     for ((target, key), fids) in &by_target {
         tx.execute(
@@ -2827,6 +2837,8 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
                  UPDATE faces SET
                    person_id = {target},
                    link_status = 'provisional',
+                   description = NULLIF(?1, ''),
+                   description_key = ?1,
                    seq = base.m + n.rn
                  FROM n, base WHERE faces.id = n.id",
                 ids_list(fids)

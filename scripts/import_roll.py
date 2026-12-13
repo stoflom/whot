@@ -733,9 +733,11 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
     `link_status='provisional'` (a rejected face re-links even to the
     person it already carries: the re-scan is the user's deliberate
     rework), or joins an existing/new UnknownN cluster;
-    re-linking rewrites person_id/seq/name and keeps the face's own
-    description, box, preview and confidence. A face re-matching the
-    person it already has is a no-op (no seq churn). confirmed and
+    re-linking rewrites person_id/seq/name AND description — the face
+    takes the winning group's description (#441, §4.12 inheritance) —
+    and keeps the face's box, preview and confidence. A face re-matching
+    the same person AND the same appearance group is a no-op (no seq
+    churn). confirmed and
     discarded faces are untouched — discarded ones still consume their
     re-detection, so they are never duplicated. Orphaned crops stay as
     they are (never auto-deleted). Writes are skipped when *dry_run* (a
@@ -788,23 +790,27 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
         for (f, _), (_, stub) in zip(pending, pairs):
             if dry_run:
                 new_pid = stub.person_id or -1   # a fresh UnknownN would be minted
-                if new_pid == f.person_id:
+                if new_pid == f.person_id and (stub.description or "") == (f.description_key or ""):
                     counts["kept"] += 1
                     continue
                 counts["relinked"] += 1
                 continue
             new_pid = ensure_person(con, stub, unknowns)
-            if new_pid == f.person_id:
-                counts["kept"] += 1      # re-matched to the same person: no seq churn
+            win_desc = stub.description or ""
+            if new_pid == f.person_id and win_desc == (f.description_key or ""):
+                counts["kept"] += 1      # same person AND group: no seq churn
                 continue
             counts["relinked"] += 1
-            desc = f.description_key
-            seq = assign_seq(con, new_pid, desc)
-            name = f"{stub.name}-{desc}-{seq}" if desc else f"{stub.name}-{seq}"
+            # #441: the re-linked face takes the winning group's
+            # description (§4.12 inheritance) — only provisional/rejected
+            # faces reach here, so an accepted face is never touched.
+            desc = stub.description or None
+            seq = assign_seq(con, new_pid, win_desc)
+            name = f"{stub.name}-{win_desc}-{seq}" if win_desc else f"{stub.name}-{seq}"
             con.execute(
                 "UPDATE faces SET person_id = ?, link_status = 'provisional', "
-                "seq = ?, name = ? WHERE id = ?",
-                (new_pid, seq, name, f.id))
+                "seq = ?, name = ?, description = ?, description_key = ? WHERE id = ?",
+                (new_pid, seq, name, desc, win_desc, f.id))
             relinked_pids.add(new_pid)
             source_pids.add(f.person_id)
         if relinked_pids:

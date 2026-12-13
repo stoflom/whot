@@ -948,6 +948,45 @@ class ReimportImageTest(unittest.TestCase):
         self.assertEqual(row, (1, "provisional", 3, "Alice-3"),
                          "rejected face re-links to provisional (deliberate rework)")
 
+    def test_relink_inherits_the_winning_description_441(self):
+        con = _reimport_db()
+        # give Alice's confirmed corpus face the appearance 'beard'
+        con.execute("UPDATE faces SET description = 'beard', description_key = 'beard'"
+                    " WHERE id = 1")
+        con.commit()
+        _run_reimport(con)
+        con.commit()
+        row = con.execute("SELECT person_id, description, description_key, seq, name"
+                          " FROM faces WHERE id = 2").fetchone()
+        self.assertEqual(row, (1, "beard", "beard", 2, "Alice-beard-2"),
+                         "re-linked face takes the winning group's description (#441)")
+        row = con.execute("SELECT description, seq, name FROM faces WHERE id = 5").fetchone()
+        self.assertEqual(row, ("beard", 3, "Alice-beard-3"),
+                         "a rejected face re-links into the winning group too")
+
+    def test_relink_same_person_different_group_moves_441(self):
+        con = _reimport_db()
+        # f2 sits on Alice with no description; Alice's only embeddable
+        # corpus face is a 'beard' one (face 1 loses its vector), so the
+        # re-match lands on the beard group — same person, different
+        # group: NOT a no-op, f2 moves and inherits 'beard' (#441)
+        con.execute("UPDATE faces SET person_id = 1 WHERE id = 2")
+        con.execute("DELETE FROM face_embeddings WHERE face_id = 1")
+        con.execute("INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status,"
+                    " state, origin, description, name, seq, confidence,"
+                    " detected_in_import_id, created_at, description_key)"
+                    " VALUES (8, 1, 700, 0, 20, 20, 1, 'confirmed', 'detected',"
+                    " 'insightface', 'beard', 'Alice-beard-1', 1, 0.9, 1, 't', 'beard')")
+        con.execute("INSERT INTO face_embeddings(face_id, model, dim, vector, created_at)"
+                    " VALUES (8, ?, 4, ?, 't')",
+                    (ir.MODEL_TAG, vec(1.0, 0.0, 0.0, 0.0).astype("<f4").tobytes()))
+        con.commit()
+        _run_reimport(con)
+        con.commit()
+        row = con.execute("SELECT person_id, description, seq, name FROM faces WHERE id = 2").fetchone()
+        self.assertEqual(row, (1, "beard", 2, "Alice-beard-2"),
+                         "same person, different group: moves and inherits (#441)")
+
     def test_noop_same_person_keeps_seq(self):
         con = _reimport_db()
         _run_reimport(con)
