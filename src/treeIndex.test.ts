@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { Person } from "./api";
 import {
   buildTree,
+  collapsedHidingPerson,
   indexTree,
   orderedVisiblePersonIdsFromTree,
   type TreeNode,
@@ -308,3 +309,58 @@ describe("buildTree — the derived Deleted seat (§4.60/#400)", () => {
   });
 });
 
+
+// ---------------------------------------------------------------- #448
+
+describe("collapsedHidingPerson (#448) — the branches the reveal must open", () => {
+  const persons = [
+    person(1, "Alice", ["Family"]),
+    person(2, "Bob", ["Family|Kids"]),
+    person(3, "Solo", []), // group-less → the Ungrouped seat
+    person(4, "Multi", ["Friends", "Family|Kids"]),
+  ];
+  const tree = buildTree(persons);
+  // the chain order is a walk artefact the caller does not care about —
+  // it deletes every path it is given
+  const hiding = (id: number, collapsed: string[], filter = "") =>
+    [...collapsedHidingPerson(tree, id, new Set(collapsed), filter)].sort();
+
+  it("a person under a collapsed branch is hidden by it", () => {
+    expect(hiding(1, ["Family"])).toEqual(["Family"]);
+  });
+
+  it("a collapsed ancestor hides a deeper placement too", () => {
+    expect(hiding(2, ["Family"])).toEqual(["Family"]);
+  });
+
+  it("every collapsed branch on the chain is returned", () => {
+    expect(hiding(2, ["Family", "Family/Kids"])).toEqual(["Family", "Family/Kids"]);
+  });
+
+  it("nothing is hidden when no branch on the chain is collapsed", () => {
+    expect(hiding(2, [])).toEqual([]);
+    // a collapsed branch that does not hold the person is none of its business
+    expect(hiding(2, ["Friends"])).toEqual([]);
+  });
+
+  it("a filter expands everything — collapse hides nobody (the flatten's rule)", () => {
+    expect(hiding(2, ["Family", "Family/Kids"], "bob")).toEqual([]);
+  });
+
+  it("a multi-group person contributes the chain of EVERY placement", () => {
+    expect(hiding(4, ["Friends", "Family/Kids"])).toEqual(["Family/Kids", "Friends"]);
+  });
+
+  it("a group-less person is hidden by its Ungrouped seat", () => {
+    expect(hiding(3, ["Ungrouped"])).toEqual(["Ungrouped"]);
+  });
+
+  it("the step list still counts a person inside a collapsed branch", () => {
+    // #448: a collapsed branch is visible in principle — the STEP list never
+    // consults the collapsed set, so the person stays steppable and the
+    // reveal opens the branch instead of skipping them
+    const step = orderedVisiblePersonIdsFromTree(tree, persons, "");
+    expect(step).toContain(2);
+    expect(collapsedHidingPerson(tree, 2, new Set(["Family"]), "")).toEqual(["Family"]);
+  });
+});

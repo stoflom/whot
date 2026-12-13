@@ -13,7 +13,7 @@
 // a filter. The Description regroup (§4.24) reads the COMMITTED
 // descriptions only.
 import { describe, expect, it } from "vitest";
-import { buildSections, personFaceList, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
+import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
 import type { ClusterFace, Face, ImageRow, Person, Snapshot } from "./api";
@@ -598,5 +598,78 @@ describe("#275 (gui-design v11.4) — the full-image bar's FACE step", () => {
     expect(splitStepPos([2, 1, 3], byId, 5)).toBe(1);
     expect(splitStepPos([1, 2], byId, 99)).toBe(-1);
     expect(splitStepPos([], byId, 5)).toBe(-1);
+  });
+});
+
+// ---------------------------------------------------------------- #447
+
+describe("pendingPersonIds / pendingByPerson (#447) — the Review step list's set", () => {
+  it("lists exactly the persons holding a pending face", () => {
+    const fs = [
+      face({ id: 1, person: 10, status: "provisional" }),
+      face({ id: 2, person: 10, status: "confirmed" }),
+      face({ id: 3, person: 11, status: "provisional" }),
+      face({ id: 4, person: 12, status: "rejected" }),
+    ];
+    expect([...pendingPersonIds(fs)].sort()).toEqual([10, 11]);
+  });
+
+  it("a person with only confirmed or rejected faces is NOT pending", () => {
+    const fs = [
+      face({ id: 1, person: 10, status: "confirmed" }),
+      face({ id: 2, person: 11, status: "rejected" }),
+    ];
+    expect(pendingPersonIds(fs).size).toBe(0);
+  });
+
+  it("a face with no person is grouped but never stepped", () => {
+    const fs = [face({ id: 1, person: null, status: "provisional" })];
+    expect(pendingByPerson(fs).get(null)?.map((f) => f.id)).toEqual([1]);
+    expect(pendingPersonIds(fs).size).toBe(0);
+  });
+
+  it("the set is exactly the review sections' persons — the two cannot drift", () => {
+    const ps = [
+      person(10, "Alice", { total: 3, provisional: 1, confirmed: 2 }, ["Friends"]),
+      person(11, "Unknown1", { total: 2, provisional: 2 }, []),
+      person(12, "Bob", { total: 1, confirmed: 1 }, ["Friends"]),
+    ];
+    const fs = [
+      face({ id: 1, person: 10, status: "provisional" }),
+      face({ id: 2, person: 10, status: "confirmed" }),
+      face({ id: 3, person: 11, status: "provisional" }),
+      face({ id: 4, person: 12, status: "confirmed" }),
+    ];
+    resetFixtures(ps, fs);
+    const sectionPersons = build({ mode: "review" })
+      .map((s) => Number(s.key.replace(/^rev-/, "")))
+      .sort((a, b) => a - b);
+    expect(sectionPersons).toEqual([...pendingPersonIds(fs)].sort((a, b) => a - b));
+  });
+});
+
+describe("reviewStepOrder (#447) — the Review ‹ › list is the tree order pruned to pending holders", () => {
+  const fs = [
+    face({ id: 1, person: 10, status: "provisional" }),
+    face({ id: 2, person: 11, status: "provisional" }),
+    face({ id: 3, person: 12, status: "confirmed" }),
+    face({ id: 4, person: 13, status: "rejected" }),
+  ];
+
+  it("keeps the tree order and drops the persons with nothing pending", () => {
+    // the tree walks 13, 12, 11, 10 — the step list must keep THAT order
+    expect(reviewStepOrder([13, 12, 11, 10], fs)).toEqual([11, 10]);
+  });
+
+  it("the counter denominator is the number of steps that land on a face set", () => {
+    expect(reviewStepOrder([10, 11, 12, 13], fs)).toHaveLength(2);
+  });
+
+  it("an empty tree order stays empty (the arrows disable, never error)", () => {
+    expect(reviewStepOrder([], fs)).toEqual([]);
+  });
+
+  it("no pending faces anywhere: an empty step list", () => {
+    expect(reviewStepOrder([10, 11], [face({ person: 10, status: "confirmed" })])).toEqual([]);
   });
 });
