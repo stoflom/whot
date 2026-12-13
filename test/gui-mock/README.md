@@ -55,9 +55,10 @@ Manual poking: open http://127.0.0.1:8123/ in any browser.
   such person in the corpus it records a vacuous pass-with-caveat, as
   the other discovery-based checks do (so any sanitized-or-raw dump,
   any group vocabulary, works).
-- `person_face_clusters` mirrors the backend's single-linkage clustering
-  (cosine similarity, distance = 1 − sim, default threshold 0.40) over the
-  person's non-rejected, non-discarded faces.
+- `person_face_clusters` returns ONE flat similarity cluster over the
+  person's non-rejected, non-discarded faces (sim 0.9) — no embedding
+  math and no description partition, mirroring the backend's flat
+  cluster list (§4.9/#440/#444).
 - `assign_person` emulates §4.1 (rename-in-place / move / create, the
   CLAIM rule — an assignment always confirms what it touches — shell
   deletion, name re-derivation); reject re-homes onto the system
