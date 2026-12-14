@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 28.15**
+**Version: 29.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3371,6 +3371,59 @@ paragraph and above the action row.
       action is idempotent and reports its counts. It only fixes a face
       that is wrong by ownership; a face that is not a face, or that
       belongs to another unknown person, still needs assign/reject.
+63. **Remove & Rematch on the Rolls surfaces** (#449) ⇒ the destructive
+    pair shared by Rolls mode's three image surfaces — the path-tree
+    branch-header menu (§4.36/§4.39), the right-pane branch thumbnails
+    (§4.39) and the full-image view (the image-area menu,
+    `imageAreaMenuGroups`, on both full-image surfaces):
+    - **Remove — "as if never imported"** ⇒ `remove_images` hard-deletes
+      the targeted image rows; `faces` and `image_paths` ride the schema's
+      `ON DELETE CASCADE`, so **every** face on every targeted image —
+      provisional, confirmed or rejected, detected or created — leaves the
+      database. The image **files on disk are never touched**: Remove is a
+      database operation, and re-importing the same file later starts
+      fresh under the content-hash identity (§4.36). The `imports` run
+      rows are kept — the run log is not image data.
+    - **The confirmation carries counts** ⇒ Remove always confirms through
+      the danger `ConfirmDialog` before the command runs: the exact image
+      and face counts, and — explicitly — the number of **confirmed
+      (accepted)** faces among them, because an accepted face is removed
+      too. Cancelling changes nothing.
+    - **Aftermath** ⇒ the usual derived-state machinery rides the write:
+      every affected person re-derives its primary face, refcrops and
+      seat; an `UnknownN`/`RejectedN` person emptied of its faces is swept
+      (§4.27); a **named** person left faceless keeps its seat — the sweep
+      is the only reclamation path. The delta carries the removed image
+      ids and the cascaded `removedFaces`; the GUI drops those rows
+      locally and prunes any selection that referenced them. When the
+      removal covers the image the full-image view is showing (the open
+      Rolls image or the focus split), the view returns to Rolls browsing
+      through the existing return-view machinery (§4.19). A quiet toast
+      reports the counts (e.g. *removed 12 images, 34 faces — 4
+      accepted*).
+    - **Scope — the path tree** ⇒ the branch-header menu gains **Remove…**
+      (danger) and **⇄ Rematch**, generic to any branch at any depth. The
+      scope is exactly the images the branch's grid lists (§4.39): the
+      branch's own listing images, plus the sub-branch images when the
+      branch's recursive flag (☑ "Include sub-branch images", §4.39) is
+      ticked at event time.
+    - **Scope — the thumbnail grid** ⇒ the image menu (`thumbMenuGroups`)
+      gains the same two entries over the §4.14 selection scope it already
+      uses (the invoked thumb's selection when it is part of it, else just
+      that thumb). While browsing a branch, the grid's selection gains the
+      keyboard twin of §4.22/#427: **Ctrl-A** selects every thumb the
+      branch's grid lists (honouring the ☑ flag — the grid's listing) and
+      **Ctrl-U** clears it; Ctrl-click toggles and Shift-click ranges as
+      they already do (`imageSelect.ts`).
+    - **Scope — the full image** ⇒ the image-area menu gains **Remove…**
+      and **⇄ Rematch** for that single image, on both full-image surfaces.
+    - **Rematch** ⇒ §4.62 semantics unchanged, scoped to the images in
+      play: the eligible pending faces of the scoped images are matched
+      against the known corpus at `cluster_threshold`. No confirmation —
+      the action is idempotent and reports its counts (§4.62); the quiet
+      info toast reports matched/considered. The entry greys out when the
+      scope holds no eligible face, and the existing "nothing to rematch"
+      toast covers the stale-gate path.
 
 ## 5. Related documents
 

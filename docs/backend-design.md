@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.1**
+**Version: 3.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -290,6 +290,18 @@ the contract loud in test/debug builds for a caller that forgets.
 **NULL-safety contract:** derived-state queries must tolerate absent
 derived values (`primary_face_id IS NULL` on a fresh or harvested
 person) — see `docs/schema-design.md` §5.
+
+**Hard delete — `remove_images()`** (#449, gui-design §4.63): the only
+command that removes image rows. It deletes the targeted `images` rows in
+one transaction — `faces` and `image_paths` ride their `ON DELETE CASCADE`,
+so every face of a removed image leaves with it — then runs the same
+affected-person derived-state pass (step 3): a person emptied of all its
+faces keeps its seat unless the §4.27 sweep reclaims the `UnknownN`/
+`RejectedN` shell. The `imports` run rows and the image files on disk are
+never touched. The delta carries the removed image ids beside the cascaded
+`removedFaces`, so the GUI drops the rows locally. The §4.63 rematch scope
+extension needs no backend change — `rematch_faces()` already takes an
+arbitrary face-id scope (§6).
 
 ## 5. Reads & blobs
 
