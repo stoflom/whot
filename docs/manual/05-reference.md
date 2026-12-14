@@ -108,7 +108,9 @@ One bar above the picture holds everything:
 A rectangle is drawn around every visible face, colour-coded by status:
 accepted green, pending orange, rejected red and dimmed. Clicking a
 rectangle selects that face and shows its person on the right. Below the
-picture sits a strip of that image's face cards.
+picture sits a strip of that image's face cards. Right-clicking the
+picture opens its actions — the open routes, the rotations, face
+selection, **Remove…** and **⇄ Rematch onto known persons**.
 
 ## 5.5 Right pane
 
@@ -123,7 +125,8 @@ picture sits a strip of that image's face cards.
   Person view, and the toolbar's **← back** button returns you to where
   you were — e.g. the Rolls picture you came from.
 - **Rolls thumbnails** — the selected branch's pictures; click to select,
-  double-click to open, right-click for actions.
+  double-click to open, right-click for actions — including **Remove…**
+  and **⇄ Rematch onto known persons** over the current selection.
 - **Import pane** — the roll import (Ch. 1.1 / Ch. 2.2). It takes over the
   right pane while open and survives view switches; × closes it (a running
   import keeps going).

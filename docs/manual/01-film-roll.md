@@ -163,6 +163,19 @@ left pane (Ctrl-click), drag onto the person to keep, and confirm in the
 dialog WhoT shows. Merging **cannot be undone** — the faces join the target
 and the empty shells disappear — which is why WhoT always asks first.
 
+**Removing images**: right-click a branch in the rolls tree, a thumbnail in
+the right pane, or a picture in the full-size view and choose **Remove…**.
+WhoT asks first and names the exact counts — the images, and every face
+that leaves the database with them, accepted faces called out
+explicitly. Removal is final: the images go "as if never imported" and
+cannot be undone — only the picture files on your disk stay. To remove
+several at once, select them first: click, Ctrl-click or Shift-click the
+thumbnails; `Ctrl-A` selects all pictures of the branch, `Ctrl-U` clears
+the selection. The same menus carry **⇄ Rematch onto known persons** —
+the pending faces of the selection (or of a whole branch, sub-branches
+included when its *Include sub-branch images* is ticked) are checked
+again against everyone you have named since.
+
 <!-- screenshot: the Edit dialog — tracked by #419 -->
 
 ## 1.4 Fixing groups
