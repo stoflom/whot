@@ -109,8 +109,9 @@ interface Props {
   onMergeInto: (ids: number[], targetId?: number) => void;
   /** §4.28 — rename-merge a multi-selection via the Edit dialog */
   onRenameSelection?: (ids: number[]) => void;
-  /** person id -> primary face rotation (avatar display) */
-  primaryRot: Map<number, number>;
+  /** person id -> primary face display transform (avatar spins +
+      mirrors with the crop's stored rotation/flip) */
+  primaryRot: Map<number, { rotation: number; inversion: string }>;
   /** (rule 34): a face drag from the centre pane is live — every
       person row is a merge-into target for it (null = no face drag).
       Rendered for the highlight/clear bookkeeping… */
@@ -175,8 +176,9 @@ function PersonRow({
   selected: boolean;
   multi: boolean;
   renaming: boolean;
-  /** the primary face's stored display rotation (crop spins) */
-  rot: number;
+  /** the primary face's stored display transform (crop spins +
+      mirrors — #452: rotation and flip ride together) */
+  rot: { rotation: number; inversion: string };
   /** highlighted as the merge target while persons are dragged over it */
   dropTarget: boolean;
   /** the row's branch path ('|' form) — the person-drag src */
@@ -230,7 +232,12 @@ function PersonRow({
         {img ? (
           // a press on the avatar must not start a native image
           // drag — the row is the drag source
-          <img src={img} alt="" style={rotStyle(rot)} draggable={false} />
+          <img
+            src={img}
+            alt=""
+            style={rotStyle(rot.rotation, rot.inversion)}
+            draggable={false}
+          />
         ) : (
           person.name[0]
         )}
@@ -1160,7 +1167,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                   selected={selectedId === p.id}
                   multi={selectedIds.has(p.id)}
                   renaming={renamingId === p.id}
-                  rot={primaryRot.get(p.id) ?? 0}
+                  rot={primaryRot.get(p.id) ?? { rotation: 0, inversion: "none" }}
                   groupPath={row.groupPath}
                   tabbable={focusedKey === row.key}
                   {...rowHandlers}

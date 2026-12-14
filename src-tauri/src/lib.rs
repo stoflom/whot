@@ -427,6 +427,23 @@ async fn rotate_images(state: State<'_, AppState>, image_ids: Vec<i64>, delta: i
         .await
 }
 
+/// flip the full image on one axis (stored; lr mirrors left-right, tb
+/// top-bottom; toggling the axis bit, so L-R then B-T yields both)
+#[tauri::command]
+async fn flip_image(state: State<'_, AppState>, image_id: i64, axis: String) -> Result<Delta, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::flip_image(&paths, image_id, &axis).map_err(|e| e.to_string())).await
+}
+
+/// one call per user action for a multi-image flip (the GUI's
+/// thumbnail-scope flip), same per-image semantics as `flip_image`
+#[tauri::command]
+async fn flip_images(state: State<'_, AppState>, image_ids: Vec<i64>, axis: String) -> Result<Delta, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::flip_images(&paths, &image_ids, &axis).map_err(|e| e.to_string()))
+        .await
+}
+
 /// rotate the face crop ±90° (server state; refresh follows).
 #[tauri::command]
 async fn rotate_face(state: State<'_, AppState>, face_id: i64, delta: i64) -> Result<Delta, String> {
@@ -680,6 +697,8 @@ pub fn run() {
             rematch_faces,
             rotate_image,
             rotate_images,
+            flip_image,
+            flip_images,
             rotate_face,
             set_face_description,
             set_face_descriptions,

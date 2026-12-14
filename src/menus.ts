@@ -207,6 +207,9 @@ export interface ThumbMenuInput {
   openImageInView: (imageId: number) => void;
   /** §4.39: one command per image of the scope, in order */
   rotateImages: (ids: number[], delta: number) => void;
+  /** #452 (§4.32): the batch display flip over the scope — the
+      axis bit toggles per image (one command, like rotateImages) */
+  flipImages: (ids: number[], axis: "lr" | "tb") => void;
   /** the system viewer — rejections reach the error toast */
   openInViewer: (imageId: number) => void;
   /** the images of the branch that have a roll (id →
@@ -263,6 +266,16 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
         {
           label: many ? `Rotate 90° CCW (${scope.length})` : "Rotate 90° CCW",
           onClick: () => inp.rotateImages(scope, -90),
+        },
+        {
+          // #452 (§4.32): the stored display flip over the whole
+          // scope — each entry toggles its axis bit per image
+          label: many ? `Flip left-right (${scope.length})` : "Flip left-right",
+          onClick: () => inp.flipImages(scope, "lr"),
+        },
+        {
+          label: many ? `Flip top-bottom (${scope.length})` : "Flip top-bottom",
+          onClick: () => inp.flipImages(scope, "tb"),
         },
         {
           // rejections (no preview blob, viewer not found) reach
@@ -342,6 +355,9 @@ export interface ImageAreaMenuInput {
   openRollPath: (imageId: number) => void;
   /** the stored display rotation (EXIF key) */
   rotateImage: (imageId: number, delta: number) => void;
+  /** the stored display flip (#452, §4.32) — the axis bit toggles
+      (lr then tb yields both) */
+  flipImage: (imageId: number, axis: "lr" | "tb") => void;
   /** (rule 51): the annotated-image export dialog (the image's
       row — the dialog's faces are the §4.10 visible pass) */
   exportAnnotated: (imageId: number) => void;
@@ -397,6 +413,16 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
         {
           label: "Rotate 90° CCW",
           onClick: () => inp.rotateImage(inp.imageId, -90),
+        },
+        {
+          // #452 (§4.32): the stored display flip — each entry
+          // toggles its axis bit (L-R then B-T yields both)
+          label: "Flip left-right",
+          onClick: () => inp.flipImage(inp.imageId, "lr"),
+        },
+        {
+          label: "Flip top-bottom",
+          onClick: () => inp.flipImage(inp.imageId, "tb"),
         },
         {
           // (rule 51): the annotated composite — the same

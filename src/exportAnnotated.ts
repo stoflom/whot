@@ -8,7 +8,11 @@
 // the SAME `images.preview` BLOB the viewer displays, with the stored
 // CW rotation applied to the pixels (the §4.32 math) and the
 // rectangles in DISPLAY space (the shared rotatedRect/displayDims
-// math, so export and display can never diverge). The selection state
+// math, so export and display can never diverge). #452: the stored
+// FLIP rides along — the pixels are mirrored in screen space after
+// the rotation (the one order the CSS view and the export canvas
+// share) and the rectangles mirror inside the display frame, so the
+// exported image is exactly the on-screen image. The selection state
 // is NOT exported — selection is UI state, not annotation.
 //
 // The pure parts (dimension math, default name, status palette) are
@@ -17,7 +21,7 @@
 
 import { imagePreview } from "./api";
 import type { Face, ImageRow } from "./api";
-import { displayDims, rotatedRect } from "./rotation";
+import { displayDims, flipScale, rotatedRect } from "./rotation";
 import { pathParent } from "./rollsTree";
 
 export type ExportFormat = "png" | "jpeg" | "webp";
@@ -152,7 +156,7 @@ export function overlaySpecs(
   // the aspect is preserved, so the width ratio IS the height ratio
   const s = outW / dw;
   const specs = faces.map((f) => {
-    const r = rotatedRect(f, image.width, image.height, rotation);
+    const r = rotatedRect(f, image.width, image.height, rotation, image.inversion);
     return {
       x: r.x * s,
       y: r.y * s,
@@ -354,13 +358,18 @@ export function renderAnnotatedBlob(
           maxDim,
         );
         // stage 1: the display-space pixels (the rotation applied to
-        // the image itself — the rotateCanvas math)
+        // the image itself — the rotateCanvas math) + #452 the stored
+        // flip: `scale` is composed BEFORE `rotate` here exactly as in
+        // rotStyle, so the rotation lands first and the screen-space
+        // mirror after it — the same display the viewer shows
+        const { sx, sy } = flipScale(image.inversion);
         const base = document.createElement("canvas");
         base.width = dw;
         base.height = dh;
         const bctx = base.getContext("2d");
         if (!bctx) return resolve(null);
         bctx.translate(dw / 2, dh / 2);
+        bctx.scale(sx, sy);
         bctx.rotate((rotation * Math.PI) / 180);
         bctx.drawImage(im, -im.naturalWidth / 2, -im.naturalHeight / 2);
         // stage 2: the export size + the overlay (plus the

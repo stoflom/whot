@@ -42,6 +42,9 @@ export interface Face {
   state: string;
   /** display rotation of the face crop, CW (0/90/180/270) */
   rotation: number;
+  /** display flip of the face crop (none/lr/tb/both) — the cascade
+      target of the image flip; an independent per-crop flip is deferred */
+  inversion: string;
   import_id: number | null;
   created_at: string;
 }
@@ -53,6 +56,9 @@ export interface ImageRow {
   orientation: string | null;
   /** / EXIF display rotation, CW (0/90/180/270) */
   rotation: number;
+  /** display flip (none/lr/tb/both) — lr mirrors left-right, tb
+      top-bottom, both both; the image flip cascades to every crop */
+  inversion: string;
   rtype: string | null;
   state: string;
   first_import_id: number | null;
@@ -183,6 +189,13 @@ export const rotateImages = (imageIds: number[], delta: number) =>
 /** rotate the face crop ±90° (server state) */
 export const rotateFace = (faceId: number, delta: number) =>
   invoke<Delta>("rotate_face", { faceId, delta });
+/** flip the full image on one axis (stored; the axis bit TOGGLES —
+    lr then tb yields both; the flip cascades to every crop) */
+export const flipImage = (imageId: number, axis: "lr" | "tb") =>
+  invoke<Delta>("flip_image", { imageId, axis });
+/** batch twin of flipImage — one call per user action */
+export const flipImages = (imageIds: number[], axis: "lr" | "tb") =>
+  invoke<Delta>("flip_images", { imageIds, axis });
 export const setFaceDescription = (faceId: number, description: string) =>
   invoke<Delta>("set_face_description", { faceId, description });
 /** batch twin of setFaceDescription — one call per staged batch;

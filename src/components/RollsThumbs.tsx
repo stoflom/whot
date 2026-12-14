@@ -51,7 +51,7 @@ function Thumb({ image, selected, onClick, onOpen, onContextMenu }: {
       onDoubleClick={onOpen}
       onContextMenu={onContextMenu}
     >
-      {img ? <img src={img} alt="" style={rotStyle(image.rotation)} /> : <span className="dim">…</span>}
+      {img ? <img src={img} alt="" style={rotStyle(image.rotation, image.inversion)} /> : <span className="dim">…</span>}
       {image.state === "no-face" && <span className="no-face">no face</span>}
     </button>
   );

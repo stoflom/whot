@@ -145,10 +145,18 @@ function groupRefcrops(rcs: Refcrop[]): [string, Refcrop[]][] {
 
 // the crop renders through the binary image pipeline — the rows
 // are metadata and derive their pixels from the face itself
-function RefcropThumb({ faceId, rotation }: { faceId: number; rotation: number }) {
+function RefcropThumb({
+  faceId,
+  rotation,
+  inversion,
+}: {
+  faceId: number;
+  rotation: number;
+  inversion?: string;
+}) {
   const img = useFaceImage(faceId);
   return img ? (
-    <img src={img} alt="" style={rotStyle(rotation)} />
+    <img src={img} alt="" style={rotStyle(rotation, inversion)} />
   ) : (
     <div className="face-img-loading" />
   );
@@ -248,15 +256,23 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
   }, [person.id, person.name, person.note]);
   useEffect(() => setNameDraft(person.name), [person.name]);
   useEffect(() => setNoteDraft(person.note ?? ""), [person.note]);
-  // crop rotations are per-face — the primary face and every
-  // refcrop spin with their own stored angle. The lookup is
-  // a memoised id → rotation map (a `faces.find` per crop per pane
-  // render would be O(n) per crop); App builds the same shape for primaryRot
+  // crop rotations and flips are per-face — the primary face and
+  // every refcrop spin/mirror with their own stored transform. The
+  // lookup is a memoised id → {rotation, inversion} map (a `faces.find`
+  // per crop per pane render would be O(n) per crop); App builds the
+  // same shape for primaryRot
   const rotByFace = useMemo(
-    () => new Map((snapshot?.faces ?? []).map((f) => [f.id, f.rotation])),
+    () =>
+      new Map(
+        (snapshot?.faces ?? []).map((f) => [
+          f.id,
+          { rotation: f.rotation, inversion: f.inversion },
+        ]),
+      ),
     [snapshot]
   );
-  const rotOf = (faceId: number) => rotByFace.get(faceId) ?? 0;
+  const rotOf = (faceId: number) =>
+    rotByFace.get(faceId) ?? { rotation: 0, inversion: "none" };
   const pathOptions = useGroupPathOptions(snapshot?.persons ?? []);
   // the staged result — the committed memberships with the ops applied
   const display = applyGroupOps(person.groups, ops);
@@ -298,7 +314,14 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         disabled={!person.primary_face_id}
       >
         {primaryImg ? (
-          <img src={primaryImg} alt="" style={rotStyle(rotOf(person.primary_face_id ?? -1))} />
+          <img
+            src={primaryImg}
+            alt=""
+            style={rotStyle(
+              rotOf(person.primary_face_id ?? -1).rotation,
+              rotOf(person.primary_face_id ?? -1).inversion,
+            )}
+          />
         ) : (
           <span>▢</span>
         )}
@@ -469,7 +492,11 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
                 }}
                 onDoubleClick={() => onSelectRefcrop?.(rc.face_id)}
               >
-                <RefcropThumb faceId={rc.face_id} rotation={rotOf(rc.face_id)} />
+                <RefcropThumb
+                  faceId={rc.face_id}
+                  rotation={rotOf(rc.face_id).rotation}
+                  inversion={rotOf(rc.face_id).inversion}
+                />
                 <span className="refcrop-desc">
                   {rc.pinned ? "📌 " : ""}#{rc.seq}
                 </span>

@@ -177,7 +177,7 @@ function FaceCard({
           <img
             src={img}
             alt=""
-            style={rotStyle(face.rotation)}
+            style={rotStyle(face.rotation, face.inversion)}
             draggable={false}
           />
         ) : (

@@ -4,7 +4,7 @@
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import type { Face } from "../api";
 import { useRotatedImage, imagePreview } from "../hooks";
-import { displayDims, rotatedRect } from "../rotation";
+import { displayDims, flipScale, rotatedRect } from "../rotation";
 
 // Full-size image with one active, name-labelled rectangle per visible face
 // (design §4.11): percentage-scaled from the canonical images.width/height
@@ -32,6 +32,11 @@ interface Props {
   /** the image's stored display rotation (CW) — the preview is
       rotated and every rectangle is mapped into display space */
   rotation?: number;
+  /** the image's stored display flip (none/lr/tb/both) — the preview
+      pixels are already rotated, so the flip is a pure CSS screen-space
+      mirror (no pixel work), and every rectangle is mirrored inside the
+      display frame (§4.32: rotation first, flip after) */
+  inversion?: string;
 }
 
 function FaceOverlay({
@@ -44,20 +49,28 @@ function FaceOverlay({
   onFaceContextMenu,
   onImageContextMenu,
   rotation = 0,
+  inversion = "none",
 }: Props) {
   // the pixels are rotated once (memoised hook); the rectangles
   // are positioned in DISPLAY space (the rotated frame) — same math the
-  // importer uses for harvested boxes
+  // importer uses for harvested boxes. #452: the flip is a CSS
+  // screen-space mirror on top of the rotated pixels (rotation first,
+  // flip after) and the rectangles mirror inside the display frame
   const url = useRotatedImage(imagePreview, imageId, rotation);
   if (!url) return <span className="dim">no preview</span>;
   const { w: dw, h: dh } = displayDims(width, height, rotation);
+  const { sx, sy } = flipScale(inversion);
   return (
     <div className="annotated" onContextMenu={onImageContextMenu}>
-      <img src={url} alt="" />
+      <img
+        src={url}
+        alt=""
+        style={sx !== 1 || sy !== 1 ? { transform: `scale(${sx}, ${sy})` } : undefined}
+      />
       {width > 0 &&
         height > 0 &&
         faces.map((f) => {
-          const r = rotatedRect(f, width, height, rotation);
+          const r = rotatedRect(f, width, height, rotation, inversion);
           return (
           <button
             key={f.id}

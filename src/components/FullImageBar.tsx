@@ -13,6 +13,7 @@
 // in them).
 import type { ReactNode } from "react";
 import type { ImageRow } from "../api";
+import { inversionNote } from "../rotation";
 import { CopyButton } from "./ErrorNotice";
 
 export interface FullImageBarProps {
@@ -38,6 +39,9 @@ export interface FullImageBarProps {
   stepNoun: "face" | "image";
   /** the stored display rotation — the context-menu twin */
   onRotate: (delta: 90 | -90) => void;
+  /** the stored display flip (#452, §4.32) — the axis bit toggles
+      (lr then tb yields both); the context-menu twin */
+  onFlip: (axis: "lr" | "tb") => void;
   /** (rule 51): the annotated-image export dialog — the
       context-menu twin */
   onExport: () => void;
@@ -54,7 +58,8 @@ export function FullImageBar(p: FullImageBarProps) {
   const tooltip =
     `${img.primary_path} · ${img.width}×${img.height} · ${img.state}` +
     (p.rtype ? ` · ${p.rtype}` : "") +
-    (img.rotation ? ` · rotated ${img.rotation}°` : "");
+    (img.rotation ? ` · rotated ${img.rotation}°` : "") +
+    inversionNote(img.inversion);
   return (
     <div className="full-image-bar">
       <span className="full-image-path" title={tooltip}>
@@ -97,6 +102,22 @@ export function FullImageBar(p: FullImageBarProps) {
         title="Rotate 90° counter-clockwise (stored)"
       >
         ⟲
+      </button>
+      {/* #452 (§4.32): the stored-flip twin of ⟳/⟲ — each glyph
+          toggles its axis bit, so L-R then B-T yields `both` */}
+      <button
+        className="ghost"
+        onClick={() => p.onFlip("lr")}
+        title="Flip left↔right (stored)"
+      >
+        ↔
+      </button>
+      <button
+        className="ghost"
+        onClick={() => p.onFlip("tb")}
+        title="Flip top↕bottom (stored)"
+      >
+        ↕
       </button>
       <button
         className="ghost"

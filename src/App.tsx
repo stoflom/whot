@@ -608,13 +608,17 @@ export default function App() {
     () => (personId != null ? personsById.get(personId) ?? null : null),
     [personsById, personId]
   );
-  // person id -> primary face's stored crop rotation (tree avatars)
+  // person id -> primary face's stored crop transform (tree
+  // avatars — #452: rotation and flip ride together)
   const primaryRot = useMemo(() => {
-    const m = new Map<number, number>();
+    const m = new Map<number, { rotation: number; inversion: string }>();
     if (!snap) return m;
-    const rot = new Map(snap.faces.map((f) => [f.id, f.rotation]));
+    const rot = new Map(
+      snap.faces.map((f) => [f.id, { rotation: f.rotation, inversion: f.inversion }]),
+    );
     for (const p of snap.persons)
-      if (p.primary_face_id != null) m.set(p.id, rot.get(p.primary_face_id) ?? 0);
+      if (p.primary_face_id != null)
+        m.set(p.id, rot.get(p.primary_face_id) ?? { rotation: 0, inversion: "none" });
     return m;
   }, [snap]);
   // the review step list: the persons in the tree's current
@@ -772,6 +776,17 @@ export default function App() {
   //, one refresh
   const rotateImages = useCallback(
     (ids: number[], delta: number) => mutate(() => api.rotateImages(ids, delta)),
+    [mutate]
+  );
+  // #452 (§4.32): the stored display flip — the axis bit toggles
+  // server-side (lr then tb yields both); command, then refresh
+  const flipImg = useCallback(
+    (imageId: number, axis: "lr" | "tb") => mutate(() => api.flipImage(imageId, axis)),
+    [mutate]
+  );
+  // the batch twin over a thumbnail scope — one command, one refresh
+  const flipImages = useCallback(
+    (ids: number[], axis: "lr" | "tb") => mutate(() => api.flipImages(ids, axis)),
     [mutate]
   );
   const rotateFace = useCallback(
@@ -2059,6 +2074,8 @@ export default function App() {
         openRollPath: (imageId) =>
           api.openRoll(imageId).catch((err) => setError(String(err))),
         rotateImage: rotateImg,
+        // #452 (§4.32): the stored display flip twin
+        flipImage: flipImg,
         // (rule 51): the export dialog's entry
         exportAnnotated: openExport,
         changeSel,
@@ -2070,7 +2087,7 @@ export default function App() {
     },
     // (F-L4): sel read via selRef — the callback identity must not
     // churn per face selection (it re-renders memo(RollsThumbs))
-    [snap, openMenu, rotateImg, changeSel, openRollBranch, openExport,
+    [snap, openMenu, rotateImg, flipImg, changeSel, openRollBranch, openExport,
      eligiblePendingOnImages, openRemoveImages, doRematch]
   );
 
@@ -2096,6 +2113,8 @@ export default function App() {
             setImageId(id);
           }),
         rotateImages,
+        // #452 (§4.32): the batch flip over the scope
+        flipImages,
         // non-empty return = original not found, temp copy opened —
         // quiet info toast (the success path is silent)
         openInViewer: (id) =>
@@ -2124,7 +2143,7 @@ export default function App() {
     // (F-L4): sel/imgSel read via refs (see imageAreaMenu)
     // selRef is useSelectionState's stable member
     [snap, branchThumbs, openMenu, confirmContext,
-     rotateImages, doAccept, changeSel, selRef,
+     rotateImages, flipImages, doAccept, changeSel, selRef,
      eligiblePendingOnImages, openRemoveImages, doRematch]
   );
 
@@ -3131,6 +3150,7 @@ export default function App() {
                   pos={splitStep.pos}
                   stepNoun="face"
                   onRotate={(d) => rotateImg(splitRow.id, d)}
+                  onFlip={(axis) => flipImg(splitRow.id, axis)}
                   onExport={() => openExport(splitRow.id)}
                   close={
                     <button
@@ -3155,6 +3175,7 @@ export default function App() {
                     onFaceContextMenu={faceMenu}
                     onImageContextMenu={(e) => imageAreaMenu(e, splitRow.id)}
                     rotation={splitRow.rotation}
+                    inversion={splitRow.inversion}
                   />
                 </div>
                 <div className="film-roll">
@@ -3230,6 +3251,7 @@ export default function App() {
                 pos={imgStepIdx}
                 stepNoun="image"
                 onRotate={(d) => rotateImg(imgRow.id, d)}
+                onFlip={(axis) => flipImg(imgRow.id, axis)}
                 onExport={() => openExport(imgRow.id)}
                 close={
                   <button className="secondary" onClick={() => setImageId(null)}>
@@ -3248,6 +3270,7 @@ export default function App() {
                   onFaceContextMenu={faceMenu}
                   onImageContextMenu={(e) => imageAreaMenu(e, imgRow.id)}
                   rotation={imgRow.rotation}
+                  inversion={imgRow.inversion}
                 />
               </div>
               <FaceGrid sections={sections} sel={sel} inFlight={inFlight}

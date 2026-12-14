@@ -707,6 +707,9 @@ pub struct Face {
     /// display rotation of the face crop (CW, 0/90/180/270)
     /// independent of the full-image rotation
     pub rotation: i64,
+    /// display flip of the face crop (none/lr/tb/both) — the cascade
+    /// target of the image flip; an independent per-crop flip is deferred
+    pub inversion: String,
     pub import_id: Option<i64>,
     pub created_at: String,
 }
@@ -721,6 +724,9 @@ pub struct ImageRow {
     /// EXIF display rotation, CW (0/90/180/270) — the geometric
     /// key the importer lands harvested angles in
     pub rotation: i64,
+    /// display flip (none/lr/tb/both) — lr mirrors left-right, tb
+    /// top-bottom, both both; the image flip cascades to every crop
+    pub inversion: String,
     pub rtype: Option<String>,
     pub state: String,
     pub first_import_id: Option<i64>,
@@ -876,7 +882,8 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     let faces: Vec<Face> = {
         let mut st = con.prepare(
             "SELECT id, image_id, person_id, x, y, w, h, name, seq, description,
-                    confidence, link_status, state, rotation, detected_in_import_id, created_at
+                    confidence, link_status, state, rotation, inversion,
+                    detected_in_import_id, created_at
                FROM faces
               WHERE state != 'discarded'
                 AND (person_id IS NULL
@@ -899,8 +906,9 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
                 link_status: r.get(11)?,
                 state: r.get(12)?,
                 rotation: r.get(13)?,
-                import_id: r.get(14)?,
-                created_at: r.get(15)?,
+                inversion: r.get(14)?,
+                import_id: r.get(15)?,
+                created_at: r.get(16)?,
             })
         })?
         .collect::<std::result::Result<_, _>>()?
@@ -908,8 +916,8 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
 
     let mut images: Vec<ImageRow> = {
         let mut st = con.prepare(
-            "SELECT id, primary_path, width, height, orientation, rotation, type, state,
-                    first_import_id, last_import_id FROM images ORDER BY id",
+            "SELECT id, primary_path, width, height, orientation, rotation, inversion,
+                    type, state, first_import_id, last_import_id FROM images ORDER BY id",
         )?;
         st.query_map([], |r| {
             Ok(ImageRow {
@@ -919,10 +927,11 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
                 height: r.get(3)?,
                 orientation: r.get(4)?,
                 rotation: r.get(5)?,
-                rtype: r.get(6)?,
-                state: r.get(7)?,
-                first_import_id: r.get(8)?,
-                last_import_id: r.get(9)?,
+                inversion: r.get(6)?,
+                rtype: r.get(7)?,
+                state: r.get(8)?,
+                first_import_id: r.get(9)?,
+                last_import_id: r.get(10)?,
             })
         })?
         .collect::<std::result::Result<_, _>>()?
@@ -1053,7 +1062,8 @@ fn face_rows(con: &Connection, ids: &[i64]) -> Result<Vec<Face>> {
     let list = ids_list(ids);
     let mut st = con.prepare(&format!(
         "SELECT id, image_id, person_id, x, y, w, h, name, seq, description,
-                confidence, link_status, state, rotation, detected_in_import_id, created_at
+                confidence, link_status, state, rotation, inversion,
+                detected_in_import_id, created_at
            FROM faces WHERE id IN ({list}) ORDER BY id"
     ))?;
     Ok(st
@@ -1062,7 +1072,7 @@ fn face_rows(con: &Connection, ids: &[i64]) -> Result<Vec<Face>> {
                 id: r.get(0)?, image_id: r.get(1)?, person_id: r.get(2)?, x: r.get(3)?, y: r.get(4)?,
                 w: r.get(5)?, h: r.get(6)?, name: r.get(7)?, seq: r.get(8)?, description: r.get(9)?,
                 confidence: r.get(10)?, link_status: r.get(11)?, state: r.get(12)?, rotation: r.get(13)?,
-                import_id: r.get(14)?, created_at: r.get(15)?,
+                inversion: r.get(14)?, import_id: r.get(15)?, created_at: r.get(16)?,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?)
@@ -1074,15 +1084,16 @@ fn image_rows(con: &Connection, ids: &[i64], root: &std::path::Path) -> Result<V
     }
     let list = ids_list(ids);
     let mut st = con.prepare(&format!(
-        "SELECT id, primary_path, width, height, orientation, rotation, type, state,
-                first_import_id, last_import_id FROM images WHERE id IN ({list}) ORDER BY id"
+        "SELECT id, primary_path, width, height, orientation, rotation, inversion,
+                type, state, first_import_id, last_import_id FROM images WHERE id IN ({list}) ORDER BY id"
     ))?;
     let mut rows = st
         .query_map([], |r| {
             Ok(ImageRow {
                 id: r.get(0)?, primary_path: r.get(1)?, width: r.get(2)?, height: r.get(3)?,
-                orientation: r.get(4)?, rotation: r.get(5)?, rtype: r.get(6)?, state: r.get(7)?,
-                first_import_id: r.get(8)?, last_import_id: r.get(9)?,
+                orientation: r.get(4)?, rotation: r.get(5)?, inversion: r.get(6)?,
+                rtype: r.get(7)?, state: r.get(8)?,
+                first_import_id: r.get(9)?, last_import_id: r.get(10)?,
             })
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -3040,6 +3051,80 @@ pub fn rotate_face(paths: &Paths, face_id: i64, delta: i64) -> Result<Delta> {
     tx.commit()?;
     // only this face's crop rotation changes.
     delta_after(paths, &con, v1, &[], &[], &[face_id], &[], Vec::new())
+}
+
+/// image display flip, set-based: the images UPDATE and the faces
+/// cascade are ONE statement each for the whole id set, and a missing
+/// image rolls the whole batch back (matched rows < ids ⇒ bail before
+/// the commit). `axis` is "lr" or "tb"; the lr/tb bit toggle is a CASE
+/// (none↔lr and tb↔both for lr; none↔tb and lr↔both for tb), so
+/// toggling L-R then B-T yields `both` — there is no separate `both`
+/// action. `axis` is a fixed command parameter, never free text, so the
+/// CASE branches come from a match, not interpolated input. Returns the
+/// delta's face ids read INSIDE the transaction (the faces UPDATE is
+/// image-scoped, so a face added between a pre-tx read and the commit
+/// would be flipped but missing from the delta).
+fn flip_images_tx(tx: &Connection, image_ids: &[i64], axis: &str) -> Result<Vec<i64>> {
+    let case = match axis {
+        "lr" => "CASE inversion WHEN 'none' THEN 'lr' WHEN 'lr' THEN 'none' WHEN 'tb' THEN 'both' WHEN 'both' THEN 'tb' END",
+        "tb" => "CASE inversion WHEN 'none' THEN 'tb' WHEN 'tb' THEN 'none' WHEN 'lr' THEN 'both' WHEN 'both' THEN 'lr' END",
+        _ => bail!("invalid flip axis"),
+    };
+    let list = ids_list(image_ids);
+    let n = tx.execute(
+        &format!("UPDATE images SET inversion = {case} WHERE id IN ({list})"),
+        [],
+    )?;
+    if n != image_ids.len() {
+        bail!("image not found");
+    }
+    tx.execute(
+        &format!("UPDATE faces SET inversion = {case} WHERE image_id IN ({list})"),
+        [],
+    )?;
+    let face_ids: Vec<i64> = {
+        let mut st =
+            tx.prepare(&format!("SELECT id FROM faces WHERE image_id IN ({list}) ORDER BY id"))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    Ok(face_ids)
+}
+
+pub fn flip_image(paths: &Paths, image_id: i64, axis: &str) -> Result<Delta> {
+    // the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let tx = con.transaction()?;
+    // the single-image flip is the batch with one id — same set-based
+    // shape (one statement per table), same not-found refusal
+    let face_ids = flip_images_tx(&tx, &[image_id], axis)?;
+    tx.commit()?;
+    // the image row and every face on it change inversion; no
+    // person rows are affected.
+    delta_after(paths, &con, v1, &[], &[], &face_ids, &[image_id], Vec::new())
+}
+
+/// batch display flip: N images in ONE transaction behind one IPC call
+/// (the GUI flips a whole thumbnail scope at once) — same per-image
+/// semantics as `flip_image`, incl. the crop cascade. A repeated id
+/// flips once; a missing image rolls the whole batch back.
+pub fn flip_images(paths: &Paths, image_ids: &[i64], axis: &str) -> Result<Delta> {
+    let mut ids: Vec<i64> = image_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        bail!("no images selected");
+    }
+    // the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let tx = con.transaction()?;
+    let face_ids = flip_images_tx(&tx, &ids, axis)?;
+    tx.commit()?;
+    // the image rows and every face on them change inversion; no
+    // person rows are affected.
+    delta_after(paths, &con, v1, &[], &[], &face_ids, &ids, Vec::new())
 }
 
 /// The per-face core of `set_face_description` inside the caller's
