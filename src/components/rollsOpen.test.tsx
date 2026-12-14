@@ -20,7 +20,7 @@ const image = (id: number, primary_path: string): ImageRow => ({
   width: 100,
   height: 100,
   orientation: null,
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: null,
   state: "created",
   first_import_id: null,
@@ -41,7 +41,7 @@ const face = (id: number, image_id: number): Face => ({
   confidence: 0.9,
   link_status: "provisional",
   state: "imported",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   import_id: null,
   created_at: "2026-01-01T00:00:00Z",
 });

@@ -25,7 +25,7 @@ const img = (id: number): ImageRow => ({
   width: 100,
   height: 80,
   orientation: null,
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: null,
   state: "ok",
   first_import_id: null,
@@ -46,7 +46,7 @@ const face = (id: number, imageId: number, status: string, personId = 1): Face =
   confidence: 0.9,
   link_status: status,
   state: "ok",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   import_id: null,
   created_at: "",
 });

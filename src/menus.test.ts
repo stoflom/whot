@@ -45,7 +45,7 @@ function face(o: {
     confidence: 0,
     link_status: o.status ?? "provisional",
     state: "live",
-    rotation: 0,
+    rotation: 0, inversion: "none",
     import_id: null,
     created_at: "",
   };
@@ -98,6 +98,8 @@ const faceCb = {
 const thumbCb = {
   openImageInView: noOp,
   rotateImages: noOp,
+  // #452 (§4.32): the batch flip twin of rotateImages
+  flipImages: noOp,
   openInViewer: noOp,
   rollImport: new Map<number, number>(),
   openRollPath: noOp,
@@ -393,6 +395,25 @@ describe("thumbMenuGroups (#174/§4.39, #182)", () => {
     expect(item(g, "Open image")!.disabled).toBe(false);
     expect(item(g, "Rotate 90° CW")).toBeTruthy();
     expect(item(g, "Open in system viewer")).toBeTruthy();
+    // #452 (§4.32): the flip pair beside the rotations
+    expect(item(g, "Flip left-right")).toBeTruthy();
+    expect(item(g, "Flip top-bottom")).toBeTruthy();
+  });
+
+  it("#452 (§4.32): the flip entries batch over the scope, one command each", () => {
+    const flipped: [number[], string][] = [];
+    const wired = thumbMenuGroups({
+      ...single,
+      inBranch: new Set([1, 2]),
+      imgSel: { sel: new Set([1, 2]), anchor: 1 },
+      flipImages: (ids, axis) => { flipped.push([ids, axis]); },
+    });
+    expect(item(wired, "Flip left-right (2)")).toBeTruthy();
+    expect(item(wired, "Flip top-bottom (2)")).toBeTruthy();
+    item(wired, "Flip left-right (2)")!.onClick();
+    item(wired, "Flip top-bottom (2)")!.onClick();
+    // the whole scope rides to ONE command per axis (§4.39 shape)
+    expect(flipped).toEqual([[[1, 2], "lr"], [[1, 2], "tb"]]);
   });
 
   it("the multi-scope disables the one-image entries and suffixes the rest (#182)", () => {
@@ -503,6 +524,7 @@ describe("thumbMenuGroups (#174/§4.39, #182)", () => {
 describe("imageAreaMenuGroups", () => {
   it("greys 'Select all faces' on an image without faces; wires the image id", () => {
     let rotated: [number, number] | null = null;
+    let flipped: [number, string] | null = null;
     const inp: ImageAreaMenuInput = {
       imageId: 42,
       faces: [],
@@ -511,6 +533,8 @@ describe("imageAreaMenuGroups", () => {
       openRoll: noOp,
       openRollPath: noOp,
       rotateImage: (id, delta) => { rotated = [id, delta]; },
+      // #452 (§4.32): the stored-flip twin — the axis rides along
+      flipImage: (id, axis) => { flipped = [id, axis]; },
       exportAnnotated: noOp,
       changeSel: noOp,
       ...area449,
@@ -519,6 +543,9 @@ describe("imageAreaMenuGroups", () => {
     expect(item(g, "Select all faces")!.disabled).toBe(true);
     item(g, "Rotate 90° CCW")!.onClick();
     expect(rotated).toEqual([42, -90]);
+    item(g, "Flip left-right")!.onClick();
+    item(g, "Flip top-bottom")!.onClick();
+    expect(flipped).toEqual([42, "tb"]);
     const withFaces = imageAreaMenuGroups({ ...inp, faces: [face()] });
     expect(item(withFaces, "Select all faces")!.disabled).toBe(false);
   });
@@ -533,6 +560,7 @@ describe("imageAreaMenuGroups", () => {
       openRoll: noOp,
       openRollPath: noOp,
       rotateImage: noOp,
+      flipImage: noOp,
       exportAnnotated: (id) => { exported = id; },
       changeSel: noOp,
       ...area449,
@@ -540,8 +568,16 @@ describe("imageAreaMenuGroups", () => {
     const g = imageAreaMenuGroups(inp);
     const flat = g.flatMap((grp) => grp.items);
     const entry = item(g, "Export annotated image…")!;
-    // placement: directly below 'Rotate 90° CCW', above 'Select all faces'
-    expect(flat.indexOf(entry)).toBe(flat.indexOf(item(g, "Rotate 90° CCW")!) + 1);
+    // placement (#452): the flip pair sits between the rotations and
+    // the export entry — 'Rotate 90° CCW' → 'Flip left-right' →
+    // 'Flip top-bottom' → 'Export annotated image…' → 'Select all faces'
+    expect(flat.indexOf(item(g, "Flip left-right")!)).toBe(
+      flat.indexOf(item(g, "Rotate 90° CCW")!) + 1,
+    );
+    expect(flat.indexOf(item(g, "Flip top-bottom")!)).toBe(
+      flat.indexOf(item(g, "Flip left-right")!) + 1,
+    );
+    expect(flat.indexOf(entry)).toBe(flat.indexOf(item(g, "Flip top-bottom")!) + 1);
     expect(flat.indexOf(entry)).toBe(flat.indexOf(item(g, "Select all faces")!) - 1);
     expect(entry.disabled ?? false).toBe(false); // always enabled
     entry.onClick();
@@ -557,6 +593,7 @@ describe("imageAreaMenuGroups", () => {
       openRoll: noOp,
       openRollPath: noOp,
       rotateImage: noOp,
+      flipImage: noOp,
       exportAnnotated: noOp,
       changeSel: noOp,
       ...area449,
@@ -591,6 +628,7 @@ describe("imageAreaMenuGroups", () => {
       openRoll: noOp,
       openRollPath: noOp,
       rotateImage: noOp,
+      flipImage: noOp,
       exportAnnotated: noOp,
       changeSel: noOp,
       ...area449,
@@ -619,6 +657,7 @@ describe("imageAreaMenuGroups", () => {
       openRoll: noOp,
       openRollPath: noOp,
       rotateImage: noOp,
+      flipImage: noOp,
       exportAnnotated: noOp,
       changeSel: noOp,
       ...area449,

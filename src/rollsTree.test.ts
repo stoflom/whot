@@ -47,7 +47,7 @@ const img = (id: number, primary_path: string): ImageRow => ({
   width: 100,
   height: 80,
   orientation: null,
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: null,
   state: "ok",
   first_import_id: null,
@@ -70,7 +70,7 @@ const face = (id: number, image_id: number, link_status: string): Face => ({
   created_at: "",
   link_status: link_status as Face["link_status"],
   confidence: 1,
-  rotation: 0,
+  rotation: 0, inversion: "none",
 });
 
 // a roll with: deep nesting, a file at the root, sibling branches that

@@ -1675,6 +1675,119 @@ fn rotate_images_batch_cascades_209() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #452 (§4.32) — flipping an image toggles its `inversion` bit and
+/// cascades the same bit to every crop on it; there is no `both`
+/// action (toggling L-R then B-T yields `both`), and an invalid axis
+/// is refused.
+#[test]
+fn flip_image_cascades_to_crops_452() {
+    let p = fixture_paths("flip452");
+    // image 1 holds faces 1, 2, 6; image 3 holds 4, 5
+    let d = db::flip_image(&p, 1, "lr").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    let inv_face = |id: i64| s.faces.iter().find(|f| f.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(1), "lr");
+    // each crop follows its image (§4.32 cascade)
+    assert_eq!(inv_face(1), "lr");
+    assert_eq!(inv_face(2), "lr");
+    assert_eq!(inv_face(6), "lr");
+    assert_eq!(inv_img(3), "none", "an untouched image stays none");
+    // the flip cascade reaches every face of the image, read in-tx
+    let mut fids: Vec<i64> = d.faces.as_ref().unwrap().iter().map(|f| f.id).collect();
+    fids.sort();
+    assert_eq!(fids, vec![1, 2, 6], "the delta carries every flipped crop");
+    assert!(d.persons.is_none(), "no person rows move on a flip");
+    // toggling the OTHER axis yields `both` — no separate action
+    // (the closures below re-bind per snapshot — they captured the
+    // previous one by reference)
+    db::flip_image(&p, 1, "tb").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    let inv_face = |id: i64| s.faces.iter().find(|f| f.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(1), "both");
+    assert_eq!(inv_face(6), "both", "the cascade carries the second bit too");
+    // toggling the first axis again undoes it (both -> tb)
+    db::flip_image(&p, 1, "lr").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    let inv_face = |id: i64| s.faces.iter().find(|f| f.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(1), "tb");
+    assert_eq!(inv_face(1), "tb");
+    // an invalid axis is refused (the CASE match, never interpolated)
+    assert!(db::flip_image(&p, 1, "xy").is_err());
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #452 — batch image flip: one call flips every image and
+/// cascades to the crops exactly like the single command; a
+/// repeated id flips once; a missing image rolls the whole batch back
+/// (a per-image loop would apply the prefix before failing).
+#[test]
+fn flip_images_batch_cascades_452() {
+    let p = fixture_paths("flipbatch");
+    db::flip_images(&p, &[1, 2], "lr").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    let inv_face = |id: i64| s.faces.iter().find(|f| f.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(1), "lr");
+    assert_eq!(inv_img(2), "lr");
+    assert_eq!(inv_img(3), "none");
+    // each crop follows its image (§4.32 cascade)
+    assert_eq!(inv_face(1), "lr");
+    assert_eq!(inv_face(2), "lr");
+    assert_eq!(inv_face(6), "lr");
+    assert_eq!(inv_face(3), "lr");
+    assert_eq!(inv_face(4), "none");
+    // a repeated id flips once (the closures re-bind per snapshot —
+    // they captured the previous one by reference)
+    db::flip_images(&p, &[1, 1], "lr").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    let inv_face = |id: i64| s.faces.iter().find(|f| f.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(1), "none");
+    assert_eq!(inv_face(1), "none");
+    // a missing image aborts the whole batch — no prefix applied
+    assert!(db::flip_images(&p, &[2, 999], "lr").is_err());
+    let s = db::snapshot(&p).unwrap();
+    let inv_img = |id: i64| s.images.iter().find(|i| i.id == id).unwrap().inversion.clone();
+    assert_eq!(inv_img(2), "lr", "the failed batch rolled back");
+    // an empty selection is refused
+    assert!(db::flip_images(&p, &[], "lr").is_err());
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #452 — `flip_images` is one set-based statement pair for the
+/// whole batch (write-phase statement count constant in the image
+/// count), like `rotate_images` (§281); the delta carries every face
+/// of every flipped image (read inside the tx).
+#[test]
+fn flip_images_write_phase_is_constant_452() {
+    let count = |name: &str, ids: &[i64]| -> (usize, db::Delta) {
+        let p = fixture_paths(name);
+        {
+            let mut con = db::connect(&p).unwrap();
+            con.trace(Some(counting_trace));
+        }
+        let d = db::flip_images(&p, ids, "lr").unwrap();
+        let seen = STMT_SEEN.load(Ordering::SeqCst);
+        {
+            let mut con = db::connect(&p).unwrap();
+            con.trace(None);
+        }
+        std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+        (seen, d)
+    };
+    let (one, _d1) = count("flip452a", &[1]);
+    let (three, d3) = count("flip452b", &[1, 2, 3]);
+    assert_eq!(one, three,
+               "write phase is constant in the image count: {one} vs {three}");
+    let mut ids: Vec<i64> = d3.faces.as_ref().unwrap().iter().map(|f| f.id).collect();
+    ids.sort();
+    assert_eq!(ids, vec![1, 2, 3, 4, 5, 6], "all faces of the 3 images");
+    assert!(d3.persons.is_none(), "no person rows move on a flip");
+}
+
 /// batch description write: call order decides the shared new
 /// group's seqs exactly as the sequential single calls did (§4.4/§4.7);
 /// re-stating the same description never renumbers.

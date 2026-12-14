@@ -3,8 +3,9 @@
 
 // the ONE full-image header bar: both
 // full-image surfaces render it (path + Copy, the mode-scoped ‹ n/m ›
-// cluster, the ⟳/⟲ stored rotation, close/back) instead of their two
-// stacked bars. Pure render — the stepping/rotation/close handlers are
+// cluster, the ⟳/⟲ stored rotation + the ↔/↕ stored flip (#452),
+// close/back) instead of their two stacked bars. Pure render — the
+// stepping/rotation/flip/close handlers are
 // the caller's; this pins the shape, the mode-scoped rules (the person
 // surface keeps its off-list fallback, the image surface
 // disables off-list — rule 46) and the dim facts in the path tooltip.
@@ -21,7 +22,7 @@ const IMG: ImageRow = {
   width: 4000,
   height: 6000,
   orientation: "portrait",
-  rotation: 90,
+  rotation: 90, inversion: "none",
   rtype: "raw",
   state: "imported",
   first_import_id: 7,
@@ -36,12 +37,14 @@ const mount = (over: {
   pos?: number;
   stepNoun?: "face" | "image";
   onRotate?: (d: 90 | -90) => void;
+  onFlip?: (axis: "lr" | "tb") => void;
   onExport?: () => void;
   rtype?: string | null;
   img?: ImageRow;
 } = {}) => {
   const step = over.step ?? vi.fn();
   const onRotate = over.onRotate ?? vi.fn();
+  const onFlip = over.onFlip ?? vi.fn();
   const onExport = over.onExport ?? vi.fn();
   const utils = render(
     <FullImageBar
@@ -54,11 +57,12 @@ const mount = (over: {
       pos={over.pos ?? 2}
       stepNoun={over.stepNoun ?? "face"}
       onRotate={onRotate}
+      onFlip={onFlip}
       onExport={onExport}
       close={<button data-testid="close">×</button>}
     />
   );
-  return { step, onRotate, onExport, ...utils };
+  return { step, onRotate, onFlip, onExport, ...utils };
 };
 
 // scoped to a mount's own container — sibling mounts stay in the
@@ -161,6 +165,19 @@ describe("FullImageBar (#275)", () => {
     fireEvent.click(btn(m.container, "Rotate 90° counter-clockwise (stored)"));
     expect(m.onRotate).toHaveBeenNthCalledWith(1, 90);
     expect(m.onRotate).toHaveBeenNthCalledWith(2, -90);
+  });
+
+  it("#452 (§4.32): the ↔/↕ stored-flip buttons fire the caller's axis", () => {
+    const m = mount();
+    fireEvent.click(btn(m.container, "Flip left↔right (stored)"));
+    fireEvent.click(btn(m.container, "Flip top↕bottom (stored)"));
+    expect(m.onFlip).toHaveBeenNthCalledWith(1, "lr");
+    expect(m.onFlip).toHaveBeenNthCalledWith(2, "tb");
+    // the flip buttons sit beside the rotation buttons
+    const flat = Array.from(m.container.querySelectorAll("button"));
+    const iRot = flat.indexOf(btn(m.container, "Rotate 90° counter-clockwise (stored)"));
+    expect(flat.indexOf(btn(m.container, "Flip left↔right (stored)"))).toBe(iRot + 1);
+    expect(flat.indexOf(btn(m.container, "Flip top↕bottom (stored)"))).toBe(iRot + 2);
   });
 
   it("renders the surface's close/back control as-is", () => {

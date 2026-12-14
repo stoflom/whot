@@ -7535,6 +7535,98 @@ def c68_session_persistence(t):
                f"after reload={back} (want 400)")
 
 
+def c98_flip_left_right_and_top_bottom(t):
+    """ (#452/§4.32): the stored display FLIP — the focus bar's
+    ↔/↕ buttons AND the full-image context menu's flip entries each
+    toggle the image's inversion bit (the axis bit XORs: L-R then
+    B-T yields `both`, so there is no `both` action) in the mock,
+    cascading to every crop on the image, and the overlay renders the
+    screen-space mirror (the CSS scale over the rotated pixels).
+    """
+    fresh(t)
+    set_show_filter(t, "all")
+    # an image with ≥2 faces — the cascade needs more than one crop
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const byImg = new Map();
+      for (const f of snap.faces) {
+        const a = byImg.get(f.image_id) ?? [];
+        a.push(f.id); byImg.set(f.image_id, a);
+      }
+      for (const [imgId, fids] of byImg) {
+        if (fids.length < 2 || !snap.images.some(x => x.id === imgId)) continue;
+        const prov = snap.faces.filter(f =>
+          f.image_id === imgId && f.link_status === 'provisional').map(f => f.id);
+        if (prov.length) return {imgId, fids, provFid: prov[0]};
+      }
+      return null;
+    """)
+    if not pick:
+        record("C98 flip L-R / B-T stored (#452/§4.32)", True,
+               "no image with ≥2 faces — vacuous")
+        return
+
+    def invs():
+        return js(t, r"""
+          const img = window.__MOCK_SNAP.images.find(x => x.id === arguments[0]);
+          const faces = window.__MOCK_SNAP.faces.filter(f => f.image_id === arguments[0])
+            .map(f => f.inversion ?? 'none');
+          const tf = document.querySelector('.focus-pane .annotated img')?.style.transform ?? null;
+          return {img: img?.inversion ?? null, faces, tf};
+        """, pick["imgId"])
+
+    fid = pick["provFid"]
+    sel = f".face-card[data-face-id='{fid}']"
+    js(t, "arguments[0].scrollIntoView({block:'center'})",
+       t.find_element(By.CSS_SELECTOR, sel))
+    time.sleep(0.3)
+    stale_retry(lambda: t.find_element(By.CSS_SELECTOR, sel).click())
+    time.sleep(0.5)
+    stale_retry(lambda: dblclick(t, t.find_element(By.CSS_SELECTOR, sel)))
+    time.sleep(1.0)
+
+    # ↔ — the lr bit toggles on the image AND every crop; the
+    # overlay mirrors in screen space (scale over the rotated pixels)
+    t.find_element(By.CSS_SELECTOR,
+                   ".full-image-bar button[title='Flip left↔right (stored)']").click()
+    time.sleep(1.2)
+    lr = invs()
+    lr_ok = (lr["img"] == "lr"
+             and len(lr["faces"]) >= 2
+             and lr["faces"] == ["lr"] * len(lr["faces"])
+             and lr["tf"] == "scale(-1, 1)")
+
+    # ↕ — the tb bit toggles too: `both` (no separate action)
+    t.find_element(By.CSS_SELECTOR,
+                   ".full-image-bar button[title='Flip top↕bottom (stored)']").click()
+    time.sleep(1.2)
+    both = invs()
+    both_ok = (both["img"] == "both"
+               and both["faces"] == ["both"] * len(both["faces"])
+               and both["tf"] == "scale(-1, -1)")
+
+    # the context menu's flip entry — tb toggles `both` back to `lr`
+    js(t, r"""
+      const area = document.querySelector('.focus-pane .annotated');
+      if (area) area.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, view: window}));
+    """)
+    time.sleep(0.6)
+    menu_ok = False
+    items = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+             if b.text.strip() == "Flip top-bottom"]
+    if items and items[0].is_enabled():
+        items[0].click()
+        time.sleep(1.2)
+        back = invs()
+        menu_ok = back["img"] == "lr" and back["tf"] == "scale(-1, 1)"
+    AC(t.driver).send_keys(Keys.ESCAPE).perform()
+    time.sleep(0.6)
+
+    ok = lr_ok and both_ok and menu_ok
+    record("C98 flip L-R / B-T stored (#452/§4.32)", ok,
+           f"lr={lr} (ok={lr_ok}); both={both} (ok={both_ok}); menu={menu_ok}")
+
+
 def c69_export_annotated_entry_points(t):
     """ (rule 51): the annotated-image export — the ONE
     bar's ⤓ button (beside the stored rotations) AND the full-image
@@ -7570,9 +7662,13 @@ def c69_export_annotated_entry_points(t):
     titles = bar_titles()
     rot_ccw = "Rotate 90° counter-clockwise (stored)"
     export_title = "Export annotated image… (rectangles + names)"
+    # #452: the ↔/↕ stored-flip buttons sit between the rotations and
+    # the ⤓ export button — ⟲ → ↔ → ↕ → ⤓
     bar_ok = (titles is not None
               and export_title in titles
-              and titles.index(export_title) == titles.index(rot_ccw) + 1)
+              and titles.index("Flip left↔right (stored)") == titles.index(rot_ccw) + 1
+              and titles.index("Flip top↕bottom (stored)") == titles.index(rot_ccw) + 2
+              and titles.index(export_title) == titles.index(rot_ccw) + 3)
 
     # the bar's ⤓ opens the dialog
     btn_ok, dialog_open = False, False
@@ -10605,6 +10701,7 @@ def main():
       c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
       c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
       c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
+      c98_flip_left_right_and_top_bottom,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

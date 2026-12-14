@@ -56,7 +56,7 @@ const face = (id: number, imageId: number): Face => ({
   confidence: 0.9,
   link_status: "confirmed",
   state: "imported",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   import_id: 7,
   created_at: "2026-01-01T00:00:00",
 });
@@ -67,7 +67,7 @@ const image = (id: number, lastImportId: number | null): ImageRow => ({
   width: 1,
   height: 1,
   orientation: null,
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: null,
   state: "imported",
   first_import_id: lastImportId,

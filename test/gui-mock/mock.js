@@ -671,6 +671,33 @@
       f.rotation = ((f.rotation ?? 0) + d) % 360;
       return f.rotation;
     },
+    // #452 — same contract as db::flip_image: the axis bit TOGGLES
+    // (lr: none↔lr, tb↔both; tb: none↔tb, lr↔both — there is no
+    // `both` action); the flip CASCades the same bit to every crop on
+    // the image (db parity), and an invalid axis is refused
+    flip_image: ({ imageId, axis }) => {
+      const img = SNAP.images.find((x) => x.id === imageId);
+      if (!img) throw new Error("image not found");
+      const toggle = (inv) => {
+        if (axis === "lr")
+          return inv === "none" ? "lr" : inv === "lr" ? "none"
+               : inv === "tb" ? "both" : "tb";
+        if (axis === "tb")
+          return inv === "none" ? "tb" : inv === "tb" ? "none"
+               : inv === "lr" ? "both" : "lr";
+        throw new Error("mock: invalid flip axis " + axis);
+      };
+      img.inversion = toggle(img.inversion ?? "none");
+      for (const f of SNAP.faces)
+        if (f.image_id === imageId) f.inversion = toggle(f.inversion ?? "none");
+    },
+    // #452: batch twin — one call for a whole thumbnail scope (db
+    // parity: a repeated id flips once, an empty selection is refused)
+    flip_images: ({ imageIds, axis }) => {
+      if (!imageIds || imageIds.length === 0) throw new Error("no images selected");
+      for (const imageId of new Set(imageIds))
+        cmd.flip_image({ imageId, axis });
+    },
     person_face_clusters: ({ personId }) => {
       // mirrors db.rs §4.9: every non-rejected, non-discarded face of the
       // person clusters (provisional included) — a confirmed-only mock
@@ -796,6 +823,7 @@
     "remove_persons", "discard_faces", "revert_faces", "rematch_faces",
     "add_refcrop", "remove_refcrop",
     "rotate_image", "rotate_images", "rotate_face",
+    "flip_image", "flip_images",
   ]) {
     const orig = cmd[name];
     cmd[name] = (args) => {

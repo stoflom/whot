@@ -42,7 +42,7 @@ function face(o: {
     confidence: 0,
     link_status: o.status ?? "provisional",
     state: o.state ?? "live",
-    rotation: 0,
+    rotation: 0, inversion: "none",
     import_id: null,
     created_at: "",
   };
@@ -75,7 +75,7 @@ function person(
 
 const EMPTY_IMAGE: ImageRow = {
   id: 9, primary_path: "/roll/a.jpg", width: 10, height: 10,
-  orientation: null, rotation: 0, rtype: null, state: "imported",
+  orientation: null, rotation: 0, inversion: "none", rtype: null, state: "imported",
   first_import_id: null, last_import_id: null,
 };
 

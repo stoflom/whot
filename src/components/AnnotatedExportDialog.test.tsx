@@ -39,7 +39,7 @@ const IMG: ImageRow = {
   width: 4000,
   height: 6000,
   orientation: "portrait",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: "raw",
   state: "imported",
   first_import_id: 7,
@@ -60,7 +60,7 @@ const face = (id: number): Face => ({
   confidence: 0.9,
   link_status: "provisional",
   state: "live",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   import_id: null,
   created_at: "",
 });

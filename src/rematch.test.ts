@@ -26,7 +26,7 @@ const face = (id: number, personId: number | null, over: Partial<Face> = {}): Fa
   confidence: 0.9,
   link_status: "provisional",
   state: "detected",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   import_id: null,
   created_at: "now",
   ...over,

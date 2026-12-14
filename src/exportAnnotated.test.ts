@@ -32,7 +32,7 @@ const IMG: ImageRow = {
   width: 4000,
   height: 6000,
   orientation: "portrait",
-  rotation: 0,
+  rotation: 0, inversion: "none",
   rtype: "raw",
   state: "imported",
   first_import_id: 7,
@@ -54,7 +54,7 @@ function face(o: { id?: number; status?: string; x?: number; y?: number } = {}):
     confidence: 0.9,
     link_status: o.status ?? "provisional",
     state: "live",
-    rotation: 0,
+    rotation: 0, inversion: "none",
     import_id: null,
     created_at: "",
   };
@@ -150,6 +150,25 @@ describe("overlaySpecs", () => {
     expect(specs).toEqual([
       { x: 5400, y: 100, w: 400, h: 300, color: "#d9a53a", alpha: 1, label: "alice" },
     ]);
+  });
+
+  it("#452: the stored flip mirrors the specs in screen space (rotation first, flip after)", () => {
+    // lr at rotation 0: x' = W - x - w = 4000 - 100 - 300 = 3600
+    const lr = overlaySpecs({ ...IMG, inversion: "lr" }, [face()], 4000, nameOf);
+    expect(lr[0]).toMatchObject({ x: 3600, y: 200, w: 300, h: 400 });
+    // tb at rotation 0: y' = H - y - h = 6000 - 200 - 400 = 5400
+    const tb = overlaySpecs({ ...IMG, inversion: "tb" }, [face()], 4000, nameOf);
+    expect(tb[0]).toMatchObject({ x: 100, y: 5400, w: 300, h: 400 });
+    // rotation 90 + lr: the base spec is (5400, 100, 400, 300) in a
+    // 6000×4000 display frame — the mirror lands inside it:
+    // x' = 6000 - 5400 - 400 = 200
+    const rot90lr = overlaySpecs(
+      { ...IMG, rotation: 90, inversion: "lr" },
+      [face()],
+      6000,
+      nameOf,
+    );
+    expect(rot90lr[0]).toMatchObject({ x: 200, y: 100, w: 400, h: 300 });
   });
 
   it("scales with the export size (a capped 1500-wide export of the rotated image)", () => {
