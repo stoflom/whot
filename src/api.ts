@@ -120,6 +120,11 @@ export interface Delta {
   /** face ids that left the visible snapshot (Delete
       or a person soft-delete); the GUI drops these rows */
   removedFaces: number[];
+  /** image ids HARD-deleted by the Remove action (#449, §4.63) —
+      the images left the database "as if never imported"; the GUI
+      drops these rows (optional — fixtures and non-Remove deltas
+      omit it) */
+  removedImages?: number[];
 }
 export interface Refcrop {
   face_id: number;
@@ -215,6 +220,11 @@ export const deleteGroup = (path: string) => invoke<Delta>("delete_group", { pat
     cluster persons, delete the person(s); no undo */
 export const removePersons = (personIds: number[]) =>
   invoke<Delta>("remove_persons", { personIds });
+/** #449 (§4.63) — the hard delete behind Remove: the images leave the
+    database "as if never imported", their faces riding the cascade;
+    no undo */
+export const removeImages = (imageIds: number[]) =>
+  invoke<Delta>("remove_images", { imageIds });
 export const addRefcrop = (personId: number, faceId: number) =>
   invoke<Delta>("add_refcrop", { personId, faceId });
 export const removeRefcrop = (personId: number, faceId: number) =>

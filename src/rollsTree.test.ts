@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Face, ImageRow } from "./api";
-import { buildTree, faceTotalsOf, rollupIndex, type DirNode, type Totals } from "./rollsTree";
+import { branchImagesOf, buildTree, faceTotalsOf, rollupIndex, type DirNode, type Totals } from "./rollsTree";
 
 // ---- the reference walk — the oracle ----
 
@@ -171,5 +171,30 @@ describe("rollupIndex (#226) — equivalence with the verbatim walk", () => {
     const { totals, visible } = rollupIndex(tree, faceTotals);
     expect(totals.get(tree)).toEqual({ img: 0, pending: 0, done: 0, rejected: 0 });
     expect(visible.get(tree)).toEqual([]);
+  });
+});
+
+// #449 (§4.63) — the grid's listing scope: the shared resolution behind
+// the branch thumbs and the branch-menu Remove/Rematch actions
+describe("branchImagesOf (#449/§4.63)", () => {
+  const IMAGES = [
+    img(1, "/roll/a.jpg"),           // filed at /roll
+    img(2, "/roll/sub/b.jpg"),       // filed at /roll/sub
+    img(3, "/roll/sub/deep/c.jpg"),  // filed at /roll/sub/deep
+  ];
+
+  it("unticked: only the branch's own filings", () => {
+    expect(branchImagesOf(IMAGES, "/roll", false).map((x) => x.id)).toEqual([1]);
+    expect(branchImagesOf(IMAGES, "/roll/sub", false).map((x) => x.id)).toEqual([2]);
+  });
+
+  it("ticked: every descendant", () => {
+    expect(branchImagesOf(IMAGES, "/roll", true).map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(branchImagesOf(IMAGES, "/roll/sub", true).map((x) => x.id)).toEqual([2, 3]);
+  });
+
+  it("the root lists everything when ticked, nothing filed AT it when unticked", () => {
+    expect(branchImagesOf(IMAGES, "/", true).map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(branchImagesOf(IMAGES, "/", false).map((x) => x.id)).toEqual([]);
   });
 });

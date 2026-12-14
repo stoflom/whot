@@ -103,6 +103,21 @@ const thumbCb = {
   openRollPath: noOp,
   doAccept: noOp,
   changeSel: noOp,
+  // #449 (§4.63): the destructive pair — the entries exist, the scope
+  // is empty so Rematch greys out
+  rematchIds: [] as number[],
+  doRemoveImages: noOp,
+  doRematch: noOp,
+};
+
+// #449 (§4.63) — the destructive pair's fixture wiring for the
+// image-area and roll-branch menus (empty scope ⇒ Rematch greyed out)
+const area449 = { rematchIds: [] as number[], doRemoveImage: noOp, doRematch: noOp };
+const branch449 = {
+  imageCount: 0,
+  rematchIds: [] as number[],
+  doRemoveImages: noOp,
+  doRematch: noOp,
 };
 
 describe("faceMenuGroups (#49, §4.18, #51)", () => {
@@ -454,6 +469,35 @@ describe("thumbMenuGroups (#174/§4.39, #182)", () => {
     expect(item(withFaces, "Clear selection")!.disabled).toBe(true);
     expect(item(withFaces, "Clear selection")!.hint).toBe("Ctrl-U"); // #437
   });
+
+  it("#449 (§4.63): Remove carries the scope count and Rematch greys on an empty scope", () => {
+    // single scope: the invoked thumb's own id, plain label
+    let removed: number[] | null = null;
+    const wired = thumbMenuGroups({ ...single, doRemoveImages: (ids) => { removed = ids; } });
+    const remove = item(wired, "Remove…")!;
+    expect(remove.danger).toBe(true);
+    remove.onClick();
+    expect(removed).toEqual([1]);
+    // the Rematch entry greys out on an empty eligible scope (§4.62)
+    expect(item(thumbMenuGroups(single), "Rematch onto known persons")!.disabled).toBe(true);
+    let rematched: number[] | null = null;
+    const withPending = thumbMenuGroups({
+      ...single,
+      rematchIds: [7],
+      doRematch: (ids) => { rematched = ids; },
+    });
+    expect(item(withPending, "Rematch onto known persons")!.disabled).toBe(false);
+    item(withPending, "Rematch onto known persons")!.onClick();
+    expect(rematched).toEqual([7]);
+    // multi scope: the label carries the count, the click passes the scope
+    const multi = thumbMenuGroups({
+      ...single,
+      inBranch: new Set([1, 2]),
+      imgSel: { sel: new Set([1, 2]), anchor: 1 },
+      image: img(2),
+    });
+    expect(item(multi, "Remove… (2)")!.danger).toBe(true);
+  });
 });
 
 describe("imageAreaMenuGroups", () => {
@@ -469,6 +513,7 @@ describe("imageAreaMenuGroups", () => {
       rotateImage: (id, delta) => { rotated = [id, delta]; },
       exportAnnotated: noOp,
       changeSel: noOp,
+      ...area449,
     };
     const g = imageAreaMenuGroups(inp);
     expect(item(g, "Select all faces")!.disabled).toBe(true);
@@ -490,6 +535,7 @@ describe("imageAreaMenuGroups", () => {
       rotateImage: noOp,
       exportAnnotated: (id) => { exported = id; },
       changeSel: noOp,
+      ...area449,
     };
     const g = imageAreaMenuGroups(inp);
     const flat = g.flatMap((grp) => grp.items);
@@ -513,6 +559,7 @@ describe("imageAreaMenuGroups", () => {
       rotateImage: noOp,
       exportAnnotated: noOp,
       changeSel: noOp,
+      ...area449,
     };
     const g = imageAreaMenuGroups(inp);
     const roll = item(g, "Open roll")!;
@@ -546,6 +593,7 @@ describe("imageAreaMenuGroups", () => {
       rotateImage: noOp,
       exportAnnotated: noOp,
       changeSel: noOp,
+      ...area449,
     };
     expect(item(imageAreaMenuGroups(inp), "Open roll path")!.disabled).toBe(true);
     let roll: number | null = null;
@@ -558,6 +606,34 @@ describe("imageAreaMenuGroups", () => {
     expect(entry.disabled).toBe(false);
     entry.onClick();
     expect(roll).toBe(42); // the image's own id
+  });
+
+  it("#449 (§4.63): the destructive pair targets the invoked image; Rematch greys without pending faces", () => {
+    let removed: number | null = null;
+    let rematched: number | null = null;
+    const inp: ImageAreaMenuInput = {
+      imageId: 42,
+      faces: [],
+      openInViewer: noOp,
+      rollImportId: null,
+      openRoll: noOp,
+      openRollPath: noOp,
+      rotateImage: noOp,
+      exportAnnotated: noOp,
+      changeSel: noOp,
+      ...area449,
+      doRemoveImage: (id) => { removed = id; },
+      doRematch: (id) => { rematched = id; },
+    };
+    const g = imageAreaMenuGroups(inp);
+    expect(item(g, "Remove…")!.danger).toBe(true);
+    expect(item(g, "Rematch onto known persons")!.disabled).toBe(true);
+    item(g, "Remove…")!.onClick();
+    expect(removed).toBe(42);
+    const withPending = imageAreaMenuGroups({ ...inp, rematchIds: [7] });
+    expect(item(withPending, "Rematch onto known persons")!.disabled).toBe(false);
+    item(withPending, "Rematch onto known persons")!.onClick();
+    expect(rematched).toBe(42);
   });
 });
 
@@ -574,6 +650,7 @@ describe("rollBranchMenuGroups (#280)", () => {
       onReimport: (p) => calls.push(`re:${p}`),
       recursive: false,
       onToggleRecursive: (p) => calls.push(`rec:${p}`),
+      ...branch449,
     });
     const entry = item(groups, "Re-import…")!;
     expect(entry.disabled).not.toBe(true);
@@ -592,6 +669,7 @@ describe("rollBranchMenuGroups (#280)", () => {
       onReimport: noOp,
       recursive: false,
       onToggleRecursive: (p) => calls.push(p),
+      ...branch449,
     });
     const offEntry = findRecursive(off);
     expect(offEntry.label.startsWith("☐")).toBe(true);
@@ -603,6 +681,7 @@ describe("rollBranchMenuGroups (#280)", () => {
       onReimport: noOp,
       recursive: true,
       onToggleRecursive: (p) => calls.push(p),
+      ...branch449,
     });
     const onEntry = findRecursive(on);
     expect(onEntry.label.startsWith("☑")).toBe(true);
@@ -622,6 +701,11 @@ describe("rollBranchMenuGroups (#280)", () => {
       onReimport: noOp,
       recursive: false,
       onToggleRecursive: noOp,
+      // #449 (§4.63): a scope with faces — the destructive pair stays enabled
+      imageCount: 2,
+      rematchIds: [10],
+      doRemoveImages: noOp,
+      doRematch: noOp,
     });
     const entries = groups.flatMap((g) => g.items);
     // menu order: the open routes first, then the re-import pair
@@ -630,11 +714,52 @@ describe("rollBranchMenuGroups (#280)", () => {
       "Open roll path",
       "Re-import…",
       expect.stringContaining("Include sub-branch images"),
+      // #449 (§4.63): the destructive pair closes the menu
+      "Remove… (2)",
+      "Rematch onto known persons",
     ]);
     for (const e of entries) expect(e.disabled).not.toBe(true);
     item(groups, "Open roll")!.onClick();
     item(groups, "Open roll path")!.onClick();
     expect(calls).toEqual(["roll:/mnt/rolls/2024", "path:/mnt/rolls/2024"]);
+  });
+
+  it("#449 (§4.63): Remove carries the listing count, Rematch greys on an empty scope; both target the branch", () => {
+    let removed: string | null = null;
+    let rematched: string | null = null;
+    const groups = rollBranchMenuGroups({
+      path: "/a",
+      onOpenRoll: noOp,
+      onOpenRollPath: noOp,
+      onReimport: noOp,
+      recursive: true,
+      onToggleRecursive: noOp,
+      imageCount: 3,
+      rematchIds: [7],
+      doRemoveImages: (p) => { removed = p; },
+      doRematch: (p) => { rematched = p; },
+    });
+    expect(item(groups, "Remove… (3)")!.danger).toBe(true);
+    expect(item(groups, "Rematch onto known persons")!.disabled).toBe(false);
+    item(groups, "Remove… (3)")!.onClick();
+    expect(removed).toBe("/a");
+    item(groups, "Rematch onto known persons")!.onClick();
+    expect(rematched).toBe("/a");
+    // a single-image listing: no count suffix; an empty scope greys Rematch
+    const empty = rollBranchMenuGroups({
+      path: "/a",
+      onOpenRoll: noOp,
+      onOpenRollPath: noOp,
+      onReimport: noOp,
+      recursive: false,
+      onToggleRecursive: noOp,
+      imageCount: 1,
+      rematchIds: [],
+      doRemoveImages: noOp,
+      doRematch: noOp,
+    });
+    expect(item(empty, "Remove…")!.danger).toBe(true);
+    expect(item(empty, "Rematch onto known persons")!.disabled).toBe(true);
   });
 });
 

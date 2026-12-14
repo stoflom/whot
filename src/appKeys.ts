@@ -19,6 +19,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Mode } from "./sections";
 import type { Section } from "./components/FaceGrid";
+import { emptyImageSel, type ImageSel } from "./imageSelect";
 
 export interface AppKeysInput {
   overlayCount: number;
@@ -41,6 +42,14 @@ export interface AppKeysInput {
   /** the full-image focus bar's face step — the arrows
       mirror its ‹ › while the split is open (Person/Review) */
   stepSplitFace: (dir: 1 | -1) => void;
+  /** #449 (§4.63): Rolls browsing mode — no image is open in the
+      centre (the branch thumbs own the grid); Ctrl-A/Ctrl-U act on the
+      IMAGE selection instead of the (empty) face grid */
+  rollsBrowse: boolean;
+  /** #449 (§4.63): the branch grid's listed image ids (display order) */
+  branchImageIds: number[];
+  /** #449 (§4.63): the image selection setter (the §4.23 anchor state) */
+  changeImgSel: (next: ImageSel) => void;
 }
 
 export interface AppKeysInternals {
@@ -70,6 +79,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
         stepPerson, stepCluster, stepImage, stepSplitFace,
+        rollsBrowse, branchImageIds, changeImgSel,
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
@@ -114,15 +124,31 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       // card (like Ctrl-G); plain letters only, dialogs/menus/inputs above
       if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
+        // #449 (§4.63): while browsing a branch in Rolls the twin
+        // selects every thumb the branch's grid lists (the recursive
+        // flag is baked into the listing by the caller)
+        if (rollsBrowse) {
+          changeImgSel({
+            sel: new Set(branchImageIds),
+            anchor: branchImageIds[0] ?? null,
+          });
+          return;
+        }
         const rendered =
           splitImageId != null ? sectionsForImage(splitImageId) : sections;
         changeSel(new Set(rendered.flatMap((s) => s.faceIds)));
         return;
       }
       // §4.22 (#427): Ctrl-U clears the selection — the keyboard twin
-      // of the rule bar's Clear; a no-op on an empty selection
+      // of the rule bar's Clear; a no-op on an empty selection.
+      // #449 (§4.63): while browsing a branch in Rolls it clears the
+      // IMAGE selection — the grid's own twin
       if ((e.ctrlKey || e.metaKey) && (e.key === "u" || e.key === "U")) {
         e.preventDefault();
+        if (rollsBrowse) {
+          changeImgSel(emptyImageSel());
+          return;
+        }
         changeSel(new Set());
         return;
       }

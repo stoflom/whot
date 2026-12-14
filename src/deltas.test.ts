@@ -137,4 +137,9 @@ describe("applyDeltaToSnapshot (#219/#281 — upsert/drop)", () => {
     expect(next.persons).toBe(s.persons);
     expect(next.images).toBe(s.images);
   });
+
+  it("drops hard-deleted image ids (#449/§4.63 — removedImages)", () => {
+    const next = applyDeltaToSnapshot(snap(), delta({ removedImages: [1] }));
+    expect(next.images).toEqual([]);
+  });
 });

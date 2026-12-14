@@ -37,6 +37,21 @@ export function dirBranch(p: string): string {
   return d === "" ? "/" : d;
 }
 
+/** the images a branch's grid lists (#449, §4.39/§4.63): its OWN
+    filings when the recursive flag is unticked, EVERY descendant when
+    ticked — the shared scope resolution behind the branch thumbs,
+    the branch-menu Remove/Rematch actions and the Ctrl-A select-all */
+export function branchImagesOf(
+  images: ImageRow[],
+  absPath: string,
+  recursive: boolean,
+): ImageRow[] {
+  const under = absPath === "/" ? "/" : `${absPath}/`;
+  return recursive
+    ? images.filter((x) => x.primary_path.startsWith(under))
+    : images.filter((x) => dirBranch(x.primary_path) === absPath);
+}
+
 /** raw counters over a set of images */
 export interface Totals {
   img: number;

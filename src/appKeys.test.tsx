@@ -34,6 +34,10 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   stepCluster: vi.fn(),
   stepImage: vi.fn(),
   stepSplitFace: vi.fn(),
+  // #449 (§4.63): the Rolls image-selection twin — off by default
+  rollsBrowse: false,
+  branchImageIds: [],
+  changeImgSel: vi.fn(),
   ...over,
 });
 
@@ -153,6 +157,34 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     const { input } = mount({ input: { overlayCount: 1 } });
     key(document.body, "u", { ctrlKey: true });
     expect(input.changeSel).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-A in Rolls browsing selects every thumb of the branch's grid (#449/§4.63)", () => {
+    const { input } = mount({
+      input: { rollsBrowse: true, branchImageIds: [10, 11, 12] },
+    });
+    key(document.body, "a", { ctrlKey: true });
+    expect(input.changeSel).not.toHaveBeenCalled();
+    expect(input.changeImgSel).toHaveBeenCalledWith({
+      sel: new Set([10, 11, 12]),
+      anchor: 10,
+    });
+  });
+
+  it("Ctrl-U in Rolls browsing clears the IMAGE selection (#449/§4.63)", () => {
+    const { input } = mount({ input: { rollsBrowse: true } });
+    key(document.body, "u", { ctrlKey: true });
+    expect(input.changeSel).not.toHaveBeenCalled();
+    expect(input.changeImgSel).toHaveBeenCalledWith({ sel: new Set(), anchor: null });
+  });
+
+  it("the face twin stays put outside Rolls browsing (#449)", () => {
+    const { input } = mount({
+      input: { rollsBrowse: false, branchImageIds: [10] },
+    });
+    key(document.body, "a", { ctrlKey: true });
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
+    expect(input.changeImgSel).not.toHaveBeenCalled();
   });
 
   it("Space toggles the hovered/last card (#75 cursor-as-target)", () => {

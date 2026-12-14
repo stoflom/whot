@@ -90,7 +90,7 @@ import PersonTree from "./components/PersonTree";
 // (): the tree is built ONCE per treePersons change and shared
 // with the pane; the step list walks the shared tree
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
-import { dirBranch } from "./rollsTree";
+import { branchImagesOf, dirBranch } from "./rollsTree";
 import RollsPane from "./components/RollsPane";
 import RollsThumbs from "./components/RollsThumbs";
 // the render subtrees — top bar, centre toolbar, bottom bar, the
@@ -105,6 +105,7 @@ import {
   byFilename,
   clickImage,
   emptyImageSel,
+  imageScope,
   imageStepTarget,
   type ImageSel,
 } from "./imageSelect";
@@ -261,6 +262,9 @@ export default function App() {
   // pane OPEN (sessionInitial.importDir), the flag always starts false
   const [importPaneHidden, setImportPaneHidden] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number[] | null>(null);
+  // #449 (§4.63) — the Remove confirmation: the image ids whose hard
+  // delete is pending confirmation (the counted dialog guards it)
+  const [confirmRemoveImages, setConfirmRemoveImages] = useState<number[] | null>(null);
   // §4.31 — hover is a ref: the pointer crossing cards must never
   // re-render the app. The highlight is synced imperatively
   // (data-sync-hover on card + overlay rect) by the mousemove/scroll
@@ -1795,10 +1799,9 @@ export default function App() {
     // §4.39: the branch's recursive toggle — ticked lists
     // every descendant image, not just the ones filed *at* the branch
     const recursive = rollRecursive.has(rollBranch);
-    // the shared parent-directory parse (rollsTree.ts)
-    const inBranch = recursive
-      ? snap.images.filter((x) => x.primary_path.startsWith(under))
-      : snap.images.filter((x) => dirBranch(x.primary_path) === rollBranch);
+    // the shared scope resolution (rollsTree.ts) — the branch-menu
+    // Remove/Rematch actions scope over the same listing (#449)
+    const inBranch = branchImagesOf(snap.images, rollBranch, recursive);
     const deeper = snap.images.some(
       (x) =>
         dirBranch(x.primary_path) !== rollBranch &&
@@ -1968,8 +1971,39 @@ export default function App() {
     setImportInitial(null);
     setImportPaneHidden(false); // the trigger opens the pane
   }, []);
+  // #449 (§4.63): the scope resolution behind the Remove/Rematch menu
+  // entries — the images a branch's grid lists at event time (recursive
+  // per the branch's ☑ flag, the shared rollsTree.ts parse) and their
+  // eligible pending faces (the Rematch scope; the backend re-checks
+  // eligibility and stays the authority)
+  const branchScopeIds = useCallback((absPath: string) => {
+    const s = snapRef.current;
+    if (!s) return [];
+    return branchImagesOf(s.images, absPath, rollRecursiveRef.current.has(absPath))
+      .map((x) => x.id);
+  }, []);
+  const eligiblePendingOnImages = useCallback((imageIds: readonly number[]) => {
+    const s = snapRef.current;
+    if (!s || imageIds.length === 0) return [];
+    const inImages = new Set(imageIds);
+    const persons = personsByIdRef.current;
+    return s.faces
+      .filter(
+        (f) =>
+          inImages.has(f.image_id) &&
+          isRematchEligible(f, f.person_id == null ? undefined : persons.get(f.person_id)),
+      )
+      .map((f) => f.id);
+  }, []);
+  // #449 (§4.63): Remove opens the counted confirmation dialog — the
+  // command runs only on confirm (the dialog guards the hard delete)
+  const openRemoveImages = useCallback((ids: number[]) => {
+    if (ids.length === 0) return;
+    setConfirmRemoveImages(ids);
+  }, []);
   const branchMenu = useCallback(
     (e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, path: string) => {
+      const scopeIds = branchScopeIds(path);
       openMenu(e as unknown as ReactMouseEvent, rollBranchMenuGroups({
         path,
         onOpenRoll: openRollAt,
@@ -1978,9 +2012,17 @@ export default function App() {
         onReimport: reimportBranch,
         recursive: rollRecursiveRef.current.has(path),
         onToggleRecursive: toggleRollRecursive,
+        // #449 (§4.63): the destructive pair over the branch's listing —
+        // the action closures re-resolve the scope at click time (the
+        // live recursive flag), the menu input carries the gate values
+        imageCount: scopeIds.length,
+        rematchIds: eligiblePendingOnImages(scopeIds),
+        doRemoveImages: (p) => openRemoveImages(branchScopeIds(p)),
+        doRematch: (p) => doRematch(eligiblePendingOnImages(branchScopeIds(p))),
       }));
     },
-    [openMenu, openRollAt, reimportBranch, toggleRollRecursive]
+    [openMenu, openRollAt, reimportBranch, toggleRollRecursive,
+     branchScopeIds, eligiblePendingOnImages, openRemoveImages, doRematch]
   );
   // (rule 51): the annotated-image export — the bar's ⤓ button
   // and the image-area menu's entry both open the ONE dialog on the
@@ -2021,11 +2063,16 @@ export default function App() {
         // (rule 51): the export dialog's entry
         exportAnnotated: openExport,
         changeSel,
+        // #449 (§4.63): the destructive pair for this image
+        rematchIds: eligiblePendingOnImages([imageId]),
+        doRemoveImage: (id) => openRemoveImages([id]),
+        doRematch: (id) => doRematch(eligiblePendingOnImages([id])),
       }));
     },
     // (F-L4): sel read via selRef — the callback identity must not
     // churn per face selection (it re-renders memo(RollsThumbs))
-    [snap, openMenu, rotateImg, changeSel, openRollBranch, openExport]
+    [snap, openMenu, rotateImg, changeSel, openRollBranch, openExport,
+     eligiblePendingOnImages, openRemoveImages, doRematch]
   );
 
   const imageMenu = useCallback(
@@ -2034,6 +2081,10 @@ export default function App() {
       const inBranch = new Set(branchThumbs.images.map((x) => x.id));
       // (§4.10): EVERY face of the image — no status filter
       const faces = snap.faces.filter((f) => f.image_id === image.id);
+      // #449 (§4.63): the §4.14 scope the menu acts over — the same
+      // resolution the builder applies, so the Remove scope and the
+      // Rematch scope agree
+      const scopeIds = imageScope(imgSelRef.current, inBranch, image.id);
       openMenu(e, thumbMenuGroups({
         image,
         imgSel: imgSelRef.current,
@@ -2065,12 +2116,17 @@ export default function App() {
           api.openRoll(imageId).catch((err) => setError(String(err))),
         doAccept,
         changeSel,
+        // #449 (§4.63): the destructive pair over the scope
+        rematchIds: eligiblePendingOnImages(scopeIds),
+        doRemoveImages: (ids) => openRemoveImages(ids),
+        doRematch: (ids) => doRematch(ids),
       }));
     },
     // (F-L4): sel/imgSel read via refs (see imageAreaMenu)
     // selRef is useSelectionState's stable member
     [snap, branchThumbs, openMenu, confirmContext,
-     rotateImages, doAccept, changeSel, selRef]
+     rotateImages, doAccept, changeSel, selRef,
+     eligiblePendingOnImages, openRemoveImages, doRematch]
   );
 
   // ------------------------------------------------------------ sections
@@ -2911,6 +2967,11 @@ export default function App() {
       stepCluster,
       stepImage,
       stepSplitFace: (d) => stepSplitFaceRef.current(d),
+      // #449 (§4.63): the Rolls image-selection keyboard twin —
+      // Ctrl-A selects the branch's grid listing, Ctrl-U clears it
+      rollsBrowse,
+      branchImageIds: branchThumbs.images.map((x) => x.id),
+      changeImgSel: setImgSel,
     },
     {
       hoverRef,
@@ -3529,6 +3590,7 @@ export default function App() {
         envOpen={envOpen}
         noDb={noDb}
         confirmRemove={confirmRemove}
+        confirmRemoveImages={confirmRemoveImages}
         menu={menu}
         sel={sel}
         selRef={selRef}
@@ -3564,6 +3626,10 @@ export default function App() {
         setSettingsOpen={setSettingsOpen}
         setEnvOpen={setEnvOpen}
         setConfirmRemove={setConfirmRemove}
+        setConfirmRemoveImages={setConfirmRemoveImages}
+        setImgSel={setImgSel}
+        setImageId={setImageId}
+        setSplitImageId={setSplitImageId}
         setSelPersons={setSelPersons}
         setPersonId={setPersonId}
         setMode={setMode}

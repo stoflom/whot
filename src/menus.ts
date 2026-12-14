@@ -216,6 +216,15 @@ export interface ThumbMenuInput {
       primary_path — recursive roll imports place it below the roll
       root) in the file manager (#144) */
   openRollPath: (imageId: number) => void;
+  /** #449 (§4.63): the eligible pending faces of the SCOPE's images —
+      the Rematch entry's scope (disabled when none) */
+  rematchIds: number[];
+  /** #449 (§4.63): Remove the scope's images "as if never imported" —
+      opens the counted confirmation dialog (danger, no undo) */
+  doRemoveImages: (ids: number[]) => void;
+  /** #449 (§4.63): rematch the scope's eligible pending faces onto the
+      known persons (§4.62 semantics) */
+  doRematch: (ids: number[]) => void;
   doAccept: (ids: number[]) => void;
   changeSel: (next: Set<number>) => void;
 }
@@ -275,6 +284,21 @@ export function thumbMenuGroups(inp: ThumbMenuInput): MenuGroup[] {
             for (const id of rollOpen) inp.openRollPath(id);
           },
         },
+        {
+          // #449 (§4.63): the destructive pair over the §4.14 scope —
+          // Remove takes the scope's images "as if never imported"
+          // (faces ride the cascade, accepted included; the counted
+          // confirmation dialog guards it), Rematch re-judges the
+          // scope's pending faces (§4.62)
+          label: many ? `Remove… (${scope.length})` : "Remove…",
+          onClick: () => inp.doRemoveImages(scope),
+          danger: true,
+        },
+        {
+          label: "Rematch onto known persons",
+          onClick: () => inp.doRematch(inp.rematchIds),
+          disabled: inp.rematchIds.length === 0,
+        },
       ],
     },
     {
@@ -321,6 +345,15 @@ export interface ImageAreaMenuInput {
   /** (rule 51): the annotated-image export dialog (the image's
       row — the dialog's faces are the §4.10 visible pass) */
   exportAnnotated: (imageId: number) => void;
+  /** #449 (§4.63): the image's eligible pending faces — the Rematch
+      entry's scope (disabled when none) */
+  rematchIds: number[];
+  /** #449 (§4.63): Remove the image "as if never imported" — opens the
+      counted confirmation dialog (danger, no undo) */
+  doRemoveImage: (imageId: number) => void;
+  /** #449 (§4.63): rematch the image's pending faces onto the known
+      persons (§4.62 semantics) */
+  doRematch: (imageId: number) => void;
   changeSel: (next: Set<number>) => void;
 }
 
@@ -376,6 +409,20 @@ export function imageAreaMenuGroups(inp: ImageAreaMenuInput): MenuGroup[] {
           onClick: () => inp.changeSel(new Set(faces.map((f) => f.id))),
           disabled: faces.length === 0,
         },
+        {
+          // #449 (§4.63): the destructive pair for this image — Remove
+          // takes it "as if never imported" (the counted confirmation
+          // dialog guards it), Rematch re-judges its pending faces
+          // (§4.62)
+          label: "Remove…",
+          onClick: () => inp.doRemoveImage(inp.imageId),
+          danger: true,
+        },
+        {
+          label: "Rematch onto known persons",
+          onClick: () => inp.doRematch(inp.imageId),
+          disabled: inp.rematchIds.length === 0,
+        },
       ],
     },
   ];
@@ -405,6 +452,18 @@ export interface RollBranchMenuInput {
   /** §4.39: the branch's recursive grid state (☐ unticked / ☑ ticked) */
   recursive: boolean;
   onToggleRecursive: (path: string) => void;
+  /** #449 (§4.63): the images the branch's grid lists at event time
+      (recursive per the ☑ flag) — the Remove scope's count */
+  imageCount: number;
+  /** #449 (§4.63): the eligible pending faces of the branch's listing —
+      the Rematch entry's scope (disabled when none) */
+  rematchIds: number[];
+  /** #449 (§4.63): Remove the branch's listing "as if never imported" —
+      opens the counted confirmation dialog (danger, no undo) */
+  doRemoveImages: (path: string) => void;
+  /** #449 (§4.63): rematch the branch listing's pending faces onto the
+      known persons (§4.62 semantics) */
+  doRematch: (path: string) => void;
 }
 
 export function rollBranchMenuGroups(inp: RollBranchMenuInput): MenuGroup[] {
@@ -434,6 +493,20 @@ export function rollBranchMenuGroups(inp: RollBranchMenuInput): MenuGroup[] {
         {
           label: `${inp.recursive ? "☑" : "☐"} Include sub-branch images`,
           onClick: () => inp.onToggleRecursive(inp.path),
+        },
+        {
+          // #449 (§4.63): the destructive pair — Remove takes the
+          // branch's grid listing (recursive per the ☑ flag) "as if
+          // never imported", the counted confirmation dialog guards
+          // it; Rematch re-judges its pending faces (§4.62)
+          label: inp.imageCount > 1 ? `Remove… (${inp.imageCount})` : "Remove…",
+          onClick: () => inp.doRemoveImages(inp.path),
+          danger: true,
+        },
+        {
+          label: "Rematch onto known persons",
+          onClick: () => inp.doRematch(inp.path),
+          disabled: inp.rematchIds.length === 0,
         },
       ],
     },

@@ -20,6 +20,7 @@ import type {
   Snapshot,
 } from "../api";
 import type { Mode } from "../sections";
+import type { ImageSel } from "../imageSelect";
 import {
   addTokens,
   buildStage,
@@ -43,6 +44,7 @@ import AboutDialog from "./AboutDialog";
 import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
+import ConfirmRemoveImagesDialog from "./ConfirmRemoveImagesDialog";
 import ContextMenu from "./ContextMenu";
 import { ErrorToast, InfoToast } from "./ErrorNotice";
 
@@ -74,6 +76,8 @@ interface Props {
   error: string | null;
   info: string | null;
   confirmRemove: number[] | null;
+  /** #449 (§4.63): the image ids pending the Remove confirmation */
+  confirmRemoveImages: number[] | null;
   menu: MenuState | null;
   // selection context (the Edit dialog's scopes)
   sel: Set<number>;
@@ -118,6 +122,13 @@ interface Props {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
+  setConfirmRemoveImages: Dispatch<SetStateAction<number[] | null>>;
+  /** #449 (§4.63): the image-selection + full-image-view setters —
+      the Remove confirm prunes the selection and closes a view that
+      shows a removed image */
+  setImgSel: Dispatch<SetStateAction<ImageSel>>;
+  setImageId: Dispatch<SetStateAction<number | null>>;
+  setSplitImageId: Dispatch<SetStateAction<number | null>>;
   setSelPersons: Dispatch<SetStateAction<Set<number>>>;
   setPersonId: Dispatch<SetStateAction<number | null>>;
   setMode: Dispatch<SetStateAction<Mode>>;
@@ -129,7 +140,7 @@ export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
-    confirmRemove, menu, sel,
+    confirmRemove, confirmRemoveImages, menu, sel,
     selRef, personId, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
@@ -137,7 +148,8 @@ export default function DialogHost(p: Props) {
     commitEdit, doReject, doDelete, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
-    setConfirmRemove, setSelPersons,
+    setConfirmRemove, setConfirmRemoveImages, setImgSel, setImageId,
+    setSplitImageId, setSelPersons,
     setPersonId, setMode, setInfo, setError,
   } = p;
   return (
@@ -356,6 +368,42 @@ export default function DialogHost(p: Props) {
             mutate(() => api.removePersons(ids), true);
           }}
           onCancel={() => setConfirmRemove(null)}
+        />
+      )}
+      {confirmRemoveImages && (
+        // #449 (§4.63): the Remove confirmation — the hard delete runs
+        // only on confirm; the image selection is pruned, a full-image
+        // view showing a removed image closes back to its surface, and
+        // the toast reports the counts that left the database
+        <ConfirmRemoveImagesDialog
+          imageIds={confirmRemoveImages}
+          snap={snap}
+          onConfirm={(ids) => {
+            setConfirmRemoveImages(null);
+            const gone = new Set(ids);
+            setImgSel((s) => ({
+              sel: new Set([...s.sel].filter((id) => !gone.has(id))),
+              anchor: s.anchor != null && gone.has(s.anchor) ? null : s.anchor,
+            }));
+            setImageId((cur) => (cur != null && gone.has(cur) ? null : cur));
+            setSplitImageId((cur) => (cur != null && gone.has(cur) ? null : cur));
+            // the toast counts — the faces that left the VISIBLE
+            // snapshot with the images (discarded faces are invisible)
+            const faces = (snap?.faces ?? []).filter(
+              (f) => gone.has(f.image_id) && f.state !== "discarded",
+            );
+            const accepted = faces.filter((f) => f.link_status === "confirmed").length;
+            mutate(() => api.removeImages(ids), true).then((ok) => {
+              if (ok) {
+                setInfo(
+                  `removed ${ids.length} image${ids.length === 1 ? "" : "s"}, ` +
+                  `${faces.length} face${faces.length === 1 ? "" : "s"}` +
+                  (accepted > 0 ? ` — ${accepted} accepted` : ""),
+                );
+              }
+            });
+          }}
+          onCancel={() => setConfirmRemoveImages(null)}
         />
       )}
       {menu && <ContextMenu menu={menu} onClose={closeMenu} />}
