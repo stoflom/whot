@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.3**
+**Version: 29.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1896,8 +1896,10 @@ global filter). The
       axis)` / `flip_images(ids, axis)` where `axis ∈ {lr, tb}` **toggles
       that bit** (XOR) — toggling L-R then B-T yields `both`, so there is no
       separate `both` action. The renderer applies `transform: scale(±1,
-      ±1)` from it, rotation first then flip (one order shared by the CSS
-      thumbnails and the canvas pixels). **A flip of the IMAGE cascades the
+      ±1)` from it — a flip never swaps the layout box, so it is pure CSS,
+      no pixel computation — rotation first then flip (one order shared by
+      the CSS thumbnails, the canvas full-image pixels and the rule-51
+      export canvas). **A flip of the IMAGE cascades the
       same bit to every crop on it** (one transaction), so the crops render
       the flip.
     - **`faces.inversion`** — the **face crop's** flip, the cascade target
@@ -2897,9 +2899,12 @@ open the same dialog.
   already written; the failure reaches the error toast.
 - **The render** is a canvas composite of the SAME
   `images.preview` BLOB pixels the viewer displays, the stored CW
-  rotation applied to the pixels (the §4.32 math), one
+  rotation applied to the pixels (the §4.32 math) and — #452 — the
+  stored **flip** baked in the same rotation-first-then-flip order,
+  so the exported image is exactly the on-screen image — one
   rectangle per **visible** face (the §4.10 pass) in **display
-  space** — the shared `rotatedRect`/`displayDims` math, so export
+  space** (the flip mirrored inside the display frame) — the shared
+  `rotatedRect`/`displayDims` math, so export
   and display can never diverge — status-coloured (the §4.11
   palette, rejected at its 0.6 opacity) with the **person name**
   (`persons.name`) label beneath the rectangle — NOT the face name
