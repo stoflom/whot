@@ -92,7 +92,9 @@ as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
 through that person's sections and scrolls each into view.
 
 **Double-click** a face card or thumbnail anywhere to open the annotated
-full-size view.
+full-size view. Double-clicking a face card also selects that face — the
+grid of face cards below the image scrolls to its card — and shows that
+person in the right pane.
 
 ## 5.4 The full-size view
 
