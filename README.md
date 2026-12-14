@@ -499,6 +499,12 @@ full-refreshes instead).
 - `remove_persons(person_ids)` — §4.13/§4.60 (soft delete:
   `persons.state='deleted'`; faces stay linked; the `RejectedN` family
   is writer-owned and cannot be removed)
+- `remove_images(image_ids)` — §4.63 (hard delete: the images leave the
+  database "as if never imported" — faces ride the `ON DELETE CASCADE`,
+  accepted faces included; the affected persons re-derive and the §4.27
+  sweep reclaims emptied `UnknownN`/`RejectedN` shells; the `imports`
+  run log and the image files on disk are untouched; the delta carries
+  `removed` (swept persons), `removedFaces` and `removedImages`)
 - `rename_group(old_path, new_path)` / `delete_group(path)` /
   `move_persons_to_group(person_ids, group)` /
   `move_persons_between_groups(person_ids, from_group, to_group)` —
