@@ -979,6 +979,12 @@ pub struct Delta {
     // is a single word, so only this one needs the explicit wire key
     #[serde(rename = "removedFaces")]
     pub removed_faces: Vec<i64>,
+    /// image ids HARD-deleted by the Remove action (#449, gui-design
+    /// §4.63) — the images leave the database "as if never imported",
+    /// their faces riding the cascade; the GUI drops these rows.
+    // the camelCase wire key needs the explicit rename, like removedFaces
+    #[serde(rename = "removedImages")]
+    pub removed_images: Vec<i64>,
 }
 
 /// Person rows (with counts + groups) for the given ids, shaped exactly
@@ -1152,6 +1158,7 @@ pub fn delta_after(
         images,
         removed,
         removed_faces: Vec::new(),
+        removed_images: Vec::new(),
     })
 }
 
@@ -3629,6 +3636,78 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     // hidden faces are dropped client-side via removed_faces.
     let mut delta = delta_after(paths, &con, v1, &id_list, &[], &[], &[], Vec::new())?;
     delta.removed_faces = hidden_faces;
+    Ok(delta)
+}
+
+/// #449 (gui-design §4.63) — the hard delete: Remove takes the targeted
+/// images "as if never imported". The `images` rows go in one transaction;
+/// `faces`, `image_paths` and `face_embeddings` ride the schema's
+/// `ON DELETE CASCADE` (every face of a removed image leaves with it —
+/// provisional, confirmed or rejected), `persons.primary_face_id` is
+/// `ON DELETE SET NULL` and the refcrop rows cascade, so every affected
+/// person re-derives its primary face and refcrops inside the transaction.
+/// The §4.27 sweep reclaims the `UnknownN`/`RejectedN` shells the removal
+/// emptied (a named person left faceless keeps its seat — the sweep is the
+/// only reclamation path). The `imports` run log and the image FILES on
+/// disk are never touched — re-importing a file later starts fresh under
+/// the content-hash identity (§4.36).
+pub fn remove_images(paths: &Paths, image_ids: &[i64]) -> Result<Delta> {
+    let ids: HashSet<i64> = image_ids.iter().copied().collect();
+    if ids.is_empty() {
+        bail!("no images selected");
+    }
+    // the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let settings = get_settings(paths)?;
+    let mut id_list: Vec<i64> = ids.into_iter().collect();
+    id_list.sort_unstable();
+    let list = ids_list(&id_list);
+    // the images that are actually there — stale ids drop out
+    let present: Vec<i64> = {
+        let mut st = con.prepare(&format!("SELECT id FROM images WHERE id IN ({list})"))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    if present.is_empty() {
+        bail!("none of the selected images exist any more");
+    }
+    let p_list = ids_list(&present);
+    // the faces that leave the VISIBLE snapshot with their images
+    // (discarded faces are already invisible — they ride the cascade but
+    // are not counted as removals)
+    let gone_faces: Vec<i64> = {
+        let mut st = con.prepare(&format!(
+            "SELECT id FROM faces WHERE image_id IN ({p_list}) AND state != 'discarded'"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    // every person owning a face of a removed image re-derives
+    let mut owners: Vec<i64> = {
+        let mut st = con.prepare(&format!(
+            "SELECT DISTINCT person_id FROM faces WHERE image_id IN ({p_list}) AND person_id IS NOT NULL"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    owners.sort_unstable();
+    let tx = con.transaction()?;
+    tx.execute(&format!("DELETE FROM images WHERE id IN ({list})"), [])?;
+    for pid in &owners {
+        recompute_person(&tx, *pid, &settings)?;
+        reseat(&tx, *pid)?; // §4.35: seat-holders re-derive (e.g. New → Accepted)
+    }
+    // §4.27: the sweep rides the writers that can empty a person
+    let swept = sweep_stale_shells(&tx)?;
+    tx.commit()?;
+    // the owners' rows ride the delta (counts/primary changed; swept
+    // owners are gone and person_rows skips them — they ride `removed`);
+    // the gone faces and images are dropped client-side via the
+    // removed_faces / removed_images lists
+    let mut delta = delta_after(paths, &con, v1, &owners, &[], &[], &[], swept)?;
+    delta.removed_faces = gone_faces;
+    delta.removed_images = present;
     Ok(delta)
 }
 

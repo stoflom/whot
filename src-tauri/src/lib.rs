@@ -551,6 +551,14 @@ async fn remove_persons(state: State<'_, AppState>, person_ids: Vec<i64>) -> Res
     run_blocking(move || db::remove_persons(&paths, &person_ids).map_err(|e| e.to_string())).await
 }
 
+/// #449 (gui-design §4.63) — the hard delete: the targeted images leave
+/// the database "as if never imported", their faces riding the cascade.
+#[tauri::command]
+async fn remove_images(state: State<'_, AppState>, image_ids: Vec<i64>) -> Result<Delta, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::remove_images(&paths, &image_ids).map_err(|e| e.to_string())).await
+}
+
 #[tauri::command]
 async fn add_refcrop(state: State<'_, AppState>, person_id: i64, face_id: i64) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
@@ -684,6 +692,7 @@ pub fn run() {
             rename_group,
             delete_group,
             remove_persons,
+            remove_images,
             add_refcrop,
             remove_refcrop,
             get_settings,

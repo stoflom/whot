@@ -2808,3 +2808,118 @@ fn snapshot_resolves_relative_primary_path_439() {
     );
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
+
+// ---------------------------------------------------------------- #449 Remove
+
+// #449 (gui-design §4.63) — Remove is the hard delete: the image rows go
+// "as if never imported", their faces ride the ON DELETE CASCADE, the
+// emptied UnknownN shells are swept, and the imports run log is untouched.
+
+#[test]
+fn remove_images_cascades_and_sweeps_449() {
+    let p = fixture_paths("remove449-cascade");
+    // fixture: image 1 holds faces 1,2,6 (Unknown1); image 2 holds face 3
+    // (Unknown2); image 3 holds faces 4,5 (Unknown3) — all provisional.
+    let d = db::remove_images(&p, &[1]).unwrap();
+    assert_eq!(d.removed_images, vec![1], "the deleted image rides removedImages");
+    let mut faces = d.removed_faces.clone();
+    faces.sort();
+    assert_eq!(faces, vec![1, 2, 6], "every visible face of the image rides removedFaces");
+    assert!(d.removed.contains(&1), "the emptied Unknown1 shell rides removed (sweep)");
+    let s = db::snapshot(&p).unwrap();
+    assert_eq!(s.images.len(), 2, "only the targeted image is gone");
+    assert!(s.images.iter().all(|i| i.id != 1));
+    assert_eq!(s.faces.len(), 3, "the cascade took every face of the image");
+    assert_eq!(s.persons.len(), 2, "Unknown1 was swept");
+    assert_eq!(s.imports.len(), 1, "the imports run log is untouched");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn remove_images_named_person_rederives_449() {
+    let p = fixture_paths("remove449-named");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        add_named_person(&con, 4, "Carol", "Accepted");
+        // two confirmed faces on two different images — one rides the
+        // removed image, one survives
+        add_face(&con, 7, 2, 4, 40, 1, None, "confirmed", "detected", [0.0, 0.0, 0.0, 1.0]);
+        add_face(&con, 8, 3, 4, 40, 2, None, "confirmed", "detected", [0.0, 0.0, 0.0, 1.0]);
+    }
+    // remove image 3 — Carol loses face 8, keeps face 7 on image 2;
+    // Unknown3 (faces 4,5) empties and is swept
+    let d = db::remove_images(&p, &[3]).unwrap();
+    let mut faces = d.removed_faces.clone();
+    faces.sort();
+    assert_eq!(faces, vec![4, 5, 8], "every visible face of the image rides removedFaces");
+    let s = db::snapshot(&p).unwrap();
+    let carol = s.persons.iter().find(|x| x.name == "Carol").unwrap();
+    assert_eq!(carol.counts.confirmed, 1, "the surviving confirmed face is counted");
+    assert_eq!(carol.primary_face_id, Some(7), "the primary re-derives onto the survivor");
+    assert_eq!(carol.groups, vec!["Accepted".to_string()], "the seat is untouched");
+    assert!(s.persons.iter().all(|x| x.name != "Unknown3"), "the emptied shell is swept");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn remove_images_faceless_named_person_keeps_seat_449() {
+    let p = fixture_paths("remove449-faceless");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        add_named_person(&con, 4, "Carol", "Accepted");
+        add_face(&con, 7, 1, 4, 60, 1, None, "confirmed", "detected", [1.0, 0.0, 0.0, 0.0]);
+    }
+    // remove image 1 — Carol's only face (and Unknown1's faces 1,2,6) go.
+    // The sweep is the ONLY reclamation path: Carol stays, faceless.
+    let d = db::remove_images(&p, &[1]).unwrap();
+    assert!(d.removed.contains(&1), "Unknown1's shell is swept");
+    let s = db::snapshot(&p).unwrap();
+    assert!(s.persons.iter().all(|x| x.name != "Unknown1"), "the shell is swept");
+    let carol = s.persons.iter().find(|x| x.name == "Carol").unwrap();
+    assert_eq!(carol.counts.total, 0, "a named person left faceless keeps its seat");
+    assert_eq!(carol.groups, vec!["Accepted".to_string()], "the seat row is untouched");
+    assert_eq!(carol.primary_face_id, None, "the primary is cleared (SET NULL)");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn remove_images_seat_flips_and_guards_449() {
+    let p = fixture_paths("remove449-guards");
+    assert!(db::remove_images(&p, &[]).is_err(), "an empty selection is an error");
+    let e = db::remove_images(&p, &[999]).unwrap_err();
+    assert!(e.to_string().contains("none of the selected images"), "{}", e);
+    {
+        let con = Connection::open(&p.db).unwrap();
+        // Unknown2 gains a provisional AND a discarded face on image 2:
+        // the discard rides the cascade but is NOT a visible removal;
+        // losing the provisional face flips the New seat to Accepted.
+        add_face(&con, 7, 2, 2, 40, 1, None, "provisional", "discarded", [0.0, 1.0, 0.0, 0.0]);
+    }
+    let d = db::remove_images(&p, &[2]).unwrap();
+    assert_eq!(d.removed_faces, vec![3], "the discarded face rides the cascade, unseen");
+    let s = db::snapshot(&p).unwrap();
+    assert!(s.faces.iter().all(|f| f.id != 3 && f.id != 7), "both faces left the database");
+    // Unknown2 is faceless afterwards — the sweep takes the shell
+    assert!(s.persons.iter().all(|x| x.name != "Unknown2"), "the emptied shell is swept");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+#[test]
+fn remove_images_seat_flips_when_faces_remain_449() {
+    let p = fixture_paths("remove449-flip");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        // Unknown1 keeps a confirmed face on image 2 and loses ALL its
+        // provisional faces (1,2,6) with image 1 — the New seat must flip
+        // to Accepted (§4.35 re-derivation, reseat).
+        add_face(&con, 7, 2, 1, 40, 1, None, "confirmed", "detected", [1.0, 0.0, 0.0, 0.0]);
+    }
+    let d = db::remove_images(&p, &[1]).unwrap();
+    assert_eq!(d.removed_images, vec![1]);
+    let s = db::snapshot(&p).unwrap();
+    let u1 = s.persons.iter().find(|x| x.name == "Unknown1").unwrap();
+    assert_eq!(u1.counts.provisional, 0, "image 1 took every provisional face");
+    assert_eq!(u1.counts.confirmed, 1, "the confirmed face survived");
+    assert!(u1.groups.contains(&"Accepted".to_string()), "no provisional faces left ⇒ the New seat re-derives to Accepted: {:?}", u1.groups);
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
