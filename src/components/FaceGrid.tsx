@@ -89,6 +89,10 @@ interface GridProps extends GridShared {
       rule 31); unset renders everything (nothing may mount a full
       list in review mode — the window is the App-owned geometry) */
   win?: GridWindow;
+  /** #451: the focus film roll — ONE flat horizontal row of every card
+      of the image (no per-person sections/headers), NOT windowed (all
+      cards mount). The section/spacer/window machinery is skipped. */
+  flat?: boolean;
   /** #431: the section the person view's cluster stepper points at —
       that section renders with the `current` marker (null = none) */
   currentKey?: string | null;
@@ -397,6 +401,7 @@ function FaceGrid({
   faceDropTarget,
   emptyHint,
   win,
+  flat,
   prefix,
   onMeasure,
   currentKey,
@@ -430,6 +435,59 @@ function FaceGrid({
   }, [win?.start, win?.end, sections, onMeasure]);
   if (count === 0) {
     return <div className="empty">{emptyHint ?? "nothing to show"}</div>;
+  }
+  if (flat) {
+    // #451: the focus film roll — ONE flat horizontal row of every card
+    // of the image, in section order (so a rare two-face person keeps its
+    // cards adjacent). No sections, no headers, no spacer, no window —
+    // every card mounts and the strip scrolls left to right. The card
+    // carries its person's name/group/description + all actions, so the
+    // dropped per-person header costs nothing but the redundant
+    // select-whole-group checkbox and the "= 1 face" count.
+    const { faces, persons, primaryFaceId } = shared;
+    return (
+      <div className="face-grid film-roll-flat">
+        {sections.flatMap((s) => s.faceIds).map((id) => {
+          const face = faces.get(id);
+          if (!face) return null;
+          const selected = sel.has(id);
+          const person =
+            face.person_id != null ? persons.get(face.person_id) : undefined;
+          const personGroup = person
+            ? firstRealGroup(person.groups) || undefined
+            : undefined;
+          return (
+            <FaceCard
+              key={id}
+              face={face}
+              selected={selected}
+              inFlight={inFlight.has(id)} // (rule 45)
+              isPrimary={primaryFaceId === id}
+              onOpen={shared.onOpen}
+              onContextMenu={shared.onContextMenu}
+              selSize={selected ? sel.size : undefined}
+              personName={person?.name}
+              personGroup={personGroup}
+              onEdit={shared.onEditCard}
+              onToggle={shared.onToggle}
+              onSelectOne={shared.onSelectOne}
+              onRangeSelect={shared.onRangeSelect}
+              onPrimary={shared.onPrimary}
+              onRefcrop={shared.onRefcrop}
+              onReject={shared.onReject}
+              onDelete={shared.onDelete}
+              onAccept={shared.onAccept}
+              onFaceDragStart={shared.onFaceDragStart}
+              onFaceDragEnd={shared.onFaceDragEnd}
+              onFaceDragOver={shared.onFaceDragOver}
+              onFaceDragLeave={shared.onFaceDragLeave}
+              onFaceDropOnCard={shared.onFaceDropOnCard}
+              descTarget={faceDropTarget === id}
+            />
+          );
+        })}
+      </div>
+    );
   }
   return (
     <div className="face-sections" ref={rootRef}>

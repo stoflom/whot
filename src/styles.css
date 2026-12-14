@@ -834,22 +834,22 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
    overlay because this mode is all about the image */
 .focus-image .annotated { display: block; text-align: center; }
 .focus-image .annotated img { max-height: 58vh; width: auto; }
-/* film roll: one horizontal scroll strip of this image's face cards,
-   per person section — the pane's only scrolling region (#57) */
-.film-roll { min-width: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.film-roll .face-sections { gap: 0.4rem; }
-.film-roll .face-section-header {
-  padding: 0.2rem 0.5rem;
-  font-size: 0.8rem;
-  border-bottom: none;
-}
-.film-roll .face-grid {
+/* film roll (#451): ONE flat horizontal strip of this image's face cards —
+   every card in a single left-to-right row, the strip scrolling
+   horizontally; the pane's only scrolling region (#57). NOT windowed —
+   every card mounts. No per-person sections or headers: a person almost
+   never holds two faces on one image, and each card already carries its
+   person's name, group, description and actions. */
+.film-roll { min-width: 0; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+.film-roll .film-roll-flat {
   display: flex;
+  flex-direction: row;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 0.4rem;
+  align-items: stretch;
+  gap: 0.4rem;
+  padding: 0.4rem;
 }
-.film-roll .face-card { flex: 0 0 150px; }
+.film-roll .film-roll-flat .face-card { flex: 0 0 150px; }
 
 /* tree header (#78): rolls + filter + Review pinned flush to the top of
    the scrolling left pane. top: -0.5rem cancels .left's 0.5rem padding-top

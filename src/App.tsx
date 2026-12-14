@@ -47,7 +47,6 @@ import {
   windowForScroll,
   windowForTarget,
   estimatePrefix,
-  FILM_ROLL_GAP_PX,
   revealHoldAligned,
   revealHoldOutcome,
   revealHoldVisible,
@@ -166,6 +165,9 @@ function isDelta(x: unknown): x is Delta {
 // (rule 45): the shared empty in-flight set — a stable identity so
 // the grid's `inFlight` prop churns nothing while no verdict is pending
 const INFLIGHT_EMPTY: Set<number> = new Set();
+// #451: the flat film roll is not windowed — FaceGrid ignores the prefix,
+// but the prop is required; a stable empty array keeps memo(FaceGrid) honest
+const FLAT_NO_PREFIX: number[] = [];
 
 export default function App() {
   // §4.44 round 2 stage 3: the backend sync layer — the snapshot
@@ -282,9 +284,6 @@ export default function App() {
   // sections handed to callbacks defined *before* them (the memoised
   // grid handlers) — same latest-value pattern as selRef/hoverRef
   const sectionsRef = useRef<Section[]>([]);
-  // the film roll's sections — read by the roll's scroll/poll/resize
-  // handlers without re-subscribing them on every sections change
-  const splitSectionsRef = useRef<Section[]>([]);
   const sectionsForImageRef = useRef<(imgId: number) => Section[]>(() => []);
   const [splitImageId, setSplitImageId] = useState<number | null>(
     () => sessionInitial.splitImageId
@@ -2323,176 +2322,21 @@ export default function App() {
     () => (splitImageId != null ? sectionsForImage(splitImageId) : []),
     [sectionsForImage, splitImageId]
   );
-  splitSectionsRef.current = splitSections;
-  // the film roll is its OWN windowed surface —
-  // its own window state, its own measured heights, its own scroll clock.
-  // Sharing the centre `win` would not work: it is derived from
-  // .center-scroll (overflow:hidden in focus mode — the roll scrolls
-  // .film-roll instead), so sections past win.end never mounted (the
-  // user scrolled into empty space) and a deep centre place sliced or
-  // BLANKED the roll outright (start >= count → the FaceGrid clamp
-  // renders nothing); the roll's compact cards (`.film-roll .face-card`,
-  // nowrap) seeded the detail
-  // grid's prefix through the shared `img-<pid>` keys.
-  const [splitWin, setSplitWin] = useState<GridWindow>({
-    start: 0,
-    end: GRID_MOUNT_INITIAL,
-  });
-  const applySplitWindow = useCallback(
-    (next: GridWindow) => {
-      nudgeWindowPoll(); // a window change is activity
-      setSplitWin((prev) =>
-        next.start === prev.start && next.end === prev.end ? prev : next
-      );
-    },
-    []
-  );
-  // the roll's measured heights — SCOPED to the roll: the centre's
-  // sectionHeights never see them and vice versa (the compact film-roll
-  // card and the wrapping detail card share the `img-<pid>` keys but not
-  // their heights)
-  const [splitHeights, setSplitHeights] = useState<SectionHeights>({});
-  const splitHeightsRef = useRef(splitHeights);
-  splitHeightsRef.current = splitHeights;
-  // the roll's memoised prefix (assigned after the memo below) —
-  // the scroll callbacks read the current one through the ref
-  const splitPrefixRef = useRef<number[] | undefined>(undefined);
-  const handleSplitMeasure = useCallback((key: string, px: number) => {
-    setSplitHeights((prev) =>
-      prev[key] === px ? prev : { ...prev, [key]: px }
-    );
-  }, []);
-  const splitScrollRef = useRef<HTMLDivElement | null>(null);
-  // the roll's own scroll clock — the roll IS the scroller in focus
-  // mode (.center-scroll is overflow:hidden there)
-  const onSplitScroll = useCallback(() => {
-    const el = splitScrollRef.current;
-    if (!el) return;
-    const sec = splitSectionsRef.current;
-    if (sec.length === 0) return;
-    applySplitWindow(
-      windowForScroll(
-        el.scrollTop,
-        el.clientHeight,
-        sec,
-        undefined,
-        undefined,
-        splitHeightsRef.current,
-        splitPrefixRef.current
-      )
-    );
-  }, [applySplitWindow]);
-  // a sections change (a new split image, a filter change)
-  // re-derives the roll's window at the roll's current place — the boot
-  // floor keeps a first paint populated (the centre's rule)
-  const lastSplitRef = useRef<Section[] | null>(null);
-  useLayoutEffect(() => {
-    if (lastSplitRef.current === splitSections) return;
-    lastSplitRef.current = splitSections;
-    const el = splitScrollRef.current;
-    applySplitWindow(
-      windowForScroll(
-        el?.scrollTop ?? 0,
-        el?.clientHeight ?? 600,
-        splitSections,
-        undefined,
-        undefined,
-        splitHeightsRef.current,
-        splitPrefixRef.current
-      )
-    );
-  }, [splitSections, applySplitWindow]);
-  // the roll's poll + viewport observation — the same shared
-  // clock and ResizeObserver pattern as the centre grid, against the
-  // roll's scroller. The ref only exists while the split is open, so both
-  // effects key on `splitOpen`.
-  const splitOpen = splitImageId != null;
-  useEffect(() => {
-    if (!splitOpen) return;
-    const tick = () => {
-      const el = splitScrollRef.current;
-      if (!el) return;
-      const sec = splitSectionsRef.current;
-      if (sec.length === 0) return;
-      applySplitWindow(
-        windowForScroll(
-          el.scrollTop,
-          el.clientHeight,
-          sec,
-          undefined,
-          undefined,
-          splitHeightsRef.current,
-          splitPrefixRef.current
-        )
-      );
-    };
-    return scheduleTick(tick);
-  }, [splitOpen, applySplitWindow]);
-  useLayoutEffect(() => {
-    if (!splitOpen) return;
-    const el = splitScrollRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      const sec = splitSectionsRef.current;
-      if (sec.length === 0) return;
-      applySplitWindow(
-        windowForScroll(
-          el.scrollTop,
-          el.clientHeight,
-          sec,
-          undefined,
-          undefined,
-          splitHeightsRef.current,
-          splitPrefixRef.current // use the film-roll prefix (0.4rem gap)
-        )
-      );
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [splitOpen, applySplitWindow]);
-  // the film roll's prefix — measured against the ROLL's own
-  // heights, so its spacer and window offsets match the rendered sections
-  // the roll renders the tightened 0.4rem section gap — its model
-  // charges the gap it actually renders with (a single 14px constant
-  // let long rolls accumulate drift)
-  const splitPrefix = useMemo(
-    () => estimatePrefix(splitSections, splitHeights, FILM_ROLL_GAP_PX),
-    [splitSections, splitHeights]
-  );
-  splitPrefixRef.current = splitPrefix;
+  // #451: the focus film roll is NOT windowed — FaceGrid renders every
+  // card of the image in one flat horizontal strip (`flat`), so there is
+  // no window state, no measured heights and no scroll clock to derive.
 
-  // #428 — the rect-click reveal, FOCUS surface: the film roll is its
-  // OWN windowed surface (own window state, heights, prefix, scroller —
-  // the centre's window is derived from .center-scroll, overflow:hidden
-  // in focus mode), so the reveal grows the ROLL's window, then scrolls
-  // the roll. No hold is armed: the roll's own poll re-derives its window
-  // from the scroll place every tick, which is the hold's job here.
+  // #428/#450 — the reveal, FOCUS surface: the strip is not windowed, so
+  // the card is always mounted; the reveal just scrolls it into view
+  // (horizontal — `nearest` on both axes). No hold is armed: there is no
+  // window/measurement churn to settle.
   useLayoutEffect(() => {
     if (rectReveal == null || splitImageId == null) return;
-    const sec = splitSectionsRef.current;
-    const idx = sec.findIndex((s) => s.faceIds.includes(rectReveal));
-    if (idx < 0) {
-      setRectReveal(null); // not on this image's roll — nothing to reveal
-      return;
-    }
-    // the window mounts the target before the scroll runs
-    if (idx < splitWin.start || idx >= splitWin.end) {
-      applySplitWindow(
-        windowForTarget(
-          idx,
-          sec.length,
-          splitScrollRef.current?.clientHeight ?? 600,
-          sec,
-          splitPrefixRef.current,
-        ),
-      );
-      return;
-    }
     document
       .querySelector(`[data-face-id="${rectReveal}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     setRectReveal(null);
-  }, [rectReveal, splitWin, splitImageId, applySplitWindow]);
+  }, [rectReveal, splitImageId]);
   // #428 — the rect-click reveal, ROLLS DETAIL surface: the grid below
   // the image is the centre grid (.center-scroll is the scroller there),
   // so the reveal is the centre idiom — grow the window, scroll, and hold
@@ -3313,22 +3157,16 @@ export default function App() {
                     rotation={splitRow.rotation}
                   />
                 </div>
-                <div
-                  className="film-roll"
-                  ref={splitScrollRef}
-                  onScroll={onSplitScroll}
-                >
+                <div className="film-roll">
                   <FaceGrid
                     sections={splitSections} // memoised per split image
                     sel={sel}
                     inFlight={inFlight} // (rule 45)
                     faceDropTarget={faceDropTarget}
-                    // the film roll windows too — in its OWN
-                    // pane (an image with many persons' faces), off its
-                    // own scroll clock and heights
-                    win={splitWin}
-                    prefix={splitPrefix}
-                    onMeasure={handleSplitMeasure}
+                    // #451: ONE flat horizontal row of every card of the
+                    // image — not windowed, every card mounts
+                    flat
+                    prefix={FLAT_NO_PREFIX}
                     {...gridHandlers}
                     primaryFaceId={displayPerson?.primary_face_id ?? null}
                   />
