@@ -2177,13 +2177,18 @@ export default function App() {
     onRangeSelect: rangeSelect,
     onOpen: (id: number) => {
       const f = facesById.get(id);
-      // opening focus mode is a view-context change; §4.37:
-      // the right pane follows the opening face's person (NULL keeps
-      // the previous anchor)
+      // opening focus mode is a view-context change; §4.19/#450:
+      // the double-click is a plain-click selection act — selectOnly
+      // makes the card the whole selection and anchors the right pane
+      // on the face's person (rule 57; NULL keeps the previous
+      // anchor), a split on the same image stays open (§4.15) — and
+      // the #428 reveal scrolls the card into view in the grid below
+      // the image (the roll's own poll holds the place)
       if (f)
         confirmContext(() => {
+          selectOnly(id);
           setSplitImageId(f.image_id);
-          if (f.person_id != null) setPersonId(f.person_id);
+          setRectReveal(id);
         });
     },
     onToggleMany: toggleMany,

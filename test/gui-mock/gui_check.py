@@ -222,7 +222,8 @@ Checks (contract refs: docs/gui-design.md):
       bottom-clamped) — the reveal hold keeps the place across the
       window-slide/measurement churn (rule 31)
   C81 the focus film roll owns its window: a deep centre place neither
-      blanks nor slices the roll — it opens at the image's top
+      blanks nor slices the roll — it opens in its OWN window at the
+      double-clicked card's place (#450 reveal)
   C82 the film roll scrolls in its OWN window: scrolling past the initial
       window mounts the rest (the roll's scroll re-derives it)
   C95 branch rows badge the accumulated face totals (§3/§4.10/#433):
@@ -232,6 +233,11 @@ Checks (contract refs: docs/gui-design.md):
   C96 branch rows' face badges right-align like the person rows (§3/#438):
       the branch name stretches (flex:1, ellipsised) so the counts sit at
       the row's right edge instead of hugging a short name
+  C97 the card double-click selects and reveals (§4.19/#450): the
+      double-clicked card becomes the whole selection in the film roll
+      below (a prior selection is replaced), the roll scrolls it into
+      view (the #428 grow-then-scroll reveal), and the right pane
+      anchors on the face's person (rule 57)
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -8528,8 +8534,11 @@ def c81_film_roll_owns_window(t):
     .film-roll instead). A deep centre place sliced or BLANKED the roll:
     sections past win.end never mounted (the user scrolled into empty
     space), and with win.start >= the section count the FaceGrid clamp
-    rendered nothing at all. The roll must open at the image's top no
-    matter where the centre grid was."""
+    rendered nothing at all. The roll must open in its OWN window no
+    matter where the centre grid was — and since #450/§4.19 the
+    double-click that opens it also reveals the double-clicked card (the
+    roll's own window mounts and scrolls to it), so the card is the place
+    the roll opens at, never a slice of the centre's deep position."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -8560,40 +8569,58 @@ def c81_film_roll_owns_window(t):
         record("C81 film roll owns its window (#373)", False,
                "no mounted card after the deep scroll")
         return
-    # the image's FIRST section under Show → All (sectionsForImage order:
-    # snapshot face order, one section per person)
-    first = js(t, r"""
-      const snap = window.__MOCK_SNAP;
-      const seen = new Set();
-      for (const f of snap.faces) {
-        if (f.image_id !== arguments[0]) continue;
-        const k = f.person_id == null ? "null" : String(f.person_id);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        return "img-" + k;
-      }
-      return null;
-    """, pick["img"])
     card = t.find_element(By.CSS_SELECTOR,
                           f".face-card[data-face-id='{pick['faceId']}']")
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
     time.sleep(0.3)
     dblclick(t, card)
-    time.sleep(1.2)  # the split opens; the roll's window derives at its top
+    time.sleep(1.2)  # the split opens; the roll's OWN window derives —
+                     # the #450 reveal scrolls the double-clicked card in
+    # the reveal settles: poll until the card is visible in the roll
+    deadline = time.time() + 4.0
+    while time.time() < deadline:
+        vis = js(t, r"""
+          const roll = document.querySelector('.film-roll');
+          const card = roll
+            ? roll.querySelector(`[data-face-id="${arguments[0]}"]`)
+            : null;
+          if (!card || !roll) return false;
+          const c = card.getBoundingClientRect();
+          const s = roll.getBoundingClientRect();
+          const mid = c.top + c.height / 2;
+          return mid > s.top + 1 && mid < s.bottom - 1;
+        """, pick["faceId"])
+        if vis:
+            break
+        time.sleep(0.3)
     st = js(t, r"""
       const roll = document.querySelector('.film-roll');
       const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      const card = roll
+        ? roll.querySelector(`[data-face-id="${arguments[0]}"]`)
+        : null;
+      let visible = null;
+      if (card && roll) {
+        const c = card.getBoundingClientRect();
+        const s = roll.getBoundingClientRect();
+        const mid = c.top + c.height / 2;
+        visible = mid > s.top + 1 && mid < s.bottom - 1;
+      }
       return {
         open: !!document.querySelector('.focus-pane'),
         sections: secs.length,
         firstKey: secs.length ? secs[0].dataset.sectionKey : null,
         scrollTop: roll ? Math.round(roll.scrollTop) : null,
+        cardVisible: visible,
       };
-    """)
+    """, pick["faceId"])
+    # the roll opened in its OWN window: it renders sections and the
+    # double-clicked card is visible in it — never blanked or sliced by
+    # the centre's deep place (the pre-#373 failure modes)
     ok = (st["open"] is True and st["sections"] > 0
-          and st["firstKey"] == first and st["scrollTop"] == 0)
+          and st["cardVisible"] is True)
     record("C81 film roll owns its window (#373)", ok,
-           f"deep={deep} pick={pick} first={first} state={st}")
+           f"deep={deep} pick={pick} state={st}")
 
 
 def c82_film_roll_window_scrolls(t):
@@ -8671,14 +8698,25 @@ def c82_film_roll_window_scrolls(t):
     mid = js(t, r"""
       const roll = document.querySelector('.film-roll');
       const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      const card = roll
+        ? roll.querySelector(`[data-face-id="${arguments[1]}"]`)
+        : null;
+      let visible = null;
+      if (card && roll) {
+        const c = card.getBoundingClientRect();
+        const s = roll.getBoundingClientRect();
+        const mid = c.top + c.height / 2;
+        visible = mid > s.top + 1 && mid < s.bottom - 1;
+      }
       return {
         open: !!document.querySelector('.focus-pane'),
         sections: secs.length,
         total: arguments[0],
         firstKey: secs.length ? secs[0].dataset.sectionKey : null,
         scrollTop: roll ? Math.round(roll.scrollTop) : null,
+        cardVisible: visible,
       };
-    """, pick["sections"])
+    """, pick["sections"], cardId)
     # the image's LAST section under Show → All (sectionsForImage order)
     lastKey = js(t, r"""
       const snap = window.__MOCK_SNAP;
@@ -8712,26 +8750,16 @@ def c82_film_roll_window_scrolls(t):
           : null,
       };
     """)
-    firstKey = js(t, r"""
-      const snap = window.__MOCK_SNAP;
-      const seen = new Set();
-      for (const f of snap.faces) {
-        if (f.image_id !== arguments[0]) continue;
-        const k = f.person_id == null ? "null" : String(f.person_id);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        return "img-" + k;
-      }
-      return null;
-    """, pick["img"])
     ok = (mid["open"] is True
-          and 0 < mid["sections"] < mid["total"]  # windowed at the top
-          and mid["firstKey"] == firstKey          # …at the image's top
+          and 0 < mid["sections"] < mid["total"]  # windowed (the #450
+                                                 # reveal mounts the target
+                                                 # ± margin, not the whole)
+          and mid["cardVisible"] is True          # …at the revealed card
           and st["sections"] > 0
           and st["lastKey"] == lastKey             # the end mounted
           and st["atBottom"] is True)
     record("C82 film roll scrolls in its own window (#373)", ok,
-           f"pick={pick} mid={mid} first={firstKey} last={lastKey} state={st}")
+           f"pick={pick} mid={mid} last={lastKey} state={st}")
 
 
 def c83_person_pane_open_faces_back(t):
@@ -10217,6 +10245,138 @@ def c93_rect_click_reveals_card(t):
            f"pick={pick} A: before={before} after={after} B: before={before2} after={after2}")
 
 
+def c97_dblclick_selects_and_reveals(t):
+    """ (#450/§4.19): the card double-click that opens the full-image
+    view is a selection act — the double-clicked card becomes the whole
+    selection in the film roll below (plain-click semantics: the roll
+    ends with exactly that card selected, a prior selection replaced),
+    the roll scrolls it into view (the #428 grow-then-scroll reveal —
+    the roll's own poll holds the place), and the right pane anchors on
+    the face's person (rule 57). One phase: a DEEP provisional card on
+    the busiest image opens focus mode, so the reveal has scroll work
+    to do (the card's roll section sits past the boot window)."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def viewport(card_sel, scroller_sel):
+        return js(t, r"""
+          const card = document.querySelector(arguments[0]);
+          const sc = document.querySelector(arguments[1]);
+          if (!card || !sc) return {card: !!card, scroller: !!sc};
+          const c = card.getBoundingClientRect();
+          const s = sc.getBoundingClientRect();
+          const mid = c.top + c.height / 2;
+          return {
+            card: true, scroller: true,
+            visible: mid > s.top + 1 && mid < s.bottom - 1,
+            selected: card.classList.contains("selected"),
+          };
+        """, card_sel, scroller_sel)
+
+    def wait_visible(card_sel, scroller_sel, timeout=4.0):
+        st = viewport(card_sel, scroller_sel)
+        deadline = time.time() + timeout
+        while time.time() < deadline and not (st.get("card") and st.get("visible")):
+            time.sleep(0.3)
+            st = viewport(card_sel, scroller_sel)
+        return st
+
+    # pick the busiest image with a DEEP provisional card: O (the
+    # double-clicked card) sits in a roll section well past the boot
+    # window (≥ 20 — unmounted at the roll's top for ANY card height,
+    # so the reveal must grow the window and scroll); X is another
+    # provisional card of the SAME image (same section when there is
+    # one — mounted beside O's reveal window) — the prior selection the
+    # double-click must replace. Section order mirrors sectionsForImage
+    # (snapshot face order, one section per person, first appearance).
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const byImg = new Map();
+      for (const f of snap.faces) {
+        let arr = byImg.get(f.image_id);
+        if (!arr) { arr = []; byImg.set(f.image_id, arr); }
+        arr.push(f);
+      }
+      let best = null;
+      for (const [img, faces] of byImg) {
+        if (faces.length < 24) continue;
+        const secOf = new Map();
+        for (const f of faces) {
+          const k = f.person_id == null ? "null" : String(f.person_id);
+          if (!secOf.has(k)) secOf.set(k, secOf.size);
+        }
+        const prov = faces.filter((f) =>
+          f.link_status === "provisional" && f.person_id != null);
+        if (!prov.length) continue;
+        // deepest provisional card — the reveal target O
+        let o = null;
+        for (const f of prov) {
+          const s = secOf.get(String(f.person_id));
+          if (!o || s > o.sec) o = {id: f.id, sec: s, pid: f.person_id};
+        }
+        if (o.sec < 20) continue; // not deep enough — the reveal is vacuous
+        const pname = snap.persons.find(p => p.id === o.pid)?.name ?? null;
+        if (!pname) continue;
+        // X: another provisional card of the image, same section when
+        // there is one (mounted beside O's reveal window)
+        const sameSec = prov.filter((f) =>
+          f.id !== o.id && secOf.get(String(f.person_id)) === o.sec);
+        const x = sameSec.length ? sameSec[0] : prov.find((f) => f.id !== o.id);
+        if (!x) continue;
+        const row = snap.images.find((r) => r.id === img);
+        if (!row) continue;
+        const cand = {img, openId: o.id, openSec: o.sec, openName: pname,
+                      xId: x.id, nFaces: faces.length};
+        if (!best || cand.nFaces > best.nFaces) best = cand;
+      }
+      return best;
+    """)
+    if not pick:
+        record("C97 double-click selects and reveals the card (#450)", True,
+               "no deep provisional card — vacuous")
+        return
+
+    # the prior selection: X (same image) — the double-click must replace it
+    xcard = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['xId']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", xcard)
+    time.sleep(0.3)
+    xcard.click()
+    time.sleep(0.5)
+
+    # the double-clicked card O — scroll-reach (the harness grows the
+    # centre window), then the DOM-dispatched dblclick fires onOpen
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['openId']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.3)
+    dblclick(t, card)
+    time.sleep(1.2)  # the split opens; the reveal grows the roll and scrolls
+
+    opened = js(t, "return !!document.querySelector('.focus-pane')")
+    tgt_sel = f".face-card[data-face-id='{pick['openId']}']"
+    after = wait_visible(tgt_sel, ".film-roll")
+    state = js(t, r"""
+      const r = document.querySelector('.film-roll');
+      const dp = document.querySelector('.dp-person');
+      const sel = [...document.querySelectorAll('.film-roll .face-card.selected')]
+        .map(c => Number(c.dataset.faceId));
+      return {
+        scrollTop: r ? Math.round(r.scrollTop) : -1,
+        selected: sel,
+        rightName: dp ? (dp.querySelector('input')?.value ?? null) : null,
+      };
+    """)
+    ok = (
+        opened
+        and after.get("visible") is True           # the reveal scrolled it in
+        and after.get("selected") is True          # the card is selected
+        and state["scrollTop"] > 0                 # the roll actually scrolled
+        and state["selected"] == [pick["openId"]]  # plain-click: exactly O
+        and state["rightName"] == pick["openName"]  # rule 57: the person anchored
+    )
+    record("C97 double-click selects and reveals the card (#450/§4.19)", ok,
+           f"pick={pick} opened={opened} after={after} state={state}")
+
+
 def c94_status_cluster_mode(t):
     """ (#429): the person view's cluster-group seg gains a **Status**
     mode — the anchored person's faces form one section per effective
@@ -10457,7 +10617,8 @@ def main():
       c88_person_soft_delete, c89_delete_every_surface,
       c90_rematch_pending_faces, c91_card_glyph_scope, c92_ctrl_u_clears_selection,
       c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
-      c96_branch_badge_right_aligns, r3_tree_commit_ms):
+      c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
+      r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)
