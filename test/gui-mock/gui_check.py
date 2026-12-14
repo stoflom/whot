@@ -221,11 +221,11 @@ Checks (contract refs: docs/gui-design.md):
       poll settles the section is still mounted and top-aligned (or
       bottom-clamped) — the reveal hold keeps the place across the
       window-slide/measurement churn (rule 31)
-  C81 the focus film roll owns its window: a deep centre place neither
-      blanks nor slices the roll — it opens in its OWN window at the
-      double-clicked card's place (#450 reveal)
-  C82 the film roll scrolls in its OWN window: scrolling past the initial
-      window mounts the rest (the roll's scroll re-derives it)
+  C81 the focus film roll renders every card from a deep place (#373/#451):
+      a deep centre place never blanks it — the strip is flat and NOT
+      windowed, and it opens at the double-clicked card's place (#450)
+  C82 the film roll strip scrolls horizontally (#373/#451): flat + not
+      windowed, every card mounts; scrolling right moves the strip
   C95 branch rows badge the accumulated face totals (§3/§4.10/#433):
       the provisional count (only above zero) + the subtree total, per
       placement; the status filter prunes which persons feed the sum
@@ -8527,18 +8527,17 @@ def c80_deep_large_reveal_sticks(t):
            f"pick={pick} mid={mid} settled={st}")
 
 
-def c81_film_roll_owns_window(t):
-    """ the film roll is its OWN windowed surface.
+def c81_film_roll_renders_all_cards(t):
+    """ the film roll renders EVERY card from a deep place (#373/#451).
     Pre-fix the roll shared the centre grid's single `win` — derived from
     .center-scroll (overflow:hidden in focus mode; the roll scrolls
     .film-roll instead). A deep centre place sliced or BLANKED the roll:
-    sections past win.end never mounted (the user scrolled into empty
-    space), and with win.start >= the section count the FaceGrid clamp
-    rendered nothing at all. The roll must open in its OWN window no
-    matter where the centre grid was — and since #450/§4.19 the
-    double-click that opens it also reveals the double-clicked card (the
-    roll's own window mounts and scrolls to it), so the card is the place
-    the roll opens at, never a slice of the centre's deep position."""
+    sections past win.end never mounted, and with win.start >= the section
+    count the clamp rendered nothing at all. #451 made the roll a flat
+    horizontal strip that is NOT windowed — every card of the image mounts,
+    so the #373 failure mode is structurally gone. This check verifies the
+    roll renders every card from a deep centre place and reveals the
+    double-clicked card (horizontally, #450/§4.19)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
@@ -8551,7 +8550,7 @@ def c81_film_roll_owns_window(t):
       return {max: Math.round(c.scrollHeight - c.clientHeight)};
     """)
     if deep is None:
-        record("C81 film roll owns its window (#373)", False,
+        record("C81 film roll renders every card from a deep place (#373/#451)", False,
                "no .center-scroll")
         return
     time.sleep(2.0)  # the poll re-derives the window deep
@@ -8566,7 +8565,7 @@ def c81_film_roll_owns_window(t):
       return null;
     """)
     if pick is None:
-        record("C81 film roll owns its window (#373)", False,
+        record("C81 film roll renders every card from a deep place (#373/#451)", False,
                "no mounted card after the deep scroll")
         return
     card = t.find_element(By.CSS_SELECTOR,
@@ -8574,9 +8573,9 @@ def c81_film_roll_owns_window(t):
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
     time.sleep(0.3)
     dblclick(t, card)
-    time.sleep(1.2)  # the split opens; the roll's OWN window derives —
-                     # the #450 reveal scrolls the double-clicked card in
-    # the reveal settles: poll until the card is visible in the roll
+    time.sleep(1.2)  # the split opens; the #450 reveal scrolls the card in
+    # the reveal settles: poll until the card is visible in the strip
+    # (HORIZONTAL — #451: the strip scrolls left to right)
     deadline = time.time() + 4.0
     while time.time() < deadline:
         vis = js(t, r"""
@@ -8587,15 +8586,15 @@ def c81_film_roll_owns_window(t):
           if (!card || !roll) return false;
           const c = card.getBoundingClientRect();
           const s = roll.getBoundingClientRect();
-          const mid = c.top + c.height / 2;
-          return mid > s.top + 1 && mid < s.bottom - 1;
+          const mid = c.left + c.width / 2;
+          return mid > s.left + 1 && mid < s.right - 1;
         """, pick["faceId"])
         if vis:
             break
         time.sleep(0.3)
     st = js(t, r"""
       const roll = document.querySelector('.film-roll');
-      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      const cards = roll ? [...roll.querySelectorAll('.face-card')] : [];
       const card = roll
         ? roll.querySelector(`[data-face-id="${arguments[0]}"]`)
         : null;
@@ -8603,67 +8602,64 @@ def c81_film_roll_owns_window(t):
       if (card && roll) {
         const c = card.getBoundingClientRect();
         const s = roll.getBoundingClientRect();
-        const mid = c.top + c.height / 2;
-        visible = mid > s.top + 1 && mid < s.bottom - 1;
+        const mid = c.left + c.width / 2;
+        visible = mid > s.left + 1 && mid < s.right - 1;
       }
       return {
         open: !!document.querySelector('.focus-pane'),
-        sections: secs.length,
-        firstKey: secs.length ? secs[0].dataset.sectionKey : null,
-        scrollTop: roll ? Math.round(roll.scrollTop) : null,
+        cards: cards.length,
+        scrollLeft: roll ? Math.round(roll.scrollLeft) : null,
         cardVisible: visible,
       };
     """, pick["faceId"])
-    # the roll opened in its OWN window: it renders sections and the
-    # double-clicked card is visible in it — never blanked or sliced by
-    # the centre's deep place (the pre-#373 failure modes)
-    ok = (st["open"] is True and st["sections"] > 0
+    # #451: the strip is flat and NOT windowed — it renders EVERY card of
+    # the image (never blanked or sliced by the centre's deep place, the
+    # pre-#373 failure modes) and the double-clicked card is visible in it
+    ok = (st["open"] is True and st["cards"] > 0
           and st["cardVisible"] is True)
-    record("C81 film roll owns its window (#373)", ok,
+    record("C81 film roll renders every card from a deep place (#373/#451)", ok,
            f"deep={deep} pick={pick} state={st}")
 
 
 def c82_film_roll_window_scrolls(t):
-    """ the film roll scrolls in its OWN window.
+    """ the film roll strip scrolls horizontally (#373/#451).
     Pre-fix the roll had no scroll clock of its own: sections past the
-    shared window's end never mounted — the user scrolled into empty space
-    (the spacer still reported their estimated height). The roll's own
-    scroll must re-derive its window: on a rich image, scrolling the roll
-    to the bottom mounts the LAST section."""
+    shared window's end never mounted — the user scrolled into empty space.
+    #451 made the strip flat + horizontal + NOT windowed — every card of
+    the image mounts. This check verifies the strip overflows its width and
+    scrolling to the right end moves it."""
     fresh(t)
-    # the richest image by SECTIONS (one per person) + the person with the
-    # most PROVISIONAL faces on it — the review re-anchor route (C80's)
-    # reaches their cards; corpus-agnostic fallback below
+    # the richest image by FACE count + the person with the most
+    # PROVISIONAL faces on it — the review re-anchor route (C80's) reaches
+    # their cards; corpus-agnostic fallback below
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
-      const byImg = new Map();
+      const facesByImg = new Map();
+      const provByImg = new Map();
       for (const f of snap.faces) {
-        if (!byImg.has(f.image_id)) byImg.set(f.image_id, new Map());
-        const m = byImg.get(f.image_id);
-        m.set(f.person_id, (m.get(f.person_id) || 0) + 1);
+        facesByImg.set(f.image_id, (facesByImg.get(f.image_id) || 0) + 1);
+        if (f.link_status === 'provisional') {
+          if (!provByImg.has(f.image_id)) provByImg.set(f.image_id, new Map());
+          const m = provByImg.get(f.image_id);
+          m.set(f.person_id, (m.get(f.person_id) || 0) + 1);
+        }
       }
       let best = null;
-      for (const [img, m] of byImg) {
-        if (!best || m.size > best.sections) {
-          // the person with the most PROVISIONAL faces on this image —
-          // the review re-anchor route (C80's) reaches their cards
-          const prov = new Map();
-          for (const f of snap.faces) {
-            if (f.image_id !== img || f.link_status !== 'provisional') continue;
-            prov.set(f.person_id, (prov.get(f.person_id) || 0) + 1);
-          }
+      for (const [img, n] of facesByImg) {
+        if (!best || n > best.faces) {
+          const prov = provByImg.get(img) || new Map();
           let pPid = null, pN = 0;
-          for (const [pid, n] of prov) if (n > pN) { pN = n; pPid = pid; }
-          best = {img, sections: m.size, pid: pPid, provFaces: pN};
+          for (const [pid, c] of prov) if (c > pN) { pN = c; pPid = pid; }
+          best = {img, faces: n, pid: pPid, provFaces: pN};
         }
       }
       return best;
     """)
-    # the roll's initial window covers the viewport + the 12-section boot
-    # floor — the check only means something when the image exceeds it
-    if pick is None or pick["sections"] < 25 or pick["pid"] is None:
-        record("C82 film roll scrolls in its own window (#373)", True,
-               "no image with >= 25 sections and a provisional-face person "
+    # #451: the strip is flat + horizontal + not windowed — the check only
+    # means something when the image has enough faces to overflow the strip
+    if pick is None or pick["faces"] < 25 or pick["pid"] is None:
+        record("C82 film roll strip scrolls horizontally (#373/#451)", True,
+               "no image with >= 25 faces and a provisional-face person "
                "— vacuous")
         return
     pname = js(t, r"""
@@ -8686,7 +8682,7 @@ def c82_film_roll_window_scrolls(t):
       return null;
     """, pick["img"])
     if cardId is None:
-        record("C82 film roll scrolls in its own window (#373)", False,
+        record("C82 film roll strip scrolls horizontally (#373/#451)", False,
                f"no card for image {pick['img']} in the re-anchored section")
         return
     card = t.find_element(By.CSS_SELECTOR,
@@ -8697,7 +8693,7 @@ def c82_film_roll_window_scrolls(t):
     time.sleep(1.2)
     mid = js(t, r"""
       const roll = document.querySelector('.film-roll');
-      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
+      const cards = roll ? [...roll.querySelectorAll('.face-card')] : [];
       const card = roll
         ? roll.querySelector(`[data-face-id="${arguments[1]}"]`)
         : null;
@@ -8705,61 +8701,40 @@ def c82_film_roll_window_scrolls(t):
       if (card && roll) {
         const c = card.getBoundingClientRect();
         const s = roll.getBoundingClientRect();
-        const mid = c.top + c.height / 2;
-        visible = mid > s.top + 1 && mid < s.bottom - 1;
+        const mid = c.left + c.width / 2;
+        visible = mid > s.left + 1 && mid < s.right - 1;
       }
       return {
         open: !!document.querySelector('.focus-pane'),
-        sections: secs.length,
+        cards: cards.length,
         total: arguments[0],
-        firstKey: secs.length ? secs[0].dataset.sectionKey : null,
-        scrollTop: roll ? Math.round(roll.scrollTop) : null,
+        scrollW: roll ? Math.round(roll.scrollWidth) : null,
+        clientW: roll ? Math.round(roll.clientWidth) : null,
         cardVisible: visible,
       };
-    """, pick["sections"], cardId)
-    # the image's LAST section under Show → All (sectionsForImage order)
-    lastKey = js(t, r"""
-      const snap = window.__MOCK_SNAP;
-      const seen = new Set();
-      let last = null;
-      for (const f of snap.faces) {
-        if (f.image_id !== arguments[0]) continue;
-        const k = f.person_id == null ? "null" : String(f.person_id);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        last = k;
-      }
-      return last == null ? null : "img-" + last;
-    """, pick["img"])
-    # scroll the roll to the bottom — its OWN scroll clock must re-derive
-    # the window (pre-fix: nothing happened — no handler, no poll)
+    """, pick["faces"], cardId)
+    # #451: the strip scrolls HORIZONTALLY — scroll it to the right end
     js(t, "const r = document.querySelector('.film-roll'); "
-          "if (r) r.scrollTop = r.scrollHeight;")
-    time.sleep(1.5)  # the roll's scroll handler + the shared poll burst
+          "if (r) r.scrollLeft = r.scrollWidth;")
+    time.sleep(0.5)
     st = js(t, r"""
       const roll = document.querySelector('.film-roll');
-      const secs = roll ? [...roll.querySelectorAll('.face-section')] : [];
-      const last = secs.length ? secs[secs.length - 1] : null;
       return {
-        sections: secs.length,
-        lastKey: last ? last.dataset.sectionKey : null,
-        scrollH: roll ? Math.round(roll.scrollHeight) : null,
-        clientH: roll ? Math.round(roll.clientHeight) : null,
-        atBottom: roll
-          ? roll.scrollTop >= roll.scrollHeight - roll.clientHeight - 2
+        scrollLeft: roll ? Math.round(roll.scrollLeft) : null,
+        atRight: roll
+          ? roll.scrollLeft >= roll.scrollWidth - roll.clientWidth - 2
           : null,
       };
     """)
     ok = (mid["open"] is True
-          and 0 < mid["sections"] < mid["total"]  # windowed (the #450
-                                                 # reveal mounts the target
-                                                 # ± margin, not the whole)
-          and mid["cardVisible"] is True          # …at the revealed card
-          and st["sections"] > 0
-          and st["lastKey"] == lastKey             # the end mounted
-          and st["atBottom"] is True)
-    record("C82 film roll scrolls in its own window (#373)", ok,
-           f"pick={pick} mid={mid} last={lastKey} state={st}")
+          and mid["cards"] == mid["total"]        # every card mounts (#451:
+                                                 # flat + not windowed)
+          and mid["scrollW"] > mid["clientW"]     # the strip overflows its width …
+          and mid["cardVisible"] is True          # …and the revealed card is in view
+          and st["scrollLeft"] > 0                # scrolling right moved it
+          and st["atRight"] is True)
+    record("C82 film roll strip scrolls horizontally (#373/#451)", ok,
+           f"pick={pick} mid={mid} state={st}")
 
 
 def c83_person_pane_open_faces_back(t):
@@ -10077,38 +10052,45 @@ def c92_ctrl_u_clears_selection(t):
 
 
 def c93_rect_click_reveals_card(t):
-    """ (#428/§4.11): a rect click in a full-image view reveals the
+    """ (#428/§4.11, #451): a rect click in a full-image view reveals the
     clicked face's card in the grid pane below — the card is scrolled
     into the pane's viewport and selected (§4.37 toggles it ON from
-    unselected), through the surface's OWN windowing. Phase A: the focus
-    pane's film roll (a card double-click opens the image). Phase B: the
-    Rolls image-detail grid (the path filter opens the image). Both
-    surfaces share the grow-then-scroll reveal; each is gated on its own
-    scroller and window state."""
+    unselected). Phase A: the focus pane's film roll — a flat horizontal
+    strip, NOT windowed (#451), so the card is always mounted and the
+    reveal just scrolls it into view (horizontal). Phase B: the Rolls
+    image-detail grid (the path filter opens the image) — the centre
+    windowing idiom (grow-then-scroll, vertical). Each is gated on its own
+    scroller and axis."""
     fresh(t)
     set_show_filter(t, "all")
 
-    def viewport(card_sel, scroller_sel):
+    def viewport(card_sel, scroller_sel, axis="y"):
+        # axis="x" for the horizontal film roll (#451), "y" for the
+        # vertical centre grid — visibility is the card's centre on that
+        # axis inside the scroller's range on the same axis
         return js(t, r"""
           const card = document.querySelector(arguments[0]);
           const sc = document.querySelector(arguments[1]);
           if (!card || !sc) return {card: !!card, scroller: !!sc};
           const c = card.getBoundingClientRect();
           const s = sc.getBoundingClientRect();
-          const mid = c.top + c.height / 2;
+          const x = arguments[2] === "x";
+          const mid = x ? c.left + c.width / 2 : c.top + c.height / 2;
+          const lo = x ? s.left : s.top;
+          const hi = x ? s.right : s.bottom;
           return {
             card: true, scroller: true,
-            visible: mid > s.top + 1 && mid < s.bottom - 1,
+            visible: mid > lo + 1 && mid < hi - 1,
             selected: card.classList.contains("selected"),
           };
-        """, card_sel, scroller_sel)
+        """, card_sel, scroller_sel, axis)
 
-    def wait_visible(card_sel, scroller_sel, timeout=4.0):
-        st = viewport(card_sel, scroller_sel)
+    def wait_visible(card_sel, scroller_sel, axis="y", timeout=4.0):
+        st = viewport(card_sel, scroller_sel, axis)
         deadline = time.time() + timeout
         while time.time() < deadline and not (st.get("card") and st.get("visible")):
             time.sleep(0.3)
-            st = viewport(card_sel, scroller_sel)
+            st = viewport(card_sel, scroller_sel, axis)
         return st
 
     # pick an image with many faces and many sections: the opening face O
@@ -10174,31 +10156,33 @@ def c93_rect_click_reveals_card(t):
     time.sleep(0.4)
     card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['openId']}']")
     dblclick(t, card)
-    time.sleep(1.2)  # the split opens; the roll's window derives at its top
+    time.sleep(1.2)  # the split opens; the strip is flat + not windowed (#451)
 
     opened = js(t, "return !!document.querySelector('.focus-pane')")
+    # #451: the strip scrolls HORIZONTALLY — scrollable means scrollWidth
+    # past clientWidth, reset at scrollLeft 0
     top = js(t, r"""
       const r = document.querySelector('.film-roll');
       if (!r) return null;
-      r.scrollTop = 0;
-      return {max: Math.round(r.scrollHeight - r.clientHeight)};
+      r.scrollLeft = 0;
+      return {max: Math.round(r.scrollWidth - r.clientWidth)};
     """)
     if not opened or top is None or top["max"] <= 0:
         record("C93 rect click reveals the card (#428)", False,
-               f"split did not open or the roll is not scrollable: opened={opened} top={top} pick={pick}")
+               f"split did not open or the strip is not scrollable: opened={opened} top={top} pick={pick}")
         return
 
     tgt_sel = f".face-card[data-face-id='{pick['targetId']}']"
-    before = viewport(tgt_sel, ".film-roll")
+    before = viewport(tgt_sel, ".film-roll", "x")
     if before.get("visible"):
         record("C93 rect click reveals the card (#428)", False,
-               f"target card already visible at the roll top: {before} pick={pick}")
+               f"target card already visible at the strip start: {before} pick={pick}")
         return
 
     rect = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['targetId']}']")
     rect_dispatch(t, rect)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
-    after = wait_visible(tgt_sel, ".film-roll")
+    after = wait_visible(tgt_sel, ".film-roll", "x")
     a_ok = after.get("visible") is True and after.get("selected") is True
 
     # ── phase B: the Rolls image-detail grid ─────────────────────────
@@ -10228,7 +10212,7 @@ def c93_rect_click_reveals_card(t):
       c.scrollTop = 0;
       return {max: Math.round(c.scrollHeight - c.clientHeight)};
     """)
-    before2 = viewport(tgt2_sel, ".center-scroll")
+    before2 = viewport(tgt2_sel, ".center-scroll", "y")
     if before2.get("visible"):
         record("C93 rect click reveals the card (#428)", False,
                f"phase B: target card already visible at the top: {before2}")
@@ -10237,7 +10221,7 @@ def c93_rect_click_reveals_card(t):
     rect2 = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['target2Id']}']")
     rect_dispatch(t, rect2)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
-    after2 = wait_visible(tgt2_sel, ".center-scroll")
+    after2 = wait_visible(tgt2_sel, ".center-scroll", "y")
     b_ok = after2.get("visible") is True and after2.get("selected") is True
 
     ok = a_ok and b_ok
@@ -10246,29 +10230,32 @@ def c93_rect_click_reveals_card(t):
 
 
 def c97_dblclick_selects_and_reveals(t):
-    """ (#450/§4.19): the card double-click that opens the full-image
-    view is a selection act — the double-clicked card becomes the whole
-    selection in the film roll below (plain-click semantics: the roll
-    ends with exactly that card selected, a prior selection replaced),
-    the roll scrolls it into view (the #428 grow-then-scroll reveal —
-    the roll's own poll holds the place), and the right pane anchors on
-    the face's person (rule 57). One phase: a DEEP provisional card on
-    the busiest image opens focus mode, so the reveal has scroll work
-    to do (the card's roll section sits past the boot window)."""
+    """ (#450/§4.19, #451): the card double-click that opens the
+    full-image view is a selection act — the double-clicked card becomes
+    the whole selection in the film roll below (plain-click semantics:
+    the roll ends with exactly that card selected, a prior selection
+    replaced), the roll scrolls it into view — the strip is a flat
+    horizontal row, NOT windowed (#451), so the card is always mounted
+    and the reveal just scrolls it into view (horizontal) — and the right
+    pane anchors on the face's person (rule 57). One phase: a DEEP
+    provisional card on the busiest image opens focus mode, so the reveal
+    has scroll work to do (the card sits far right in the strip)."""
     fresh(t)
     set_show_filter(t, "all")
 
     def viewport(card_sel, scroller_sel):
+        # #451: the film roll is a HORIZONTAL strip — visibility is the
+        # card's horizontal centre inside the scroller's x-range
         return js(t, r"""
           const card = document.querySelector(arguments[0]);
           const sc = document.querySelector(arguments[1]);
           if (!card || !sc) return {card: !!card, scroller: !!sc};
           const c = card.getBoundingClientRect();
           const s = sc.getBoundingClientRect();
-          const mid = c.top + c.height / 2;
+          const mid = c.left + c.width / 2;
           return {
             card: true, scroller: true,
-            visible: mid > s.top + 1 && mid < s.bottom - 1,
+            visible: mid > s.left + 1 && mid < s.right - 1,
             selected: card.classList.contains("selected"),
           };
         """, card_sel, scroller_sel)
@@ -10282,9 +10269,9 @@ def c97_dblclick_selects_and_reveals(t):
         return st
 
     # pick the busiest image with a DEEP provisional card: O (the
-    # double-clicked card) sits in a roll section well past the boot
-    # window (≥ 20 — unmounted at the roll's top for ANY card height,
-    # so the reveal must grow the window and scroll); X is another
+    # double-clicked card) sits far right in the flat strip (section ≥ 20
+    # — well past the strip's left edge, so the reveal must scroll it in);
+    # X is another
     # provisional card of the SAME image (same section when there is
     # one — mounted beside O's reveal window) — the prior selection the
     # double-click must replace. Section order mirrors sectionsForImage
@@ -10349,7 +10336,7 @@ def c97_dblclick_selects_and_reveals(t):
     js(t, "arguments[0].scrollIntoView({block:'center'})", card)
     time.sleep(0.3)
     dblclick(t, card)
-    time.sleep(1.2)  # the split opens; the reveal grows the roll and scrolls
+    time.sleep(1.2)  # the split opens; the reveal scrolls the card in (horizontal)
 
     opened = js(t, "return !!document.querySelector('.focus-pane')")
     tgt_sel = f".face-card[data-face-id='{pick['openId']}']"
@@ -10360,7 +10347,7 @@ def c97_dblclick_selects_and_reveals(t):
       const sel = [...document.querySelectorAll('.film-roll .face-card.selected')]
         .map(c => Number(c.dataset.faceId));
       return {
-        scrollTop: r ? Math.round(r.scrollTop) : -1,
+        scrollLeft: r ? Math.round(r.scrollLeft) : -1,
         selected: sel,
         rightName: dp ? (dp.querySelector('input')?.value ?? null) : null,
       };
@@ -10369,7 +10356,7 @@ def c97_dblclick_selects_and_reveals(t):
         opened
         and after.get("visible") is True           # the reveal scrolled it in
         and after.get("selected") is True          # the card is selected
-        and state["scrollTop"] > 0                 # the roll actually scrolled
+        and state["scrollLeft"] > 0                # the strip actually scrolled
         and state["selected"] == [pick["openId"]]  # plain-click: exactly O
         and state["rightName"] == pick["openName"]  # rule 57: the person anchored
     )
@@ -10610,7 +10597,7 @@ def main():
       c71_env_dialog, c72_edit_accept_typed_text, c73_edit_note_field,
       c74_dialog_group_add_flush, c75_export_numbered_tick, c76_roll_branch_hides_import_pane,
       c77_tree_window_bounded, c78_tree_keyboard_past_window, c79_tree_rollup_filter_window,
-      c80_deep_large_reveal_sticks, c81_film_roll_owns_window,
+      c80_deep_large_reveal_sticks, c81_film_roll_renders_all_cards,
       c82_film_roll_window_scrolls, c83_person_pane_open_faces_back,
       c84_about_screen, c85_delete_discards_selection,
       c86_enter_accepts_but_stays_open, c87_revert_restores_provisional,
