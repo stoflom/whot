@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.0**
+**Version: 29.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -336,8 +336,17 @@ global filter). The
   face cards
   (horizontal scroll strip; all card operations keep working). The
   regular grid is hidden while the mode is active. Closable via ×/Esc;
-  selection and current view survive; single-click selection is
-  unaffected (the two clicks of a double-click cancel each other out).
+  the rest of the selection and the current view survive.
+  **The double-click itself is a selection act (#450)**: the
+  double-clicked card becomes the whole selection (the plain-click
+  semantics of §4.17 — `selectOnly` replaces the selection with that
+  card), the right pane anchors on the face's person (rule 57; a NULL
+  person leaves the anchor as it was), and the film roll below scrolls
+  the card into view — the #428 reveal (grow-then-scroll, `nearest`
+  block; the roll's own poll holds the place, so no separate hold is
+  armed). The two clicks of the double-click fire first and churn the
+  selection, but the plain-click act replaces it — the end state is
+  deterministic: the double-clicked face is selected.
   Closing the split returns the grid **at its saved scroll place**
   (§4.40) — the centre is exactly where it was before the
   double-click, and the container's scroll while the image is open
