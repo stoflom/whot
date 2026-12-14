@@ -388,8 +388,8 @@ rules are `docs/gui-design.md` §4, architecture is
 - `get_snapshot()` → `{ persons: [{id, name, state, note, primary_face_id,
   primary_pinned, created_at, groups[], counts{total, provisional, confirmed, rejected}}],
   faces: [{id, image_id, person_id, x, y, w, h, name, seq, description,
-  confidence, link_status, state, rotation, import_id, created_at}],
-  images: [{id, primary_path, width, height, orientation, rotation, rtype, state,
+  confidence, link_status, state, rotation, inversion, import_id, created_at}],
+  images: [{id, primary_path, width, height, orientation, rotation, inversion, rtype, state,
   first_import_id, last_import_id}], imports: [{id, path, started_at}],
   settings {cluster_threshold, refcrop_n, face_filter, cluster_group,
   merge_name_distance, merge_suffix_aliases} }`
@@ -489,6 +489,11 @@ full-refreshes instead).
   `rotate_images(image_ids, delta)` — display rotation in 90° steps
   (§4.32; the plural is the one-call batch for the thumbnail-scope
   multi-image rotate, same per-image semantics)
+- `flip_image(image_id, axis)` / `flip_images(image_ids, axis)` —
+  stored display flip (§4.32; `axis ∈ {lr, tb}` TOGGLES that bit —
+  left-right then top-bottom yields `both`, so there is no `both`
+  action; an image flip cascades to every crop; the plural is the
+  one-call batch for the thumbnail scope, same per-image semantics)
 - `set_face_description(face_id, description)` /
   `set_face_descriptions(face_ids, description)` — §4.4 (the plural is
   the one-call batch: the sequential per-face `seq` re-assignment

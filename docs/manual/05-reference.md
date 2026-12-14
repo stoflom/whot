@@ -104,6 +104,8 @@ One bar above the picture holds everything:
 - **`‹ n/m ›`** — step through the pictures of the browsed folder (Rolls)
   or through a person's faces (Person/Review); `←`/`→` do the same;
 - **⟲ / ⟳** — turn the picture (its face rectangles turn with it);
+- **↔ / ↕** — mirror the picture left-right / top-bottom (its face
+  rectangles mirror with it; one press of each mirrors both ways);
 - **⤓** — export the annotated picture (Ch. 1.5);
 - **× / ← back** — return to where you were.
 
@@ -112,8 +114,8 @@ accepted green, pending orange, rejected red and dimmed. Clicking a
 rectangle selects that face and shows its person on the right. Below the
 picture sits a single horizontal strip of that image's face cards — one
 card per face, scrolling left to right. Right-clicking the
-picture opens its actions — the open routes, the rotations, face
-selection, **Remove…** and **⇄ Rematch onto known persons**.
+picture opens its actions — the open routes, the rotations and the
+flips, face selection, **Remove…** and **⇄ Rematch onto known persons**.
 
 ## 5.5 Right pane
 

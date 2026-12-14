@@ -154,9 +154,11 @@ typing `|beard` on a face that already says `baby` makes it
 per person and per appearance automatically; pin any face to the set with
 **◈ add as reference**.
 
-**Rotating**: use ⟲ / ⟳ on a card (correct one face crop) or on a full
-image (turns the whole picture, together with its face rectangles). The
-rotation sticks.
+**Rotating and flipping**: use ⟲ / ⟳ on a card (correct one face crop)
+or on a full image (turns the whole picture, together with its face
+rectangles). ↔ / ↕ on a full image mirror it left-right / top-bottom —
+every face crop mirrors with it, and pressing one of each mirrors both
+ways. The rotation and the flip stick.
 
 **Merging two persons who turned out to be the same**: select them in the
 left pane (Ctrl-click), drag onto the person to keep, and confirm in the
