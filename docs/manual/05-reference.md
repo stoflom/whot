@@ -93,8 +93,8 @@ through that person's sections and scrolls each into view.
 
 **Double-click** a face card or thumbnail anywhere to open the annotated
 full-size view. Double-clicking a face card also selects that face — the
-grid of face cards below the image scrolls to its card — and shows that
-person in the right pane.
+horizontal strip of face cards below the picture scrolls to its card —
+and shows that person in the right pane.
 
 ## 5.4 The full-size view
 
@@ -110,7 +110,8 @@ One bar above the picture holds everything:
 A rectangle is drawn around every visible face, colour-coded by status:
 accepted green, pending orange, rejected red and dimmed. Clicking a
 rectangle selects that face and shows its person on the right. Below the
-picture sits a strip of that image's face cards. Right-clicking the
+picture sits a single horizontal strip of that image's face cards — one
+card per face, scrolling left to right. Right-clicking the
 picture opens its actions — the open routes, the rotations, face
 selection, **Remove…** and **⇄ Rematch onto known persons**.
 

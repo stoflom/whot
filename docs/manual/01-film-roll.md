@@ -200,8 +200,9 @@ again against everyone you have named since.
 **The annotated full-size view**: double-click any face card or thumbnail
 and the full picture opens with a rectangle around every visible face,
 labelled with the person's name. Double-clicking a face card also selects
-that face — the strip of face cards below the image scrolls to that card —
-and the right pane shows the person the face belongs to. Hover a rectangle
+that face — the horizontal strip of the image's face cards below the
+picture scrolls to that card — and the right pane shows the person the
+face belongs to. Hover a rectangle
 to find its card; click a rectangle to select that face. Close with **×**
 or `Esc`.
 

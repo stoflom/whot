@@ -356,8 +356,8 @@ glyph and keyboard shortcut). In short:
   sections — and scrolls the grid to the stepped group, so the counter and
   what you see agree (§4.62/#431). Double-clicking a card or thumbnail opens the annotated
   full-size image with the `‹ n/m ›` stepper (§4.39, rule 46); a card
-  double-click also selects the card and reveals it in the grid below
-  (§4.19/#450).
+  double-click also selects the card and reveals it in the horizontal
+  strip below (§4.19/#450/#451).
 - **Rule bar** (bottom) — the selection's `Edit… / Accept / Reject /
   Delete / ⇄ rematch / Revert / clear` actions.
 
