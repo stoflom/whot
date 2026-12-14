@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.2**
+**Version: 3.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -272,12 +272,15 @@ empty a person — `snapshot()` itself is a pure read.
 
 **Read-modify-write atomicity:** the rotation commands
 (`rotate_image`, `rotate_images`, `rotate_face`) read a `rotation` column
-and write back `current + delta`. The read and the write stay in **one
-deferred transaction**: a concurrent importer write landing between the
-read and the update would otherwise be silently overwritten (the
-`rotation` column is the geometric key the importer lands harvested
-angles in, §7). A deferred tx that reads then writes instead fails with
-`SQLITE_BUSY` on a stale snapshot, so the update is never lost silently.
+and write back `current + delta`; the flip commands (`flip_image`,
+`flip_images`) read an `inversion` column and write back the toggled lr/tb
+bit (the image flip cascades the same bit to every crop, §4.32). The read
+and the write stay in **one deferred transaction**: a concurrent importer
+write landing between the read and the update would otherwise be silently
+overwritten (the `rotation` column is the geometric key the importer lands
+harvested angles in, §7). A deferred tx that reads then writes instead
+fails with `SQLITE_BUSY` on a stale snapshot, so the update is never lost
+silently.
 
 Helpers: `affected_persons()` collects the person ids a mutation
 touched (before *and* after — moves have an origin and a destination),

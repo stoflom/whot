@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.2**
+**Version: 29.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -323,8 +323,9 @@ global filter). The
   display order; in Review, the pending faces): a step **opens the full image containing that face** and
   the view stays in full-image mode, the arrows are inactive at the
   first/last face, and the **← → arrow keys mirror the active arrows**;
-  the **⟳/⟲ stored-rotation buttons** (§4.32 — both surfaces), the **⤓
-  export-annotated button** (rule 51); and **close/back**
+  the **⟳/⟲ stored-rotation buttons** and the **↔/↕ stored-flip buttons**
+  (§4.32 — both surfaces), the **⤓ export-annotated button** (rule 51); and
+  **close/back**
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
   the grid, which returns at its saved scroll place. The path is the
   original file's location — never the `/tmp` viewer-fallback copy
@@ -489,8 +490,8 @@ global filter). The
   may be **recursive**, so `imports.path` records only the roll
   *root* while the image can sit in a subdirectory — the entry opens the
   image's own directory, the full path to where the file can be found),
-  and the rotate entries (§4.32), and the **export annotated
-  image** entry (rule 51).
+  the rotate entries and the **flip left-right / flip top-bottom** entries
+  (§4.32), and the **export annotated image** entry (rule 51).
   **`open_image` opens the original, not a copy**: the command
   resolves the image's recorded locations — `images.primary_path` first,
   then the `image_paths` alias set (schema-design §3) — and opens the
@@ -1857,8 +1858,8 @@ global filter). The
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
       thinnable fields (`created_at`, `state`, derived `name` ≈ 200 KB
       total) are not worth a contract churn.
-32. **Image & face-crop rotation** (the import half lives in
-    `docs/scripts-design.md`) ⇒ display rotation is **server
+32. **Image & face-crop rotation and flip** (the import half lives in
+    `docs/scripts-design.md`) ⇒ display rotation **and flip** are **server
     state**, one column per entity, applied on every load:
     - **`images.rotation`** (0/90/180/270, degrees clockwise, default 0):
       the full-image view (focus mode, §4.19) rotates the annotated
@@ -1885,6 +1886,26 @@ global filter). The
       Same control pattern on the card: ⟲/⟳ buttons on the card
       action row + context-menu entries, persisted by
       `rotate_face(face_id, ±90)`.
+    - **`images.inversion`** (none/lr/tb/both, default none): the display
+      **flip** — `lr` mirrors left-right, `tb` mirrors top-bottom, `both`
+      mirrors both. The **flip twin** of the rotation controls: **↔/↕
+      buttons** on the focus mode's pinned header row, **context-menu
+      entries** on the image (“Flip left-right / top-bottom”), and the same
+      pair on the **Rolls thumbnail-grid menu** (batched over the selection
+      scope, like the rotate entries). Persisted by `flip_image(image_id,
+      axis)` / `flip_images(ids, axis)` where `axis ∈ {lr, tb}` **toggles
+      that bit** (XOR) — toggling L-R then B-T yields `both`, so there is no
+      separate `both` action. The renderer applies `transform: scale(±1,
+      ±1)` from it, rotation first then flip (one order shared by the CSS
+      thumbnails and the canvas pixels). **A flip of the IMAGE cascades the
+      same bit to every crop on it** (one transaction), so the crops render
+      the flip.
+    - **`faces.inversion`** — the **face crop's** flip, the cascade target
+      of the image flip above. An **independent per-crop flip** (`flip_face`,
+      the twin of `rotate_face`) is **deferred** — only applicable to crops
+      for reflections, not now, maybe later — so the face-card menu keeps
+      only the crop rotation; `faces.inversion` stays the foundation a
+      later `flip_face` would adjust independently.
     - **Import interlock**: a legacy file's harvested EXIF
       rotation angle lands in `images.rotation` at import time, so a
       90°-rotated photo displays upright with zero user interaction;
