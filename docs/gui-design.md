@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.1**
+**Version: 29.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -301,9 +301,11 @@ global filter). The
   (§4.37), Ctrl/⌘-click toggles, Shift-click ranges** — and every click
   **reveals the face's card in the face cards grid pane
   below (#428)** — the focus pane's film roll (§4.19) or the Rolls
-  image-detail grid: grow-then-scroll through the surface's own windowing
-  (rule 31 — the roll re-derives on its own scroll clock, the detail grid
-  rides the centre reveal hold), then scrolls the card into view — and
+  image-detail grid: the roll is **not windowed** (#451), so its card is
+  always mounted and the reveal just scrolls it into view (horizontal,
+  `nearest`); the detail grid grows-then-scrolls through the centre
+  windowing (rule 31, riding the centre reveal hold), then scrolls the
+  card into view — and
   opening **a face's** full image anchors the right pane on that face's
   person; an open **without face context** (the thumbnail double-click,
   the path-filter file entry, the *Open image* menu, a faceless open)
@@ -333,8 +335,15 @@ global filter). The
   image spans the pane's full width (height-fitted, §4.11 overlay)
   and is **pinned at the top of the pane** — only the film roll
   below scrolls (§4.19). The **film roll** shows only that image's
-  face cards
-  (horizontal scroll strip; all card operations keep working). The
+  face cards as **ONE horizontal strip** — every card of the image in a
+  single left-to-right row, scrolling **left to right** (#451). There
+  are no per-person sections or headers: a person almost never holds two
+  faces on one image, so the grouping bought nothing, and each card
+  already carries its person's name, group, description and actions.
+  The strip is **not windowed** — every card of the image mounts (an
+  image holds at most a few hundred faces, far below the board scale
+  windowing exists for), so the roll can never be blanked or sliced by
+  the centre's place. All card operations keep working. The
   regular grid is hidden while the mode is active. Closable via ×/Esc;
   the rest of the selection and the current view survive.
   **The double-click itself is a selection act (#450)**: the
@@ -342,9 +351,10 @@ global filter). The
   semantics of §4.17 — `selectOnly` replaces the selection with that
   card), the right pane anchors on the face's person (rule 57; a NULL
   person leaves the anchor as it was), and the film roll below scrolls
-  the card into view — the #428 reveal (grow-then-scroll, `nearest`
-  block; the roll's own poll holds the place, so no separate hold is
-  armed). The two clicks of the double-click fire first and churn the
+  the card into view — the #428 reveal, now **horizontal** (#451): the
+  strip is not windowed, so the card is always mounted and the reveal
+  just scrolls it into view (`nearest` on both axes); no separate hold
+  is armed. The two clicks of the double-click fire first and churn the
   selection, but the plain-click act replaces it — the end state is
   deterministic: the double-clicked face is selected.
   Closing the split returns the grid **at its saved scroll place**
@@ -1027,7 +1037,8 @@ global filter). The
     focused workspace: the annotated image spans the pane's full width
     (height-fitted, §4.11) — **on entry the right pane follows
     the opening face's person (§4.37)** — with a **film roll** below — one
-    horizontal, scrollable strip of that image's face cards (all card
+    horizontal, scrollable strip of that image's face cards (#451: a flat
+    left-to-right row, not windowed — every card mounts; all card
     operations keep working; no other faces are shown). The image and its
     header row are **pinned at the top** of the pane while the film roll
     scrolls beneath it — the user works against the image, so it
@@ -1804,20 +1815,15 @@ global filter). The
       focus still scrolls into view. **Rule 31 holds**
       — only window rows mount, spacers are estimates, measured heights
       correct the mapping, nothing a row holds is invented or guessed.
-    - **Every windowed surface owns its window** — the focus film roll
-      scrolls a DIFFERENT scroller (`.film-roll`; the centre
-      `.center-scroll` is `overflow:hidden` in focus mode), so it cannot
-      share the centre grid's window: sections past a shared window's end
-      would never mount (the user scrolled into
-      empty space — the spacer still reporting their estimated height),
-      and a deep centre place would slice or blank the roll outright
-      (`start >= count` → the clamp renders nothing). Each independently
-      scrolling surface derives its window from ITS scroller: the
-      roll carries its own window state, its own measured heights (the
-      compact film-roll card and the wrapping detail card share the
-      `img-<pid>` keys but not their heights — a height measured in one
-      surface cannot seed the other's prefix) and its own scroll
-      clock. **One shared poll clock**: the grid and the tree
+    - **Every windowed surface owns its window** — each independently
+      scrolling surface derives its window from ITS scroller, never a
+      shared one: the Rolls image-detail grid is a different scroller
+      under the shared `img-<pid>` keys, so a height measured in one
+      surface cannot seed the other's prefix. **The focus film roll is
+      the exception (#451)** — it is NOT windowed: it renders every card
+      of the image in one flat horizontal strip (no sections, no spacer,
+      no window), so there is no window to own and it can never be
+      blanked or sliced by the centre's place. **One shared poll clock**: the grid and the tree
       would each run an independent forever 120 ms timeout even while idle or
       hidden; one scheduler serves every surface — a FAST cadence
       (120 ms) for a burst after activity (a scroll, a window change, a
@@ -1842,9 +1848,10 @@ global filter). The
       window). The gap model: the gap lives BETWEEN sections (charging one
       after the last made the spacer a gap too tall — a scrollable empty
       strip at the document bottom) at the gap the surface actually
-      renders with — the film roll's 0.4rem (5.6px), not the centre's 1rem
-      (a single 14px constant let long rolls accumulate drift, the model's
-      tops overestimating the real ones).
+      renders with — the centre's 1rem (a single 14px constant let long
+      grids accumulate drift, the model's tops overestimating the real
+      ones); the film roll no longer windows (#451), so the gap model does
+      not apply to it.
     - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
