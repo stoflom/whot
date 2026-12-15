@@ -431,6 +431,12 @@ pub fn connect(paths: &Paths) -> Result<DbConn> {
         // the importer runs in a separate process — don't fail instantly on lock
         // contention; matches python sqlite3's 5s default timeout
         con.pragma_update(None, "busy_timeout", 5000)?;
+        // 64 MiB page cache (#453): cache_size is per-connection and NOT
+        // persisted in the file — the DDL cannot carry it — and SQLite's
+        // 2 MiB default is ~0.03% of a multi-GB faces.db. The pooled
+        // connection lives for the process, so the cache stays warm for
+        // the whole session (backend-design §3).
+        con.pragma_update(None, "cache_size", -64000)?;
         // gate before caching — a broken database is never pooled
         check_schema(&con, &paths.db)?;
         map.insert(paths.db.clone(), con);

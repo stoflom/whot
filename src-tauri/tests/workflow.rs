@@ -335,6 +335,21 @@ fn busy_timeout_set() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// the pooled connection carries the 64 MiB page cache (#453) — SQLite's
+/// 2 MiB default is ~0.03% of a multi-GB faces.db. cache_size is
+/// per-connection and not persisted, so the open is the only place it
+/// can be set (backend-design §3).
+#[test]
+fn cache_size_set() {
+    let p = fixture_paths("cache");
+    let con = db::connect(&p).unwrap();
+    let n: i64 = con
+        .query_row("SELECT * FROM pragma_cache_size()", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, -64000, "cache_size not set to -64000 KiB");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// ${VAR} falls back to the process environment; unknown refs literal.
 #[test]
 fn env_process_fallback() {

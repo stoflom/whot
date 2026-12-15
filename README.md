@@ -577,7 +577,8 @@ whot/
   src-tauri/
     tauri.conf.json  Cargo.toml    # tauri 2, rusqlite(bundled), serde
     src/main.rs  src/lib.rs        # lib.rs: #[tauri::command] surface
-    src/db.rs                      # db.rs: queries + embeddings + refcrops
+    src/db.rs                      # db.rs: queries + embeddings + refcrops +
+                                   # pooled connection pragmas (backend-design §3)
     src/importer.rs                # the import runner (spawn/monitor/kill
                                    # import_roll.py + scan_import_dir, §4.36)
     tests/workflow.rs  tests/importer.rs  # Rust integration tests (embed dist/;
