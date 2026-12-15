@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.5**
+**Version: 4.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -350,22 +350,28 @@ arbitrary face-id scope (§6).
   `images.preview` to a unique, magic-sniffed temp file and hand that to
   the opener plugin, returning a short status string the frontend
   surfaces as a quiet info toast (gui-design §3).
-- `person_face_clusters` computes, per appearance group, single-linkage
-  clusters around the primary face (gui-design §4.9) — read-only
-  display aid, threshold from the caller (`cluster_threshold`, default
-  0.40). Results are
-  cached per `(db, person, threshold)` behind the input fingerprint in
-  an **LRU** capped at 256 entries: a new key evicts the
-  least-recently-used entry, and a stale-fingerprint recompute replaces
-  its entry and promotes it.
+- `person_face_clusters` (gui-design §4.9, #457) clusters a person's
+  eligible faces by **best-matching reference set**: it derives the
+  person's reference sets on the fly — per `(person, description)`
+  group, the top `refcrop_n` faces by `confidence` (detection score —
+  the #456 gate) from the named-confirmed / Unknown-non-rejected pool —
+  scores every eligible face against all of them by **max cosine**
+  (threshold from the caller, `cluster_threshold`, default 0.40), and
+  returns one entry per winning set (its description key, or `null` for
+  the trailing No-match entry; entries ordered best-first, No-match
+  last) with per-face `sim` (best cosine) and `mean` (mean cosine over
+  the winning set's vectors). Linear pass — **no cache**: the O(n²)-
+  linkage LRU and its fingerprint are gone with the single-linkage
+  algorithm. Read-only display aid; it writes nothing.
 - `face_similarities` returns one row per **non-discarded** face of a
   person — every link status, **rejected included** — with its cosine
   similarity against the primary-face reference (gui-design §4.9, #454:
-  the Status grouping's within-section accuracy ordering). Same
-  reference selection (primary, else highest confidence) and clean rules
-  (primary `1.0`; missing/empty embedding and non-finite cosine `0.0`)
-  as `person_face_clusters`, but uncached: one O(n) pass against the
-  reference vector — the cluster cache exists for the O(n²) linkage.
+  the Status grouping's within-section accuracy ordering). Reference
+  selection (primary, else highest confidence) and clean rules
+  (primary `1.0`; missing/empty embedding and non-finite cosine `0.0`),
+  one O(n) pass against the reference vector. **Unchanged by #457**: the
+  Status grouping's within-section ordering stays primary-based; the
+  Accuracy grouping's reference-set scores do not feed it.
 
 ## 6. Embeddings math
 
@@ -386,7 +392,9 @@ arbitrary face-id scope (§6).
 - `rematch_faces()` is the GUI-side twin of the importer's
   `load_known_corpus` + best-match (gui-design §4.62): it scores each
   eligible provisional face against the named persons' confirmed vectors
-  only, at `cluster_threshold`, and moves the winners while keeping them
+  only — filtered per `(person, description)` to the **top `refcrop_n`
+  by detection confidence** (#456, the importer's gate) — at
+  `cluster_threshold`, and moves the winners while keeping them
   provisional. Eligibility (#446) is provisional + not discarded + an
   **active** owner — `UnknownN` **or named** — because the corpus may have
   grown since the roll was imported; the reserved-prefix test is not part
@@ -405,12 +413,16 @@ Behaviour rules: gui-design §4.36. Structure:
 
 - **`importer.rs`** owns everything process-related; no SQL, no Tauri
   types beyond what the commands need.
-- **`ImportOptions { roll_dir, dry_run, all, reimport, gpu, threshold, recursive, create_db }`**
+- **`ImportOptions { roll_dir, dry_run, all, reimport, gpu, threshold, refcrop_n, recursive, create_db }`**
   (serde, camelCase over IPC) maps 1:1 onto the
   `import_roll.py` CLI; `build_args()` renders the flag vector
-  (deterministic order: mode flags, `--threshold`, the directory) and
+  (deterministic order: mode flags, `--threshold`, `--refcrop-n`, the
+  directory) and
   refuses `create_db && dry_run` before anything spawns; a `threshold`
-  outside `[0, 1]` (NaN/inf included) is rejected the same way.
+  outside `[0, 1]` (NaN/inf included) is rejected the same way, and so
+  is a `refcrop_n` below 1 (`refcrop_n` gates the #456 top-N corpora;
+  the GUI passes the `refcrop_n` setting, the script's CLI default is
+  5).
   `reimport` (the script's re-import pass — the per-image rules are
   gui-design §4.47) renders between `--all` and `--gpu` and is validated
   like the other combos: `reimport && create_db` is refused — the rework
@@ -481,8 +493,9 @@ Behaviour rules: gui-design §4.36. Structure:
 - `src-tauri/tests/workflow.rs` — integration tests build a fixture DB
   **from `database/schema.sql`** (never a committed binary DB), then
   exercise the `db::` functions end-to-end: assign/reject/primary/
-  refcrop/group flows and their derived-state consequences, plus the
-  command-surface and lock-poison pins.
+  refcrop/group flows and their derived-state consequences, the
+  reference-set clustering and the #456 top-N corpus gate (#457), plus
+  the command-surface and lock-poison pins.
 - `src-tauri/tests/importer.rs` — arg building (flag order, the
   `--create-db`+`--dry-run` refusal), `scan_import_dir` over a temp tree
   (a level-2 image IS found — the walk is recursive),

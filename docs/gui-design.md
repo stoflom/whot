@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.6**
+**Version: 30.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -529,13 +529,11 @@ global filter). The
   centre starts at the left pane's width, drags clamp 10%..70% of the
   window, double-click returns to the left-following default).
 - **Person view**: clicking a person in the tree shows *that person's* faces
-  in the center pane, **grouped by similarity to the primary face**
-  (single-linkage, `cluster_threshold`, section shows min similarity) so
-  impostors stand out — the clustering runs over the person's whole face
-  set with **no description partition** (Accuracy mode): new faces carry
-  no description, and grouping visually similar faces together regardless
-  of their current description is what makes assigning descriptions
-  easier. **Every face of the person renders whatever the tree's status
+  in the center pane, **grouped by best-matching reference set** — each
+  `(person, description)` reference set of top-N clearly-detected faces
+  (§4.9), max cosine at `cluster_threshold`, the No-match section last —
+  so impostors and mis-described faces stand out and can be triaged in
+  batches. **Every face of the person renders whatever the tree's status
   filter** (§4.10) — rejected faces sit in the person's Rejected section
   (greyed, §4.10). Same selection/operations as Review.
 - **Right pane — person detail** (when a person is selected — the pane is
@@ -598,7 +596,9 @@ global filter). The
 - **Face card**: top to bottom — the **name strip inside the image
   frame at the top** (label; edited via the card's **✎** — the Edit
   dialog, §4.24), the image, **group** and **description** as full-width
-  label rows (descriptions are `|`-separated tags), **accuracy + ✎**,
+  label rows (descriptions are `|`-separated tags), the **accuracy row**
+  — the detection confidence beside the **match accuracy** (best + mean
+  against the winning reference set; person view only, §4.9) — then **✎**,
   then the action row — star (set as primary), status badge
   (provisional/confirmed/rejected), ✓ accept, ✕ reject and 🗑 Delete
   (§4.58 — the permanent discard; the card's glyphs act on the card
@@ -612,7 +612,18 @@ global filter). The
   the same hints. The hint is dim; real values keep their normal
   colours. (The empty-state modifier class is `is-empty`, distinct from
   the app-level `.empty` no-results rule.)
-  Double-click opens the full-image focus mode (§3).
+  The **accuracy row** carries two distinct read-only numbers, and the
+  tooltips must keep them clearly apart (#457): the **detection
+  confidence** (`faces.confidence` — how sure the face detector was that
+  a face is in the crop; it also ranks the §4.6 refcrops) and the
+  **match accuracy** — `best {n}% / avg {m}%`: the best cosine against
+  the face's winning `(person, description)` reference set and the mean
+  cosine over that set's reference vectors (§4.9). The match accuracy
+  renders **only where the numbers exist** — the person view, every
+  cluster-group mode (the App fetches `person_face_clusters` for the
+  whole person view to feed it); elsewhere (e.g. the full-image strip,
+  whose cards span persons) the card shows the detection confidence
+  alone. Double-click opens the full-image focus mode (§3).
 - **Accept/reject asymmetry**: *accepted* (`confirmed`) is the
   default status, so the card's reject **button** is the only styled
   action embellishment; acceptance is indicated by the status badge's
@@ -742,26 +753,53 @@ global filter). The
    via a **manual refresh button** in the top bar and an automatic re-fetch
    when the window regains focus/visibility; focus-refetch errors are
    ignored so they cannot stomp the current view.
-9. **Similarity grouping** (person view only) uses the same single-linkage
-   cosine rule and default 0.40 threshold as the importer — it is a display
-   aid for impostors, it does *not* re-cluster or reassign anything; the
-   importer's grouping is authoritative (no redundant global re-clustering).
-   The clustering runs over the person's **whole eligible face set**
-   against the primary-face reference (§4.9/§3) — **no description
-   partition** (Accuracy mode): visually similar faces cluster together
-   regardless of their current description, which eases assigning
-   descriptions; a true impostor still shows as a low-similarity cluster.
-   The former within-appearance partition was dropped — new faces carry no
-   description, so partitioning by it was meaningless. The IPC therefore
-   returns a flat similarity-cluster list (no appearance-group wrapper),
-   and the cluster-cache fingerprint covers only the inputs the grouping
-   consumes — an edited description never invalidates it (#444).
-   The clustering is display-only code that must **degrade, not panic**,
-   on corrupted embeddings: a non-finite cosine result (`NaN`/±inf)
-   is treated exactly like the missing-embedding case — no similarity
-   evidence, `0.0`, keeping every stored similarity finite — and no
-   comparison site may `unwrap` a `partial_cmp` on non-finite data
-   (orderings use `unwrap_or(Ordering::Equal)`).
+9. **Reference-set grouping** (person view only) — the `Accuracy` mode
+   (default) clusters a person's faces by their **best-matching
+   reference set** (#457). A **reference set** is one
+   `(person, description)` group's **top `refcrop_n` (default 5)
+   clearly-detected faces** — ranked by the `faces.confidence`
+   detection score, the #456 gate the importer's corpora (§4.12) and
+   ⇄ rematch (§4.62) use — derived **on the fly** per call (no stored
+   table, no schema change; the ranking is a window function over the
+   person's faces). The pool: a **named** person's **confirmed**,
+   non-discarded faces; an **`UnknownN`** person's non-rejected,
+   non-discarded faces (no descriptions yet — a single group). A person
+   with no eligible pool (e.g. a named person whose faces are all still
+   New) has **no reference sets at all** — every face lands in the
+   No-match section.
+   The grouping is a display aid for impostors and mis-described faces;
+   it does *not* re-cluster or reassign anything — the importer's
+   grouping is authoritative, and no description or verdict edit changes
+   a score. Each eligible face (non-discarded, non-rejected — rejected
+   faces never enter an accuracy section; the appended Rejected section
+   carries them) is scored against **all** of the person's reference
+   sets by **max cosine** — the nearest-neighbour rule of the importer's
+   `associate` (§4.12) and rematch (§4.62), same default 0.40 threshold
+   (`cluster_threshold`). The best set at or above the threshold
+   **wins** — the face clusters under that set, its section titled by
+   the winning description. A face that clears no set, or has no usable
+   embedding (missing/empty/corrupt vector, non-finite cosine → `0.0`),
+   lands in the single trailing **No-match section** — the suspected-
+   impostor pile the section-header batch actions (§4.14) clear in one
+   go.
+   The IPC `person_face_clusters(person_id, threshold)` returns one
+   entry per winning reference set plus the no-match entry — each with
+   its description (`null` for no-match), its faces ordered by **best
+   similarity descending**, and per face its `sim` (the best cosine to
+   the winning set) and `mean` (the mean cosine over that set's
+   reference vectors — the card's second accuracy number, §Face card).
+   Entries order best-matching-first by their top face's best
+   similarity, **No-match last**. The pass is linear — every face
+   against the (small) reference vectors — so the O(n²)-linkage LRU
+   cluster cache and its #444 fingerprint are **gone**; nothing is
+   cached because nothing expensive is recomputed, and an edited
+   description changes no score.
+   The grouping code must **degrade, not panic**, on corrupted
+   embeddings: a non-finite cosine result (`NaN`/±inf) is treated
+   exactly like the missing-embedding case — no similarity evidence,
+   `0.0`, keeping every stored similarity finite — and no comparison
+   site may `unwrap` a `partial_cmp` on non-finite data (orderings use
+   `unwrap_or(Ordering::Equal)`).
    A **cluster-group toggle** sits in the Person view's centre toolbar —
    **only** there (hidden in Review and Rolls, where it changes
    nothing) — hugging its right edge. (The status filter is tree-local
@@ -787,7 +825,9 @@ global filter). The
    (`rejected`), in that fixed order; empty verdict groups are omitted,
    and discarded faces stay out of every view (§4.58). **Within each
    verdict section the faces are ordered by accuracy (#454) — similarity
-   to the primary face, descending**: faces without similarity evidence
+   to the primary face, descending — primary-based, as `face_similarities`
+   always was; the Accuracy grouping's reference-set scores do not feed
+   it**: faces without similarity evidence
    (missing embedding, non-finite cosine → `0.0`) sort last within their
    section, and equal scores keep the snapshot order (stable). The
    similarities come from a dedicated read-only IPC
@@ -802,7 +842,15 @@ global filter). The
    the IPC is in flight the sections render in snapshot order and
    re-sort when the similarities land; Description mode still makes no
    IPC call. Every visible face lands in exactly one section, and the
-   section headers' ✓/✕/🗑 actions act on that verdict group. The choice
+   section headers' ✓/✕/🗑 actions act on that verdict group.
+   **Match accuracy on the cards** (#457): in the person view — in
+   **every** cluster-group mode, not just Accuracy — the face cards
+   carry the match accuracy (best + mean against the winning reference
+   set, §Face card) beside the detection confidence, so the number on
+   the card is the number that drove the grouping; the App therefore
+   fetches `person_face_clusters` for the whole person view. The
+   full-image card strip shows detection confidence only (its cards span
+   persons; the IPC is per-person). The choice
    persists as `cluster_group` in `whotrc.json` (`accuracy` default;
    accepted values `accuracy` | `description` | `status`).
 10. **Status filter — tree-local** (`face_filter`) ⇒ the
@@ -862,8 +910,16 @@ global filter). The
     the faces of soft-deleted persons (§4.60), which draw none.
 12. **Import-time appearance inheritance** ⇒ the importer's
     known/unknown corpora are keyed by `(person, COALESCE(description,''))` —
-    a *partition* of the person's confirmed vectors, so the winning person
-    and match/no-match are identical to pooled matching (max over a
+    a *partition* of the person's vectors, each group carrying only its
+    **top `refcrop_n` (default 5) clearly-detected faces** — the #456
+    quality gate: within each `(person, description)` group only the top
+    faces by detection confidence (`faces.confidence` — the insightface
+    detection score, the same ranking as the §4.6 refcrops) serve as
+    reference vectors; **poorly defined faces never teach**. The gate
+    runs in `import_roll.py` (import and re-import) and in
+    `rematch_faces` (§4.62), and the same top-N ranking builds the §4.9
+    display reference sets. Within a gated set the winning person and
+    match/no-match are identical to pooled matching (max over a
     partition = max over the set; vector row order is fixed with
     `ORDER BY faces.id`, corpus wins ties over unknowns). The matched face
     **inherits the winning group's description** at insert time (`''` ⇒
@@ -1177,7 +1233,8 @@ global filter). The
       distinct**: name plain, group accent-coloured, description in the
       tag colour. Card order top to bottom: the **name
       strip inside the image frame at the top**, the image, **group**
-      and **description** as full-width rows, then **accuracy + Edit…**
+      and **description** as full-width rows, then the **accuracy row**
+      (detection confidence + match accuracy — §4.9/#457) and **Edit…**
       (and the ★/◈/✓/✕/Delete action row). Labels are display only: the dialog
       commits **directly to the DB** (staged preview is
       gone), so a successful commit re-renders the affected cards from
@@ -3372,8 +3429,10 @@ paragraph and above the action row.
       doing nothing silently.
     - **Corpus**: the confirmed, not-discarded faces of active named
       persons (`name NOT LIKE 'Unknown%'`) with a usable embedding on
-      `MODEL_TAG`. `Unknown…` and Rejected persons are never targets,
-      and pending faces never match pending faces.
+      `MODEL_TAG`, filtered per `(person, description)` to the **top
+      `refcrop_n` by detection confidence** (#456 — the importer's
+      corpora gate, §4.12). `Unknown…` and Rejected persons are never
+      targets, and pending faces never match pending faces.
     - **Rule**: a face joins the person of its best-matching confirmed
       face by `cosine` similarity, and moves only at or above
       `settings.cluster_threshold` — the same nearest-neighbour rule
