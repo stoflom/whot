@@ -10149,44 +10149,43 @@ def c92_ctrl_u_clears_selection(t):
 
 def c93_rect_click_reveals_card(t):
     """ (#428/§4.11, #451): a rect click in a full-image view reveals the
-    clicked face's card in the grid pane below — the card is scrolled
-    into the pane's viewport and selected (§4.37 toggles it ON from
-    unselected). Phase A: the focus pane's film roll — a flat horizontal
-    strip, NOT windowed (#451), so the card is always mounted and the
-    reveal just scrolls it into view (horizontal). Phase B: the Rolls
-    image-detail grid (the path filter opens the image) — the centre
-    windowing idiom (grow-then-scroll, vertical). Each is gated on its own
-    scroller and axis."""
+    clicked face's card in the film roll below — the card is scrolled
+    into the strip's viewport and selected (§4.37 toggles it ON from
+    unselected). BOTH full-image surfaces carry the SAME film roll
+    (#451): one flat horizontal left-to-right strip, NOT windowed, so
+    the card is always mounted and the reveal just scrolls it into view
+    (horizontal). Phase A: the focus pane (the card double-click).
+    Phase B: the Rolls image detail (the path filter opens the image) —
+    its strip is pinned flat (a .film-roll-flat row of every card, no
+    .face-sections stack) and reveals horizontally too. Each is gated
+    on its own scroller."""
     fresh(t)
     set_show_filter(t, "all")
 
-    def viewport(card_sel, scroller_sel, axis="y"):
-        # axis="x" for the horizontal film roll (#451), "y" for the
-        # vertical centre grid — visibility is the card's centre on that
-        # axis inside the scroller's range on the same axis
+    def viewport(card_sel, scroller_sel):
+        # #451: both full-image film rolls are HORIZONTAL strips —
+        # visibility is the card's horizontal centre inside the
+        # scroller's x-range
         return js(t, r"""
           const card = document.querySelector(arguments[0]);
           const sc = document.querySelector(arguments[1]);
           if (!card || !sc) return {card: !!card, scroller: !!sc};
           const c = card.getBoundingClientRect();
           const s = sc.getBoundingClientRect();
-          const x = arguments[2] === "x";
-          const mid = x ? c.left + c.width / 2 : c.top + c.height / 2;
-          const lo = x ? s.left : s.top;
-          const hi = x ? s.right : s.bottom;
+          const mid = c.left + c.width / 2;
           return {
             card: true, scroller: true,
-            visible: mid > lo + 1 && mid < hi - 1,
+            visible: mid > s.left + 1 && mid < s.right - 1,
             selected: card.classList.contains("selected"),
           };
-        """, card_sel, scroller_sel, axis)
+        """, card_sel, scroller_sel)
 
-    def wait_visible(card_sel, scroller_sel, axis="y", timeout=4.0):
-        st = viewport(card_sel, scroller_sel, axis)
+    def wait_visible(card_sel, scroller_sel, timeout=4.0):
+        st = viewport(card_sel, scroller_sel)
         deadline = time.time() + timeout
         while time.time() < deadline and not (st.get("card") and st.get("visible")):
             time.sleep(0.3)
-            st = viewport(card_sel, scroller_sel, axis)
+            st = viewport(card_sel, scroller_sel)
         return st
 
     # pick an image with many faces and many sections: the opening face O
@@ -10269,7 +10268,7 @@ def c93_rect_click_reveals_card(t):
         return
 
     tgt_sel = f".face-card[data-face-id='{pick['targetId']}']"
-    before = viewport(tgt_sel, ".film-roll", "x")
+    before = viewport(tgt_sel, ".film-roll")
     if before.get("visible"):
         record("C93 rect click reveals the card (#428)", False,
                f"target card already visible at the strip start: {before} pick={pick}")
@@ -10278,10 +10277,10 @@ def c93_rect_click_reveals_card(t):
     rect = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['targetId']}']")
     rect_dispatch(t, rect)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
-    after = wait_visible(tgt_sel, ".film-roll", "x")
+    after = wait_visible(tgt_sel, ".film-roll")
     a_ok = after.get("visible") is True and after.get("selected") is True
 
-    # ── phase B: the Rolls image-detail grid ─────────────────────────
+    # ── phase B: the Rolls image-detail film roll ────────────────────
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[1].click()  # Rolls — explicit navigation ends the focus mode
     time.sleep(1.0)
@@ -10298,31 +10297,48 @@ def c93_rect_click_reveals_card(t):
         record("C93 rect click reveals the card (#428)", False,
                f"phase B: the image detail did not open for {pick['path']}")
         return
+    # #451: the detail surface carries the SAME flat horizontal strip as
+    # the focus pane — one .film-roll-flat row of EVERY card of the
+    # image, NOT the old windowed vertical .face-sections stack
+    flat = js(t, r"""
+      const d = document.querySelector('.image-detail');
+      const roll = d && d.querySelector('.film-roll');
+      const strip = roll && roll.querySelector('.film-roll-flat');
+      if (!roll) return null;
+      roll.scrollLeft = 0;
+      return {
+        strip: !!strip,
+        sections: d.querySelectorAll('.face-sections').length,
+        cards: strip ? strip.querySelectorAll('.face-card').length : 0,
+        max: Math.round(roll.scrollWidth - roll.clientWidth),
+      };
+    """)
+    if (flat is None or not flat["strip"] or flat["sections"] > 0
+            or flat["cards"] != pick["nFaces"] or flat["max"] <= 0):
+        record("C93 rect click reveals the card (#428)", False,
+               f"phase B: the detail strip is not the flat horizontal roll: {flat}")
+        return
     # phase B targets a SECOND deep face: phase A's selection must not
     # leak in (targetId is already selected there — a rect click would
     # toggle it OFF, not ON)
     tgt2_sel = f".face-card[data-face-id='{pick['target2Id']}']"
-    top2 = js(t, r"""
-      const c = document.querySelector('.center-scroll');
-      if (!c) return null;
-      c.scrollTop = 0;
-      return {max: Math.round(c.scrollHeight - c.clientHeight)};
-    """)
-    before2 = viewport(tgt2_sel, ".center-scroll", "y")
+    roll_sel = ".image-detail .film-roll"
+    before2 = viewport(tgt2_sel, roll_sel)
     if before2.get("visible"):
         record("C93 rect click reveals the card (#428)", False,
-               f"phase B: target card already visible at the top: {before2}")
+               f"phase B: target card already visible at the strip start: {before2}")
         return
 
     rect2 = t.find_element(By.CSS_SELECTOR, f".face-rect[data-overlay-face='{pick['target2Id']}']")
     rect_dispatch(t, rect2)  # #435: dispatch straight onto the target — a selected sibling occludes it
     time.sleep(0.6)
-    after2 = wait_visible(tgt2_sel, ".center-scroll", "y")
+    after2 = wait_visible(tgt2_sel, roll_sel)
     b_ok = after2.get("visible") is True and after2.get("selected") is True
 
     ok = a_ok and b_ok
     record("C93 rect click reveals the card (#428/§4.11)", ok,
-           f"pick={pick} A: before={before} after={after} B: before={before2} after={after2}")
+           f"pick={pick} A: before={before} after={after} "
+           f"B: flat={flat} before={before2} after={after2}")
 
 
 def c97_dblclick_selects_and_reveals(t):
