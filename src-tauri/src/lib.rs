@@ -354,6 +354,20 @@ async fn person_face_clusters(
 }
 
 #[tauri::command]
+async fn face_similarities(
+    state: State<'_, AppState>,
+    person_id: i64,
+) -> Result<Vec<db::FaceSim>, String> {
+    // one O(n) pass against the reference vector — blocking pool like
+    // the clustering command (§4.9, #454)
+    let paths = state.paths()?.clone();
+    run_blocking(move || {
+        db::face_similarities(&paths, person_id).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn assign_person(
     state: State<'_, AppState>,
     face_ids: Vec<i64>,
@@ -689,6 +703,7 @@ pub fn run() {
             open_roll,
             open_dir,
             person_face_clusters,
+            face_similarities,
             assign_person,
             accept_faces,
             reject_faces,

@@ -791,6 +791,61 @@ fn clusters_tolerate_null_primary() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// §4.9 (#454) — `face_similarities` covers EVERY non-discarded face
+/// of the person — rejected included — scoring against the primary-
+/// face reference with the clustering command's rules. This is what
+/// lets the Status grouping's Rejected section sort on accuracy.
+#[test]
+fn face_similarities_cover_rejected_454() {
+    let p = fixture_paths("sims454");
+    db::set_link_status(&p, &[1, 2], "confirmed").unwrap();
+    // the rejected-face case in the field is a RejectedN person's view:
+    // the reject RE-HOMES faces onto their RejectedN (§4.13/§4.58), so
+    // a person holding rejected faces looks exactly like this — face 6
+    // sits on person 1 as rejected
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("UPDATE faces SET link_status = 'rejected' WHERE id = 6", [])
+            .unwrap();
+    }
+    // no primary_face_id is set — the highest-confidence face (1,
+    // .90) stands in as reference (the §4.9 fallback, as in the
+    // clustering command)
+    let sims = db::face_similarities(&p, 1).unwrap();
+    let sim_of = |id: i64| sims.iter().find(|s| s.face_id == id).map(|s| s.sim);
+    assert_eq!(sims.len(), 3, "every non-discarded face, rejected included: {sims:?}");
+    assert_eq!(sim_of(1), Some(1.0), "the reference face scores 1.0");
+    assert!((sim_of(2).unwrap() - 0.9).abs() < 1e-6, "cos(1,2)=.9: {sims:?}");
+    assert!((sim_of(6).unwrap() - 0.8).abs() < 1e-6, "cos(1,6)=.8 for the rejected face: {sims:?}");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// §4.9 (#454) — `face_similarities` rules: a face without an
+/// embedding scores 0.0 (no evidence, degrade not panic) and a
+/// discarded face stays out of the list.
+#[test]
+fn face_similarities_no_evidence_and_discarded_454() {
+    let p = fixture_paths("sims454b");
+    // face 7 on person 1 WITHOUT an embedding row (raw insert —
+    // `add_face` always seeds one)
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "INSERT INTO faces(id, image_id, x, y, w, h, person_id, name, seq, confidence,
+                               preview, detected_in_import_id, created_at)
+             VALUES (7, 1, 60, 0, 10, 10, 1, 'Unknown1-4', 4, 0.5, ?, 1, ?)",
+            params![vec![0u8; 8], NOW],
+        ).unwrap();
+    }
+    db::discard_faces(&p, &[2]).unwrap();
+    let sims = db::face_similarities(&p, 1).unwrap();
+    let ids: Vec<i64> = sims.iter().map(|s| s.face_id).collect();
+    assert_eq!(ids, vec![1, 6, 7], "discarded face 2 stays out; {ids:?}");
+    let sim7 = sims.iter().find(|s| s.face_id == 7).unwrap().sim;
+    assert_eq!(sim7, 0.0, "no embedding ⇒ no evidence ⇒ 0.0");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// §4.13/§4.60 — remove_persons is a SOFT delete: the person
 /// row stays with `state='deleted'`, its faces keep their links but leave
 /// the visible snapshot, its groups/refcrops survive for an undelete, and

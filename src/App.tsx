@@ -393,6 +393,10 @@ export default function App() {
     setPaneSizes((s) => ({ ...s, right: Math.min(Math.max(s.right + (right ? -20 : 20), 200), 560) }));
   };
   const [clusters, setClusters] = useState<ClusterFace[][] | null>(null);
+  // §4.9 (#454): the Status grouping's within-section accuracy
+  // ordering — face → similarity to the primary (rejected included);
+  // null while the IPC is in flight or outside Status mode
+  const [faceSims, setFaceSims] = useState<Map<number, number> | null>(null);
   const [refcrops, setRefcrops] = useState<Refcrop[]>([]);
   // (§4.17): most recently selected card — Ctrl-G's fallback target
   // when nothing is hovered — lives in useSelectionState now (lastSelRef)
@@ -699,6 +703,34 @@ export default function App() {
       live = false;     // in-flight fetch — person A's clusters can never
     };                  // render in person B's view
   }, [mode, personId, personSig, clusterGroup, clusterThreshold]);
+
+  // §4.9 (#454): the Status grouping's within-section accuracy
+  // ordering — every face's similarity to the primary (rejected
+  // included). Keyed on the same person-data signature as the cluster
+  // fetch; Description mode needs no similarity data (§4.9).
+  useEffect(() => {
+    let live = true;                  // the fetch dies with the deps
+    if (
+      mode === "person" &&
+      personId != null &&
+      personSig &&
+      clusterGroup === "status"
+    ) {
+      api
+        .faceSimilarities(personId)
+        .then((rows) => {
+          if (live) setFaceSims(new Map(rows.map((r) => [r.face_id, r.sim])));
+        })
+        .catch((e) => {
+          if (live) setError(String(e));
+        });
+    } else {
+      setFaceSims(null);
+    }
+    return () => {      // a person switch / view change revokes any
+      live = false;     // in-flight fetch — person A's similarities can
+    };                  // never render in person B's view
+  }, [mode, personId, personSig, clusterGroup]);
 
   // refcrops for the detail pane. keyed on the person-data
   // signature + the pin epoch (pin changes are invisible to the
@@ -2281,12 +2313,13 @@ export default function App() {
         personId: sectionsPerson,
         selectedPerson: sectionsPersonObj,
         clusters,
+        faceSims,
         facesById,
         clusterGroup,
         sectionsForImage,
       }),
-    [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, facesById,
-     clusterGroup, sectionsForImage]
+    [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, faceSims,
+     facesById, clusterGroup, sectionsForImage]
   );
   sectionsRef.current = sections;
   // the measured-height prefix — shared with FaceGrid (the spacer

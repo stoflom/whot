@@ -118,6 +118,7 @@ function build(over: Partial<SectionInputs> = {}) {
     personId: null,
     selectedPerson: null,
     clusters: null,
+    faceSims: null,
     clusterGroup: "accuracy",
     snap: snap(personsFixture, facesFixture),
     facesById: new Map(facesFixture.map((f) => [f.id, f])),
@@ -353,6 +354,60 @@ describe("person view — accuracy mode (§4.9)", () => {
     const out = build({ mode: "person", personId: 1, selectedPerson: personsByIdFixture.get(1)! });
     expect(out).toEqual([]);
   });
+
+  it("#454: within a cluster, faces order by state — New before Accepted, stable within a state", () => {
+    // IPC order within the cluster: 11 (confirmed), 12 (provisional),
+    // 13 (confirmed), 14 (provisional) — the state sort puts the two
+    // New faces first (12, 14 keeping their relative order), then the
+    // two Accepted (11, 13)
+    resetFixtures(
+      [person(1, "Anna", { total: 4 })],
+      [
+        face({ id: 11, person: 1, status: "confirmed" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+        face({ id: 13, person: 1, status: "confirmed" }),
+        face({ id: 14, person: 1, status: "provisional" }),
+      ],
+    );
+    const clusters: ClusterFace[][] = [
+      [
+        { face_id: 11, sim: 0.9 },
+        { face_id: 12, sim: 0.8 },
+        { face_id: 13, sim: 0.7 },
+        { face_id: 14, sim: 0.6 },
+      ],
+    ];
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusters,
+    });
+    expect(out[0].faceIds).toEqual([12, 14, 11, 13]);
+  });
+
+  it("#454: the state sort never touches the section order or the Rejected section", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "confirmed" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+        face({ id: 14, person: 1, status: "rejected" }),
+      ],
+    );
+    const clusters: ClusterFace[][] = [
+      [{ face_id: 11, sim: 0.9 }],
+      [{ face_id: 12, sim: 0.5 }],
+    ];
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusters,
+    });
+    expect(out.map((x) => x.key)).toEqual(["cl-0", "cl-1", "rejected"]);
+    expect(out[2].faceIds).toEqual([14]); // snapshot order, no state sort
+  });
 });
 
 describe("person view — description mode (§4.9)", () => {
@@ -454,6 +509,88 @@ describe("person view — status mode (#429)", () => {
       clusterGroup: "status",
     });
     expect(out.map((x) => [x.title, x.faceIds])).toEqual([["New", [11]]]);
+  });
+
+  it("#454: within each verdict section, faces order by accuracy — similarity descending", () => {
+    // snapshot order: 11 (new), 12 (new), 13 (accepted), 14 (rejected);
+    // similarities: 11→0.4, 12→0.9, 13→0.7, 14→0.85
+    resetFixtures(
+      [person(1, "Anna", { total: 4 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+        face({ id: 13, person: 1, status: "confirmed" }),
+        face({ id: 14, person: 1, status: "rejected" }),
+      ],
+    );
+    const faceSims = new Map<number, number>([
+      [11, 0.4], [12, 0.9], [13, 0.7], [14, 0.85],
+    ]);
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+      faceSims,
+    });
+    expect(out.map((x) => [x.key, x.faceIds])).toEqual([
+      ["st-provisional", [12, 11]],   // 0.9 before 0.4
+      ["st-confirmed", [13]],
+      ["st-rejected", [14]],          // rejected sorts by accuracy too
+    ]);
+  });
+
+  it("#454: a face missing from the similarity map has no evidence (0.0) and sorts last; ties keep snapshot order", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+        face({ id: 13, person: 1, status: "provisional" }),
+      ],
+    );
+    // 11 and 13 tie at 0.5 — the stable sort keeps snapshot order
+    // (11 before 13); 12 (0.9) leads
+    const faceSims = new Map<number, number>([
+      [11, 0.5], [12, 0.9], [13, 0.5],
+    ]);
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+      faceSims,
+    });
+    expect(out[0].faceIds).toEqual([12, 11, 13]);
+    // a face absent from the map gets 0.0 (the missing-embedding rule)
+    // and sorts last
+    const partial = new Map<number, number>([[11, 0.5], [12, 0.9]]);
+    const out2 = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+      faceSims: partial,
+    });
+    expect(out2[0].faceIds).toEqual([12, 11, 13]);
+  });
+
+  it("#454: while the similarity IPC is in flight (faceSims null) the sections keep snapshot order", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 2 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+      faceSims: null,
+    });
+    expect(out[0].faceIds).toEqual([11, 12]); // snapshot order, no sort yet
   });
 
   it("groups only the anchored person's faces", () => {

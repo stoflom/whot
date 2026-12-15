@@ -143,6 +143,13 @@ export interface ClusterFace {
   face_id: number;
   sim: number;
 }
+/** §4.9 (#454) — one face's similarity to the primary face, for the
+    Status grouping's within-section accuracy ordering. Every
+    non-discarded face of the person is covered — rejected included. */
+export interface FaceSim {
+  face_id: number;
+  sim: number;
+}
 /** §4.62 — one rematch target's share, for the info toast */
 export interface RematchTarget {
   person_id: number;
@@ -277,6 +284,11 @@ export const openImageFile = (path: string) =>
   invoke<void>("open_image_file", { path });
 export const personFaceClusters = (personId: number, threshold: number) =>
   invoke<ClusterFace[][]>("person_face_clusters", { personId, threshold });
+/** §4.9 (#454) — every non-discarded face's similarity to the primary
+    face (rejected included): the Status grouping's within-section
+    accuracy ordering. Uncached backend, one O(n) pass. */
+export const faceSimilarities = (personId: number) =>
+  invoke<FaceSim[]>("face_similarities", { personId });
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSettings = (settings: Settings) => invoke("set_settings", { settings });
 /** gui-design §4 rule 52 — the environment dialog's header: the

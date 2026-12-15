@@ -10477,35 +10477,49 @@ def c97_dblclick_selects_and_reveals(t):
 
 
 def c94_status_cluster_mode(t):
-    """ (#429): the person view's cluster-group seg gains a **Status**
-    mode — the anchored person's faces form one section per effective
-    verdict (New → Accepted → Rejected, empty ones omitted), every
-    visible face lands in exactly one section, the section keys carry
-    the `st-` prefix (no similarity IPC), and the choice persists as
-    `cluster_group: "status"` in whotrc (set_settings)."""
+    """ (#429, #454): the person view's cluster-group seg gains a
+    **Status** mode — the anchored person's faces form one section per
+    effective verdict (New → Accepted → Rejected, empty ones omitted),
+    every visible face lands in exactly one section, the section keys
+    carry the `st-` prefix, the choice persists as
+    `cluster_group: "status"` in whotrc (set_settings). #454: within
+    each verdict section the faces order by **accuracy** — the mock's
+    `face_similarities` scores every face 0.1*(id % 10); descending,
+    stable (ties keep snapshot order) — the Rejected section included."""
     fresh(t)
     set_show_filter(t, "all")
     # a small person with at least two distinct non-discarded verdicts
     # (chosen over the SNAPSHOT: the windowed tree mounts one window)
     pick = js(t, r"""
       const snap = window.__MOCK_SNAP;
-      const bucket = new Map();
+      const stats = new Map();   // pid -> {counts, byStatus}
       for (const f of snap.faces) {
         if (f.person_id == null || f.state === 'discarded') continue;
-        if (!bucket.has(f.person_id)) bucket.set(f.person_id, new Map());
-        const m = bucket.get(f.person_id);
-        m.set(f.link_status, (m.get(f.link_status) ?? 0) + 1);
+        let e = stats.get(f.person_id);
+        if (!e) { e = { counts: new Map(), byStatus: new Map() };
+                  stats.set(f.person_id, e); }
+        e.counts.set(f.link_status, (e.counts.get(f.link_status) ?? 0) + 1);
+        const arr = e.byStatus.get(f.link_status) ?? [];
+        arr.push(f.id);
+        e.byStatus.set(f.link_status, arr);
       }
       const alive = new Set(snap.persons.filter(p => p.state !== 'deleted')
         .map(p => p.id));
-      let best = null;
-      for (const [pid, m] of bucket) {
-        if (!alive.has(pid) || m.size < 2) continue;
-        const total = [...m.values()].reduce((a, b) => a + b, 0);
-        if (best === null || total < best.total)
-          best = {pid, total, counts: Object.fromEntries(m)};
+      // prefer a person whose verdicts hold ≥2 faces — #454's within-
+      // section ordering is only exercised when a section has 2+ cards;
+      // smallest total wins, fallback = any person with 2+ verdicts
+      let best = null;   // smallest total among 2+-faces-per-verdict
+      let any = null;    // smallest total among 2+ verdicts
+      for (const [pid, e] of stats) {
+        if (!alive.has(pid) || e.counts.size < 2) continue;
+        const total = [...e.counts.values()].reduce((a, b) => a + b, 0);
+        const entry = {pid, total, counts: Object.fromEntries(e.counts),
+                       byStatus: Object.fromEntries(e.byStatus)};
+        if (any === null || total < any.total) any = entry;
+        if ([...e.counts.values()].some(n => n >= 2)
+            && (best === null || total < best.total)) best = entry;
       }
-      return best;
+      return best ?? any;
     """)
     if pick is None:
         record("C94 Status cluster mode groups by verdict (#429/§4.9)", True,
@@ -10544,6 +10558,8 @@ def c94_status_cluster_mode(t):
           title: s.querySelector('.face-section-title')?.textContent.trim() ?? '',
           count: Number((s.querySelector('.face-section-count')
             ?.textContent ?? '').match(/\d+/)?.[0] ?? -1),
+          cardIds: [...s.querySelectorAll('.face-card')]
+            .map(c => Number(c.getAttribute('data-face-id'))),
         })),
         cards: [...document.querySelectorAll('.face-card')].length,
       };
@@ -10551,8 +10567,15 @@ def c94_status_cluster_mode(t):
     title_of = {"provisional": "New", "confirmed": "Accepted", "rejected": "Rejected"}
     order = [k for k in ("provisional", "confirmed", "rejected")
              if k in pick["counts"]]
+    # #454: within a section, faces order by accuracy — the mock scores
+    # every face 0.1*(id % 10); descending, stable (ties keep the
+    # snapshot order, which Python's sorted() preserves)
+    def want_ids(status):
+        return sorted(pick["byStatus"][status],
+                      key=lambda fid: -(0.1 * (fid % 10)))
     want = [{"key": f"st-{k}", "title": title_of[k],
-             "count": pick["counts"][k]} for k in order]
+             "count": pick["counts"][k], "cardIds": want_ids(k)}
+            for k in order]
     want_total = sum(pick["counts"].values())
     ok = (
         ui["active"] == "Status"

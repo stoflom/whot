@@ -16,6 +16,10 @@
 //     person's non-rejected faces (confirmed + provisional, sim 0.9) —
 //     no real embedding math and no description partition (#440), so
 //     the mock mirrors db.rs §4.9's flat cluster list.
+//   - face_similarities (#454) returns one row per NON-DISCARDED face
+//     (every link status, rejected included) with synthetic scores
+//     0.1*(id % 10) — no embedding math; the varying values let C94
+//     pin the Status mode's within-section accuracy ordering.
 //   - assign_person emulates §4.1/#165: rename-in-place when the whole
 //     scope is one person with that name, otherwise move/create; the CLAIM
 //     rule (an assignment always confirms what it touches, incl. rejected
@@ -711,6 +715,17 @@
         && f.state !== "discarded");
       if (fs.length === 0) return [];
       return [fs.map((f) => ({ face_id: f.id, sim: 0.9 }))];
+    },
+    face_similarities: ({ personId }) => {
+      // mirrors db.rs §4.9 (#454): one row per NON-DISCARDED face of the
+      // person — every link status, rejected included — scoring against
+      // the reference. Synthetic scores (0.1*(id % 10), deterministic):
+      // the mock has no embeddings, and the varying values let the GUI
+      // suite pin the Status mode's within-section accuracy ordering
+      // (C94); ties keep snapshot order (stable sort, §4.9).
+      return SNAP.faces
+        .filter((f) => f.person_id === personId && f.state !== "discarded")
+        .map((f) => ({ face_id: f.id, sim: 0.1 * (f.id % 10) }));
     },
     get_settings: () => JSON.parse(JSON.stringify(SNAP.settings)),
     set_settings: ({ settings }) => {

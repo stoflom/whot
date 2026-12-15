@@ -4205,6 +4205,75 @@ pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Re
 }
 
 #[derive(Serialize, Clone, Debug)]
+pub struct FaceSim {
+    pub face_id: i64,
+    /// cosine similarity to the person's reference (primary) face
+    pub sim: f64,
+}
+
+/// §4.9 (#454) — the Status grouping's within-section accuracy
+/// ordering: one row per **non-discarded** face of the person, every
+/// link status included (**rejected too** — a rejected face still
+/// carries its embedding and scores against the primary), each with its
+/// cosine similarity to the primary-face reference. Same reference
+/// selection (primary, else the highest-confidence fallback) and the
+/// same clean rules as `person_face_clusters`: primary `1.0`, missing
+/// embedding `0.0`, non-finite cosine `0.0` (degrade, not panic).
+/// Uncached: one O(n) pass against the reference vector — the cluster
+/// cache exists for the O(n²) linkage.
+pub fn face_similarities(paths: &Paths, person_id: i64) -> Result<Vec<FaceSim>> {
+    let con = connect(paths)?;
+    let rows: Vec<(i64, f64, bool)> = {
+        let mut st = con.prepare(
+            // NULL-safe like person_face_clusters: `id = NULL` is NULL,
+            // not 0 — coalesce keeps 1/0 semantics
+            "SELECT id, confidence, COALESCE(id = (SELECT primary_face_id FROM persons WHERE id = ?), 0) AS is_primary
+               FROM faces
+              WHERE person_id = ? AND state != 'discarded'
+              ORDER BY id",
+        )?;
+        st.query_map(params![person_id, person_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, i64>(2)? != 0,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    // reference selection + clean rules mirror person_face_clusters —
+    // NaN confidence must not panic (Equal fallback), and a non-finite
+    // cosine is "no similarity evidence", exactly like the
+    // missing-embedding 0.0
+    let primary = rows.iter().find(|(_, _, p)| *p).map(|(id, _, _)| *id)
+        .or_else(|| {
+            rows.iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(id, _, _)| *id)
+        });
+    let ids: Vec<i64> = rows.iter().map(|(id, _, _)| *id).collect();
+    let vectors = l2_vectors(&con, &ids)?;
+    let ref_idx = rows.iter().position(|(id, _, _)| Some(*id) == primary).unwrap_or(0);
+    let clean = |s: f64| if s.is_finite() { s } else { 0.0 };
+    Ok(rows
+        .iter()
+        .enumerate()
+        .map(|(i, &(id, _, _))| FaceSim {
+            face_id: id,
+            sim: if Some(id) == primary {
+                1.0
+            } else if vectors[i].is_empty() {
+                0.0
+            } else {
+                clean(cosine(&vectors[ref_idx], &vectors[i]))
+            },
+        })
+        .collect())
+}
+
+#[derive(Serialize, Clone, Debug)]
 pub struct Refcrop {
     pub face_id: i64,
     pub seq: i64,

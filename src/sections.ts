@@ -40,6 +40,9 @@ export interface SectionInputs {
   selectedPerson: Person | null;
   /** §4.9 accuracy-mode similarity clusters (App's IPC state) */
   clusters: ClusterFace[][] | null;
+  /** §4.9 (#454) status-mode face → similarity map (App's IPC state;
+      null while the IPC is in flight or outside Status mode) */
+  faceSims: Map<number, number> | null;
   facesById: Map<number, Face>;
   clusterGroup: ClusterGroup;
   /** the §4.24 grouping (same module, below) as a callback so the
@@ -128,12 +131,25 @@ export function pendingPersonIds(faces: Face[]): Set<number> {
   return out;
 }
 
+/** #454 — the within-cluster state rank for the Accuracy grouping:
+    New (provisional) first, then Accepted (confirmed); rejected faces
+    never enter an accuracy cluster (the IPC excludes them, and the
+    appended Rejected section carries them), and a legacy link status
+    lands last. The sort over a cluster is stable, so the IPC's
+    similarity order holds within a rank. */
+function stateRank(linkStatus: string | undefined): number {
+  if (linkStatus === "provisional") return 0;
+  if (linkStatus === "confirmed") return 1;
+  if (linkStatus === "rejected") return 2;
+  return 3;
+}
+
 /** the centre pane's sections for the CURRENT view — one call per
     render-time memo in App; every branch is deterministic over the
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
   const { snap, mode, imageId, personId, selectedPerson, clusters,
-          facesById, clusterGroup,
+          faceSims, facesById, clusterGroup,
           sectionsForImage } = inp;
   if (!snap) return [];
   if (imageId != null) {
@@ -189,10 +205,22 @@ export function buildSections(inp: SectionInputs): Section[] {
       };
       groupByStatus(visible.map((f) => ({ id: f.id, link_status: f.link_status })))
         .forEach((g) => {
+          // #454: within each verdict section, faces order by
+          // accuracy — similarity to the primary, descending. A face
+          // missing from the map has no similarity evidence (0.0, the
+          // missing-embedding rule) and sorts last; equal scores keep
+          // the snapshot order (stable sort). While the IPC is in
+          // flight (faceSims null) the section keeps snapshot order
+          // and re-sorts when the similarities land.
+          const faceIds = faceSims
+            ? [...g.faceIds].sort(
+                (a, b) => (faceSims.get(b) ?? 0) - (faceSims.get(a) ?? 0)
+              )
+            : g.faceIds;
           out.push({
             key: `st-${g.status}`,
             title: titles[g.status] ?? g.status,
-            faceIds: g.faceIds,
+            faceIds,
             ruleDefaultName: pname,
             ruleDefaultGroup: rg,
           });
@@ -211,6 +239,15 @@ export function buildSections(inp: SectionInputs): Section[] {
           .map((c) => c.face_id)
           .filter((id) => facesById.get(id) != null);
         if (ids.length === 0) return;
+        // #454: within the cluster, faces order by state — New before
+        // Accepted (stable: the IPC's similarity order holds within a
+        // rank); rejected faces never reach here (the IPC excludes
+        // them — the appended Rejected section carries them)
+        ids.sort(
+          (a, b) =>
+            stateRank(facesById.get(a)?.link_status) -
+            stateRank(facesById.get(b)?.link_status)
+        );
         n += 1;
         const kept = new Set(ids);
         const minSim = Math.min(
