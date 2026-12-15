@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.1**
+**Version: 3.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -156,7 +156,10 @@ invariant.
   rather than store a surprise value.
 - `PRAGMA journal_mode = WAL` and `PRAGMA foreign_keys = ON` are set in
   the DDL itself (connection-time enforcement in Rust: backend-design
-  §3).
+  §3). `cache_size` is the exception: it is per-connection and NOT
+  persisted in the file, so it cannot live in the DDL — the Rust open
+  sets `PRAGMA cache_size = -64000` (64 MiB page cache) instead
+  (backend-design §3, #453).
 
 ## 7. State model — transition tables
 

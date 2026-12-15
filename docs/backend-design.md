@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.3**
+**Version: 3.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -222,6 +222,14 @@ An unknown `show_rejected` key is ignored (the setting is the 4-state
 - The pooled connection sets `PRAGMA foreign_keys = ON` explicitly —
   the DDL's `PRAGMA` only affects the session that created the file. The
   read-only probes (`data_version`, `has_schema`) need no FK enforcement.
+- The pooled connection also sets `PRAGMA cache_size = -64000` (64 MiB
+  page cache, #453) on first open. `cache_size` is **per-connection and
+  NOT persisted in the file** — unlike `journal_mode = WAL`, the DDL
+  cannot carry it — and SQLite's 2 MiB default is ~0.03% of a multi-GB
+  faces.db. The pool holds each connection for the process lifetime, so
+  the enlarged cache stays warm for the whole session (a replaced-on-disk
+  file keeps the old connection — same restart policy). The read-only
+  probes need none (single stamp read).
 
 ## 4. Mutation machinery
 
