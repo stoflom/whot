@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 3.4**
+**Version: 3.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -358,6 +358,14 @@ arbitrary face-id scope (§6).
   an **LRU** capped at 256 entries: a new key evicts the
   least-recently-used entry, and a stale-fingerprint recompute replaces
   its entry and promotes it.
+- `face_similarities` returns one row per **non-discarded** face of a
+  person — every link status, **rejected included** — with its cosine
+  similarity against the primary-face reference (gui-design §4.9, #454:
+  the Status grouping's within-section accuracy ordering). Same
+  reference selection (primary, else highest confidence) and clean rules
+  (primary `1.0`; missing/empty embedding and non-finite cosine `0.0`)
+  as `person_face_clusters`, but uncached: one O(n) pass against the
+  reference vector — the cluster cache exists for the O(n²) linkage.
 
 ## 6. Embeddings math
 

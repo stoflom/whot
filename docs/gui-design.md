@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.5**
+**Version: 29.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -766,7 +766,12 @@ global filter). The
    **only** there (hidden in Review and Rolls, where it changes
    nothing) — hugging its right edge. (The status filter is tree-local
    — §4.10 — and never changes what the person view renders.) Its values:
-   `Accuracy` (default) keeps the rule above; `Description`
+   `Accuracy` (default) keeps the rule above — **and orders the faces
+   within each cluster by state (#454): New (`provisional`) first, then
+   Accepted (`confirmed`), any other link status after; within a state
+   the IPC's similarity order is kept (stable)**. Rejected faces never
+   enter an accuracy cluster — the IPC excludes them and the appended
+   Rejected section carries them. `Description`
    collapses each appearance to **one section per distinct description**
    over the visible faces — no similarity split: the threshold is not
    consulted and `person_face_clusters` is not called (no IPC). The
@@ -780,8 +785,23 @@ global filter). The
    faces by their **effective verdict** — one section each for **New**
    (`provisional`), **Accepted** (`confirmed`) and **Rejected**
    (`rejected`), in that fixed order; empty verdict groups are omitted,
-   discarded faces stay out of every view (§4.58), and no similarity
-   IPC runs. Every visible face lands in exactly one section, and the
+   and discarded faces stay out of every view (§4.58). **Within each
+   verdict section the faces are ordered by accuracy (#454) — similarity
+   to the primary face, descending**: faces without similarity evidence
+   (missing embedding, non-finite cosine → `0.0`) sort last within their
+   section, and equal scores keep the snapshot order (stable). The
+   similarities come from a dedicated read-only IPC
+   `face_similarities(person_id)` — one row per **non-discarded** face
+   of the person, **every link status included, rejected too** (a
+   rejected face still carries its embedding and scores against the
+   primary) — using the same reference selection (primary, else the
+   highest-confidence face) and the same clean rules as
+   `person_face_clusters`. It is uncached: one O(n) pass against the
+   reference vector (the cluster cache exists for the O(n²) linkage),
+   and no verdict or description edit changes a similarity value. While
+   the IPC is in flight the sections render in snapshot order and
+   re-sort when the similarities land; Description mode still makes no
+   IPC call. Every visible face lands in exactly one section, and the
    section headers' ✓/✕/🗑 actions act on that verdict group. The choice
    persists as `cluster_group` in `whotrc.json` (`accuracy` default;
    accepted values `accuracy` | `description` | `status`).

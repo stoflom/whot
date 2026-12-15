@@ -440,7 +440,13 @@ rules are `docs/gui-design.md` §4, architecture is
 - `person_face_clusters(person_id, threshold) → [[{face_id, sim}]]` — a
   flat similarity-cluster list over the person's whole face set against
   the primary face (§4.9, Accuracy mode — no description partition; the
-  Description and Status groupings make no IPC call)
+  Description grouping makes no IPC call; Status mode reads
+  `face_similarities` instead)
+- `face_similarities(person_id) → [{face_id, sim}]` — the similarity of
+  **every non-discarded face** of the person (all link statuses,
+  rejected included) to the primary face (§4.9, #454: the Status
+  grouping's within-section accuracy ordering); same reference selection
+  and clean rules as `person_face_clusters`, uncached (one O(n) pass)
 - `scan_import_dir(path) → bool` (§4.36) — does the path hold
   ≥ 1 image file at ANY depth (recursive, hidden dirs skipped, exact
   `IMAGE_SUFFIXES` parity with `import_roll.py`, early-exit on the first
