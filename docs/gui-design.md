@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 29.4**
+**Version: 29.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -299,13 +299,13 @@ global filter). The
   a rect click follows the grid's selection semantics (§4.17, #436) —
   **plain click focuses + anchors the selection on the face's person
   (§4.37), Ctrl/⌘-click toggles, Shift-click ranges** — and every click
-  **reveals the face's card in the face cards grid pane
-  below (#428)** — the focus pane's film roll (§4.19) or the Rolls
-  image-detail grid: the roll is **not windowed** (#451), so its card is
-  always mounted and the reveal just scrolls it into view (horizontal,
-  `nearest`); the detail grid grows-then-scrolls through the centre
-  windowing (rule 31, riding the centre reveal hold), then scrolls the
-  card into view — and
+  **reveals the face's card in the film roll below
+  (#428)** — BOTH surfaces carry the SAME film roll: one flat
+  horizontal left-to-right strip of every card of the image (#451 —
+  the Rolls image detail shows the same strip as the focus pane,
+  §4.19: no per-person sections or headers, NOT windowed), so the card
+  is always mounted and the reveal just scrolls it into view
+  (horizontal, `nearest`) on either surface — and
   opening **a face's** full image anchors the right pane on that face's
   person; an open **without face context** (the thumbnail double-click,
   the path-filter file entry, the *Open image* menu, a faceless open)
@@ -1818,13 +1818,12 @@ global filter). The
       correct the mapping, nothing a row holds is invented or guessed.
     - **Every windowed surface owns its window** — each independently
       scrolling surface derives its window from ITS scroller, never a
-      shared one: the Rolls image-detail grid is a different scroller
-      under the shared `img-<pid>` keys, so a height measured in one
-      surface cannot seed the other's prefix. **The focus film roll is
-      the exception (#451)** — it is NOT windowed: it renders every card
-      of the image in one flat horizontal strip (no sections, no spacer,
-      no window), so there is no window to own and it can never be
-      blanked or sliced by the centre's place. **One shared poll clock**: the grid and the tree
+      shared one. **The two full-image film rolls are the exception
+      (#451)** — the focus pane's roll (§4.19) and the Rolls image-detail
+      roll are EACH not windowed: each renders every card of its image in
+      one flat horizontal strip (no sections, no spacer, no window), so
+      there is no window to own and neither can ever be blanked or sliced
+      by the centre's place. **One shared poll clock**: the grid and the tree
       would each run an independent forever 120 ms timeout even while idle or
       hidden; one scheduler serves every surface — a FAST cadence
       (120 ms) for a burst after activity (a scroll, a window change, a
@@ -1851,8 +1850,8 @@ global filter). The
       strip at the document bottom) at the gap the surface actually
       renders with — the centre's 1rem (a single 14px constant let long
       grids accumulate drift, the model's tops overestimating the real
-      ones); the film roll no longer windows (#451), so the gap model does
-      not apply to it.
+      ones); the two full-image film rolls no longer window (#451), so
+      the gap model does not apply to them.
     - Snapshot payload thinning stays deferred: 2.06 MB JSON over IPC
       (faces ≈ 298 B/face, images 0.56 MB, persons 0.27 MB), **no
       BLOBs** (crops/thumbnails are lazily fetched per card, §2); the
@@ -2417,9 +2416,10 @@ global filter). The
        over images). The face selection is untouched; ids outside the
        current branch's list are dropped on render.
      - double-click opens the **image detail** (centre swaps to the
-       annotated overlay + face grid, *← rolls* returns to the
-       hierarchy with the branch selection intact) — a view-context
-       change (immediate).
+       annotated overlay + the image's flat horizontal face-card strip
+       (#451 — the same film roll as the focus pane), *← rolls* returns
+       to the hierarchy with the branch selection intact) — a
+       view-context change (immediate).
      - **while an image is open the right pane shows the person
        detail** again (the §4.37 anchoring — the editing pane for the
        face work); the thumbnails hold the pane only while the user
