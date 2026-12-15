@@ -165,8 +165,9 @@ function isDelta(x: unknown): x is Delta {
 // (rule 45): the shared empty in-flight set — a stable identity so
 // the grid's `inFlight` prop churns nothing while no verdict is pending
 const INFLIGHT_EMPTY: Set<number> = new Set();
-// #451: the flat film roll is not windowed — FaceGrid ignores the prefix,
-// but the prop is required; a stable empty array keeps memo(FaceGrid) honest
+// #451: the flat film rolls (BOTH full-image surfaces) are not windowed —
+// FaceGrid ignores the prefix, but the prop is required; a stable empty
+// array keeps memo(FaceGrid) honest
 const FLAT_NO_PREFIX: number[] = [];
 
 export default function App() {
@@ -342,11 +343,10 @@ export default function App() {
   // Show-filter switch refetches the grid a beat later)
   const [focusFace, setFocusFace] = useState<number | null>(null);
   // #428 — the rect-click reveal: a full-image rect click reveals the
-  // clicked face's card in the grid pane below (the focus pane's film
-  // roll, or the Rolls image-detail grid). One state; the two layout
-  // effects below serve the two surfaces — only one is ever open (the
-  // render branches on splitRow first), and each effect is gated on its
-  // surface being the open one.
+  // clicked face's card in the film roll below. One state; the single
+  // layout effect below serves BOTH full-image surfaces (the focus split
+  // and the Rolls image detail carry the SAME flat strip — #451); only
+  // one is ever open (the render branches on splitRow first).
   const [rectReveal, setRectReveal] = useState<number | null>(null);
   // #431 — the person view's cluster stepper: ‹ › (and ←/→) walk the
   // anchored person's CLUSTERS (sections), not persons. clusterIdx is the
@@ -2341,63 +2341,26 @@ export default function App() {
     () => (splitImageId != null ? sectionsForImage(splitImageId) : []),
     [sectionsForImage, splitImageId]
   );
-  // #451: the focus film roll is NOT windowed — FaceGrid renders every
-  // card of the image in one flat horizontal strip (`flat`), so there is
-  // no window state, no measured heights and no scroll clock to derive.
+  // #451: BOTH full-image film rolls are NOT windowed — FaceGrid renders
+  // every card of the image in one flat horizontal strip (`flat`) on
+  // either surface, so there is no window state, no measured heights and
+  // no scroll clock to derive for them.
 
-  // #428/#450 — the reveal, FOCUS surface: the strip is not windowed, so
-  // the card is always mounted; the reveal just scrolls it into view
-  // (horizontal — `nearest` on both axes). No hold is armed: there is no
-  // window/measurement churn to settle.
+  // #428/#450/#451 — the reveal, BOTH full-image surfaces (the focus
+  // split and the Rolls image detail carry the same flat strip): the
+  // card is always mounted; the reveal just scrolls it into view
+  // (horizontal — `nearest` on both axes; on the detail surface
+  // `block: nearest` rides the centre scroller, where the strip sits
+  // under the image). No hold is armed: there is no window/measurement
+  // churn to settle. Only one surface is ever open (the render branches
+  // on splitRow first).
   useLayoutEffect(() => {
-    if (rectReveal == null || splitImageId == null) return;
+    if (rectReveal == null || (splitImageId == null && imageId == null)) return;
     document
       .querySelector(`[data-face-id="${rectReveal}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     setRectReveal(null);
-  }, [rectReveal, splitImageId]);
-  // #428 — the rect-click reveal, ROLLS DETAIL surface: the grid below
-  // the image is the centre grid (.center-scroll is the scroller there),
-  // so the reveal is the centre idiom — grow the window, scroll, and hold
-  // (nearest mode) while the window/measurement churn settles.
-  useLayoutEffect(() => {
-    if (rectReveal == null || splitImageId != null || imageId == null) return;
-    const idx = sectionsRef.current.findIndex(
-      (s) => s.faceIds.includes(rectReveal),
-    );
-    if (idx < 0) {
-      setRectReveal(null); // not in the grid — nothing to reveal
-      return;
-    }
-    // the window mounts the target before the scroll runs
-    if (idx < win.start || idx >= win.end) {
-      applyWindow(
-        windowForTarget(
-          idx,
-          sectionsRef.current.length,
-          centerScroll.ref.current?.clientHeight ?? 600,
-          sectionsRef.current,
-          sectionPrefixRef.current,
-        ),
-      );
-      return;
-    }
-    document
-      .querySelector(`[data-face-id="${rectReveal}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-    // hold the reveal — nearest mode (the accept-&-next idiom)
-    const holdKey = sectionsRef.current[idx].key;
-    if (holdKey != null) {
-      revealHoldRef.current = {
-        key: holdKey,
-        faceId: rectReveal,
-        stable: 0,
-        ticks: 0,
-      };
-    }
-    setRectReveal(null);
-    // centerScroll.ref is a stable ref object — dep for lint only
-  }, [rectReveal, win, imageId, splitImageId, applyWindow, centerScroll.ref]);
+  }, [rectReveal, splitImageId, imageId]);
 
   // §4.30 — Review mode: accept advances the context; person and
   // focus mode route to the plain accept (context only ever moves by the
@@ -3273,13 +3236,17 @@ export default function App() {
                   inversion={imgRow.inversion}
                 />
               </div>
-              <FaceGrid sections={sections} sel={sel} inFlight={inFlight}
-                faceDropTarget={faceDropTarget}
-                // the image-detail grid windows like the rest
-                win={win}
-                prefix={sectionPrefix}
-                onMeasure={handleMeasure}
-                {...gridHandlers} primaryFaceId={null} />
+              {/* #451: the SAME flat horizontal film roll as the focus
+                  pane — one left-to-right row of every card of the
+                  image, not windowed; `.film-roll` is the strip's
+                  horizontal scroller */}
+              <div className="film-roll">
+                <FaceGrid sections={sections} sel={sel} inFlight={inFlight}
+                  faceDropTarget={faceDropTarget}
+                  flat
+                  prefix={FLAT_NO_PREFIX}
+                  {...gridHandlers} primaryFaceId={null} />
+              </div>
             </div>
           ) : (
             <FaceGrid
