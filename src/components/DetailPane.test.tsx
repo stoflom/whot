@@ -10,7 +10,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import DetailPane from "./DetailPane";
-import type { Person, Refcrop } from "../api";
+import type { Person, Refcrop, Snapshot } from "../api";
+import type { GroupOp } from "../groupList";
 
 // the face-image loader hits Tauri — the avatar test only needs the
 // button semantics, so stub it out
@@ -150,5 +151,110 @@ describe("person pane context menu (#382, rule 54)", () => {
     const labels = menuLabels(container);
     expect(labels).toContain("Remove reference face");
     expect(labels).not.toContain("Open faces in centre panel");
+  });
+});
+
+// #461 (§4.38 draft-only until apply): the pane's fields never commit
+// on blur — focus moves between them freely (edits in any order);
+// Enter in any field (or the Update person button) applies everything
+// pending: name → note → staged group ops, in one ordered commit.
+describe("DetailPane draft-only fields (#461)", () => {
+  const ALICE: Person = {
+    id: 42,
+    name: "Alice",
+    state: "live",
+    note: "old note",
+    primary_face_id: null,
+    primary_pinned: 0,
+    created_at: "",
+    groups: ["Ck461|Old"],
+    counts: { total: 1, provisional: 0, confirmed: 1, rejected: 0 },
+  };
+  const SNAP = { persons: [ALICE], faces: [], images: [], imports: [] } as unknown as Snapshot;
+
+  const mount = (
+    onUpdate: (id: number, name: string, note: string, ops: GroupOp[]) => Promise<boolean>,
+  ) =>
+    render(
+      <DetailPane
+        person={ALICE}
+        refcrops={[]}
+        snapshot={SNAP}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+        onUpdate={onUpdate}
+      />,
+    );
+
+  it("blurring the Name field never commits — the draft survives", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const input = container.querySelector(".dp-person .typeahead input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Bob" } });
+    fireEvent.blur(input);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(input.value).toBe("Bob"); // the draft survives focus-out
+  });
+
+  it("blurring the Note field never commits — the draft survives", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const ta = container.querySelector(".dp-person textarea") as HTMLTextAreaElement;
+    fireEvent.change(ta, { target: { value: "new note" } });
+    fireEvent.blur(ta);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(ta.value).toBe("new note");
+  });
+
+  it("Enter in the Name field applies the pending changes", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const input = container.querySelector(".dp-person .typeahead input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Bob" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(42, "Bob", "old note", []);
+  });
+
+  it("plain Enter in the Note field applies; Shift+Enter keeps the newline", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const ta = container.querySelector(".dp-person textarea") as HTMLTextAreaElement;
+    fireEvent.change(ta, { target: { value: "new note" } });
+    fireEvent.keyDown(ta, { key: "Enter", shiftKey: true });
+    expect(onUpdate).not.toHaveBeenCalled(); // Shift+Enter = newline, no apply
+    fireEvent.keyDown(ta, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(42, "Alice", "new note", []);
+  });
+
+  it("the row inline-edit Enter stages the re-home AND applies", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    fireEvent.click(container.querySelector(".dp-groups .dp-group-path") as HTMLElement);
+    const edit = container.querySelector(".dp-group-edit") as HTMLInputElement;
+    fireEvent.change(edit, { target: { value: "Ck461|Renamed" } });
+    fireEvent.keyDown(edit, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(42, "Alice", "old note", [
+      { from: "Ck461|Old", to: "Ck461|Renamed" },
+    ]);
+  });
+
+  it("the add-row Enter stages and applies", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const add = container.querySelector(".dp-add-group input") as HTMLInputElement;
+    fireEvent.change(add, { target: { value: "Ck461|Add" } });
+    fireEvent.keyDown(add, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith(42, "Alice", "old note", [
+      { from: "", to: "Ck461|Add" },
+    ]);
+  });
+
+  it("the Update person button applies the pending name/note", () => {
+    const onUpdate = vi.fn().mockResolvedValue(true);
+    const { container } = mount(onUpdate);
+    const input = container.querySelector(".dp-person .typeahead input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Bob" } });
+    fireEvent.click(container.querySelector(".dp-update") as HTMLElement);
+    expect(onUpdate).toHaveBeenCalledWith(42, "Bob", "old note", []);
   });
 });

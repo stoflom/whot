@@ -249,6 +249,10 @@ Checks (contract refs: docs/gui-design.md):
       strict anchor contract stands outside Review — renaming via the
       pane's Name field in Person mode keeps the person in focus (id
       and name both survive); the main difference between the two modes
+  C102 the pane's fields are draft-only until apply (#461, §4.38): type
+      a name + note and stage a group removal, move focus between the
+      fields — the mock stays untouched; Enter in a field applies
+      everything pending (name → note → group op) and clears the staging
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -8055,19 +8059,18 @@ def c73_edit_note_field(t):
 
     def pane_note(pid, text):
         """the person pane's Note field (DetailPane, §4.37): tree-click
-        the person, type into the Note textarea, blur = commit — the
-        app's own set_person_note path WITHOUT touching any face"""
+        the person, type into the Note textarea, Enter applies (#461,
+        §4.38 — the field no longer commits on blur) — the app's own
+        set_person_note path WITHOUT touching any face"""
         reveal_tree_person(t, pid)  # mount the row first
         js(t, f"document.querySelector(\".tree-person[data-person-id='{pid}']\")?.click();")
         time.sleep(1.0)
-        ta = t.find_element(
-            By.CSS_SELECTOR,
-            ".dp-person textarea[title='Note — free text about this person']")
+        ta = t.find_element(By.CSS_SELECTOR, ".dp-person textarea")
         ta.click()
         ta.clear()
         ta.send_keys(text)
         time.sleep(0.3)
-        ta.send_keys(Keys.TAB)  # blur = commit (Editable onBlur)
+        ta.send_keys(Keys.ENTER)  # Enter applies the pane (#461)
         time.sleep(1.0)
 
     pane_note(a["pid"], "base A")
@@ -9453,6 +9456,105 @@ def c101_person_rename_keeps_anchor(t):
            f"renamed {pick['name']!r} → {pick['new']!r} in Person mode → "
            f"anchor {landed['landed']} (expected {pick['id']}), "
            f"pane {landed['paneName']!r}, info={landed['info']!r}")
+
+
+def c102_pane_fields_draft_until_apply(t):
+    """ (#461, §4.38): the person pane's fields are draft-only until
+    an explicit apply — type a new name and note, stage a group removal
+    (×) and move focus between the fields: the mock stays UNTOUCHED
+    (no rename, no note write, no membership op). Enter in a field then
+    applies everything pending in one ordered commit (name → note →
+    group op) and clears the staging; the Update person button is the
+    same action (pinned by C33). Runs in PERSON mode: the pane contract
+    is mode-agnostic, but the rename must NOT drain/advance a review
+    anchor (rule 57 — C101)."""
+    fresh(t)
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person tab
+    time.sleep(1.0)
+    set_show_filter(t, "all")
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const SEATS = ['New', 'Accepted', 'Rejected'];
+      const taken = new Set(snap.persons.map(x => x.name));
+      let nm = 'Ck102Renamed';
+      for (let k = 2; taken.has(nm); k++) nm = 'Ck102Renamed' + k;
+      const p = snap.persons.find(x => !/^unknown/i.test(x.name) &&
+        x.name !== 'Rejected' && x.counts.total > 0 &&
+        x.groups.some(g => !SEATS.includes(g)));
+      if (!p) return null;
+      const g = p.groups.find(g => !SEATS.includes(g));
+      return {id: p.id, name: p.name, note: p.note ?? '', group: g,
+              new: nm};
+    """)
+    if not pick:
+        record("C102 the pane's fields are draft-only until apply (#461)", True,
+               "no named person with a real membership — vacuous")
+        return
+    select_tree_person(t, pick["id"])
+    time.sleep(1.0)
+    # ── phase A: drafts + a staged removal; focus moves — no writes ──
+    js(t, r"""
+      const el = document.querySelector('.dp-person .typeahead input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, arguments[0]);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    """, pick["new"])
+    time.sleep(0.3)
+    ta = t.find_element(By.CSS_SELECTOR, ".dp-person textarea")
+    ta.click()  # focus leaves the Name field — the blur must NOT commit
+    ta.clear()
+    ta.send_keys("Ck102 note")
+    time.sleep(0.3)
+    # stage the removal of the first real membership (×)
+    js(t, "document.querySelector('.dp-groups .dp-group-x')?.click();")
+    time.sleep(0.3)
+    js(t, "document.querySelector('.dp-person .typeahead input')?.focus();")
+    time.sleep(0.3)
+    # NO write command may have fired yet — the fields are draft-only
+    # until an explicit apply (#461); __MOCK_CALLS__ counts every invoke.
+    no_writes = js(t, r"""
+      const c = window.__MOCK_CALLS__ ?? {};
+      return !(c.assign_person || c.set_person_note || c.move_persons_between_groups);
+    """)
+    # the staged removal leaves the row's display list (C33's idiom)
+    staged_gone = js(t, r"""
+      return ![...document.querySelectorAll('.dp-groups .dp-group-path')]
+        .some(x => x.textContent.trim() === arguments[0]);
+    """, pick["group"])
+    # ── phase B: Enter in the Note field applies everything ──────────
+    js(t, r"""
+      document.querySelector('.dp-person textarea')
+        ?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    """)
+    # the ordered commit fires: name (assign) → note → group op. Checked
+    # via the invoke counts, NOT the snapshot: the mock's assign_person
+    # lands a NAMED person's rename as a NEW person (the old row is merged
+    # away), so the original id leaves the snapshot — the counts prove the
+    # apply fired regardless of the rename's landing shape (UnknownN would
+    # rename in place; both are assign_person's concern, not #461's).
+    def writes_fired():
+        return js(t, r"""
+          const c = window.__MOCK_CALLS__ ?? {};
+          return (c.assign_person || 0) >= 1 && (c.set_person_note || 0) >= 1 &&
+                 (c.move_persons_between_groups || 0) >= 1;
+        """)
+    for _ in range(20):
+        if writes_fired():
+            break
+        time.sleep(0.3)
+    time.sleep(0.5)
+    # the pane shows the committed result and the staging cleared
+    after = js(t, r"""
+      return {
+        stagedRows: document.querySelectorAll('.dp-groups .staged').length,
+        name: document.querySelector('.dp-person .typeahead input')?.value ?? null,
+      };
+    """)
+    ok = bool(no_writes) and bool(staged_gone) and bool(writes_fired()) and \
+         after["stagedRows"] == 0 and after["name"] == pick["new"]
+    record("C102 the pane's fields are draft-only until apply (#461)", ok,
+           f"noWrites={no_writes}; stagedGone={staged_gone}; "
+           f"writesFired={writes_fired()}; after={after}")
 
 
 def r3_tree_commit_ms(t):
@@ -11046,7 +11148,7 @@ def main():
       c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
       c98_flip_left_right_and_top_bottom,
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
-      c101_person_rename_keeps_anchor,
+      c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
