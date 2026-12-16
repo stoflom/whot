@@ -49,6 +49,7 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
       <SettingsPopover
         settings={{
           cluster_threshold: 0.4,
+          det_threshold: 0.51,
           refcrop_n: 5,
           face_filter: "all",
           cluster_group: "accuracy",
@@ -82,6 +83,46 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  // #458 — the detection gate sits next to the match threshold and is
+  // saved independently (clamped, like all popover value fields)
+  it("SettingsPopover: detection threshold renders and saves", () => {
+    const onSave = vi.fn();
+    const { container } = render(
+      <SettingsPopover
+        settings={{
+          cluster_threshold: 0.4,
+          det_threshold: 0.51,
+          refcrop_n: 5,
+          face_filter: "all",
+          cluster_group: "accuracy",
+          merge_name_distance: 2,
+          merge_suffix_aliases: [],
+          image_viewer: "",
+          directory_viewer: "",
+        }}
+        onSave={onSave}
+        onClose={() => {}}
+      />
+    );
+    const inputs = Array.from(container.querySelectorAll("input"));
+    const det = inputs.find((i) => i.getAttribute("title")?.includes("detector's own confidence"))!;
+    expect(det).toBeTruthy();
+    expect(det.value).toBe("0.51");
+    fireEvent.change(det, { target: { value: "0.62" } });
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "save",
+    )!);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ det_threshold: 0.62, cluster_threshold: 0.4 }),
+    );
+    // out-of-range values clamp on save just like the similarity threshold
+    fireEvent.change(det, { target: { value: "2" } });
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "save",
+    )!);
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ det_threshold: 1 }));
+  });
+
   // the system viewers are shown/edited like the other
   // settings, empty = system default; values survive the save round-trip
   it("SettingsPopover: viewer fields render, edit and save (empty stays empty)", () => {
@@ -91,6 +132,7 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
       <SettingsPopover
         settings={{
           cluster_threshold: 0.4,
+          det_threshold: 0.51,
           refcrop_n: 5,
           face_filter: "all",
           cluster_group: "accuracy",

@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import ImportPane from "./ImportPane";
-import type { ImportStatus } from "../api";
+import type { ImportStatus, Settings } from "../api";
 
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
@@ -28,9 +28,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const SETTINGS: Settings = {
+  cluster_threshold: 0.4,
+  det_threshold: 0.51,
+  refcrop_n: 5,
+  face_filter: "all",
+  cluster_group: "accuracy",
+  merge_name_distance: 2,
+  merge_suffix_aliases: [],
+  image_viewer: "",
+  directory_viewer: "",
+};
+
 function program(dbExists: boolean) {
   invoke.mockImplementation((cmd: string) => {
     if (cmd === "start_import") return Promise.resolve(IDLE);
+    if (cmd === "get_settings") return Promise.resolve(SETTINGS);
     // get_import_status heartbeat + get_import_info
     if (cmd === "get_import_status") return Promise.resolve(IDLE);
     return Promise.resolve({ dbPath: "/arc/faces.db", dbExists });
@@ -83,5 +96,25 @@ describe("ImportPane — the Re-import toggle (#278)", () => {
     const start = invoke.mock.calls.find((c) => c[0] === "start_import")!;
     expect(start[1].options.reimport).toBe(true);
     expect(start[1].options.createDb).toBe(false);
+  });
+});
+
+describe("ImportPane — detection threshold (#458)", () => {
+  it("shows the detector gate next to --threshold and sends the configured value", async () => {
+    const { container } = await open(true);
+    const labels = Array.from(container.querySelectorAll("label"));
+    const match = labels.find((l) => l.textContent?.includes("--threshold") && !l.textContent?.includes("--det-threshold"))!;
+    const det = labels.find((l) => l.textContent?.includes("--det-threshold"))!;
+    expect(match).toBeTruthy();
+    expect(det).toBeTruthy();
+    expect(det.querySelector("input")!.value).toBe("0.51");
+    fireEvent.change(det.querySelector("input")!, { target: { value: "0.62" } });
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "start",
+    )!);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const start = invoke.mock.calls.find((c) => c[0] === "start_import")!;
+    // the saved setting wins over the pane's edited value, like refcrop_n
+    expect(start[1].options.detThreshold).toBe(0.51);
   });
 });

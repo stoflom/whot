@@ -23,6 +23,7 @@ import types
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -158,6 +159,34 @@ class AssignMissingPrimariesTest(unittest.TestCase):
         con.execute("INSERT INTO faces VALUES (10,1,'detected','rejected',0.95)")
         ir.assign_missing_primaries(con)
         self.assertIsNone(con.execute("SELECT primary_face_id FROM persons").fetchone()[0])
+
+
+class DetectorDetectionGateTest(unittest.TestCase):
+    """#458 — a detection below det_threshold is not a face at all."""
+
+    def _detector(self, threshold: float, scores: list[float]) -> ir.Detector:
+        det = ir.Detector.__new__(ir.Detector)   # no insightface model load
+        det.det_threshold = threshold
+
+        class App:
+            def get(self, _img):
+                return [types.SimpleNamespace(
+                    bbox=(0, 0, 10, 10), det_score=s,
+                    normed_embedding=np.zeros(4, dtype=np.float32)) for s in scores]
+        det.app = App()
+        return det
+
+    def test_below_gate_discarded_before_storage(self):
+        det = self._detector(0.51, [0.509, 0.51, 0.9, float("nan")])
+        with patch.object(ir, "_resize_jpeg", return_value=b"crop"):
+            out = det.detect(np.zeros((20, 20, 3), dtype=np.uint8))
+        self.assertEqual([d.det_score for d in out], [0.51, 0.9])
+
+    def test_configured_gate_is_honoured(self):
+        det = self._detector(0.8, [0.51, 0.79, 0.8])
+        with patch.object(ir, "_resize_jpeg", return_value=b"crop"):
+            out = det.detect(np.zeros((20, 20, 3), dtype=np.uint8))
+        self.assertEqual([d.det_score for d in out], [0.8])
 
 
 # ---------------------------------------------------------------- associate
@@ -413,6 +442,13 @@ class ParserTest(unittest.TestCase):
         args = ir.build_parser().parse_args(["/tmp/roll", "--refcrop-n", "3"])
         self.assertEqual(args.refcrop_n, 3)
 
+    def test_det_threshold_default_and_override_458(self):
+        args = ir.build_parser().parse_args(["/tmp/roll"])
+        self.assertEqual(args.det_threshold, ir.DET_THRESHOLD_DEFAULT)
+        self.assertEqual(args.det_threshold, 0.51)
+        args = ir.build_parser().parse_args(["/tmp/roll", "--det-threshold", "0.6"])
+        self.assertEqual(args.det_threshold, 0.6)
+
 
 class ValidateArgsTest(unittest.TestCase):
     def test_create_db_with_dry_run_refused(self):
@@ -436,6 +472,16 @@ class ValidateArgsTest(unittest.TestCase):
         args = ap.parse_args(["/tmp/roll", "--refcrop-n", "0"])
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ir.validate_args(ap, args)
+
+    def test_det_threshold_range_refused_458(self):
+        ap = ir.build_parser()
+        for bad in ["-0.1", "1.5", "nan", "inf", "-inf"]:
+            # `=` form so argparse doesn't read a leading '-' as a new flag
+            args = ap.parse_args(["/tmp/roll", f"--det-threshold={bad}"])
+            with self.subTest(bad=bad), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ir.validate_args(ap, args)
+        for good in ["0", "0.51", "1"]:
+            ir.validate_args(ap, ap.parse_args(["/tmp/roll", f"--det-threshold={good}"]))
 
 
 # ---------------------------------------------------------------- decode

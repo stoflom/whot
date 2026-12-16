@@ -60,6 +60,7 @@ const snapshot = (version: number, faces: Face[] = []): Snapshot => ({
     face_filter: "all",
     cluster_group: "accuracy",
     cluster_threshold: 0.4,
+    det_threshold: 0.51,
   } as Snapshot["settings"],
 });
 

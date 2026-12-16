@@ -42,6 +42,7 @@ const person = (id: number, over: Partial<Person> = {}): Person => ({
 
 const settings = (over: Partial<Settings> = {}): Settings => ({
   cluster_threshold: 0.4,
+  det_threshold: 0.51,
   refcrop_n: 5,
   face_filter: "all",
   cluster_group: "accuracy",

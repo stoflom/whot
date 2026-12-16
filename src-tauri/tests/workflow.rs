@@ -444,6 +444,30 @@ fn settings_face_filter_and_cluster_group_defaults_and_roundtrip() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #458 — the detection threshold defaults to 0.51 on legacy configs,
+/// round-trips through set_settings/snapshot and clamps to [0,1] on
+/// read (so the importer never receives a flag it would refuse).
+#[test]
+fn det_threshold_default_roundtrip_and_clamp() {
+    let p = fixture_paths("det-threshold");
+    std::fs::write(&p.config, r#"{ "cluster_threshold": 0.5, "refcrop_n": 3 }"#).unwrap();
+    assert_eq!(db::get_settings(&p).unwrap().det_threshold, 0.51);
+    let mut s = db::get_settings(&p).unwrap();
+    s.det_threshold = 0.62;
+    db::set_settings(&p, s).unwrap();
+    assert_eq!(db::get_settings(&p).unwrap().det_threshold, 0.62);
+    assert_eq!(db::snapshot(&p).unwrap().settings.det_threshold, 0.62);
+    for (raw, want) in [("-1.0", 0.0), ("2.0", 1.0)] {
+        std::fs::write(
+            &p.config,
+            format!(r#"{{ "cluster_threshold": 0.4, "det_threshold": {raw} }}"#),
+        )
+        .unwrap();
+        assert_eq!(db::get_settings(&p).unwrap().det_threshold, want);
+    }
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// §4.28 — Merge Similar Persons settings: legacy whotrc.json
 /// files keep loading with serde defaults; distance clamps to 1..=3.
 #[test]

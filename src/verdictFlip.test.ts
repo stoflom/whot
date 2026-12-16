@@ -46,6 +46,7 @@ function snapOf(faces: Face[]): Snapshot {
     imports: [],
     settings: {
       cluster_threshold: 0.4,
+      det_threshold: 0.51,
       refcrop_n: 6,
       face_filter: "all",
       cluster_group: "accuracy",

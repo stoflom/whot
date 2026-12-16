@@ -32,6 +32,7 @@ const P = (id: number, name: string, counts?: Partial<PersonCounts>): Person => 
 
 const SETTINGS: Settings = {
   cluster_threshold: 0.5,
+  det_threshold: 0.51,
   refcrop_n: 5,
   face_filter: "all",
   cluster_group: "description",
