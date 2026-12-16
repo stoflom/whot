@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 31.2**
+**Version: 31.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -397,8 +397,10 @@ global filter). The
   through the same rename-merge helper (§4.1).
 - **Inline rename**: double-clicking a person row in the tree turns
   its name into an entry field (Enter/blur commits via the rename-merge
-  helper, §4.1, Esc cancels — same pattern as the detail-pane fields;
-  validation errors surface as toast).
+  helper, §4.1, Esc cancels — the detail-pane fields are draft-only
+  until apply (#461, §4.38); the tree's single-field rename keeps the
+  Enter/blur commit, nothing staged beside it; validation errors
+  surface as toast).
   **The renaming row is never a `<button>` while renaming**:
   an entry field must not nest inside a button (invalid HTML; WebKit
   mis-handles it — clicks in the input bubble to the row's `onClick` and
@@ -1202,7 +1204,9 @@ global filter). The
       One shared widget backs all of it (options + label +
       hint — navigation/Enter/Esc behave identically everywhere); a
       pick never counts as leaving (mousedown keeps focus), and
-      click-away still commits where fields stayed inline. Free text
+      click-away still commits a field that owns its commit — today
+      only the tree's inline rename (§3); the detail-pane fields are
+      draft-only until apply (#461, §4.38). Free text
       stays plain: notes, the tree filter, the alias list, settings
       numbers.
     - **Description typeahead**: the Edit dialog's
@@ -2489,18 +2493,37 @@ global filter). The
      ops applied **in order
      against the surviving person** (`move_persons_between_groups`,
      §4.16 — one call per op: `from=''` add, `to=''` remove, both
-     non-empty re-home). A failed name commit aborts the ops. The Name
-     and Note fields keep their immediate commit-on-blur behaviour —
-     only the group list is staged. Staging is pane-local UI state:
-     re-anchoring the pane (any §4.37 path, tree select) discards it.
+     non-empty re-home). A failed name commit aborts the ops.
+   - **Draft-only until apply (#461)**: the Name and Note fields no
+     longer commit on blur — focus may leave a field freely and the
+     typed draft survives, so the user edits the pane's fields in any
+     order (name, group, note — any sequence). **Apply** is one
+     explicit action everywhere — **Enter in any pane field** (Name,
+     Note, the add row, a row's inline edit) **or the Update person
+     button** (the app's Enter-commits idiom — §4.48 documents
+     `Enter` committing fields): the pending name first, then the
+     pending note, then the staged group ops, in that order, against
+     the surviving person — the same ordered commit the Update person
+     button performs, and an informed no-op when nothing is pending.
+     In the Note textarea a plain **Enter applies**; **Shift+Enter
+     inserts a newline**. A row's inline-edit Enter stages the re-home
+     AND applies the whole staged set (the dialog's add-row and
+     row-edit Enter stage only — its Accept commits, §4.24); an Enter
+     that stages nothing (empty or duplicate add, unchanged re-home)
+     is an informed no-op. Staging and drafts are pane-local UI state:
+     re-anchoring the pane (any §4.37 path, tree select) discards them.
+     The tree's inline rename (§3) keeps its Enter/blur-commit idiom —
+     a single-field edit with nothing staged beside it, deliberately
+     not the pane's model.
    - **Update person**: a button directly above *Remove person*,
      styled like it — the person pane's action buttons all render
      **icon + text** (*Update person* `✓`, *Remove person*
      `🗑`, *Merge similar* `⧉`, matching the app's glyph
      vocabulary) — it performs the same action as the commit above
-     (pending name first, then the staged group ops; with nothing
-     staged and no pending name it is an informed no-op, never an
-     error). A `RejectedN` cluster person sees the list **read-only**
+     and as Enter in any pane field (pending name first, then the
+     pending note, then the staged group ops; with nothing staged and
+     no pending name/note it is an informed no-op, never an error).
+     A `RejectedN` cluster person sees the list **read-only**
      (no ×, no add, no inline edit — §4.35) and no Update button.
    - **The Edit dialog fronts the same list**: whenever the
      dialog's **Name field holds a known person's name** (typed or
