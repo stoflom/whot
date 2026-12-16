@@ -87,6 +87,10 @@ pub struct ImportOptions {
     pub reimport: bool,
     pub gpu: bool,
     pub threshold: f64,
+    /// #458 — minimum insightface detection confidence before a result
+    /// counts as a face (the script's --det-threshold; the GUI passes
+    /// the det_threshold setting next to the match threshold)
+    pub det_threshold: f64,
     /// #456/#457 — the reference-crop gate: only the top N
     /// clearly-detected faces per (person, description) group teach
     /// (the script's --refcrop-n; the GUI passes the refcrop_n setting)
@@ -117,6 +121,14 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
     if !(0.0..=1.0).contains(&opts.threshold) {
         return Err(format!("--threshold must be in [0, 1] (got {})", opts.threshold));
     }
+    // #458 — same range check for the detection gate: a NaN/inf/negative
+    // would only be refused by the child after the model had loaded.
+    if !(0.0..=1.0).contains(&opts.det_threshold) {
+        return Err(format!(
+            "--det-threshold must be in [0, 1] (got {})",
+            opts.det_threshold
+        ));
+    }
     // #456/#457 — a gate below 1 would match against nothing at all
     if opts.refcrop_n < 1 {
         return Err(format!("--refcrop-n must be >= 1 (got {})", opts.refcrop_n));
@@ -143,6 +155,9 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
     }
     args.push("--threshold".into());
     args.push(format!("{}", opts.threshold));
+    // #458 — next to the match threshold, same deterministic order
+    args.push("--det-threshold".into());
+    args.push(format!("{}", opts.det_threshold));
     args.push("--refcrop-n".into());
     args.push(opts.refcrop_n.to_string());
     args.push(opts.roll_dir.clone());

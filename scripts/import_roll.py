@@ -21,6 +21,7 @@ Run with the insight_env venv python (insightface, cv2, rawpy, blake3).
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import sqlite3
@@ -105,6 +106,7 @@ def inject_insightface_venv(env: dict[str, str]) -> None:
         if str(sp) not in sys.path:
             sys.path.insert(0, str(sp))
 THRESHOLD_DEFAULT = 0.40          # cosine similarity, same parameter as GUI ranking (req 4.3)
+DET_THRESHOLD_DEFAULT = 0.51      # #458: minimum insightface det_score before a result is a face
 REFCROP_N_DEFAULT = 5             # #456: top-N clearly-detected refs per group teach
                                   # (same default as the refcrop_n setting)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff",
@@ -382,7 +384,11 @@ class Detector:
     hangs wedged the amdgpu and took the GNOME session down (2026-10-21),
     so the unsafe path must be requested explicitly."""
 
-    def __init__(self, gpu: bool = False):
+    def __init__(self, gpu: bool = False, det_threshold: float = DET_THRESHOLD_DEFAULT):
+        # #458 — a detector result is a face only at/above this confidence.
+        # Kept on the detector so both fresh import and re-import (same
+        # Detector instance) enforce it before embedding/crop/storage.
+        self.det_threshold = det_threshold
         from insightface.app import FaceAnalysis
         if gpu:
             # mirror activate.custom: direct bin/python calls don't inherit
@@ -408,6 +414,12 @@ class Detector:
         faces = self.app.get(img_bgr)
         out = []
         for f in faces:
+            # #458 detection-side gate: a low-confidence insightface result
+            # is not a face — discard before embedding/crop/matching/storage.
+            # NaN fails the >= test (a corrupt score cannot sneak through).
+            score = float(f.det_score)
+            if not score >= self.det_threshold:
+                continue
             x1, y1, x2, y2 = np.clip(np.round(f.bbox).astype(int), 0, [10**9, 10**9,
                                                                       img_bgr.shape[1], img_bgr.shape[0]])
             x, y, w, h = int(x1), int(y1), int(x2 - x1), int(y2 - y1)
@@ -416,7 +428,7 @@ class Detector:
             emb = np.asarray(f.normed_embedding, dtype=np.float32)
             crop = img_bgr[y:y + h, x:x + w]
             out.append(Detection(box=(x, y, w, h),
-                                 det_score=float(f.det_score),
+                                 det_score=score,
                                  embedding=emb,
                                  crop_jpeg=_resize_jpeg(crop, FACE_CROP_LONG_EDGE)))
         return out
@@ -907,6 +919,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cpu", action="store_true",
                     help="deprecated no-op: CPU is the default now (#91)")
     ap.add_argument("--threshold", type=float, default=THRESHOLD_DEFAULT)
+    ap.add_argument("--det-threshold", type=float, default=DET_THRESHOLD_DEFAULT,
+                    help="minimum insightface detection confidence before a result counts "
+                         "as a face (#458; default 0.51, the det_threshold setting)")
     ap.add_argument("--refcrop-n", type=int, default=REFCROP_N_DEFAULT,
                     help="only the top N clearly-detected faces per (person, description) "
                          "group teach (#456; default 5, the refcrop_n setting)")
@@ -933,6 +948,8 @@ def validate_args(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None
         ap.error("roll_dir is required unless --create-db is given")
     if not 0 < args.min_overlap <= 1:
         ap.error("--min-overlap must be in (0, 1]")
+    if not math.isfinite(args.det_threshold) or not 0 <= args.det_threshold <= 1:
+        ap.error("--det-threshold must be in [0, 1]")
     if args.refcrop_n < 1:
         ap.error("--refcrop-n must be >= 1 (a smaller gate would match against nothing)")
 
@@ -965,7 +982,8 @@ def main(argv: list[str] | None = None) -> int:
     ui.header(f"WhoT import_roll — {mode}",
                f"roll dir  : {args.roll_dir or '(none — create only)'}",
                f"recursive : {'yes' if args.recursive else 'no'}",
-               f"threshold : {args.threshold}  (model {MODEL_TAG})",
+               f"threshold : {args.threshold}  (model {MODEL_TAG}; match similarity)",
+               f"det-threshold : {args.det_threshold}  (#458 detection-confidence gate)",
                f"refcrop-n : {args.refcrop_n}  (#456 top-N teaching gate)",
                f"provider  : {'gpu (MIGraphX, --gpu)' if args.gpu else 'cpu (default, --gpu to opt in)'}",
                f"reimport  : {'yes (min-overlap ' + str(args.min_overlap) + ')' if args.reimport else 'no'}",
@@ -1004,7 +1022,7 @@ def main(argv: list[str] | None = None) -> int:
     check_schema(con, db_path)   # refuse a mismatched schema up-front
     ui.status(f"loading face model {MODEL_TAG} (first run may take a moment)...")
     ui.start_beat("loading face model")
-    detector = Detector(gpu=args.gpu)   # dry-run still detects; it only suppresses writes
+    detector = Detector(gpu=args.gpu, det_threshold=args.det_threshold)   # dry-run still detects; it only suppresses writes
     ui.stop_beat()
     ui.status("face model ready")
     ui.status("loading match corpus from database...")

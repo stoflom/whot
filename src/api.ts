@@ -71,6 +71,10 @@ export interface ImportRow {
 }
 export interface Settings {
   cluster_threshold: number;
+  /** #458 — minimum insightface detection confidence before a result
+      counts as a face at import/re-import (distinct from the match
+      similarity threshold above) */
+  det_threshold: number;
   refcrop_n: number;
   /** (§4.10): the Person Tree's status filter — tree-local:
       it prunes the tree's person list only; replaces show_rejected */
@@ -333,6 +337,9 @@ export interface ImportOptions {
   reimport: boolean;
   gpu: boolean;
   threshold: number;
+  /** #458 — minimum detection confidence (--det-threshold), distinct
+      from `threshold` (the match similarity cut-off) */
+  detThreshold: number;
   /** #456/#457 — the top-N clearly-detected refs per group that
       teach (the refcrop_n setting; the script's default 5) */
   refcropN: number;

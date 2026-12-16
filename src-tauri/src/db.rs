@@ -23,6 +23,10 @@ pub const MODEL_TAG: &str = "insightface:buffalo_l";
 /// Python reference); SQL/Rust cannot import Python — the comments link.
 pub const SCHEMA_VERSION: &str = "2.0";
 const DEFAULT_THRESHOLD: f64 = 0.40;
+/// #458 — minimum insightface detection confidence before a result is
+/// accepted as a face at import/re-import. Separate from the cosine
+/// identity threshold above; default 0.51 (gui-design §4.12).
+const DEFAULT_DET_THRESHOLD: f64 = 0.51;
 const DEFAULT_REFCROP_N: i64 = 5;
 /// the packaged default config, embedded at compile time so every
 /// bundle (AppImage, macOS, Windows) carries it without resource-dir
@@ -573,6 +577,10 @@ pub struct Settings {
     /// missing GUI key means the default.
     #[serde(default = "default_threshold")]
     pub cluster_threshold: f64,
+    /// #458 — detector-confidence gate at import/re-import (0..1),
+    /// distinct from the match/grouping similarity threshold.
+    #[serde(default = "default_det_threshold")]
+    pub det_threshold: f64,
     #[serde(default = "default_refcrop_n")]
     pub refcrop_n: i64,
     /// face-status filter for every view; defaults to `all` — every
@@ -613,6 +621,10 @@ fn default_threshold() -> f64 {
     DEFAULT_THRESHOLD
 }
 
+fn default_det_threshold() -> f64 {
+    DEFAULT_DET_THRESHOLD
+}
+
 fn default_refcrop_n() -> i64 {
     DEFAULT_REFCROP_N
 }
@@ -622,6 +634,7 @@ impl Default for Settings {
         Self {
             env: BTreeMap::new(),
             cluster_threshold: DEFAULT_THRESHOLD,
+            det_threshold: DEFAULT_DET_THRESHOLD,
             refcrop_n: DEFAULT_REFCROP_N,
             face_filter: FaceFilter::All,
             cluster_group: ClusterGroup::Accuracy,
@@ -639,6 +652,10 @@ pub fn get_settings(paths: &Paths) -> Result<Settings> {
             Ok(mut s) => {
                 // hand-edited values may sit outside 1..=3
                 s.merge_name_distance = s.merge_name_distance.clamp(1, 3);
+                // #458 — a hand-edited detection gate still clamps to [0,1]
+                // (the importer refuses out-of-range values; saved settings
+                // must never silently produce a flag the child would reject)
+                s.det_threshold = s.det_threshold.clamp(0.0, 1.0);
                 Ok(s)
             }
             Err(e) => {

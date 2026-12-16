@@ -42,6 +42,9 @@ const DEFAULTS: Omit<ImportOptions, "rollDir"> = {
   all: false,
   gpu: false,
   threshold: 0.4,
+  // #458: the detection-side gate — the configured det_threshold
+  // overrides this at start (the backend refuses anything outside [0,1])
+  detThreshold: 0.51,
   // #456/#457: the top-N teaching gate — the configured refcrop_n
   // overrides this at start (the script's own default is 5 too)
   refcropN: 5,
@@ -182,16 +185,19 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
       sinceRef.current = 0;
       linesRef.current = [];
       followRef.current = true;
-      // #456/#457: the reference-crop gate rides with every import —
-      // the configured refcrop_n wins over the pane's default (the
-      // backend refuses anything below 1)
+      // #456/#457 + #458: both configured gates ride with every import —
+      // the settings win over the pane's defaults (the backend refuses
+      // an out-of-range threshold or a refcrop_n below 1)
       let refcropN = opts.refcropN;
+      let detThreshold = opts.detThreshold;
       try {
-        refcropN = (await getSettings()).refcrop_n;
+        const settings = await getSettings();
+        refcropN = settings.refcrop_n;
+        detThreshold = settings.det_threshold;
       } catch {
-        /* no settings read — the pane's default stands */
+        /* no settings read — the pane's defaults stand */
       }
-      const s = await startImport({ ...opts, refcropN, rollDir: dir });
+      const s = await startImport({ ...opts, refcropN, detThreshold, rollDir: dir });
       runningRef.current = s.running;
       setStatus({ ...s, lines: linesRef.current });
     } catch (e) {
@@ -274,6 +280,19 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
             value={opts.threshold}
             onChange={(e) =>
               setOpts((o) => ({ ...o, threshold: Number(e.target.value) || 0 }))
+            }
+          />
+        </label>
+        <label title="minimum insightface detection confidence before a result counts as a face (--det-threshold; the script's default 0.51) — NOT the identity/match similarity above">
+          --det-threshold
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            max="1"
+            value={opts.detThreshold}
+            onChange={(e) =>
+              setOpts((o) => ({ ...o, detThreshold: Number(e.target.value) || 0 }))
             }
           />
         </label>
