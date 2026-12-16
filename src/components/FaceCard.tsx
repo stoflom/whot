@@ -6,7 +6,7 @@ import {
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import type { Face } from "../api";
+import type { Face, MatchAcc } from "../api";
 import { useFaceImage } from "../hooks";
 import { rotStyle } from "../rotation";
 
@@ -17,6 +17,11 @@ interface Props {
       and disable until the delta lands (or the flip rolls back) */
   inFlight?: boolean;
   isPrimary: boolean;
+  /** §4.9 (#457): the face's match accuracy against its winning
+      reference set — the accuracy row's second number, person view
+      only. Absent (e.g. the full-image strip, whose cards span
+      persons): the card shows the detection confidence alone */
+  matchAcc?: MatchAcc;
   onToggle: (id: number) => void;
   /** plain click: select just this card — drops the range anchor */
   onSelectOne: (id: number) => void;
@@ -70,6 +75,7 @@ function FaceCard({
   selected,
   inFlight,
   isPrimary,
+  matchAcc,
   onToggle,
   onSelectOne,
   onRangeSelect,
@@ -218,12 +224,25 @@ function FaceCard({
         </span>
       </div>
       <div className="card-foot">
+        {/* §4.9 (#457): two DISTINCT read-only numbers — the detection
+            confidence (was the detector sure a face is in the crop)
+            and the match accuracy (cosine to the winning reference
+            set, person view only); the tooltips keep them apart */}
         <span
           className="face-conf"
-          title="Confidence — recognizer match score (read-only)"
+          title="Detection confidence — how sure the face detector was that a face is in this crop (read-only; also ranks the reference crops)"
         >
           {Math.round(face.confidence * 100)}%
         </span>
+        {matchAcc != null && (
+          <span
+            className="face-match"
+            title="Match accuracy — best / mean cosine similarity to the face's winning reference set (read-only)"
+          >
+            best {Math.round(matchAcc.sim * 100)}% / avg{" "}
+            {Math.round(matchAcc.mean * 100)}%
+          </span>
+        )}
         {/* §4.24: the card's Edit opens the shared dialog at scope
             Card — the title stays reference-free (§4.43) */}
         <button

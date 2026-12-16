@@ -8,7 +8,7 @@ import {
   useRef,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import type { Face, Person } from "../api";
+import type { Face, MatchAcc, Person } from "../api";
 import type { GridWindow } from "../gridMount";
 import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
@@ -33,6 +33,12 @@ interface GridShared {
   faces: Map<number, Face>;
   persons: Map<number, Person>;
   primaryFaceId: number | null;
+  /** §4.9 (#457): face → match accuracy (best + mean against the
+      winning reference set) for the cards' accuracy row — person view
+      only; absent/null elsewhere (the full-image strip's cards span
+      persons and show the detection confidence alone). Stable identity
+      while the App's clusters state is unchanged (memo(FaceCard)) */
+  matchAcc?: Map<number, MatchAcc> | null;
   onOpen: (id: number) => void;
   /** right-click menu on face tiles */
   onContextMenu: (id: number, e: ReactMouseEvent) => void;
@@ -141,6 +147,7 @@ const SectionView = memo(
     faces,
     persons,
     primaryFaceId,
+    matchAcc,
     onOpen,
     onContextMenu,
     onToggle,
@@ -314,6 +321,9 @@ const SectionView = memo(
                 selected={selected}
                 inFlight={inFlight.has(id)} // (rule 45)
                 isPrimary={primaryFaceId === id}
+                // §4.9 (#457): the accuracy row's second number —
+                // person view only (undefined elsewhere)
+                matchAcc={matchAcc?.get(id)}
                 onOpen={onOpen}
                 onContextMenu={onContextMenu}
                 // the count matters only to selected cards' titles —
@@ -367,6 +377,7 @@ export function sectionPropsEqual(
     a.faces === b.faces &&
     a.persons === b.persons &&
     a.primaryFaceId === b.primaryFaceId &&
+    a.matchAcc === b.matchAcc &&
     a.onOpen === b.onOpen &&
     a.onContextMenu === b.onContextMenu &&
     a.onToggle === b.onToggle &&

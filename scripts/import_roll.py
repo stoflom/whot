@@ -105,6 +105,8 @@ def inject_insightface_venv(env: dict[str, str]) -> None:
         if str(sp) not in sys.path:
             sys.path.insert(0, str(sp))
 THRESHOLD_DEFAULT = 0.40          # cosine similarity, same parameter as GUI ranking (req 4.3)
+REFCROP_N_DEFAULT = 5             # #456: top-N clearly-detected refs per group teach
+                                  # (same default as the refcrop_n setting)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff",
                   ".pef", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".rw2", ".orf"}
 RAW_SUFFIXES = {".pef", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".rw2", ".orf"}
@@ -435,26 +437,37 @@ class PersonStub:
     description: str = ""                   # appearance group of these vectors (§4.12)
 
 
-def load_known_corpus(con: sqlite3.Connection) -> list[PersonStub]:
+def load_known_corpus(con: sqlite3.Connection,
+                      refcrop_n: int = REFCROP_N_DEFAULT) -> list[PersonStub]:
     """Confirmed-face vectors keyed per (person, appearance group) — the
     matching corpus (design 3.8, OQ-3; §4.12). The groups *partition* the
     person's pooled vectors, so the winning person and match/no-match are
     unchanged; what changes is that the winning stub carries its
     description for inheritance at insert time. The group key is the
     canonical `description_key` (writer-maintained `COALESCE(description,'')`),
-    so a legacy divergence cannot split a group (#442). Row order is pinned
-    with ORDER BY faces.id for deterministic tie-breaks."""
+    so a legacy divergence cannot split a group (#442).
+
+    #456 — the top-`refcrop_n` gate: only the `refcrop_n` most clearly
+    detected faces per group teach, ranked by the detection confidence
+    (ties on id) — the same criterion as `recompute_refcrops` and the
+    §4.9 reference sets. Poorly defined faces never teach."""
     rows = con.execute("""
-        SELECT f.person_id, p.name, e.vector, COALESCE(f.description_key, '')
+        SELECT f.person_id, p.name, e.vector, COALESCE(f.description_key, ''),
+               f.confidence
           FROM faces f
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE f.link_status = 'confirmed' AND p.name NOT LIKE 'Unknown%'
            AND f.state != 'discarded' -- §4.58: garbage never teaches
-         ORDER BY f.id
+         ORDER BY f.confidence DESC, f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}
-    for pid, name, vec, desc in rows:
+    kept: dict[tuple[int, str], int] = {}
+    for pid, name, vec, desc, _conf in rows:
+        n = kept.get((pid, desc), 0)
+        if n >= refcrop_n:
+            continue  # #456 gate: the rest of the group never teaches
+        kept[(pid, desc)] = n + 1
         stub = groups.setdefault((pid, desc), PersonStub(pid, name, True, description=desc))
         stub.vectors.append(_vec(vec))
     return list(groups.values())
@@ -464,20 +477,28 @@ def _vec(blob: bytes) -> np.ndarray:
     return np.frombuffer(blob, dtype=np.float32)
 
 
-def load_unknown_corpus(con: sqlite3.Connection) -> list[PersonStub]:
+def load_unknown_corpus(con: sqlite3.Connection,
+                        refcrop_n: int = REFCROP_N_DEFAULT) -> list[PersonStub]:
     """Existing UnknownN vectors, keyed per (person, appearance group) (§4.12)
-    new faces may match them."""
+    new faces may match them. #456 — the same top-`refcrop_n`
+    detection-confidence gate as the known corpus."""
     rows = con.execute("""
-        SELECT f.person_id, p.name, e.vector, COALESCE(f.description, '')
+        SELECT f.person_id, p.name, e.vector, COALESCE(f.description, ''),
+               f.confidence
           FROM faces f
           JOIN persons p ON p.id = f.person_id
           JOIN face_embeddings e ON e.face_id = f.id AND e.model = ?
          WHERE p.name LIKE 'Unknown%' AND f.link_status != 'rejected'
            AND f.state != 'discarded' -- §4.58: explicit, not just implied by rejected
-         ORDER BY f.id
+         ORDER BY f.confidence DESC, f.id
     """, (MODEL_TAG,)).fetchall()
     groups: dict[tuple[int, str], PersonStub] = {}
-    for pid, name, vec, desc in rows:
+    kept: dict[tuple[int, str], int] = {}
+    for pid, name, vec, desc, _conf in rows:
+        n = kept.get((pid, desc), 0)
+        if n >= refcrop_n:
+            continue  # #456 gate: the rest of the group never teaches
+        kept[(pid, desc)] = n + 1
         stub = groups.setdefault((pid, desc), PersonStub(pid, name, False, description=desc))
         stub.vectors.append(_vec(vec))
     return list(groups.values())
@@ -886,6 +907,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cpu", action="store_true",
                     help="deprecated no-op: CPU is the default now (#91)")
     ap.add_argument("--threshold", type=float, default=THRESHOLD_DEFAULT)
+    ap.add_argument("--refcrop-n", type=int, default=REFCROP_N_DEFAULT,
+                    help="only the top N clearly-detected faces per (person, description) "
+                         "group teach (#456; default 5, the refcrop_n setting)")
     ap.add_argument("--recursive", action="store_true")
     ap.add_argument("--reimport", action="store_true",
                     help="rework images already in the database: re-detect, IoU-match "
@@ -909,6 +933,8 @@ def validate_args(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None
         ap.error("roll_dir is required unless --create-db is given")
     if not 0 < args.min_overlap <= 1:
         ap.error("--min-overlap must be in (0, 1]")
+    if args.refcrop_n < 1:
+        ap.error("--refcrop-n must be >= 1 (a smaller gate would match against nothing)")
 
 
 def roll_dir_problem(roll_dir: Path) -> str | None:
@@ -940,6 +966,7 @@ def main(argv: list[str] | None = None) -> int:
                f"roll dir  : {args.roll_dir or '(none — create only)'}",
                f"recursive : {'yes' if args.recursive else 'no'}",
                f"threshold : {args.threshold}  (model {MODEL_TAG})",
+               f"refcrop-n : {args.refcrop_n}  (#456 top-N teaching gate)",
                f"provider  : {'gpu (MIGraphX, --gpu)' if args.gpu else 'cpu (default, --gpu to opt in)'}",
                f"reimport  : {'yes (min-overlap ' + str(args.min_overlap) + ')' if args.reimport else 'no'}",
                f"database  : {db_path}")
@@ -982,8 +1009,8 @@ def main(argv: list[str] | None = None) -> int:
     ui.status("face model ready")
     ui.status("loading match corpus from database...")
     ui.start_beat("loading match corpus")
-    unknowns = load_unknown_corpus(con)   # existing UnknownN are matchable (design 3.2)
-    corpus = load_known_corpus(con)
+    unknowns = load_unknown_corpus(con, args.refcrop_n)   # existing UnknownN are matchable (design 3.2)
+    corpus = load_known_corpus(con, args.refcrop_n)
     # every UnknownN name owns its number, incl. faceless/rejected-only
     numbering_names = load_unknown_numbering_names(con)
     ui.stop_beat()

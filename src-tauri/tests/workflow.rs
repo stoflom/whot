@@ -198,11 +198,15 @@ fn full_workflow() {
     // 'beard|glasses' description from step 2; one flat cluster list and
     // no appearance partition (#444)
     let cl = db::person_face_clusters(&p, carol.id, 0.5).unwrap();
-    assert_eq!(cl.len(), 1, "similarity-only clustering: one cluster (#440)");
-    let total: usize = cl.iter().map(|c| c.len()).sum();
-    assert_eq!(total, 2);
-    let all: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
+    // #457: each confirmed face clusters under its own reference set
+    // (the leave-one-out self-fallback returns 1.0), so Carol's two
+    // description groups stay partitioned
+    assert_eq!(cl.len(), 2, "one entry per description group (#457)");
+    let all: Vec<i64> = cl.iter().flat_map(|c| &c.faces).map(|c| c.face_id).collect();
     assert!(all.contains(&4) && all.contains(&5), "both Carol faces clustered: {all:?}");
+    for entry in &cl {
+        assert_eq!(entry.faces.len(), 1, "each set holds its own face: {entry:?}");
+    }
 
     // 5) name validation + no-op self rename
     assert!(db::assign_person(&p, &[3], "Unknown99", "").is_err());
@@ -611,24 +615,30 @@ fn schema_gate_generic_remedy_includes_restore_430() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// #440 — the person view clusters the whole face set by similarity to the
-/// primary face, with no description partition: descriptions must not split
-/// faces that are visually similar.
+/// #457 (supersedes #440 for the display clustering) — the person view
+/// groups faces by best-matching reference set: hand-set "beard" refs
+/// {1,2} and the "" ref {6}; each face lands under its best set
+/// (leave-one-out), and a face's own set wins over a look-alike in
+/// another set.
 #[test]
-fn clusters_ignore_descriptions_440() {
+fn clusters_group_by_best_matching_set_457() {
     let p = fixture_paths("appear");
     db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // cos(1,2)=.9, cos(1,6)=.8
-    db::set_face_description(&p, 1, "beard").unwrap();          // primary = face 1
+    db::set_face_description(&p, 1, "beard").unwrap();
     db::set_face_description(&p, 2, "beard").unwrap();
     let cl = db::person_face_clusters(&p, 1, 0.4).unwrap();
-    // descriptions no longer partition: {1,2,6} all cluster — cos(1,2)=.9,
-    // cos(1,6)=.8, cos(2,6)=.98, all >= 0.4 under single linkage
-    assert_eq!(cl.len(), 1, "one similarity cluster regardless of descriptions: {cl:?}");
-    let ids: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
-    let mut sorted = ids.clone();
-    sorted.sort();
-    assert_eq!(sorted, vec![1, 2, 6], "the whole eligible face set is clustered");
-    assert_eq!(cl[0].len(), 3, "single linkage merges {ids:?} at threshold 0.4");
+    // "" first: face 6's self-referential set returns 1.0, and face 2
+    // joins it — cos(2,6)=.98 beats its beard peer cos(2,1)=.9 (best
+    // set wins, #457). "beard" keeps face 1 (its LOO .9 beats "" .8)
+    assert_eq!(cl.len(), 2, "one entry per reference set: {cl:?}");
+    assert_eq!(cl[0].description.as_deref(), Some(""));
+    assert_eq!(
+        cl[0].faces.iter().map(|c| c.face_id).collect::<Vec<_>>(),
+        vec![6, 2]
+    );
+    assert_eq!(cl[1].description.as_deref(), Some("beard"));
+    let ids: Vec<i64> = cl[1].faces.iter().map(|c| c.face_id).collect();
+    assert_eq!(ids, vec![1], "face 1's best set is beard");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -777,16 +787,16 @@ fn refcrops_derive_crop_and_filename_210() {
 }
 
 /// persons.primary_face_id is nullable (freshly imported/harvested
-/// person, or one whose faces are all rejected): the is_primary column must
-/// be NULL-safe, not crash with "Invalid column type Null at index 2".
+/// person, or one whose faces are all rejected): the clustering must
+/// not depend on it at all — the reference set is built from the
+/// pool's detection confidences (#457), not from a primary face.
 #[test]
 fn clusters_tolerate_null_primary() {
     let p = fixture_paths("nullprim");
     // raw fixture: no person has a primary_face_id (all NULL)
     let cl = db::person_face_clusters(&p, 1, 0.4).unwrap();
     assert!(!cl.is_empty(), "faces still cluster without a primary");
-    // highest-confidence face stands in as reference (fallback, §4.9)
-    let ids: Vec<i64> = cl.iter().flatten().map(|c| c.face_id).collect();
+    let ids: Vec<i64> = cl.iter().flat_map(|c| &c.faces).map(|c| c.face_id).collect();
     assert!(ids.contains(&1), "face 1 (conf .90) present: {ids:?}");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
@@ -982,7 +992,8 @@ fn revert_restores_provisional_link_399() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// a face without an embedding reports sim 0.0 (no evidence), not 1.0.
+/// a face without an embedding reports sim 0.0 (no evidence), never
+/// 1.0, and lands in the trailing No-match entry (§4.9 #457).
 #[test]
 fn embeddingless_face_reports_zero_sim() {
     let p = fixture_paths("nosim");
@@ -992,15 +1003,23 @@ fn embeddingless_face_reports_zero_sim() {
         con.execute("DELETE FROM face_embeddings WHERE face_id = 6", []).unwrap();
     }
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    let all: Vec<&db::ClusterFace> = cl.iter().flatten().collect();
+    let all: Vec<&db::ClusterFace> = cl.iter().flat_map(|c| &c.faces).collect();
     let f6 = all.iter().find(|c| c.face_id == 6).copied().expect("face 6 must be shown");
     assert_eq!(f6.sim, 0.0, "no embedding ⇒ no similarity evidence, not 100%");
-    assert!(
-        cl.iter().any(|c| c.len() == 1 && c[0].face_id == 6),
-        "face 6 stays visible in its own cluster"
+    assert_eq!(f6.mean, 0.0, "no reference set was ever measured");
+    // the unknown's reference set (faces 1+2 — the provisional pool,
+    // #457) still groups 1 and 2; face 6 sits alone in No-match
+    let nomatch = cl.iter().find(|c| c.description.is_none()).expect("a No-match entry");
+    assert_eq!(
+        nomatch.faces.iter().map(|f| f.face_id).collect::<Vec<_>>(),
+        vec![6]
     );
     let f1 = all.iter().find(|c| c.face_id == 1).copied().unwrap();
-    assert_eq!(f1.sim, 1.0, "the primary keeps sim 1.0");
+    assert!(
+        (f1.sim - 0.9).abs() < 1e-6,
+        "leave-one-out best against face 2, got {}",
+        f1.sim
+    );
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1025,7 +1044,7 @@ fn corrupt_embedding_blob_degrades_not_bails_320() {
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
     let all: Vec<&db::ClusterFace> = cl
         .iter()
-        .flatten()
+        .flat_map(|c| &c.faces)
         .collect();
     let f6 = all
         .iter()
@@ -1033,6 +1052,11 @@ fn corrupt_embedding_blob_degrades_not_bails_320() {
         .copied()
         .expect("face 6 must be shown");
     assert_eq!(f6.sim, 0.0, "a corrupt blob is no similarity evidence");
+    let nomatch = cl.iter().find(|c| c.description.is_none()).expect("a No-match entry");
+    assert!(
+        nomatch.faces.iter().any(|f| f.face_id == 6),
+        "the corrupt face sits in No-match"
+    );
     // and a reject/re-home INCLUDING the corrupt face succeeds: the
     // bin resolution skips the corrupt vector, the face starts a fresh
     // RejectedN (no match evidence)
@@ -1075,15 +1099,163 @@ fn nan_embedding_blob_degrades_not_panics() {
     }
     // must return Ok — the order sort below must not trip on this selection
     let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    let all: Vec<&db::ClusterFace> = cl.iter().flatten().collect();
+    let all: Vec<&db::ClusterFace> = cl.iter().flat_map(|c| &c.faces).collect();
     let f6 = all.iter().find(|c| c.face_id == 6).copied().expect("face 6 must be shown");
     assert_eq!(f6.sim, 0.0, "NaN embedding ⇒ no similarity evidence, not 100%");
+    // the NaN vector never panics the comparisons, and the face lands
+    // in No-match (its cosine is 0.0 everywhere)
+    let nomatch = cl.iter().find(|c| c.description.is_none()).expect("a No-match entry");
     assert!(
-        cl.iter().any(|c| c.len() == 1 && c[0].face_id == 6),
-        "face 6 stays visible in its own cluster"
+        nomatch.faces.iter().any(|f| f.face_id == 6),
+        "face 6 sits in No-match"
     );
     let f1 = all.iter().find(|c| c.face_id == 1).copied().unwrap();
-    assert_eq!(f1.sim, 1.0, "the primary keeps sim 1.0");
+    assert!(
+        (f1.sim - 0.9).abs() < 1e-6,
+        "face 1's best is the clean cos against face 2, got {}",
+        f1.sim
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+// ---------------------------------------------------------------- §4.9 (#457) reference-set clustering
+
+/// an unknown's reference set is built from provisional faces too: an
+/// unconfirmed UnknownN still groups its faces by similarity (§4.9).
+#[test]
+fn unknown_reference_set_from_provisional_faces() {
+    let p = fixture_paths("unkref");
+    // nothing is confirmed — Unknown1's pool is its non-rejected,
+    // non-discarded faces (1, 2, 6), one "" group
+    let cl = db::person_face_clusters(&p, 1, 0.5).unwrap();
+    assert_eq!(cl.len(), 1, "one reference-set entry, got {cl:?}");
+    let entry = &cl[0];
+    assert_eq!(entry.description.as_deref(), Some(""));
+    let ids: Vec<i64> = entry.faces.iter().map(|f| f.face_id).collect();
+    // 2 and 6 tie at cos(2,6) ≈ 0.9815 (id order within ties), then 1
+    // at cos(1,2) = 0.9 — leave-one-out, never self-similarity
+    assert_eq!(ids, vec![2, 6, 1], "all three faces cluster under the set");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// a named person's faces cluster under their best-matching description
+/// group; the confirmed reference faces themselves cluster via
+/// leave-one-out; a face clearing no set lands in the trailing No-match
+/// entry; entries order best-first, No-match last (§4.9 #457).
+#[test]
+fn reference_sets_cluster_by_best_matching_description() {
+    let p = fixture_paths("refsets");
+    {
+        let con = db::connect(&p).unwrap();
+        add_named_person(&con, 4, "Dave", "New");
+        // confirmed reference sets: "" (face 12) and "beard" (10, 11)
+        add_face(&con, 10, 1, 4, 100, 1, Some("beard"), "confirmed", "imported", [1.0, 0.0, 0.0, 0.0]);
+        add_face(&con, 11, 1, 4, 120, 2, Some("beard"), "confirmed", "imported", [0.9, 0.43589, 0.0, 0.0]);
+        add_face(&con, 12, 1, 4, 140, 3, None, "confirmed", "imported", [0.0, 1.0, 0.0, 0.0]);
+        // provisional test faces
+        add_face(&con, 13, 2, 4, 100, 4, None, "provisional", "detected", [0.99, 0.141, 0.0, 0.0]);
+        add_face(&con, 14, 2, 4, 120, 5, None, "provisional", "detected", [0.0, 0.99999, 0.0141, 0.0]);
+        add_face(&con, 15, 2, 4, 140, 6, None, "provisional", "detected", [0.0, 0.0, 1.0, 0.0]);
+    }
+    let cl = db::person_face_clusters(&p, 4, 0.5).unwrap();
+    // entries: "" first (face 12's self-referential set returns 1.0),
+    // then "beard" (face 13's 0.99), No-match last (face 15, 0.0)
+    assert_eq!(cl.len(), 3);
+    assert_eq!(cl[0].description.as_deref(), Some(""));
+    let ids0: Vec<i64> = cl[0].faces.iter().map(|f| f.face_id).collect();
+    assert_eq!(ids0, vec![12, 14], "the self-referential set (1.0) first, then 14");
+    assert_eq!(cl[1].description.as_deref(), Some("beard"));
+    let ids1: Vec<i64> = cl[1].faces.iter().map(|f| f.face_id).collect();
+    assert_eq!(ids1, vec![13, 10, 11], "13 (0.99) first; the refs tie at 0.9 → id order");
+    assert_eq!(cl[2].description, None, "No-match is last");
+    let f15 = &cl[2].faces[0];
+    assert_eq!(f15.face_id, 15);
+    assert!(
+        f15.sim >= 0.0 && f15.sim < 0.5,
+        "the closest set's numbers, got {}",
+        f15.sim
+    );
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #456 — the reference sets carry the top-N detection-confidence
+/// gate: a face whose only look-alike reference sits outside the
+/// top-N of its group matches nothing and lands in No-match. The
+/// ranking is by confidence, not id — the gated-out refs here hold
+/// the LOWER ids, so an id-ranked implementation would invert the
+/// result.
+#[test]
+fn reference_sets_honour_the_topn_gate() {
+    let p = fixture_paths("topngate");
+    // refcrop_n = 2: only the two highest-confidence refs teach
+    std::fs::write(&p.config, "{\"refcrop_n\": 2}").unwrap();
+    {
+        let con = db::connect(&p).unwrap();
+        add_named_person(&con, 4, "Dave", "New");
+        // one "x" group, four confirmed refs — 22/23 (top-2 by
+        // confidence) teach; 20/21 (lower confidence) are gated out
+        add_face(&con, 20, 1, 4, 100, 1, Some("x"), "confirmed", "imported", [0.0, 0.0, 1.0, 0.0]);
+        add_face(&con, 21, 1, 4, 120, 2, Some("x"), "confirmed", "imported", [0.0, 0.0, 0.99, 0.141]);
+        add_face(&con, 22, 1, 4, 140, 3, Some("x"), "confirmed", "imported", [1.0, 0.0, 0.0, 0.0]);
+        add_face(&con, 23, 1, 4, 160, 4, Some("x"), "confirmed", "imported", [0.99, 0.141, 0.0, 0.0]);
+        con.execute("UPDATE faces SET confidence = 0.4 WHERE id = 20", []).unwrap();
+        con.execute("UPDATE faces SET confidence = 0.5 WHERE id = 21", []).unwrap();
+        con.execute("UPDATE faces SET confidence = 0.95 WHERE id = 22", []).unwrap();
+        con.execute("UPDATE faces SET confidence = 0.9 WHERE id = 23", []).unwrap();
+        // face 24 looks only like the gated-out ref 21 → No-match;
+        // face 25 looks like the top-2 ref 22 → matches "x"
+        add_face(&con, 24, 2, 4, 100, 5, None, "provisional", "detected", [0.0, 0.0, 0.98, 0.198]);
+        add_face(&con, 25, 2, 4, 120, 6, None, "provisional", "detected", [0.98, 0.198, 0.0, 0.0]);
+    }
+    let cl = db::person_face_clusters(&p, 4, 0.5).unwrap();
+    let matched: Vec<&db::FaceCluster> = cl.iter().filter(|c| c.description.is_some()).collect();
+    assert_eq!(matched.len(), 1, "one matched group, got {cl:?}");
+    assert_eq!(matched[0].description.as_deref(), Some("x"));
+    let ids: Vec<i64> = matched[0].faces.iter().map(|f| f.face_id).collect();
+    // 25 (0.998) first; the teaching refs 22/23 tie at 0.99 → id order
+    assert_eq!(ids, vec![25, 22, 23]);
+    let nomatch = cl.iter().find(|c| c.description.is_none()).expect("a No-match entry");
+    let nm_ids: Vec<i64> = nomatch.faces.iter().map(|f| f.face_id).collect();
+    // the gated-out refs themselves (no top-2 peer) AND the face that
+    // only resembles a gated-out ref — all 0.0, id order
+    assert_eq!(nm_ids, vec![20, 21, 24]);
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// leave-one-out: a confirmed face never vouches for itself — an
+/// impostor sitting in a description group surfaces in the group it
+/// actually resembles (or No-match), never at 1.0 (§4.9 #457).
+#[test]
+fn confirmed_impostor_surfaces_without_self_match() {
+    let p = fixture_paths("impostor");
+    {
+        let con = db::connect(&p).unwrap();
+        add_named_person(&con, 4, "Dave", "New");
+        // "beard" refs: 30 + 33 (genuine) and 32 (the impostor, which
+        // looks like the "" group); 31 is the "" ref; 34 ("beard")
+        // resembles nothing
+        add_face(&con, 30, 1, 4, 100, 1, Some("beard"), "confirmed", "imported", [1.0, 0.0, 0.0, 0.0]);
+        add_face(&con, 33, 1, 4, 120, 2, Some("beard"), "confirmed", "imported", [0.9, 0.43589, 0.0, 0.0]);
+        add_face(&con, 31, 1, 4, 140, 3, None, "confirmed", "imported", [0.0, 1.0, 0.0, 0.0]);
+        add_face(&con, 32, 1, 4, 160, 4, Some("beard"), "confirmed", "imported", [0.0, 0.98, 0.14, 0.0]);
+        add_face(&con, 34, 1, 4, 180, 5, Some("beard"), "confirmed", "imported", [0.0, 0.0, 0.0, 1.0]);
+    }
+    let cl = db::person_face_clusters(&p, 4, 0.5).unwrap();
+    // the impostor 32 surfaces in "" (its true look-alike, 0.98) —
+    // never in "beard" at 1.0; 31's leave-one-out best is also 0.98
+    // (the impostor is its peer), tie → id order
+    assert_eq!(cl[0].description.as_deref(), Some(""), "{cl:?}");
+    let ids0: Vec<i64> = cl[0].faces.iter().map(|f| f.face_id).collect();
+    assert_eq!(ids0, vec![31, 32]);
+    // the genuine beard pair still clusters via each other (0.9)
+    assert_eq!(cl[1].description.as_deref(), Some("beard"), "{cl:?}");
+    let ids1: Vec<i64> = cl[1].faces.iter().map(|f| f.face_id).collect();
+    assert_eq!(ids1, vec![30, 33]);
+    // the confirmed face that resembles nothing is No-match, 0.0
+    assert_eq!(cl[2].description, None, "{cl:?}");
+    let f34 = &cl[2].faces[0];
+    assert_eq!(f34.face_id, 34);
+    assert_eq!(f34.sim, 0.0);
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1911,47 +2083,6 @@ fn data_version_tracks_real_changes_only_208() {
         con.execute("DELETE FROM persons WHERE name = 'NoSuch'", []).unwrap();
     }
     assert_eq!(db::data_version(&p).unwrap(), v1);
-    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
-}
-
-/// the cluster cache: identical inputs hit (no recompute), any
-/// change to the clustering inputs recomputes, and the threshold is part
-/// of the cache key.
-#[test]
-fn cluster_cache_hits_until_inputs_change_211() {
-    let p = fixture_paths("clcache");
-    // pin the primary first: backfill would otherwise move it on the
-    // first verdict and change the primary flag of the input rows
-    db::set_primary_face(&p, 1, 1).unwrap();
-    let a = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 0, "first call computes");
-    let b = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 1, "second call hits");
-    assert_eq!(format!("{a:?}"), format!("{b:?}"), "the cached result is identical");
-    // provisional→confirmed feeds no clustering input — the re-read hits
-    db::set_link_status(&p, &[2], "confirmed").unwrap();
-    let _ = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 2, "no input changed");
-    // #444: a description edit feeds no clustering input either — the
-    // cache fingerprint excludes it (clustering is pure similarity)
-    db::set_face_description(&p, 2, "beard").unwrap();
-    let _ = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 3, "description edit still hits");
-    // a reject drops the face from the input rows — recompute
-    db::set_link_status(&p, &[1], "rejected").unwrap();
-    let c = db::person_face_clusters(&p, 1, 0.5).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 0, "changed inputs recompute");
-    let ids: Vec<i64> = c
-        .iter()
-        .flatten()
-        .map(|f| f.face_id)
-        .collect();
-    assert!(!ids.contains(&1), "the rejected face is gone: {ids:?}");
-    // the threshold is part of the key
-    let _ = db::person_face_clusters(&p, 1, 0.6).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.5), 0, "the 0.5 entry is untouched");
-    let _ = db::person_face_clusters(&p, 1, 0.6).unwrap();
-    assert_eq!(db::cluster_cache_hits(&p, 1, 0.6), 1);
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 

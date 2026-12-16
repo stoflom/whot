@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getImportInfo,
   getImportStatus,
+  getSettings,
   startImport,
   stopImport,
   type ImportOptions,
@@ -41,6 +42,9 @@ const DEFAULTS: Omit<ImportOptions, "rollDir"> = {
   all: false,
   gpu: false,
   threshold: 0.4,
+  // #456/#457: the top-N teaching gate — the configured refcrop_n
+  // overrides this at start (the script's own default is 5 too)
+  refcropN: 5,
   recursive: true,
   createDb: false,
   reimport: false,
@@ -178,7 +182,16 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
       sinceRef.current = 0;
       linesRef.current = [];
       followRef.current = true;
-      const s = await startImport({ ...opts, rollDir: dir });
+      // #456/#457: the reference-crop gate rides with every import —
+      // the configured refcrop_n wins over the pane's default (the
+      // backend refuses anything below 1)
+      let refcropN = opts.refcropN;
+      try {
+        refcropN = (await getSettings()).refcrop_n;
+      } catch {
+        /* no settings read — the pane's default stands */
+      }
+      const s = await startImport({ ...opts, refcropN, rollDir: dir });
       runningRef.current = s.running;
       setStatus({ ...s, lines: linesRef.current });
     } catch (e) {

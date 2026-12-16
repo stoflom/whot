@@ -349,6 +349,9 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .face-badge.status.status-rejected { color: var(--dim); }
 
 .face-conf { color: var(--dim); flex: none; }
+/* §4.9 (#457): the accuracy row's second number — same dim read-only
+   styling as the detection confidence beside it */
+.face-match { color: var(--dim); flex: none; }
 
 .face-desc { margin: 4px 7px 0; padding: 2px 6px; font-size: 0.78rem; }
 

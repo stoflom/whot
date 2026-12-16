@@ -24,6 +24,7 @@ fn opts(
     reimport: bool,
     gpu: bool,
     threshold: f64,
+    refcrop_n: i64,
     recursive: bool,
     create_db: bool,
 ) -> ImportOptions {
@@ -34,6 +35,7 @@ fn opts(
         reimport,
         gpu,
         threshold,
+        refcrop_n,
         recursive,
         create_db,
     }
@@ -41,13 +43,16 @@ fn opts(
 
 #[test]
 fn build_args_default_is_threshold_and_dir_only() {
-    let a = build_args(&opts(false, false, false, false, 0.40, false, false)).unwrap();
-    assert_eq!(a, vec!["--threshold", "0.4", "/tmp/roll"]);
+    let a = build_args(&opts(false, false, false, false, 0.40, 5, false, false)).unwrap();
+    assert_eq!(
+        a,
+        vec!["--threshold", "0.4", "--refcrop-n", "5", "/tmp/roll"]
+    );
 }
 
 #[test]
 fn build_args_flags_in_deterministic_order() {
-    let a = build_args(&opts(true, true, true, true, 0.55, true, false)).unwrap();
+    let a = build_args(&opts(true, true, true, true, 0.55, 5, true, false)).unwrap();
     assert_eq!(
         a,
         vec![
@@ -58,6 +63,8 @@ fn build_args_flags_in_deterministic_order() {
             "--recursive",
             "--threshold",
             "0.55",
+            "--refcrop-n",
+            "5",
             "/tmp/roll"
         ]
     );
@@ -65,10 +72,10 @@ fn build_args_flags_in_deterministic_order() {
 
 #[test]
 fn build_args_create_db_dry_run_refused() {
-    let e = build_args(&opts(true, false, false, false, 0.40, false, true)).unwrap_err();
+    let e = build_args(&opts(true, false, false, false, 0.40, 5, false, true)).unwrap_err();
     assert!(e.contains("--create-db"), "{e}");
     // create-db alone is fine
-    let a = build_args(&opts(false, false, false, false, 0.40, false, true)).unwrap();
+    let a = build_args(&opts(false, false, false, false, 0.40, 5, false, true)).unwrap();
     assert_eq!(a[0], "--create-db");
 }
 
@@ -78,14 +85,25 @@ fn build_args_create_db_dry_run_refused() {
 /// nothing).
 #[test]
 fn build_args_reimport_opts_278() {
-    let e = build_args(&opts(false, false, true, false, 0.40, false, true)).unwrap_err();
+    let e = build_args(&opts(false, false, true, false, 0.40, 5, false, true)).unwrap_err();
     assert!(e.contains("--reimport"), "{e}");
     assert!(e.contains("--create-db"), "{e}");
     // reimport alone renders in the deterministic position (next to --all)
-    let a = build_args(&opts(false, true, true, false, 0.40, false, false)).unwrap();
-    assert_eq!(a, vec!["--all", "--reimport", "--threshold", "0.4", "/tmp/roll"]);
+    let a = build_args(&opts(false, true, true, false, 0.40, 5, false, false)).unwrap();
+    assert_eq!(
+        a,
+        vec![
+            "--all",
+            "--reimport",
+            "--threshold",
+            "0.4",
+            "--refcrop-n",
+            "5",
+            "/tmp/roll"
+        ]
+    );
     // reimport + dry-run is legal
-    let a = build_args(&opts(true, false, true, false, 0.40, false, false)).unwrap();
+    let a = build_args(&opts(true, false, true, false, 0.40, 5, false, false)).unwrap();
     assert_eq!(a[0], "--dry-run");
     assert_eq!(a[1], "--reimport");
 }
@@ -95,12 +113,24 @@ fn build_args_reimport_opts_278() {
 #[test]
 fn build_args_threshold_out_of_range_refused() {
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.1, 1.5] {
-        let e = build_args(&opts(false, false, false, false, bad, false, false)).unwrap_err();
+        let e = build_args(&opts(false, false, false, false, bad, 5, false, false)).unwrap_err();
         assert!(e.contains("--threshold"), "expected a threshold error, got: {e}");
     }
     // the inclusive bounds are accepted
-    assert!(build_args(&opts(false, false, false, false, 0.0, false, false)).is_ok());
-    assert!(build_args(&opts(false, false, false, false, 1.0, false, false)).is_ok());
+    assert!(build_args(&opts(false, false, false, false, 0.0, 5, false, false)).is_ok());
+    assert!(build_args(&opts(false, false, false, false, 1.0, 5, false, false)).is_ok());
+}
+
+/// #456/#457 — `--refcrop-n` below 1 is refused up front: a gate
+/// that small would match against nothing at all.
+#[test]
+fn build_args_refcrop_n_below_one_refused() {
+    for bad in [0, -1, i64::MIN] {
+        let e =
+            build_args(&opts(false, false, false, false, 0.40, bad, false, false)).unwrap_err();
+        assert!(e.contains("--refcrop-n"), "expected a refcrop-n error, got: {e}");
+    }
+    assert!(build_args(&opts(false, false, false, false, 0.40, 1, false, false)).is_ok());
 }
 
 /// the probe walks RECURSIVELY — a level-2 image opens the pane —
@@ -150,7 +180,7 @@ fn runner_lifecycle_start_status_stop() {
     unsafe { std::env::set_var("WHOT_IMPORT_PYTHON", "/bin/sh") };
 
     let runner = ImportRunner::new();
-    let o = opts(false, false, false, false, 0.40, false, false);
+    let o = opts(false, false, false, false, 0.40, 5, false, false);
     let st = runner.start(&root, &o).unwrap();
     assert!(st.running);
     // second start while live is refused
@@ -200,7 +230,7 @@ fn runner_exit_code_reaped_on_poll() {
 
     let runner = ImportRunner::new();
     runner
-        .start(&root, &opts(false, false, false, false, 0.40, false, false))
+        .start(&root, &opts(false, false, false, false, 0.40, 5, false, false))
         .unwrap();
     let mut since = 0;
     let mut code = None;
@@ -225,7 +255,7 @@ fn runner_refuses_missing_script() {
     std::fs::create_dir_all(&root).unwrap();
     let runner = ImportRunner::new();
     let e = runner
-        .start(&root, &opts(false, false, false, false, 0.40, false, false))
+        .start(&root, &opts(false, false, false, false, 0.40, 5, false, false))
         .unwrap_err();
     assert!(e.contains("import script not found"), "{e}");
     let _ = std::fs::remove_dir_all(&root);

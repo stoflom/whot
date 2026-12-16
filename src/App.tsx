@@ -14,11 +14,12 @@ import {
 } from "react";
 import * as api from "./api";
 import type {
-  ClusterFace,
   Delta,
   Face,
+  FaceCluster,
   ImageRow,
   ImportOptions,
+  MatchAcc,
   Refcrop,
 } from "./api";
 // the dialog host subtree
@@ -392,7 +393,7 @@ export default function App() {
     }
     setPaneSizes((s) => ({ ...s, right: Math.min(Math.max(s.right + (right ? -20 : 20), 200), 560) }));
   };
-  const [clusters, setClusters] = useState<ClusterFace[][] | null>(null);
+  const [clusters, setClusters] = useState<FaceCluster[] | null>(null);
   // §4.9 (#454): the Status grouping's within-section accuracy
   // ordering — face → similarity to the primary (rejected included);
   // null while the IPC is in flight or outside Status mode
@@ -676,18 +677,12 @@ export default function App() {
     [displayPerson, snap]
   );
 
-  // similarity clusters for the person view (Accuracy mode only —
-  // Description mode needs no IPC at all). recomputed only
-  // when this person's clustering inputs move (the backend cache
-  // catches the repeated reads)
+  // #457: the reference-set clusters for the WHOLE person view — the
+  // Accuracy mode groups by them, and every cluster-group mode feeds
+  // the cards' match accuracy row (the IPC is a linear pass, uncached)
   useEffect(() => {
     let live = true;                  // the fetch dies with the deps
-    if (
-      mode === "person" &&
-      personId != null &&
-      personSig &&
-      clusterGroup === "accuracy"
-    ) {
+    if (mode === "person" && personId != null && personSig) {
       api
         .personFaceClusters(personId, clusterThreshold)
         .then((groups) => {
@@ -702,7 +697,19 @@ export default function App() {
     return () => {      // a person switch / view change revokes any
       live = false;     // in-flight fetch — person A's clusters can never
     };                  // render in person B's view
-  }, [mode, personId, personSig, clusterGroup, clusterThreshold]);
+  }, [mode, personId, personSig, clusterThreshold]);
+
+  // §4.9 (#457): face → match accuracy (best + mean against the
+  // winning reference set) for the cards' accuracy row — person view
+  // only; a stable identity while `clusters` is unchanged, so
+  // memo(FaceCard) holds across unrelated re-renders
+  const matchAcc = useMemo(() => {
+    if (mode !== "person" || clusters == null) return null;
+    const m = new Map<number, MatchAcc>();
+    for (const cl of clusters)
+      for (const f of cl.faces) m.set(f.face_id, { sim: f.sim, mean: f.mean });
+    return m;
+  }, [mode, clusters]);
 
   // §4.9 (#454): the Status grouping's within-section accuracy
   // ordering — every face's similarity to the primary (rejected
@@ -3287,6 +3294,10 @@ export default function App() {
               sel={sel}
               inFlight={inFlight} // (rule 45)
               faceDropTarget={faceDropTarget}
+              // §4.9 (#457): the accuracy row's second number —
+              // person view only (the grid's flat film rolls never
+              // get it: their cards span persons)
+              matchAcc={matchAcc ?? undefined}
               emptyHint={emptyHint} // guidance instead of bare "nothing to show"
               // windowed on every centre surface — the
               // thousands-of-cards surfaces mount only the window

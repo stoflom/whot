@@ -82,16 +82,22 @@ opens the import pane. Branch totals live in the header's tooltip and
 count every picture under the branch, whatever the person tree's status
 filter shows.
 
-**Person** — one person's faces, split into sections so look-alikes stand
-out. The toolbar's `Description | Accuracy | Status` switch chooses how
-sections are formed: **Accuracy** (the default) groups faces that look
-alike, whatever their description says; **Description** gives one section
-per description tag; **Status** gives one section each for **New**
-(pending), **Accepted** and **Rejected** faces. Within a section the
-faces are ordered by the other axis: Accuracy sections list new faces
-before accepted ones; Status sections list the most accurate faces
-first — closest to the primary face — rejected faces included. Same
-selection and actions as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
+**Person** — one person's faces, split into sections so impostors and
+mis-described faces stand out. The toolbar's `Description | Accuracy | Status`
+switch chooses how sections are formed: **Accuracy** (the default) groups
+faces by the reference set they match best — a description's clearly
+detected confirmed faces, up to five (an unknown's pending faces included);
+faces that match no reference set land in the trailing **No-match** section,
+ready to be cleared in one go; **Description** gives one section per
+description tag; **Status** gives one section each for **New** (pending),
+**Accepted** and **Rejected** faces. Within a section the faces are ordered
+by the other axis: Accuracy sections list new faces before accepted ones;
+Status sections list the most accurate faces first — closest to the primary
+face — rejected faces included. Every face card carries two read-only
+numbers: the **detection confidence** (how sure the detector was that a
+face is in the crop) and, in the person view, the **match accuracy** (best /
+mean similarity to the winning reference set). Same selection and actions
+as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
 through that person's sections and scrolls each into view.
 
 **Double-click** a face card or thumbnail anywhere to open the annotated

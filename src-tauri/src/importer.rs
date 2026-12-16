@@ -87,6 +87,10 @@ pub struct ImportOptions {
     pub reimport: bool,
     pub gpu: bool,
     pub threshold: f64,
+    /// #456/#457 — the reference-crop gate: only the top N
+    /// clearly-detected faces per (person, description) group teach
+    /// (the script's --refcrop-n; the GUI passes the refcrop_n setting)
+    pub refcrop_n: i64,
     pub recursive: bool,
     pub create_db: bool,
 }
@@ -113,6 +117,10 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
     if !(0.0..=1.0).contains(&opts.threshold) {
         return Err(format!("--threshold must be in [0, 1] (got {})", opts.threshold));
     }
+    // #456/#457 — a gate below 1 would match against nothing at all
+    if opts.refcrop_n < 1 {
+        return Err(format!("--refcrop-n must be >= 1 (got {})", opts.refcrop_n));
+    }
     let mut args: Vec<String> = Vec::new();
     if opts.dry_run {
         args.push("--dry-run".into());
@@ -135,6 +143,8 @@ pub fn build_args(opts: &ImportOptions) -> Result<Vec<String>, String> {
     }
     args.push("--threshold".into());
     args.push(format!("{}", opts.threshold));
+    args.push("--refcrop-n".into());
+    args.push(opts.refcrop_n.to_string());
     args.push(opts.roll_dir.clone());
     Ok(args)
 }

@@ -241,7 +241,8 @@ CORPUS_DDL = """
 CREATE TABLE persons (id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INT, link_status TEXT,
                     description TEXT, state TEXT DEFAULT 'detected',
-                    description_key TEXT NOT NULL DEFAULT '');
+                    description_key TEXT NOT NULL DEFAULT '',
+                    confidence REAL NOT NULL DEFAULT 0);
 CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
                               created_at TEXT);
 """
@@ -250,8 +251,8 @@ CREATE TABLE face_embeddings (face_id INT, model TEXT, dim INT, vector BLOB,
 def _seed_corpus(con: sqlite3.Connection) -> None:
     """Alice: face 1 = 'beard' vectors, face 2 = no-description vectors."""
     con.execute("INSERT INTO persons VALUES (1, 'Alice')")
-    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard', 'detected', 'beard')")
-    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL, 'detected', '')")
+    con.execute("INSERT INTO faces VALUES (1, 1, 'confirmed', 'beard', 'detected', 'beard', 0.9)")
+    con.execute("INSERT INTO faces VALUES (2, 1, 'confirmed', NULL, 'detected', '', 0.8)")
     for fid, v in ((1, vec(1.0, 0.0, 0.0, 0.0)), (2, vec(0.0, 1.0, 0.0, 0.0))):
         con.execute(
             "INSERT INTO face_embeddings VALUES (?, ?, 4, ?, ?)",
@@ -298,12 +299,50 @@ class AppearanceCorpusTest(unittest.TestCase):
         con = self._con()
         # a discarded face in its own appearance group ('hats') — if it
         # leaked into the corpus it would add a third stub
-        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'hats', 'discarded', 'hats')")
+        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'hats', 'discarded', 'hats', 0.7)")
         con.execute("INSERT INTO face_embeddings VALUES (3, ?, 4, ?, 't')",
                     (ir.MODEL_TAG, vec(2.0, 0.0, 0.0, 0.0).astype("<f4").tobytes()))
         stubs = ir.load_known_corpus(con)
         self.assertEqual(len(stubs), 2, "the discarded face adds no stub")
         self.assertNotIn("hats", {s.description for s in stubs})
+
+    def test_topn_gate_drops_poorly_defined_refs_456(self):
+        """#456 — only the top-`refcrop_n` most clearly detected faces
+        per (person, description) group teach: a detection that only
+        resembles a gated-out face falls through to a fresh UnknownN
+        instead of matching the known person."""
+        con = self._con()
+        # the beard group grows a third and a fourth face, both less
+        # well detected than face 1 (0.9)
+        con.execute("INSERT INTO faces VALUES (3, 1, 'confirmed', 'beard', 'detected', 'beard', 0.1)")
+        con.execute("INSERT INTO face_embeddings VALUES (3, ?, 4, ?, 't')",
+                    (ir.MODEL_TAG, vec(0.5, 0.5, 0.0, 0.0).astype("<f4").tobytes()))
+        con.execute("INSERT INTO faces VALUES (4, 1, 'confirmed', 'beard', 'detected', 'beard', 0.05)")
+        con.execute("INSERT INTO face_embeddings VALUES (4, ?, 4, ?, 't')",
+                    (ir.MODEL_TAG, vec(0.0, 0.0, 1.0, 0.0).astype("<f4").tobytes()))
+        stubs = ir.load_known_corpus(con, refcrop_n=2)
+        beard = next(s for s in stubs if s.description == "beard")
+        self.assertEqual(len(beard.vectors), 2, "the top-2 beard faces teach")
+        # a detection along the gated-out face 4's vector: without the
+        # gate it would match beard at 1.0; with it, nothing clears 0.4
+        got = ir.associate([det(vec(0.0, 0.0, 1.0, 0.0))], stubs, [], 0.4)
+        self.assertFalse(got[0][1].is_known,
+                         "the gated-out look-alike matches nothing known")
+
+    def test_unknown_corpus_honours_the_topn_gate_456(self):
+        """#456 — the unknown corpus carries the same gate: only the
+        top-`refcrop_n` clearly-detected faces of each group teach."""
+        con = self._con()
+        con.execute("INSERT INTO persons VALUES (2, 'Unknown1')")
+        for fid, conf in ((3, 0.9), (4, 0.5), (5, 0.1)):
+            con.execute("INSERT INTO faces VALUES (?, 2, 'provisional', '', 'detected', '', ?)",
+                        (fid, conf))
+            con.execute("INSERT INTO face_embeddings VALUES (?, ?, 4, ?, 't')",
+                        (fid, ir.MODEL_TAG,
+                         vec(0.0, 0.0, float(fid), 0.0).astype("<f4").tobytes()))
+        stubs = ir.load_unknown_corpus(con, refcrop_n=2)
+        self.assertEqual(len(stubs), 1)
+        self.assertEqual(len(stubs[0].vectors), 2, "the top-2 unknown faces teach")
 
     def test_store_image_inherits_seq_and_label(self):
         """End-to-end: matched face is inserted with the inherited
@@ -368,6 +407,12 @@ class ParserTest(unittest.TestCase):
         self.assertTrue(args.create_db)
         self.assertIsNone(args.roll_dir)
 
+    def test_refcrop_n_default_and_override_456(self):
+        args = ir.build_parser().parse_args(["/tmp/roll"])
+        self.assertEqual(args.refcrop_n, ir.REFCROP_N_DEFAULT)
+        args = ir.build_parser().parse_args(["/tmp/roll", "--refcrop-n", "3"])
+        self.assertEqual(args.refcrop_n, 3)
+
 
 class ValidateArgsTest(unittest.TestCase):
     def test_create_db_with_dry_run_refused(self):
@@ -385,6 +430,12 @@ class ValidateArgsTest(unittest.TestCase):
     def test_ordinary_import_passes(self):
         ap = ir.build_parser()
         ir.validate_args(ap, ap.parse_args(["/tmp/roll"]))       # no raise
+
+    def test_refcrop_n_below_one_refused_456(self):
+        ap = ir.build_parser()
+        args = ap.parse_args(["/tmp/roll", "--refcrop-n", "0"])
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ir.validate_args(ap, args)
 
 
 # ---------------------------------------------------------------- decode

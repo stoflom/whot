@@ -12,10 +12,11 @@
 // Fidelity notes:
 //   - Image commands return small SVG placeholders (no BLOB reads): layout
 //     and interaction checks only, never pixel checks.
-//   - person_face_clusters returns ONE similarity cluster over the
-//     person's non-rejected faces (confirmed + provisional, sim 0.9) —
-//     no real embedding math and no description partition (#440), so
-//     the mock mirrors db.rs §4.9's flat cluster list.
+//   - person_face_clusters (#457) returns ONE entry per description
+//     group of the person's non-rejected faces (confirmed +
+//     provisional, sim/mean 0.9) — no real embedding math: each face
+//     "matches" its own group, the stand-in for db.rs §4.9's
+//     max-cosine reference-set rule (which workflow.rs pins).
 //   - face_similarities (#454) returns one row per NON-DISCARDED face
 //     (every link status, rejected included) with synthetic scores
 //     0.1*(id % 10) — no embedding math; the varying values let C94
@@ -703,18 +704,24 @@
         cmd.flip_image({ imageId, axis });
     },
     person_face_clusters: ({ personId }) => {
-      // mirrors db.rs §4.9: every non-rejected, non-discarded face of the
-      // person clusters (provisional included) — a confirmed-only mock
-      // rendered an empty centre for a provisional-only person (a new
-      // face could never appear in accuracy mode), which left the
-      // person-view pickers vacuous once the dump held a person with
-      // ≥2 new faces. #440/#444: pure similarity, no description
-      // partition — ONE flat cluster list, never appearance groups.
+      // mirrors db.rs §4.9 (#457): one entry per reference set — the
+      // mock has no embeddings, so each non-rejected, non-discarded
+      // face "matches" its own description group (the stand-in for
+      // the max-cosine rule, pinned in workflow.rs). A confirmed-only
+      // mock once rendered an empty centre for a provisional-only
+      // person — the pool keeps provisional faces (an unknown's
+      // reference set is built from them too).
       const fs = SNAP.faces.filter(
         (f) => f.person_id === personId && f.link_status !== "rejected"
         && f.state !== "discarded");
       if (fs.length === 0) return [];
-      return [fs.map((f) => ({ face_id: f.id, sim: 0.9 }))];
+      const groups = new Map();
+      for (const f of fs) {
+        const desc = f.description ?? "";
+        if (!groups.has(desc)) groups.set(desc, []);
+        groups.get(desc).push({ face_id: f.id, sim: 0.9, mean: 0.9 });
+      }
+      return [...groups.entries()].map(([description, faces]) => ({ description, faces }));
     },
     face_similarities: ({ personId }) => {
       // mirrors db.rs §4.9 (#454): one row per NON-DISCARDED face of the

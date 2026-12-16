@@ -13,7 +13,7 @@
 // per render in App and handed to the grid through sectionsRef; the
 // latest-value refs stay App-owned.
 
-import type { ClusterFace, Face, Person, Snapshot } from "./api";
+import type { Face, FaceCluster, Person, Snapshot } from "./api";
 import {
   groupByDescription,
   groupByStatus,
@@ -38,8 +38,10 @@ export interface SectionInputs {
   personId: number | null;
   /** personsById.get(personId) ?? null — App's `selectedPerson` */
   selectedPerson: Person | null;
-  /** §4.9 accuracy-mode similarity clusters (App's IPC state) */
-  clusters: ClusterFace[][] | null;
+  /** §4.9 (#457) reference-set clusters (App's IPC state — fetched
+      for the whole person view: the Accuracy mode groups by it, and
+      every cluster-group mode feeds the cards' match accuracy) */
+  clusters: FaceCluster[] | null;
   /** §4.9 (#454) status-mode face → similarity map (App's IPC state;
       null while the IPC is in flight or outside Status mode) */
   faceSims: Map<number, number> | null;
@@ -227,15 +229,18 @@ export function buildSections(inp: SectionInputs): Section[] {
         });
       return out;
     } else {
+      // #457: one section per winning reference set — titled by the
+      // winning description (the Description mode's "(no description)"
+      // convention for the empty group), the No-match entry last.
+      // Entries arrive best-matching-first from the IPC; a stale entry
+      // (face gone from the snapshot) is dropped and the similarity
+      // claim recomputed over the faces that survive. (§4.10): no
+      // status filter prunes the section — the IPC itself excludes
+      // rejected faces, which live in the Rejected section below
+      // (decision 6)
       const groups = clusters ?? [];
-      let n = 0;
       groups.forEach((cl, ci) => {
-        // a stale index entry (face gone from the snapshot) is
-        // dropped and the similarity claim recomputed over the faces
-        // that survive. (§4.10): no status filter prunes
-        // the cluster — the IPC itself excludes rejected faces, which
-        // live in the Rejected section below (decision 6)
-        const ids = cl
+        const ids = cl.faces
           .map((c) => c.face_id)
           .filter((id) => facesById.get(id) != null);
         if (ids.length === 0) return;
@@ -248,16 +253,21 @@ export function buildSections(inp: SectionInputs): Section[] {
             stateRank(facesById.get(a)?.link_status) -
             stateRank(facesById.get(b)?.link_status)
         );
-        n += 1;
         const kept = new Set(ids);
         const minSim = Math.min(
-          ...cl.filter((c) => kept.has(c.face_id)).map((c) => c.sim)
+          ...cl.faces.filter((c) => kept.has(c.face_id)).map((c) => c.sim)
         );
+        const noMatch = cl.description == null;
         out.push({
           key: `cl-${ci}`,
-          title:
-            n === 1 ? "Group 1 — closest to primary" : `Group ${n}`,
-          subtitle: `≥ ${Math.round(minSim * 100)}% similar to primary`,
+          title: noMatch
+            ? "No-match"
+            : cl.description === ""
+              ? "(no description)"
+              : cl.description!,
+          subtitle: noMatch
+            ? "below the match threshold"
+            : `≥ ${Math.round(minSim * 100)}% match`,
           faceIds: ids,
           ruleDefaultName: pname,
           // the rename keeps the person's current group path

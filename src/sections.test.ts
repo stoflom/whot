@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
-import type { ClusterFace, Face, ImageRow, Person, Snapshot } from "./api";
+import type { Face, FaceCluster, ImageRow, Person, Snapshot } from "./api";
 
 let nextId = 100;
 
@@ -270,12 +270,20 @@ describe("the system person's rule defaults (§4.35)", () => {
 // ---------------------------------------------------------------- §4.9
 
 describe("person view — accuracy mode (§4.9)", () => {
-  const twoClusters: ClusterFace[][] = [
-    [{ face_id: 11, sim: 0.9 }, { face_id: 12, sim: 0.5 }],
-    [{ face_id: 13, sim: 0.84 }],
+  // #457: one entry per winning reference set — titled by the winning
+  // description, the No-match entry (description: null) last
+  const twoSets: FaceCluster[] = [
+    {
+      description: "beard",
+      faces: [
+        { face_id: 11, sim: 0.9, mean: 0.8 },
+        { face_id: 12, sim: 0.5, mean: 0.4 },
+      ],
+    },
+    { description: null, faces: [{ face_id: 13, sim: 0.2, mean: 0.1 }] },
   ];
 
-  it("similarity clusters become sections: 'closest to primary' first, min-sim subtitle", () => {
+  it("reference-set clusters become sections: titled by the winning description, No-match last", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
@@ -288,19 +296,21 @@ describe("person view — accuracy mode (§4.9)", () => {
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
-      clusters: twoClusters,
+      clusters: twoSets,
     });
     expect(out.map((x) => [x.key, x.title])).toEqual([
-      ["cl-0", "Group 1 — closest to primary"],
-      ["cl-1", "Group 2"],
+      ["cl-0", "beard"],
+      ["cl-1", "No-match"],
     ]);
-    expect(out[0].subtitle).toBe("≥ 50% similar to primary");
-    // no appearance label: descriptions do not drive Accuracy mode (#444)
+    expect(out[0].subtitle).toBe("≥ 50% match");
+    expect(out[1].subtitle).toBe("below the match threshold");
+    // the winning description titles the section; it is not also an
+    // appearance label (§4.9 — the Description mode owns those)
     expect(out[0].description).toBeUndefined();
     expect(out[1].description).toBeUndefined();
   });
 
-  it("a stale cluster entry (face gone from the snapshot) is dropped; numbering restarts over survivors", () => {
+  it("a stale cluster entry (face gone from the snapshot) is dropped; the empty-description group keeps its title", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
@@ -308,9 +318,15 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 13, person: 1, status: "confirmed" }),
       ],
     );
-    const single: ClusterFace[][] = [
-      [{ face_id: 11, sim: 0.9 }],                       // not in the snapshot → drops
-      [{ face_id: 12, sim: 0.7 }, { face_id: 13, sim: 0.8 }],
+    const single: FaceCluster[] = [
+      { description: "x", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },  // not in the snapshot → drops
+      {
+        description: "",
+        faces: [
+          { face_id: 12, sim: 0.7, mean: 0.6 },
+          { face_id: 13, sim: 0.8, mean: 0.7 },
+        ],
+      },
     ];
     const out = build({
       mode: "person",
@@ -318,11 +334,11 @@ describe("person view — accuracy mode (§4.9)", () => {
       selectedPerson: personsByIdFixture.get(1)!,
       clusters: single,
     });
-    // §4.9: the stale entry leaves, and the survivor is renumbered "Group 1"
+    // §4.9: the stale entry leaves; the survivor keeps its set's title
     expect(out).toHaveLength(1);
-    expect(out[0].title).toBe("Group 1 — closest to primary");
+    expect(out[0].title).toBe("(no description)");
     expect(out[0].faceIds).toEqual([12, 13]);
-    expect(out[0].subtitle).toBe("≥ 70% similar to primary");
+    expect(out[0].subtitle).toBe("≥ 70% match");
   });
 
   it("the Rejected section ALWAYS renders — rejected faces live here, greyed (#389, decision 6)", () => {
@@ -333,7 +349,9 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 14, person: 1, status: "rejected" }),
       ],
     );
-    const clusters: ClusterFace[][] = [[{ face_id: 11, sim: 0.9 }]];
+    const clusters: FaceCluster[] = [
+      { description: "", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },
+    ];
     // (§4.9): every build appends the Rejected section last; the
     // tree's filter prunes the tree, nothing here
     const out = build({
@@ -369,13 +387,16 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 14, person: 1, status: "provisional" }),
       ],
     );
-    const clusters: ClusterFace[][] = [
-      [
-        { face_id: 11, sim: 0.9 },
-        { face_id: 12, sim: 0.8 },
-        { face_id: 13, sim: 0.7 },
-        { face_id: 14, sim: 0.6 },
-      ],
+    const clusters: FaceCluster[] = [
+      {
+        description: "beard",
+        faces: [
+          { face_id: 11, sim: 0.9, mean: 0.9 },
+          { face_id: 12, sim: 0.8, mean: 0.8 },
+          { face_id: 13, sim: 0.7, mean: 0.7 },
+          { face_id: 14, sim: 0.6, mean: 0.6 },
+        ],
+      },
     ];
     const out = build({
       mode: "person",
@@ -395,9 +416,9 @@ describe("person view — accuracy mode (§4.9)", () => {
         face({ id: 14, person: 1, status: "rejected" }),
       ],
     );
-    const clusters: ClusterFace[][] = [
-      [{ face_id: 11, sim: 0.9 }],
-      [{ face_id: 12, sim: 0.5 }],
+    const clusters: FaceCluster[] = [
+      { description: "beard", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },
+      { description: "", faces: [{ face_id: 12, sim: 0.5, mean: 0.5 }] },
     ];
     const out = build({
       mode: "person",

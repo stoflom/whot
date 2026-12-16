@@ -2788,7 +2788,10 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // Corpus: confirmed, not-discarded faces of active named persons
     // (`Unknown…` excluded), keyed per (person, appearance group) — the
     // winning group's description is inherited by the moved face (#441,
-    // §4.12). The canonical `description_key` (the writer-maintained
+    // §4.12). #456 — each group contributes only its **top
+    // `refcrop_n` faces by detection confidence** (the importer's
+    // gate — poorly defined faces never teach). The canonical
+    // `description_key` (the writer-maintained
     // `COALESCE(description,'')` group key) is read and written back so
     // rematch stays aligned with `assign_seq`/`set_face_description`
     // even if a legacy row ever diverges (#442). The reject-bin family
@@ -2797,16 +2800,26 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     // any stray confirmed row out.
     let corpus: Vec<(i64, String, String, Vec<f32>)> = {
         let rows: Vec<(i64, String, String, i64)> = {
+            // #456 — the top-N gate: ROW_NUMBER over each
+            // (person, description) group by detection confidence
+            // (DESC), ties on id — the same ranking as
+            // `recompute_refcrops` and the §4.9 reference sets
             let mut st = tx.prepare(
-                "SELECT f.person_id, p.name, COALESCE(f.description_key, ''), f.id
-                   FROM faces f JOIN persons p ON p.id = f.person_id
-                  WHERE f.link_status = 'confirmed'
-                    AND f.state != 'discarded'
-                    AND p.state != 'deleted'
-                    AND p.name NOT LIKE 'Unknown%'
-                  ORDER BY f.id",
+                "SELECT person_id, name, description_key, id FROM (
+                     SELECT f.person_id AS person_id, p.name AS name,
+                            COALESCE(f.description_key, '') AS description_key,
+                            f.id AS id,
+                            ROW_NUMBER() OVER (PARTITION BY f.person_id,
+                                                        COALESCE(f.description_key, '')
+                                               ORDER BY f.confidence DESC, f.id) AS rn
+                       FROM faces f JOIN persons p ON p.id = f.person_id
+                      WHERE f.link_status = 'confirmed'
+                        AND f.state != 'discarded'
+                        AND p.state != 'deleted'
+                        AND p.name NOT LIKE 'Unknown%'
+                   ) WHERE rn <= ?1 ORDER BY id",
             )?;
-            st.query_map([], |r| {
+            st.query_map(params![settings.refcrop_n], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,
@@ -3931,275 +3944,224 @@ fn cosine(a: &[f32], b: &[f32]) -> f64 {
 #[derive(Serialize, Clone, Debug)]
 pub struct ClusterFace {
     pub face_id: i64,
-    /// cosine similarity to the person's reference (primary) face
+    /// best cosine similarity to the winning reference set (§4.9, #457)
     pub sim: f64,
+    /// mean cosine similarity over the winning set's reference vectors
+    /// (leave-one-out like `sim`; the closest set's numbers when the
+    /// face matched no set)
+    pub mean: f64,
 }
 
-/// display-side cluster cache. Key: (db path, person, threshold
-/// bits); value: (fingerprint of the input rows, clusters, hits served
-/// since the last compute). The fingerprint covers exactly the rows the
-/// clustering consumes (membership, id, confidence, primary flag — the
-/// vectors are immutable per face; descriptions are not an input), so
-/// any input change misses and recomputes, while a change that feeds
-/// nothing here (e.g. a provisional→confirmed verdict or an edited
-/// description) hits. Bounded crudely by clearing — the GUI only ever
-/// asks for the anchored person's clusters; the map is a per-process
-/// working set, not a store.
-/// cache key: (database path, person id, threshold bits) — the
-/// fingerprint lives in the value, not the key
-type ClusterKey = (PathBuf, i64, u64);
-/// cache value: (fingerprint, clusters, hit count)
-type ClusterValue = (String, Vec<Vec<ClusterFace>>, usize);
-
-struct ClusterCache {
-    /// recency order: front = most-recently-used, back = evicted
-    /// first. The old full-clear on the 257th distinct key degenerated to
-    /// recompute-every-time once more than 256 persons were browsed; the
-    /// LRU keeps the hot set.
-    order: Vec<ClusterKey>,
-    map: HashMap<ClusterKey, ClusterValue>,
-}
-const CLUSTER_CACHE_MAX: usize = 256;
-static CLUSTER_CACHE: Mutex<Option<ClusterCache>> = Mutex::new(None);
-
-impl ClusterCache {
-    /// promote `key` to most-recently-used (a served cache hit).
-    fn touch(&mut self, key: &ClusterKey) {
-        if let Some(pos) = self.order.iter().position(|k| k == key) {
-            let k = self.order.remove(pos);
-            self.order.insert(0, k);
-        }
-    }
-    /// insert/replace, keeping at most `CLUSTER_CACHE_MAX` entries (LRU):
-    /// a new key is pushed to the front and the coldest is evicted; a
-    /// recompute of an existing key (stale fingerprint) just promotes it.
-    fn put(&mut self, key: ClusterKey, val: ClusterValue) {
-        let is_new = !self.map.contains_key(&key);
-        self.map.insert(key.clone(), val);
-        if is_new {
-            self.order.insert(0, key);
-            if self.order.len() > CLUSTER_CACHE_MAX
-                && let Some(cold) = self.order.pop() {
-                    self.map.remove(&cold);
-                }
-        } else {
-            self.touch(&key);
-        }
-    }
+/// §4.9 (#457) — one reference-set cluster: the winning
+/// `(person, description)` group (`Some("")` is the empty-description
+/// group; `None` is the trailing No-match entry) and its faces,
+/// best-similarity first.
+#[derive(Serialize, Clone, Debug)]
+pub struct FaceCluster {
+    pub description: Option<String>,
+    pub faces: Vec<ClusterFace>,
 }
 
-#[cfg(test)]
-mod cluster_cache_tests {
-    use super::{ClusterCache, ClusterKey, ClusterValue};
-    use std::collections::HashMap;
-    use std::path::PathBuf;
-
-    fn key(i: i64) -> ClusterKey {
-        (PathBuf::from("/tmp"), i, 0u64)
-    }
-    fn val(i: i64) -> ClusterValue {
-        (format!("{i}"), Vec::new(), 0)
-    }
-
-    /// a full cache evicts the coldest entry, not everything: a
-    /// recently-touched entry survives, a never-touched one goes.
-    #[test]
-    fn evicts_cold_not_hot() {
-        let mut c = ClusterCache { order: Vec::new(), map: HashMap::new() };
-        for i in 0..256i64 {
-            c.put(key(i), val(i));
-        }
-        assert_eq!(c.map.len(), 256);
-        // promote key 0 to most-recently-used
-        c.touch(&key(0));
-        // a new key overflows -> evicts the coldest (key 1; key 0 is hot)
-        c.put(key(999), val(999));
-        assert_eq!(c.map.len(), 256);
-        assert!(c.map.contains_key(&key(0)), "hot entry survives");
-        assert!(!c.map.contains_key(&key(1)), "cold entry evicted");
-        assert!(c.map.contains_key(&key(999)), "new entry present");
-    }
-
-    /// a recompute of an existing key (stale fingerprint) replaces
-    /// the value and promotes it, without adding a duplicate order entry.
-    #[test]
-    fn recompute_promotes_not_duplicates() {
-        let mut c = ClusterCache { order: Vec::new(), map: HashMap::new() };
-        c.put(key(5), val(5));
-        c.put(key(5), val(5)); // stale-fingerprint recompute of the same key
-        assert_eq!(c.order.len(), 1, "no duplicate order entry");
-        assert_eq!(c.map[&key(5)].0, "5");
-    }
-}
-
-/// poison recovery like `pool_lock` (see there); the cache is
-/// disposable, so a recovered guard can only serve a stale-but-valid
-/// cache, never a brick.
-fn cluster_lock() -> Result<std::sync::MutexGuard<'static, Option<ClusterCache>>> {
-    match CLUSTER_CACHE.lock() {
-        Ok(guard) => Ok(guard),
-        Err(poisoned) => {
-            eprintln!(
-                "[db] CLUSTER_CACHE lock poisoned (a previous cluster call panicked) — recovering"
-            );
-            Ok(poisoned.into_inner())
-        }
-    }
-}
-
-/// The cluster inputs as one string — any difference means a possibly
-/// different result, so it doubles as the cache's validity stamp.
-/// Descriptions are deliberately absent: clustering is pure similarity
-/// (#440), so an edited description must not invalidate the cache.
-fn cluster_fingerprint(rows: &[(i64, f64, bool)]) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(rows.len() * 32);
-    for (id, conf, primary) in rows {
-        let _ = write!(out, "{id}:{:016x}:{};", conf.to_bits(), *primary as u8);
-    }
-    out
-}
-
-/// introspection for the tests: how often the cached clusters for
-/// (person, threshold) have been served since the last (re)compute.
-#[doc(hidden)]
-pub fn cluster_cache_hits(paths: &Paths, person_id: i64, threshold: f64) -> usize {
-    let Ok(guard) = CLUSTER_CACHE.lock() else { return 0 };
-    let Some(cache) = guard.as_ref() else { return 0 };
-    cache
-        .map
-        .get(&(paths.db.clone(), person_id, threshold.to_bits()))
-        .map(|(_, _, hits)| *hits)
-        .unwrap_or(0)
-}
-
-/// §4.9 — display-side grouping of one person's faces: single-linkage
-/// around the primary face over the whole eligible face set — no
-/// description partition (#440). Rejected/discarded excluded. The result
-/// is the flat cluster list (ordered by descending similarity of each
-/// cluster's first face); descriptions do not label clusters because
-/// they no longer drive the grouping (#444). Results are cached per
-/// (person, threshold) behind the input fingerprint above.
-pub fn person_face_clusters(paths: &Paths, person_id: i64, threshold: f64) -> Result<Vec<Vec<ClusterFace>>> {
+/// §4.9 (#457) — display-side grouping of one person's faces by
+/// best-matching reference set. A reference set is one
+/// `(person, description)` group's top `refcrop_n` clearly-detected
+/// faces — ranked by the `confidence` detection score (the #456 gate,
+/// the same ranking as `recompute_refcrops`) — derived on the fly: a
+/// named person's pool is its confirmed, non-discarded faces; an
+/// `UnknownN` person's pool is its non-rejected, non-discarded faces
+/// (no descriptions yet — a single group). Each eligible face
+/// (non-discarded, non-rejected) is scored against every set by max
+/// cosine — **leave-one-out** when the face is a member of the set
+/// (a face never vouches for itself; a set holding nothing but the
+/// face falls back to its own vector), so a wrongly accepted
+/// impostor still shows its true number. The best set at or above
+/// `threshold` wins; everything else — below threshold, no usable
+/// embedding, no reference sets at all — lands in the single trailing
+/// No-match entry (`description: None`), which still carries the
+/// closest set's numbers. Entries order best-matching-first by their
+/// top face's best similarity (ties: description, then id), No-match
+/// last; faces inside an entry order by best similarity descending
+/// (stable — id order within ties). Linear pass, uncached: the
+/// O(n²)-linkage LRU is gone with the single-linkage algorithm.
+/// Read-only display aid — it writes nothing.
+pub fn person_face_clusters(
+    paths: &Paths,
+    person_id: i64,
+    threshold: f64,
+) -> Result<Vec<FaceCluster>> {
     let con = connect(paths)?;
-    let faces: Vec<(i64, f64, bool)> = {
+    let settings = get_settings(paths)?;
+    let n = settings.refcrop_n.max(1);
+    // the person's name picks the pool rule — a missing person has no
+    // faces to group either way
+    let pname: Option<String> = con
+        .query_row(
+            "SELECT name FROM persons WHERE id = ?1",
+            params![person_id],
+            |r| r.get(0),
+        )
+        .ok();
+    let Some(pname) = pname else {
+        return Ok(Vec::new());
+    };
+    // eligible faces — the section members (rejected faces live in the
+    // appended Rejected section, discarded faces nowhere — §4.9/§4.58)
+    let faces: Vec<i64> = {
         let mut st = con.prepare(
-            // NULL-safe: persons.primary_face_id is nullable — a
-            // freshly imported/harvested person, or one whose faces are all
-            // rejected — and `id = NULL` is NULL, not 0, which broke
-            // r.get::<_, i64>. coalesce keeps 1/0 semantics.
-            "SELECT id, confidence, COALESCE(id = (SELECT primary_face_id FROM persons WHERE id = ?), 0) AS is_primary
-               FROM faces
-              WHERE person_id = ? AND state != 'discarded' AND link_status != 'rejected'
+            "SELECT id FROM faces
+              WHERE person_id = ?1 AND state != 'discarded' AND link_status != 'rejected'
               ORDER BY id",
         )?;
-        st.query_map(params![person_id, person_id], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, f64>(1)?,
-                r.get::<_, i64>(2)? != 0,
-            ))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?
+        st.query_map(params![person_id], |r| r.get(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
     };
     if faces.is_empty() {
         return Ok(Vec::new());
     }
-    // cache hit? (the fingerprint is derived from the rows just
-    // read, so this costs one string build, not another query pass)
-    let key = (paths.db.clone(), person_id, threshold.to_bits());
-    let fp = cluster_fingerprint(&faces);
-    {
-        let mut guard = cluster_lock()?;
-        let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });
-        // clone the result out before touching — the get_mut borrow must
-        // end before the mutable touch (E0499)
-        let hit: Option<Vec<Vec<ClusterFace>>> = match cache.map.get_mut(&key) {
-            Some(entry) if entry.0 == fp => {
-                entry.2 += 1;
-                Some(entry.1.clone())
-            }
-            _ => None,
-        };
-        if let Some(out) = hit {
-            cache.touch(&key);
-            return Ok(out);
-        }
-    }
-    let primary = faces.iter().find(|(_, _, p)| *p).map(|(id, _, _)| *id)
-        .or_else(|| {
-            // NaN confidence must not panic — Equal is as good a
-            // fallback rank as any for corrupt data
-            faces.iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-                .map(|(id, _, _)| *id)
-        });
-    let ids: Vec<i64> = faces.iter().map(|(id, _, _)| *id).collect();
-    let vectors = l2_vectors(&con, &ids)?;
-
-    // reference = primary face's vector (fallback: highest-confidence face)
-    let ref_idx = faces.iter().position(|(id, _, _)| Some(*id) == primary).unwrap_or(0);
-    // a length-valid blob can still decode to non-finite
-    // components; a non-finite cosine (NaN/±inf) is "no similarity
-    // evidence", exactly like the missing-embedding 0.0 — this also
-    // keeps every stored similarity finite so `partial_cmp` irreflexivity
-    // can never trip a comparison unwrap below.
-    let clean = |s: f64| if s.is_finite() { s } else { 0.0 };
-    let sims: Vec<f64> = faces
+    // the reference sets (#456 gate): top-N by detection confidence per
+    // description group of the pool — the pool rule follows the name
+    let pool_where = if pname.starts_with("Unknown") {
+        "link_status != 'rejected' AND state != 'discarded'"
+    } else {
+        "link_status = 'confirmed' AND state != 'discarded'"
+    };
+    let sql = format!(
+        "SELECT face_id, description_key FROM (
+             SELECT f.id AS face_id, COALESCE(f.description_key, '') AS description_key,
+                    ROW_NUMBER() OVER (PARTITION BY COALESCE(f.description_key, '')
+                                       ORDER BY f.confidence DESC, f.id) AS rn
+               FROM faces f
+              WHERE f.person_id = ?1 AND {pool_where}
+           ) WHERE rn <= ?2 ORDER BY description_key, rn"
+    );
+    let refs: Vec<(i64, String)> = {
+        let mut st = con.prepare(&sql)?;
+        st.query_map(params![person_id, n], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    // one vector load for every face the pass touches
+    let mut all_ids: Vec<i64> = refs.iter().map(|(id, _)| *id).collect();
+    all_ids.extend_from_slice(&faces);
+    all_ids.sort_unstable();
+    all_ids.dedup();
+    let vectors = l2_vectors(&con, &all_ids)?;
+    let vmap: HashMap<i64, usize> = all_ids
         .iter()
         .enumerate()
-        .map(|(i, &(id, _, _))| {
-            if Some(id) == primary {
-                1.0
-            } else if vectors[i].is_empty() {
-                // no embedding ⇒ no similarity evidence — 0.0, not the
-                // 1.0 that made the GUI claim '≥ 100% similar to primary'
-                // for faces it could not measure
-                0.0
-            } else {
-                clean(cosine(&vectors[ref_idx], &vectors[i]))
-            }
-        })
+        .map(|(i, id)| (*id, i))
         .collect();
-
-    // #440: no description partition — the whole eligible face set is
-    // clustered by similarity to the primary face (single-linkage). New
-    // faces carry no description, so partitioning by it was meaningless;
-    // grouping visually similar faces together regardless of description
-    // is what eases assigning descriptions.
-    let mut clusters: Vec<Vec<usize>> = Vec::new();
-    let mut order: Vec<usize> = (0..faces.len()).collect();
-    // NaN must not panic the command — Equal is fine for corrupt data
-    order.sort_by(|&a, &b| sims[b].partial_cmp(&sims[a]).unwrap_or(std::cmp::Ordering::Equal));
-    for i in order {
-        let mut joined = false;
-        for cluster in clusters.iter_mut() {
-            if cluster.iter().any(|&j| cosine(&vectors[i], &vectors[j]) >= threshold) {
-                cluster.push(i);
-                joined = true;
-                break;
-            }
+    // the sets: description -> (face id, vector index) members in
+    // deterministic order; a member without a usable vector
+    // contributes nothing (a corrupt blob only drops it from the set)
+    let mut sets: Vec<(String, Vec<(i64, usize)>)> = Vec::new();
+    for (fid, desc) in &refs {
+        let Some(&vi) = vmap.get(fid) else { continue };
+        if vectors[vi].is_empty() {
+            continue;
         }
-        if !joined {
-            clusters.push(vec![i]);
+        match sets.iter_mut().find(|(d, _)| d == desc) {
+            Some((_, members)) => members.push((*fid, vi)),
+            None => sets.push((desc.clone(), vec![(*fid, vi)])),
         }
     }
-    clusters.sort_by(|a, b| sims[b[0]].partial_cmp(&sims[a[0]]).unwrap_or(std::cmp::Ordering::Equal));
-
-    let out: Vec<Vec<ClusterFace>> = clusters
+    // a non-finite cosine is "no similarity evidence" — exactly like
+    // the missing-embedding 0.0, keeping every stored score finite
+    let clean = |s: f64| if s.is_finite() { s } else { 0.0 };
+    // the leave-one-out candidate vector indices of one set for one
+    // face: every member but the face itself; a set holding nothing
+    // but the face vouches for itself (its own vector)
+    let candidates = |fid: i64, members: &[(i64, usize)]| -> Vec<usize> {
+        let loo: Vec<usize> = members
+            .iter()
+            .filter(|&&(rfid, _)| rfid != fid)
+            .map(|&(_, rvi)| rvi)
+            .collect();
+        if loo.is_empty() {
+            members.iter().map(|&(_, rvi)| rvi).collect()
+        } else {
+            loo
+        }
+    };
+    // (face_id, winning description, matched, best, mean) — one entry
+    // per eligible face, in id order
+    let mut scored: Vec<(i64, String, bool, f64, f64)> = Vec::new();
+    for &fid in &faces {
+        let Some(&vi) = vmap.get(&fid) else {
+            scored.push((fid, String::new(), false, 0.0, 0.0));
+            continue;
+        };
+        let fv = &vectors[vi];
+        if fv.is_empty() {
+            // no embedding ⇒ no similarity evidence — 0.0, never the
+            // 1.0 that made the GUI claim a match it could not measure
+            scored.push((fid, String::new(), false, 0.0, 0.0));
+            continue;
+        }
+        // the closest set by leave-one-out best cosine
+        let mut best: Option<(usize, f64, Vec<usize>)> = None;
+        for (si, (_, members)) in sets.iter().enumerate() {
+            let cands = candidates(fid, members);
+            let mut bs = -1.0f64;
+            for &rvi in &cands {
+                bs = bs.max(clean(cosine(fv, &vectors[rvi])));
+            }
+            if best.as_ref().map(|(_, b, _)| bs > *b).unwrap_or(true) {
+                best = Some((si, bs, cands));
+            }
+        }
+        let Some((_si, best_sim, cands)) = best else {
+            // no reference sets at all — every face is No-match
+            scored.push((fid, String::new(), false, 0.0, 0.0));
+            continue;
+        };
+        let sum: f64 = cands
+            .iter()
+            .map(|&rvi| clean(cosine(fv, &vectors[rvi])))
+            .sum();
+        let mean = sum / cands.len() as f64;
+        let matched = best_sim >= threshold;
+        let desc = if matched { sets[_si].0.clone() } else { String::new() };
+        scored.push((fid, desc, matched, best_sim, mean));
+    }
+    // group by the winning set; No-match (nothing cleared the threshold)
+    // is collected separately and goes last
+    let mut groups: Vec<(String, Vec<ClusterFace>)> = Vec::new();
+    let mut nomatch: Vec<ClusterFace> = Vec::new();
+    for (fid, desc, matched, sim, mean) in scored {
+        let cf = ClusterFace { face_id: fid, sim, mean };
+        if matched {
+            match groups.iter_mut().find(|(d, _)| *d == desc) {
+                Some((_, fs)) => fs.push(cf),
+                None => groups.push((desc, vec![cf])),
+            }
+        } else {
+            nomatch.push(cf);
+        }
+    }
+    // faces inside an entry: best similarity first (the scan above is
+    // id order, so the stable sort keeps id order within ties)
+    let by_sim = |a: &ClusterFace, b: &ClusterFace| {
+        b.sim.partial_cmp(&a.sim).unwrap_or(std::cmp::Ordering::Equal)
+    };
+    for (_, fs) in groups.iter_mut() {
+        fs.sort_by(by_sim);
+    }
+    nomatch.sort_by(by_sim);
+    // entries: best-matching-first by the top face's best similarity,
+    // ties on description; No-match last
+    groups.sort_by(|a, b| {
+        let sa = a.1.first().map(|c| c.sim).unwrap_or(0.0);
+        let sb = b.1.first().map(|c| c.sim).unwrap_or(0.0);
+        sb.partial_cmp(&sa)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    let mut out: Vec<FaceCluster> = groups
         .into_iter()
-        .map(|c| {
-            c.into_iter()
-                .map(|i| ClusterFace {
-                    face_id: faces[i].0,
-                    sim: sims[i],
-                })
-                .collect()
-        })
+        .map(|(desc, fs)| FaceCluster { description: Some(desc), faces: fs })
         .collect();
-    // remember the result under its input fingerprint
-    if let Ok(mut guard) = cluster_lock() {
-        let cache = guard.get_or_insert_with(|| ClusterCache { order: Vec::new(), map: HashMap::new() });
-        cache.put(key, (fp, out.clone(), 0));
+    if !nomatch.is_empty() {
+        out.push(FaceCluster { description: None, faces: nomatch });
     }
     Ok(out)
 }
@@ -4323,12 +4285,12 @@ pub fn get_refcrops(paths: &Paths, person_id: i64) -> Result<Vec<Refcrop>> {
 #[cfg(test)]
 mod poison_recovery_tests {
     // A panic while a DB call holds the lock must not brick the WHOLE
-    // database surface for the process's lifetime. All three lock
-    // helpers recover via into_inner: the app degrades to logging +
-    // retrying the panicking call, never to a dead DB.
-    use super::{CLUSTER_CACHE, POOL, PROBE, Paths, cluster_lock, connect, pool_lock, probe_lock};
+    // database surface for the process's lifetime. Both lock helpers
+    // recover via into_inner: the app degrades to logging + retrying
+    // the panicking call, never to a dead DB.
+    use super::{POOL, PROBE, Paths, connect, pool_lock, probe_lock};
 
-    /// poison POOL/PROBE/CLUSTER_CACHE: a thread locks + panics while
+    /// poison POOL/PROBE: a thread locks + panics while
     /// holding (statics — the closure captures nothing)
     macro_rules! poison {
         ($m:expr) => {{
@@ -4380,10 +4342,4 @@ mod poison_recovery_tests {
         assert!(probe_lock().is_ok());
     }
 
-    #[test]
-    fn cluster_lock_recovers_from_poison() {
-        poison!(CLUSTER_CACHE);
-        assert!(cluster_lock().is_ok());
-        assert!(cluster_lock().is_ok());
-    }
 }

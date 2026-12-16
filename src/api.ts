@@ -141,7 +141,24 @@ export interface Refcrop {
 }
 export interface ClusterFace {
   face_id: number;
+  /** best cosine to the winning reference set (§4.9 #457) */
   sim: number;
+  /** mean cosine over the winning set's reference vectors */
+  mean: number;
+}
+/** §4.9 (#457) — a face's match accuracy for the card's accuracy
+    row: best + mean cosine against the winning reference set */
+export interface MatchAcc {
+  sim: number;
+  mean: number;
+}
+/** §4.9 (#457) — one reference-set cluster: the winning
+    `(person, description)` group (`""` = the empty-description group;
+    `null` = the trailing No-match entry) and its faces, best
+    similarity first. */
+export interface FaceCluster {
+  description: string | null;
+  faces: ClusterFace[];
 }
 /** §4.9 (#454) — one face's similarity to the primary face, for the
     Status grouping's within-section accuracy ordering. Every
@@ -283,7 +300,7 @@ export const saveImageFile = (path: string, data: Uint8Array) =>
 export const openImageFile = (path: string) =>
   invoke<void>("open_image_file", { path });
 export const personFaceClusters = (personId: number, threshold: number) =>
-  invoke<ClusterFace[][]>("person_face_clusters", { personId, threshold });
+  invoke<FaceCluster[]>("person_face_clusters", { personId, threshold });
 /** §4.9 (#454) — every non-discarded face's similarity to the primary
     face (rejected included): the Status grouping's within-section
     accuracy ordering. Uncached backend, one O(n) pass. */
@@ -316,6 +333,9 @@ export interface ImportOptions {
   reimport: boolean;
   gpu: boolean;
   threshold: number;
+  /** #456/#457 — the top-N clearly-detected refs per group that
+      teach (the refcrop_n setting; the script's default 5) */
+  refcropN: number;
   recursive: boolean;
   createDb: boolean;
 }

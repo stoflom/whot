@@ -5595,8 +5595,8 @@ def c49_cluster_stepping(t):
          if "Person" in b.text][0].click()
         time.sleep(1.0)
         # Description mode: sections are built straight from the visible
-        # faces (the mock only clusters CONFIRMED faces, so Accuracy would
-        # leave a provisional-only person section-less)
+        # faces (Accuracy mode groups by the mock's reference sets —
+        # one per description group, provisional faces included)
         js(t, r"""
           const b = [...document.querySelectorAll('.center-toolbar .seg button')]
             .find(x => x.textContent.trim() === 'Description');
@@ -9143,6 +9143,68 @@ def c84_about_screen(t):
            f"statement: {len(dlg and dlg['statement'] or '')} chars}} closed={closed}")
 
 
+def c99_match_accuracy_row(t):
+    """(#457): the person view's face cards carry TWO distinct
+    read-only numbers on the accuracy row — the detection confidence
+    (the detector's certainty a face is in the crop, rendered
+    everywhere) and the match accuracy `best {n}% / avg {m}%` (the
+    cosines to the face's winning reference set — person view only,
+    every cluster-group mode). The mock's reference sets group the
+    person's faces by description and score every face 0.9/0.9; the
+    two tooltips must keep the numbers clearly apart."""
+    fresh(t)
+    set_show_filter(t, "all")
+    # a person with ≥2 non-discarded, non-rejected faces — the accuracy
+    # row only renders once the clusters IPC landed (chosen over the
+    # SNAPSHOT: the windowed tree mounts one window)
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const counts = new Map();
+      for (const f of snap.faces) {
+        if (f.person_id == null || f.state === 'discarded'
+            || f.link_status === 'rejected') continue;
+        counts.set(f.person_id, (counts.get(f.person_id) ?? 0) + 1);
+      }
+      let best = null;
+      for (const [pid, n] of counts)
+        if (n >= 2 && (best === null || n < best.n)) best = {pid, n};
+      return best;
+    """)
+    if pick is None:
+        record("C99 match accuracy row (#457)", True,
+               "no person with 2+ non-discarded faces — vacuous")
+        return
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+    time.sleep(0.8)
+    reveal_tree_person(t, pick["pid"])
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{pick['pid']}']").click()
+    tree_filter(t, "")
+    time.sleep(1.2)   # the clusters IPC + the re-render
+
+    ui = js(t, r"""
+      const cards = [...document.querySelectorAll('.face-card')];
+      const first = cards[0];
+      return {
+        n: cards.length,
+        withMatch: cards.filter(c => c.querySelector('.face-match')).length,
+        conf: first?.querySelector('.face-conf')?.textContent.trim() ?? null,
+        match: first?.querySelector('.face-match')?.textContent.trim() ?? null,
+        confTitle: first?.querySelector('.face-conf')?.getAttribute('title') ?? null,
+        matchTitle: first?.querySelector('.face-match')?.getAttribute('title') ?? null,
+      };
+    """)
+    ok = (ui["n"] > 0
+          and ui["withMatch"] == ui["n"]          # every card carries the row
+          and ui["match"] == "best 90% / avg 90%"  # the mock's 0.9/0.9
+          and ui["conf"] is not None
+          and ui["confTitle"] is not None and ui["matchTitle"] is not None
+          and ui["confTitle"] != ui["matchTitle"])  # the tooltips stay apart
+    record("C99 match accuracy row (#457)", ok,
+           f"cards={ui['n']} withMatch={ui['withMatch']} conf={ui['conf']!r} "
+           f"match={ui['match']!r} tooltips_apart={ui['confTitle'] != ui['matchTitle']}")
+
+
 def r3_tree_commit_ms(t):
     """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -10741,6 +10803,7 @@ def main():
       c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
       c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
       c98_flip_left_right_and_top_bottom,
+      c99_match_accuracy_row,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
