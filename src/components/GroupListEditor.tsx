@@ -36,8 +36,10 @@ interface Props {
   /** the rows wrapper class.dp-groups in the pane, .ed-groups in
       the dialog (the row classes themselves are shared) */
   className: string;
-  /** Enter in the add row commits the staged set (the pane, §4.38);
-      the dialog commits only via Accept, so it omits this */
+  /** Enter in the add row OR a row's inline edit stages and commits
+      the whole staged set (the pane, §4.38/#461 — the same action as
+      the Update person button); the dialog commits only via Accept,
+      so it omits this (its Enter rows stage only) */
   onAddCommit?: (next: GroupOp[]) => void;
   /** the parent's commit button is blur-proof (mousedown
       preventDefault — the §4.38 "Update person"/dialog-Accept idiom),
@@ -78,11 +80,15 @@ export default function GroupListEditor({
     // §4.38 — against the ops INCLUDING it; the button only stages
     if (commitAfter) onAddCommit?.(next);
   };
-  const commitEdit = () => {
-    if (!editing) return;
+  // the inline re-home stages and RETURNS the ops to commit (null when
+  // nothing changed — an informed no-op); the pane's row Enter applies
+  // (the returned set, #461), the dialog's stages only
+  const commitEdit = (): GroupOp[] | null => {
+    if (!editing) return null;
     const next = stageRehome(ops, display, editing.path, editing.value);
     if (next) onOps(next);
     setEditing(null);
+    return next;
   };
   // the flush the blur-proof parents invoke before committing —
   // re-registered after every render so the closure never goes stale
@@ -133,10 +139,21 @@ export default function GroupListEditor({
                     onChange={(v) => setEditing({ path: g, value: v })}
                     options={options}
                     autoFocus
-                    onSubmit={commitEdit}
+                    onSubmit={() => {
+                      const next = commitEdit();
+                      // (#461, §4.38): in the pane the row's Enter
+                      // stages the re-home AND applies the whole staged
+                      // set (the Update person action); the dialog
+                      // (no onAddCommit) stages only — Accept commits
+                      if (next && onAddCommit) onAddCommit(next);
+                    }}
                     onEscape={() => setEditing(null)}
                     onLeave={commitEdit}
-                    title="Re-home this membership (Enter commits, Esc cancels)"
+                    title={
+                      onAddCommit
+                        ? "Re-home this membership (Enter applies, Esc cancels)"
+                        : "Re-home this membership (Enter stages, Esc cancels)"
+                    }
                   />
                 ) : (
                   <button
@@ -172,7 +189,11 @@ export default function GroupListEditor({
           onChange={setAddPath}
           options={options}
           placeholder="e.g. family|smiths"
-          title="Add a group membership — staged, Enter commits the staged set"
+          title={
+            onAddCommit
+              ? "Add a group membership — Enter stages and applies"
+              : "Add a group membership — staged (Enter stages, Accept commits)"
+          }
           onSubmit={() => stageAddPath(true)}
         />
         <button

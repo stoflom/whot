@@ -40,8 +40,6 @@ function renderPane(primary_face_id: number | null, onOpenPrimary: () => void) {
       person={person}
       refcrops={[]}
       snapshot={null}
-      onName={() => {}}
-      onNote={() => {}}
       onOpenPrimary={onOpenPrimary}
       onRemoveRefcrop={() => {}}
     />,
@@ -97,8 +95,6 @@ describe("person pane context menu (#382, rule 54)", () => {
         person={PERSON}
         refcrops={over.refcrops ?? []}
         snapshot={null}
-        onName={() => {}}
-        onNote={() => {}}
         onOpenPrimary={() => {}}
         onRemoveRefcrop={() => {}}
         onOpenFaces={onOpenFaces}

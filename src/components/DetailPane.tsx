@@ -20,8 +20,6 @@ interface Props {
   person: Person | null;
   refcrops: Refcrop[];
   snapshot: Snapshot | null;
-  onName: (id: number, name: string) => void;
-  onNote: (id: number, note: string) => void;
   // the avatar opens the primary face's full image in focus mode
   onOpenPrimary: (faceId: number) => void;
   onRemoveRefcrop: (faceId: number) => void;
@@ -63,7 +61,7 @@ function Editable({
   placeholder,
   multiline,
   variant,
-  onCommit,
+  onApply,
   persons,
   pathOptions,
   title,
@@ -77,7 +75,11 @@ function Editable({
   /** (§4.20): input family — 'group' for paths, 'desc' for face
       descriptions; Name/Note keep the default look */
   variant?: "group" | "desc";
-  onCommit: (v: string) => void;
+  /** (#461, §4.38): Enter in the field — the pane's apply, the
+      Update person action (pending name → note → staged group ops).
+      Blur NEVER commits: the draft survives focus movement between
+      the pane's fields, so they can be edited in any order */
+  onApply?: () => void;
   /** (§4.38): live draft mirror for the parent (Update person) */
   onDraft?: (v: string) => void;
   /** existing persons → name suggestions (Name field only) */
@@ -90,32 +92,43 @@ function Editable({
 }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
-  const commit = () => {
-    if (v !== value) onCommit(v);
-  };
   const cls = variant === "group" ? "input-group" : variant === "desc" ? "input-desc" : undefined;
   return (
     <label className="dp-field">
       <span>{label}</span>
       {multiline ? (
-        <textarea rows={2} className={cls} value={v} onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }} onBlur={commit} placeholder={placeholder} title={title} />
+        <textarea
+          rows={2}
+          className={cls}
+          value={v}
+          onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }}
+          // (#461, §4.38): plain Enter applies the pane (the app-wide
+          // Enter-commits idiom); Shift+Enter keeps the newline. Blur
+          // never commits — the draft survives focus movement.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              onApply?.();
+            }
+          }}
+          placeholder={placeholder}
+          title={title}
+        />
       ) : persons ? (
-        <NameTypeahead value={v} onChange={(nv) => { setV(nv); onDraft?.(nv); }} persons={persons} onSubmit={commit}
-          // click-away commits — focus moving elsewhere commits a
-          // typed-but-unsubmitted name instead of discarding it
-          onLeave={commit} title={title} />
+        // (#461, §4.38): draft-only until apply — no click-away
+        // commit; Enter (no suggestion highlighted) applies
+        <NameTypeahead value={v} onChange={(nv) => { setV(nv); onDraft?.(nv); }} persons={persons} onSubmit={onApply} title={title} />
       ) : pathOptions ? (
-        <PathTypeahead className={cls} value={v} onChange={setV} options={pathOptions}
-          onSubmit={commit} onLeave={commit} placeholder={placeholder} title={title} />
+        <PathTypeahead className={cls} value={v} onChange={setV} options={pathOptions} onSubmit={onApply} placeholder={placeholder} title={title} />
       ) : (
         <input
           className={cls}
           value={v}
           onChange={(e) => { setV(e.target.value); onDraft?.(e.target.value); }}
-          onBlur={commit}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Enter") onApply?.();
           }}
           onFocus={selectAllOnFocus ? selectAll : undefined}
           onClick={selectAllOnFocus ? selectAll : undefined}
@@ -162,7 +175,7 @@ function RefcropThumb({
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
@@ -235,13 +248,14 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
   // name/note drafts Update person commits; the staging resets whenever
   // the pane RE-ANCHORS (the person changes — tree select, any §4.37
   // path, a rename-merge onto the target) and the drafts resync on a
-  // committed rename/note of the same person
+  // committed rename/note of the same person. (#461: every field is
+  // draft-only until apply — focus movement never commits)
   const [ops, setOps] = useState<GroupOp[]>([]);
   const [nameDraft, setNameDraft] = useState(person.name);
   const [noteDraft, setNoteDraft] = useState(person.note ?? "");
-  // the group list's pending drafts — Update person acts
-  // as Enter in the focused field first, so a typed-but-unstaged entry
-  // must stage before the commit (the blur-proof button never blurs it)
+  // the group list's pending drafts — the apply (Update person button
+  // or Enter in any field, #461) stages them before the commit (the
+  // blur-proof button never blurs it)
   const groupFlush = useRef<(() => GroupOp[]) | null>(null);
   const pidRef = useRef(person.id);
   useEffect(() => {
@@ -286,6 +300,11 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
       }
     );
   };
+  // (#461, §4.38): the pane's apply — the Update person action:
+  // flush the group list's pending drafts, then commit the pending
+  // name, note and staged ops in order. Enter in any pane field and
+  // the Update person button are the SAME action.
+  const apply = () => commit(groupFlush.current?.() ?? ops);
   return (
     <div
       className="dp-person"
@@ -339,9 +358,9 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
           label="Name"
           value={person.name}
           persons={snapshot?.persons}
-          title="Name — an existing person merges into (Enter commits)"
+          title="Name — an existing person merges into (Enter applies all pending changes)"
           onDraft={setNameDraft}
-          onCommit={(v) => onName(person.id, v)}
+          onApply={apply}
         />
       )}
       {system ? (
@@ -376,9 +395,9 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
         label="Note"
         value={person.note ?? ""}
         multiline
-        title="Note — free text about this person"
+        title="Note — free text about this person (Enter applies — Shift+Enter adds a line)"
         onDraft={setNoteDraft}
-        onCommit={(v) => onNote(person.id, v)}
+        onApply={apply}
       />
       <div className="dp-counts">
         <span>{person.counts.total} faces</span>
@@ -388,10 +407,10 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
       </div>
       {/* §4.38 — Update person, directly above Remove person and
           styled like it: commits the pending name (rename-merge), the
-          pending note and the staged group ops, in that order — the same
-          action as Enter. mousedown must NOT blur the focused field: a
-          blur-commit would race the ordered commit below (a late rename
-          could clobber freshly applied group ops) */}
+          pending note and the staged group ops, in that order — the
+          same action as Enter in any pane field (#461). mousedown must
+          NOT blur the focused field: the click leaves the field focused
+          with its draft intact */}
       {!system && (
         <button
           type="button"
@@ -402,7 +421,7 @@ function PersonView({ person, refcrops, snapshot, onName, onNote, onOpenPrimary,
               ? "Commit the pending name/note and the staged group changes — same as Enter"
               : "Commit any pending name/note change — same as Enter"
           }
-          onClick={() => commit(groupFlush.current?.() ?? ops)}
+          onClick={apply}
         >
           ✓ Update person
         </button>

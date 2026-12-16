@@ -1251,10 +1251,6 @@ export default function App() {
     },
     [snap, personsById, doRematch]
   );
-  const paneNote = useCallback(
-    (id: number, n: string) => mutate(() => api.setPersonNote(id, n)),
-    [mutate]
-  );
   const paneRemovePerson = useCallback(
     (id: number) => doRemovePersons([id]),
     [doRemovePersons]
@@ -3535,10 +3531,10 @@ export default function App() {
                   person={displayPerson}
                   refcrops={refcrops}
                   snapshot={snap}
-                  onName={renameOrMerge}
-                  onNote={paneNote}
-                  // (§4.38): the pane's ordered commit — pending
-                  // name (rename-merge + re-anchor), note, staged group ops
+                  // (§4.38/#461): the pane's ONLY commit route — Enter in
+                  // any field or the Update person button: pending name
+                  // (rename-merge + re-anchor), note, staged group ops,
+                  // in that order
                   onUpdate={updatePerson}
                   onRemovePerson={paneRemovePerson}
                   // the anchored Merge Similar route — the
