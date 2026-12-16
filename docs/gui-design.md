@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 31.0**
+**Version: 31.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1706,21 +1706,24 @@ global filter). The
       direct commit: the DB is written, the screen reorganises,
       **and in Review the context advances**: a partial accept keeps the
       acted-on section's remaining faces as the selection, a fully
-      accepted section hands over to the next section (all of its
-      faces, scrolled into view via `data-face-id` + double-rAF
-      `scrollIntoView({block:'nearest'})`), and the last section clears
-      the selection — the plan comes from the pre-accept sections
+      accepted section hands over to the **next pending holder in the
+      #447 step list — the tree's display order** (#459) with all of its
+      faces as the selection and its section revealed in the grid, and
+      when no pending holder remains the selection clears — the hand-over
+      walks the step list, not the grid's grouping order, so the
+      selection, the anchor, the reveal and the toolbar index always
+      agree. The plan comes from the pre-accept sections
       (`acceptAdvancePlan`), which stay valid afterwards because
       accepting never changes another section's members.
-    - **A verdict never moves the person anchor** (rule 57) —
-      in Review or anywhere else: Accept/Reject on the last face of a
-      person leaves the anchor and the right pane on that person; the
-      drained section simply leaves the grid (it holds no pending
-      faces) and moving on is an explicit act (a tree click, the ‹ ›
-      stepper, a card click). A full image opened **from Review** keeps
-      the review path for its selection (the §4.30 section rules) but
-      the split's lifecycle is unchanged (§4.15) — a verdict there
-      closes nothing and focuses nothing.
+    - **A verdict moves the anchor only by draining it, and only in
+      Review** (#459): a verdict that decides the anchored person's last
+      pending face advances the focus to the next pending holder in the
+      step list (the drain advance below); a verdict that leaves pending
+      faces never moves the anchor. Outside Review no verdict ever moves
+      it (rule 57). A full image opened **from Review** keeps the review
+      path for its selection (the §4.30 section rules) but the split's
+      lifecycle is unchanged (§4.15) — a verdict there closes nothing
+      and focuses nothing.
     - **Bottom bar**: `✎ · ✓ · ✕ · 🗑 · Revert · clear`
       (§4.61 — icon-only, tooltip-named; **clear** is **Ctrl-U**, §4.22) —
       every action scoped to
@@ -1738,16 +1741,27 @@ global filter). The
       failed accept surfaces its error toast and leaves the selection —
       nothing about the selection or the advance plan changes on
       failure.
-    - **No person-exhausted fall-through** (rule 57): the
-      drain hand-over, the exhaust marks and the advance-target
-      prefetch are **gone** — a verdict that drains a person (or a
-      Delete Person on the anchored person) never advances the context
-      or the anchor. A drained person's sections leave the grid on the
-      refreshed snapshot; the §4.30 section-level advance above still
-      runs for a partial/full accept within the grid, and at the end of
-      the review the grid shows its empty state and the user steps on
-      explicitly (‹ ›, the tree, a card). Removing the anchored person
-      falls the right pane back to the status Overview (rule 57).
+    - **The drain advance (#459)**: in Review, whenever the anchored
+      person's pending set empties — a verdict on their last pending
+      face, the cluster header's 🗑 discarding the group (§4.58), or a
+      person Remove (§4.13 — the tree context menu, a branch batch or
+      the multi-selection) deleting them — the focus advances to the
+      **next pending holder in the #447 step list (the tree's display
+      order)**: the anchor lands on them and the toolbar index points
+      at them, the centre grid reveals their section (the re-anchor
+      idiom, §4.40) and the tree follows (#448). A batch act skips
+      every drained or deleted person in one move — the target is the
+      first SURVIVING pending holder after the anchor's old step
+      position, which also makes the advance robust to seats moving in
+      the tree (a reject re-homes the faces onto a `RejectedN` seat, an
+      assign re-seats them onto a named person). The last pending
+      holder drained leaves Review **without an anchor** — the grid
+      shows its empty state (*No new faces to review*) and the right
+      pane the status Overview (rule 57); moving on is then explicit
+      (‹ ›, the tree, a card). A partial act that leaves pending faces
+      keeps the anchor — the section stays and nothing moves. The
+      advance runs **only in Review**; Person and Rolls keep the strict
+      anchor contract (rule 57) untouched.
     - **An open modal owns the keyboard**: while any dialog, menu or
       settings layer is open, every other shortcut is suppressed.
       **One overlay registry instead of hand lists**: every modal
@@ -2597,8 +2611,9 @@ global filter). The
      anchored person, rule 57, or shows the status Overview).
    - **Review is sticky**: neither stepping (‹ › / ← → — the anchor
      advances to the next reviewable person, the mode does not), a
-     **person-tree selection**, nor a verdict ever leaves Review; only
-     the tab clicks above exit it. A tree select in Review
+     **person-tree selection**, nor a verdict ever leaves Review — a
+     drain advance (§4.30, #459) moves the anchor inside Review exactly
+     like stepping does; only the tab clicks above exit it. A tree select in Review
      **re-anchors the review**: the clicked person becomes the review
      focus — the step index points at them, the full image closes (the
      attention shifted, §4.15), the right pane anchors on them (rule
@@ -3282,7 +3297,8 @@ paragraph and above the action row.
 57. **The strict anchor contract** ⇒ the right pane's
    person is **one piece of state with one job**: it shows the person
    the user is working on, and it changes **only when the user
-   selects a new person**:
+   selects a new person** — with one automatic exception in Review:
+   the drain advance (§4.30, #459):
    - **Selection acts that anchor** — a **tree row select** (plain,
      ctrl/⌘ multi-select anchors on the first-selected person — the
      selection origin, §3), a **face-card click** in the centre grid
@@ -3296,14 +3312,19 @@ paragraph and above the action row.
      moves, description edits, re-seatings, refcrop changes, mode
      switches, the tree's status filter, snapshot refreshes — leaves
      the anchor **exactly where it is**, through every state change,
-     in every mode.
-   - **The two unavoidable re-anchors** — a **rename-merge** that
+     in every mode — except in Review, where a verdict, a discard or a
+     remove that drains the anchor advances it to the next pending
+     holder (§4.30, #459).
+   - **The unavoidable re-anchors** — a **rename-merge** that
      absorbs the displayed person re-anchors on the survivor (§4.1:
      the pane must keep showing the person the faces now belong to);
      **removing the displayed person** (§4.13) falls the pane back to
-     the status Overview. A person that merely loses faces (drained by
-     verdicts, emptied by an assignment) **keeps the pane** — the
-     drained state is shown, never navigated away from.
+     the status Overview — **in Review the drain advance (§4.30, #459)
+     takes precedence**: the anchor moves to the next pending holder in
+     tree order and the Overview is the fallback when none remains. A
+     person that merely loses faces **keeps the pane outside Review**;
+     in Review a drained anchor advances (§4.30) — the drained state is
+     never left on screen.
    - **No selection → the status Overview**: with no anchored person
      the right pane shows the **Overview** — the raw database totals
      (persons/named/images/rolls, `★/✓/✕` face counts) and a guidance
