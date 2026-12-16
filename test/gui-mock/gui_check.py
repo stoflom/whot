@@ -3038,7 +3038,9 @@ def c31_rolls_import_pane(t):
     # order: --reimport sits between --all and --gpu (hidden when no
     # usable DB exists — that case is C47's first-run pane)
     exp_toggles = ["--dry-run", "--all", "--reimport", "--gpu",
-                   "--recursive", "--threshold"]  # no --create-db
+                   "--recursive", "--threshold",
+                   "--det-threshold"]  # no --create-db; #458 adds the
+    # detection-confidence gate after --threshold
     ok = (
         pane.get("open") and pane.get("detailGone")
         and pane.get("dir") == "/mnt/rolls/new-roll"
@@ -9316,17 +9318,9 @@ def c85_delete_discards_selection(t):
           return f ? {state: f.state ?? null, status: f.link_status} : null;
         """, fid)
 
-    def visible_chips():
-        """the chip strings the visible faces must render as (§4.58:
-        discarded faces count nowhere)"""
-        return js(t, r"""
-          const out = {provisional: 0, confirmed: 0, rejected: 0};
-          for (const f of window.__MOCK_SNAP.faces) {
-            if (f.state === 'discarded') continue;
-            if (f.link_status in out) out[f.link_status]++;
-          }
-          return out;
-        """)
+    # (§4.58/§4.60): the chip strings the visible faces must render as —
+    # the SHARED status_totals oracle (visibleFaces parity in mock.js):
+    # discarded faces AND the faces of soft-deleted persons count nowhere
 
     def card_present(fid):
         return js(t, """
@@ -9367,7 +9361,7 @@ def c85_delete_discards_selection(t):
     dialog = js(t, "return !!document.querySelector('.dialog')")
     gone = not any(card_present(i) for i in ids)
     disc = all(discard_ok(i) for i in ids)
-    want = chip_texts(visible_chips())
+    want = chip_texts(status_totals(t))
     chips1 = topbar_totals(t)
     chips_ok = (chips1 is not None and chips0 is not None
                 and (chips1["n"], chips1["a"], chips1["r"]) == want
