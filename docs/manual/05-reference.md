@@ -93,10 +93,11 @@ description tag; **Status** gives one section each for **New** (pending),
 **Accepted** and **Rejected** faces. Within a section the faces are ordered
 by the other axis: Accuracy sections list new faces before accepted ones;
 Status sections list the most accurate faces first — closest to the primary
-face — rejected faces included. Every face card carries two read-only
-numbers: the **detection confidence** (how sure the detector was that a
-face is in the crop) and, in the person view, the **match accuracy** (best /
-mean similarity to the winning reference set). Same selection and actions
+face — rejected faces included. Every face card carries read-only
+numbers, each prefixed by its glyph: the **detection confidence** (◉ —
+how sure the detector was that a face is in the crop) and, in the person
+view, the **match accuracy** — ⬆ the best (max) and x̄ the mean
+similarity to the winning reference set. Same selection and actions
 as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
 through that person's sections and scrolls each into view.
 

@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 30.0**
+**Version: 30.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -597,8 +597,9 @@ global filter). The
   frame at the top** (label; edited via the card's **✎** — the Edit
   dialog, §4.24), the image, **group** and **description** as full-width
   label rows (descriptions are `|`-separated tags), the **accuracy row**
-  — the detection confidence beside the **match accuracy** (best + mean
-  against the winning reference set; person view only, §4.9) — then **✎**,
+  — the detection confidence (◉) beside the **match accuracy** (⬆ max +
+  x̄ mean against the winning reference set; person view only, §4.9) —
+  then **✎**,
   then the action row — star (set as primary), status badge
   (provisional/confirmed/rejected), ✓ accept, ✕ reject and 🗑 Delete
   (§4.58 — the permanent discard; the card's glyphs act on the card
@@ -612,18 +613,20 @@ global filter). The
   the same hints. The hint is dim; real values keep their normal
   colours. (The empty-state modifier class is `is-empty`, distinct from
   the app-level `.empty` no-results rule.)
-  The **accuracy row** carries two distinct read-only numbers, and the
-  tooltips must keep them clearly apart (#457): the **detection
-  confidence** (`faces.confidence` — how sure the face detector was that
-  a face is in the crop; it also ranks the §4.6 refcrops) and the
-  **match accuracy** — `best {n}% / avg {m}%`: the best cosine against
-  the face's winning `(person, description)` reference set and the mean
-  cosine over that set's reference vectors (§4.9). The match accuracy
-  renders **only where the numbers exist** — the person view, every
-  cluster-group mode (the App fetches `person_face_clusters` for the
-  whole person view to feed it); elsewhere (e.g. the full-image strip,
-  whose cards span persons) the card shows the detection confidence
-  alone. Double-click opens the full-image focus mode (§3).
+  The **accuracy row** carries three distinct read-only numbers, each
+  prefixed by its glyph, and the tooltips must keep them clearly apart
+  (#457): the **detection confidence** — `◉ {n}%` (`faces.confidence` —
+  how sure the face detector was that a face is in the crop; it also
+  ranks the §4.6 refcrops) — then the **match accuracy** pair: `⬆ {n}%`
+  the best (max) cosine against the face's winning `(person,
+  description)` reference set, and `x̄ {m}%` the mean cosine over that
+  set's reference vectors (§4.9). The glyph prefixes keep the row
+  compact — the trailing **✎** must always fit. The match-accuracy
+  glyphs render **only where the numbers exist** — the person view,
+  every cluster-group mode (the App fetches `person_face_clusters` for
+  the whole person view to feed it); elsewhere (e.g. the full-image
+  strip, whose cards span persons) the card shows the detection
+  confidence alone. Double-click opens the full-image focus mode (§3).
 - **Accept/reject asymmetry**: *accepted* (`confirmed`) is the
   default status, so the card's reject **button** is the only styled
   action embellishment; acceptance is indicated by the status badge's
