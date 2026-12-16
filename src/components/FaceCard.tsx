@@ -224,24 +224,32 @@ function FaceCard({
         </span>
       </div>
       <div className="card-foot">
-        {/* §4.9 (#457): two DISTINCT read-only numbers — the detection
-            confidence (was the detector sure a face is in the crop)
-            and the match accuracy (cosine to the winning reference
-            set, person view only); the tooltips keep them apart */}
+        {/* §4.9 (#457): three glyph-prefixed read-only numbers — ◉
+            detection confidence, ⬆ max and x̄ mean cosine to the
+            winning reference set (the latter two, person view only);
+            the glyphs keep the row compact so the ✎ always fits, and
+            the tooltips keep the three clearly apart */}
         <span
           className="face-conf"
           title="Detection confidence — how sure the face detector was that a face is in this crop (read-only; also ranks the reference crops)"
         >
-          {Math.round(face.confidence * 100)}%
+          ◉{Math.round(face.confidence * 100)}%
         </span>
         {matchAcc != null && (
-          <span
-            className="face-match"
-            title="Match accuracy — best / mean cosine similarity to the face's winning reference set (read-only)"
-          >
-            best {Math.round(matchAcc.sim * 100)}% / avg{" "}
-            {Math.round(matchAcc.mean * 100)}%
-          </span>
+          <>
+            <span
+              className="face-match"
+              title="Match accuracy — max (best) cosine similarity to the face's winning reference set (read-only)"
+            >
+              ⬆{Math.round(matchAcc.sim * 100)}%
+            </span>
+            <span
+              className="face-match"
+              title="Match accuracy — mean cosine similarity to the face's winning reference set (read-only)"
+            >
+              x̄{Math.round(matchAcc.mean * 100)}%
+            </span>
+          </>
         )}
         {/* §4.24: the card's Edit opens the shared dialog at scope
             Card — the title stays reference-free (§4.43) */}

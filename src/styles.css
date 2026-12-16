@@ -348,11 +348,12 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .face-badge.status.status-confirmed { color: var(--ok); }
 .face-badge.status.status-rejected { color: var(--dim); }
 
-/* §4.9 (#457): the accuracy row's two numbers — dim read-only styling,
-   sized like the card's group/description labels (.card-label 0.75rem)
-   so the foot reads as one quiet metadata line */
-.face-conf { color: var(--dim); flex: none; font-size: 0.75rem; }
-.face-match { color: var(--dim); flex: none; font-size: 0.75rem; }
+/* §4.9 (#457): the accuracy row's glyph-prefixed numbers — dim
+   read-only styling, sized like the card's group/description labels
+   (.card-label 0.75rem); nowrap keeps each glyph+number pair intact
+   so the foot reads as one quiet metadata line and the ✎ fits */
+.face-conf { color: var(--dim); flex: none; font-size: 0.75rem; white-space: nowrap; }
+.face-match { color: var(--dim); flex: none; font-size: 0.75rem; white-space: nowrap; }
 
 .face-desc { margin: 4px 7px 0; padding: 2px 6px; font-size: 0.78rem; }
 
@@ -1025,7 +1026,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.3rem;
   padding: 2px 7px 0;
 }
 .card-edit { flex: none; font-size: 0.7rem; padding: 0 4px; }

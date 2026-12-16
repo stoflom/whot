@@ -9144,14 +9144,14 @@ def c84_about_screen(t):
 
 
 def c99_match_accuracy_row(t):
-    """(#457): the person view's face cards carry TWO distinct
-    read-only numbers on the accuracy row — the detection confidence
-    (the detector's certainty a face is in the crop, rendered
-    everywhere) and the match accuracy `best {n}% / avg {m}%` (the
-    cosines to the face's winning reference set — person view only,
-    every cluster-group mode). The mock's reference sets group the
-    person's faces by description and score every face 0.9/0.9; the
-    two tooltips must keep the numbers clearly apart."""
+    """(#457): the person view's face cards carry THREE glyph-prefixed
+    read-only numbers on the accuracy row — ◉ the detection confidence
+    (rendered everywhere), ⬆ the max and x̄ the mean cosine to the
+    face's winning reference set (person view only, every
+    cluster-group mode). The glyphs keep the row compact: no card foot
+    may overflow (the trailing ✎ must fit). The mock's reference sets
+    group the person's faces by description and score every face
+    0.9/0.9; the three tooltips must stay clearly apart."""
     fresh(t)
     set_show_filter(t, "all")
     # a person with ≥2 non-discarded, non-rejected faces — the accuracy
@@ -9185,24 +9185,31 @@ def c99_match_accuracy_row(t):
     ui = js(t, r"""
       const cards = [...document.querySelectorAll('.face-card')];
       const first = cards[0];
+      const matches = [...(first?.querySelectorAll('.face-match') ?? [])];
       return {
         n: cards.length,
-        withMatch: cards.filter(c => c.querySelector('.face-match')).length,
+        withMatch: cards.filter(c =>
+          c.querySelectorAll('.face-match').length === 2).length,
         conf: first?.querySelector('.face-conf')?.textContent.trim() ?? null,
-        match: first?.querySelector('.face-match')?.textContent.trim() ?? null,
+        match: matches.map(m => m.textContent.trim()),
         confTitle: first?.querySelector('.face-conf')?.getAttribute('title') ?? null,
-        matchTitle: first?.querySelector('.face-match')?.getAttribute('title') ?? null,
+        matchTitles: matches.map(m => m.getAttribute('title')),
+        // the trailing ✎ must fit — no card foot may overflow
+        overflow: cards.filter(c => {
+          const f = c.querySelector('.card-foot');
+          return f && f.scrollWidth > f.clientWidth + 1;
+        }).length,
       };
     """)
     ok = (ui["n"] > 0
-          and ui["withMatch"] == ui["n"]          # every card carries the row
-          and ui["match"] == "best 90% / avg 90%"  # the mock's 0.9/0.9
-          and ui["conf"] is not None
-          and ui["confTitle"] is not None and ui["matchTitle"] is not None
-          and ui["confTitle"] != ui["matchTitle"])  # the tooltips stay apart
+          and ui["withMatch"] == ui["n"]            # every card: ⬆ + x̄ pair
+          and ui["conf"] == "◉88%"                  # the mock's 0.88
+          and ui["match"] == ["⬆90%", "x̄90%"]       # the mock's 0.9/0.9
+          and len(set(ui["matchTitles"] + [ui["confTitle"]])) == 3
+          and ui["overflow"] == 0)                  # the ✎ always fits
     record("C99 match accuracy row (#457)", ok,
-           f"cards={ui['n']} withMatch={ui['withMatch']} conf={ui['conf']!r} "
-           f"match={ui['match']!r} tooltips_apart={ui['confTitle'] != ui['matchTitle']}")
+           f"cards={ui['n']} pairs={ui['withMatch']} conf={ui['conf']!r} "
+           f"match={ui['match']!r} overflow={ui['overflow']}")
 
 
 def r3_tree_commit_ms(t):
