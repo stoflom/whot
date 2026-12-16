@@ -242,11 +242,14 @@ describe("planNoteOps (#307, v19.0) — the person-note writes", () => {
 });
 
 describe("routeAccept + reviewScope (#259) — the accept routing / advance", () => {
+  // #459: the section keys carry the person id (`rev-<pid>`, the
+  // reviewSectionKey format) — the hand-over walks the #447 step list
   const sections = [
-    { key: "s0", faceIds: [10, 11] },
-    { key: "s1", faceIds: [20] },
-    { key: "s2", faceIds: [30, 31] },
+    { key: "rev-1", faceIds: [10, 11] },
+    { key: "rev-2", faceIds: [20] },
+    { key: "rev-3", faceIds: [30, 31] },
   ];
+  const stepList = [1, 2, 3];
   const fresh = (id: number, status = "provisional") => faces([face(id, 1, status)]);
   const rejectedOnly = (ids: number[]) => faces(ids.map((id) => face(id, 1, "rejected")));
 
@@ -271,31 +274,31 @@ describe("routeAccept + reviewScope (#259) — the accept routing / advance", ()
 
   it("Review: the acted key anchors on last-selected › hovered › first id (§4.25)", () => {
     expect(routeAccept("review", [10, 11], fresh(10), false, 11, 10, sections)).toMatchObject({
-      kind: "review", actedKey: "s0",
+      kind: "review", actedKey: "rev-1",
     });
     const last = routeAccept("review", [20], fresh(20), false, null, null, sections);
-    expect(last).toMatchObject({ kind: "review", actedKey: "s1" }); // ids[0] fallback
+    expect(last).toMatchObject({ kind: "review", actedKey: "rev-2" }); // ids[0] fallback
     const hover = routeAccept("review", [30], fresh(30), false, null, 31, sections);
-    expect(hover).toMatchObject({ kind: "review", actedKey: "s2" });
+    expect(hover).toMatchObject({ kind: "review", actedKey: "rev-3" });
   });
 
   it("an anchor outside every section ⇒ actedKey null ⇒ no advance at all", () => {
     const r = routeAccept("review", [10], fresh(10), false, 99, null, sections);
     expect(r).toEqual({ kind: "review", actedKey: null });
-    const plan = acceptAdvancePlan(sections, (r as { actedKey: string | null }).actedKey, [10]);
+    const plan = acceptAdvancePlan(sections, stepList, (r as { actedKey: string | null }).actedKey, [10]);
     expect(plan).toBeNull();
     expect(reviewScope(plan)).toEqual({ selection: [], reveal: null });
   });
 
   it("the advance scope: partial accept stays on the section's REMAINING faces; a drained one hands over", () => {
     // partial: face 11 not accepted
-    let plan: ReviewTarget | null = acceptAdvancePlan(sections, "s0", [10]);
+    let plan: ReviewTarget | null = acceptAdvancePlan(sections, stepList, "rev-1", [10]);
     expect(reviewScope(plan)).toEqual({ selection: [11], reveal: 11 });
-    // drained: hand over to the NEXT section's faces entirely
-    plan = acceptAdvancePlan(sections, "s1", [20]);
+    // drained: hand over to the NEXT step-list person's faces entirely
+    plan = acceptAdvancePlan(sections, stepList, "rev-2", [20]);
     expect(reviewScope(plan)).toEqual({ selection: [30, 31], reveal: 30 });
     // last section: the advance clears the selection
-    plan = acceptAdvancePlan(sections, "s2", [30, 31]);
+    plan = acceptAdvancePlan(sections, stepList, "rev-3", [30, 31]);
     expect(reviewScope(plan)).toEqual({ selection: [], reveal: null });
   });
 });

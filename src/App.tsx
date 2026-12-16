@@ -21,6 +21,7 @@ import type {
   ImportOptions,
   MatchAcc,
   Refcrop,
+  Snapshot,
 } from "./api";
 // the dialog host subtree
 import DialogHost from "./components/DialogHost";
@@ -60,7 +61,7 @@ import {
   renameGroupFor as renameGroup,
   type GroupOp,
 } from "./groupList";
-import { acceptAdvancePlan } from "./reviewFlow";
+import { acceptAdvancePlan, drainAdvanceTarget } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   FACELESS_SHELL_HINT,
@@ -858,14 +859,44 @@ export default function App() {
   // bookkeeping live in one stable callback, so the identity
   // chain doAccept/doReject → faceMenu → gridHandlers stays put. Every
   // render-value it needs is read via a latest-value ref (the
-  // pendingRef pattern). (rule 57): the advance-target prefetch
-  // died with the exhaust machinery — verdicts never navigate.
+  // pendingRef pattern). (#459): verdicts never navigate on their own —
+  // in Review the drain advance (App-side, armed around the verdict
+  // wrappers below) moves the anchor when a verdict drains it.
   const [inFlight, setInFlight] = useState<Set<number>>(INFLIGHT_EMPTY);
   const inFlightRef = useRef(inFlight);
   inFlightRef.current = inFlight;
   // (snapRef is useSnapshotSync's mirror)
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  // #459 (§4.30 drain advance): the armed drain check. A mutating act
+  // that can drain the anchor (a verdict, a discard, a person remove)
+  // arms it BEFORE the act — the anchor's id, the pre-act step list and
+  // the pre-act snapshot are captured; the resolve effect below lands on
+  // the COMMITTED snapshot and moves the anchor to the next pending
+  // holder in tree order when it left the list. Armed only for a
+  // review-mode anchor that HOLDS a step — an intentional re-anchor onto
+  // a person without a review section never arms, and a partial act
+  // disarms without moving. The arm values are read through refs (the
+  // identity rule), so the arming callback's identity never churns.
+  const personIdRef = useRef(personId);
+  personIdRef.current = personId;
+  const reviewStepIdsRef = useRef(reviewStepIds);
+  reviewStepIdsRef.current = reviewStepIds;
+  const [drainArm, setDrainArm] = useState<{
+    anchorId: number;
+    oldList: number[];
+    snapAtArm: Snapshot | null;
+  } | null>(null);
+  const armDrainAdvance = useCallback(() => {
+    if (modeRef.current !== "review") return;
+    const pid = personIdRef.current;
+    if (pid == null) return;
+    const list = reviewStepIdsRef.current;
+    if (!list.includes(pid)) return;
+    setDrainArm({ anchorId: pid, oldList: list, snapAtArm: snapRef.current });
+    // snapRef is a stable ref object — listing it keeps the lint rule
+    // quiet without churning the callback's identity
+  }, [snapRef]);
   // (rule 54): the one-deep "return to" view — saved when the
   // person view opens from the right pane's context menu; the centre
   // toolbar's ← back restores it. In-memory only (not session state),
@@ -938,11 +969,31 @@ export default function App() {
   // facesById is read via a ref, so doAccept/doReject → faceMenu →
   // gridHandlers stay identity-stable across a tree select and
   // memo(FaceCard) skips untouched cards on every verdict
-  const { doAccept, doReject } = useReviewVerdicts({
-    facesById,
-    verdictMutate,
-    setInfo,
-  });
+  const { doAccept: verdictAccept, doReject: verdictReject } =
+    useReviewVerdicts({
+      facesById,
+      verdictMutate,
+      setInfo,
+    });
+  // #459: every verdict can drain the anchor — arm the drain advance
+  // around both (the resolve effect moves the anchor only when it left
+  // the step list; a partial verdict disarms without moving). The
+  // wrappers keep the verdict chain's identity rule — their deps are
+  // stable, so doAccept/doReject → faceMenu → gridHandlers stay put.
+  const doAccept = useCallback(
+    (ids: number[]) => {
+      armDrainAdvance();
+      return verdictAccept(ids);
+    },
+    [verdictAccept, armDrainAdvance]
+  );
+  const doReject = useCallback(
+    (ids: number[]) => {
+      armDrainAdvance();
+      return verdictReject(ids);
+    },
+    [verdictReject, armDrainAdvance]
+  );
   // §4.58: Delete is PERMANENT — one command discards the scope
   // (state='discarded' + the reject half's re-home, one transaction);
   // the delta carries removedFaces and the grid/counts drop the rows on
@@ -951,11 +1002,13 @@ export default function App() {
   // discard (the faces are gone). `mutate` is stable, so doDelete's
   // identity never churns — the faceMenu/gridHandlers chain stays put.
   const doDelete = useCallback(
-    (ids: number[]) =>
-      ids.length > 0
-        ? mutate(() => api.discardFaces(ids), true)
-        : Promise.resolve(false),
-    [mutate]
+    (ids: number[]) => {
+      if (ids.length === 0) return Promise.resolve(false);
+      // #459: a discard can drain the anchor — arm the drain advance
+      armDrainAdvance();
+      return mutate(() => api.discardFaces(ids), true);
+    },
+    [mutate, armDrainAdvance]
   );
   // §4.59: Revert is the DB-based undo — one command restores the
   // selection's import-time link
@@ -1580,6 +1633,42 @@ export default function App() {
     // churn settles, then releases
     revealHoldRef.current = { key, stable: 0, ticks: 0 };
   }, [reanchor, mode, win, applyWindow]);
+  // #459 — the drain advance resolve: armed before the act, this lands
+  // on the snapshot the act COMMITTED (the snapAtArm gate — the arm's
+  // own render still carries the pre-act snapshot; the inFlight gate
+  // waits out a verdict's optimistic flip, so a failed verdict's
+  // rollback never navigates) and moves the anchor when it left the
+  // review step list. The target is the first SURVIVING pending holder
+  // after the anchor's old step position (#447 list = tree order ∩
+  // pending — a batch act skips every drained/removed person in one
+  // move, and the old-position walk is robust to seats moving in the
+  // tree: a reject re-homes onto a RejectedN seat, an assign re-seats
+  // onto a named person). No survivor: Review ends without an anchor —
+  // the grid's empty state + the status Overview (rule 57). A
+  // still-anchored person (a partial act) disarms without moving.
+  // Review only — the strict anchor contract (rule 57) stands
+  // everywhere else.
+  useEffect(() => {
+    if (drainArm == null) return;
+    if (snap === drainArm.snapAtArm) return;
+    if (inFlight.size > 0) return;
+    setDrainArm(null);
+    if (mode !== "review") return;
+    if (reviewStepIds.includes(drainArm.anchorId)) return;
+    const target = drainAdvanceTarget(
+      drainArm.oldList,
+      drainArm.anchorId,
+      reviewStepIds
+    );
+    if (target == null) {
+      setPersonId(null);
+    } else {
+      setPersonId(target);
+      // the grid reveal + the tree follow (#448) — the same idiom as
+      // stepping (§4.40)
+      setReanchor({ pid: target });
+    }
+  }, [drainArm, snap, mode, reviewStepIds, inFlight]);
   // #431 — the cluster stepper's reveal: grow-then-scroll to the stepped
   // section (person view only — the centre grid is the scroller here),
   // then hold it top-aligned while the window/measurement churn settles,
@@ -2440,13 +2529,27 @@ export default function App() {
         );
         return;
       }
-      const plan = acceptAdvancePlan(sections, route.actedKey, ids);
+      // #459: the hand-over walks the #447 step list (the tree display
+      // order — the same list ‹ › steps), not the grid's grouping order,
+      // so the selection, the anchor, the reveal and the toolbar index
+      // always agree; the step list is read at event time through the
+      // ref (the identity rule)
+      const plan = acceptAdvancePlan(
+        sections,
+        reviewStepIdsRef.current,
+        route.actedKey,
+        ids
+      );
       // The selection rewrite / scroll-to-next must not run
       // unconditionally — a failed accept (error toast from mutate) would
       // wipe the selection and point the cursor at a plan built from
       // pre-failure state. Everything below runs only on success.
       // commitEdit runs the field writes before calling
       // this — each its own mutate; a mid-run failure just toasts.)
+      // #459: a full accept can drain the anchor — arm the drain
+      // advance (the resolve effect lands the anchor on the same
+      // hand-over target)
+      armDrainAdvance();
       const ok = await verdictMutate(
         () => api.acceptFaces(ids),
         ids,
@@ -2454,8 +2557,9 @@ export default function App() {
         false
       );
       if (!ok) return;
-      // (rule 57): no focus-follow — the anchor is the user's. The
-      // section-level advance below moves the SELECTION, never the pane.
+      // (#459): the anchor move — when the accept drained the anchor —
+      // is the drain advance's (armed above). The section-level advance
+      // below moves the SELECTION and the reveal.
       const { selection, reveal } = reviewScope(plan);
       setSel(new Set(selection));
       if (reveal != null) {
@@ -2476,6 +2580,7 @@ export default function App() {
       // (a stable useState setter)
       lastSelRef,
       setSel,
+      armDrainAdvance,
     ]
   );
 
@@ -3471,6 +3576,7 @@ export default function App() {
         menu={menu}
         sel={sel}
         selRef={selRef}
+        mode={mode}
         personId={personId}
         personsById={personsById}
         facesById={facesById}
@@ -3490,6 +3596,8 @@ export default function App() {
         commitEdit={commitEdit}
         doReject={doReject}
         doDelete={doDelete} // §4.58: the Edit dialog's Delete
+        // #459: the remove confirm arms the drain advance in Review
+        armDrainAdvance={armDrainAdvance}
         mutate={mutate}
         refresh={refresh}
         closeMenu={closeMenu}

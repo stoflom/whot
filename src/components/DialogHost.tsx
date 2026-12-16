@@ -84,6 +84,13 @@ interface Props {
   /** the live selection at event time (F-L4) */
   selRef: { readonly current: Set<number> };
   personId: number | null;
+  /** #459: the mode the remove confirm acts in — Review arms the drain
+      advance instead of dropping the anchor to the Overview */
+  mode: Mode;
+  /** #459 (§4.30): arm the drain advance before a removal that deletes
+      the anchored person (Review only — App's resolve effect moves the
+      anchor to the next pending holder in tree order) */
+  armDrainAdvance: () => void;
   // derived lookups + the option lists
   personsById: Map<number, Person>;
   facesById: Map<number, Face>;
@@ -141,7 +148,7 @@ export default function DialogHost(p: Props) {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
     confirmRemove, confirmRemoveImages, menu, sel,
-    selRef, personId, personsById, facesById,
+    selRef, personId, mode, armDrainAdvance, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
     confirmMerge, confirmFaceMerge, addPersonsToGroup,
@@ -352,9 +359,14 @@ export default function DialogHost(p: Props) {
         <ConfirmRemoveDialog
           ids={confirmRemove}
           onConfirm={(ids) => {
-            // (rule 57): no exhaust mark — removing the displayed
-            // person falls back to the status Overview via the
-            // setPersonId(null) below (the one unavoidable re-anchor)
+            // (#459, §4.30 drain advance): in Review the removal moves
+            // the anchor to the next pending holder in tree order — arm
+            // FIRST (the anchor + the pre-act step list are captured),
+            // then drop the anchor; App's resolve effect lands it on the
+            // next survivor (no survivor: it stays dropped — the status
+            // Overview, rule 57). A non-step-holder anchor never arms —
+            // the plain drop stands. Outside Review the anchor drops to
+            // the status Overview (rule 57).
             setConfirmRemove(null);
             setSelPersons((prev) => {
               const n = new Set(prev);
@@ -362,6 +374,7 @@ export default function DialogHost(p: Props) {
               return n;
             });
             if (personId != null && ids.includes(personId)) {
+              if (mode === "review") armDrainAdvance();
               setPersonId(null);
               setMode("review");
             }

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // §4.44 (gui-design rule 44) — the review-verdict callbacks, as a hook
-// module. gui-design rule 57: a verdict NEVER moves the anchor — no
-// person-exhausted fall-through, no exhaust marks, no focus-follow
-// (§4.41); the right pane stays on the displayed person until the user
-// selects another. The identity rule is preserved by construction:
+// module. The hook itself NEVER moves the anchor (no exhaust marks, no
+// focus-follow — §4.41): in Review, App arms the drain advance around
+// these callbacks (#459, §4.30) — a verdict that drains the anchor moves
+// it to the next pending holder in tree order, but the move is App's
+// resolve effect, never the hook's. The identity rule is preserved by construction:
 // the callbacks read their render values through refs inside the hook
 // (the pendingRef pattern), never through the render value, so the
 // identity chain doAccept/doReject → faceMenu → gridHandlers stays

@@ -53,9 +53,10 @@ Checks (contract refs: docs/gui-design.md):
       (§3/§4.10): topbar select gone,
       centre-toolbar select gone, the view-local cluster-group seg
       stays in the person view
-  C22 a draining verdict keeps the anchor (rule 57 — retires the
-      §4.30 exhaust advance): the tree selection and the right
-      pane stay on the drained person; no 'no more persons to review'
+  C22 the drain advance (#459, §4.30): a verdict that DRAINS the
+      anchored person in Review moves the focus to the next pending
+      holder in tree order — the tree selection and the right pane
+      agree on the next reviewable person; no 'no more persons to review'
   C23 person-tree D&D re-homes ONE membership (§4.16):
       dragged-from row removed, target filed (INSERT OR IGNORE), other
       memberships kept; src==dst drop is a no-op
@@ -2233,13 +2234,16 @@ def c21_show_filter_in_topbar(t):
            f"centre seg on review={r['centreSeg']} (hidden, #163 → C27)")
 
 
-def c22_draining_verdict_keeps_anchor(t):
-    """ (gui-design rule 57 — retires §4.30's exhaust
-    advance): a verdict that DRAINS the displayed person never
-    navigates. After accepting the person's whole review section the
-    tree selection and the right pane STAY on them (the badges and the
-    top-bar totals tell the story) and no 'no more persons to review'
-    toast appears."""
+def c22_draining_verdict_advances_anchor(t):
+    """ (#459, §4.30 drain advance): in Review a verdict that DRAINS the
+    anchored person moves the focus to the next pending holder in tree
+    order — the anchor, the right pane and the tree selection agree on
+    the next reviewable person; no 'no more persons to review' toast.
+    The exact next holder is asserted when it is mounted (the windowed
+    tree mounts a contiguous range, so a mounted pending neighbour IS
+    the next in tree order); otherwise the contract is the invariant:
+    the anchor left the drained person onto a person that still holds
+    pending faces."""
     fresh(t)
     set_show_filter(t, "all")
     pick = js(t, r"""
@@ -2251,15 +2255,27 @@ def c22_draining_verdict_keeps_anchor(t):
       }
       const pend = id => window.__MOCK_SNAP.faces.filter(
         f => f.person_id === Number(id) && f.link_status === 'provisional').length;
-      for (const id of ids)
+      const nameOf = id => {
+        const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === id);
+        return p?.name ?? null;
+      };
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
         if (pend(id) > 0) {
-          const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === id);
-          return {a: id, aname: p?.name};
+          // the next MOUNTED row holding pending faces — the tree window
+          // is contiguous, so it is the next in tree order when present
+          let next = null;
+          for (let j = i + 1; j < ids.length; j++) {
+            if (pend(ids[j]) > 0) { next = ids[j]; break; }
+          }
+          return {a: id, aname: nameOf(id), next,
+                  nextName: next != null ? nameOf(next) : null};
         }
+      }
       return null;
     """)
     if not pick:
-        record("C22 a draining verdict keeps the anchor (#388/rule 57)", True,
+        record("C22 the drain advance moves the anchor to the next pending holder (#459)", True,
                "no person holds pending faces — vacuous")
         return
     t.find_element(By.CSS_SELECTOR,
@@ -2292,25 +2308,39 @@ def c22_draining_verdict_keeps_anchor(t):
       const id = model ? Number(model) : null;
       const info = document.querySelector('.info')?.textContent ?? null;
       const dp = document.querySelector('.dp-person input');
+      const pend = id == null ? 0 : window.__MOCK_SNAP.faces.filter(
+        f => f.person_id === id && f.link_status === 'provisional').length;
+      const nameOf = id == null ? null : (
+        window.__MOCK_SNAP.persons.find(x => x.id === id)?.name ?? null);
       return {
         landed: id,
         paneName: dp?.value ?? null,
         info,
-        left: id == null ? -1 : window.__MOCK_SNAP.faces.filter(
-          f => f.person_id === id && f.link_status === 'provisional').length,
-        view: [...document.querySelectorAll('.topbar nav button')]
-          .filter(x => x.className.includes('active'))
-          .map(x => x.textContent.trim().split('\n')[0]),
+        pendingLeft: pend,
+        landedName: nameOf,
+        actedLeft: window.__MOCK_SNAP.faces.filter(
+          f => f.person_id === Number(arguments[0]) &&
+               f.link_status === 'provisional').length,
       };
-    """)
-    ok = (landed["landed"] == int(pick["a"])          # the anchor never moved
-          and landed["paneName"] == pick["aname"]     # …and the pane agrees
-          and landed["info"] is None                  # no "no more persons"
-          and landed["left"] == 0)                    # drained — still anchored
-    record("C22 a draining verdict keeps the anchor (#388/rule 57)", ok,
-           f"acted {pick['aname']} (drained by the section accept) → tree "
-           f"selection {landed['landed']}, pane {landed['paneName']!r}, "
-           f"pending left={landed['left']}, info={landed['info']!r}")
+    """, pick["a"])
+    if pick["next"] is not None:
+        ok = (landed["landed"] == int(pick["next"])      # the exact next holder
+              and landed["paneName"] == pick["nextName"]  # …and the pane agrees
+              and landed["actedLeft"] == 0               # the acted person drained
+              and landed["info"] is None)                # no "no more persons"
+        detail = (f"acted {pick['aname']} drained → anchor {landed['landed']} "
+                  f"(expected {pick['next']}), pane {landed['paneName']!r}, "
+                  f"info={landed['info']!r}")
+    else:
+        ok = (landed["landed"] != int(pick["a"])         # the anchor left the drained person
+              and landed["pendingLeft"] > 0              # …onto a real pending holder
+              and landed["paneName"] == landed["landedName"]
+              and landed["actedLeft"] == 0
+              and landed["info"] is None)
+        detail = (f"acted {pick['aname']} drained (no mounted next holder) → "
+                  f"anchor {landed['landed']} pending={landed['pendingLeft']}, "
+                  f"pane {landed['paneName']!r}, info={landed['info']!r}")
+    record("C22 the drain advance moves the anchor to the next pending holder (#459)", ok, detail)
 
 
 def c23_dnd_moves_one_membership(t):
@@ -10794,7 +10824,7 @@ def main():
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
-    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_keeps_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_cluster_stepping, c50_merge_chips_pick_target, c51_scope_button_sets_and_accepts, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
+    for fn in (r1_layout, r2_toggle_perf, c1_edit_accept_commits_directly, c2_a_key_accepts_directly, c3_bar_accept_commits_selection, c4_noop_accept_feedback, c5_context_switch_dialog_free, c6_esc_closes_edit_dialog, c7_single_section_selectall, c8_tree_counts_ignore_filter, c9_actions_above_typeahead, c10_noop_accept_is_info, c11_merge_focuses_target, c12_face_drag_merges_into_person, c13_face_drag_copies_description, c14_drag_sources, c15_merge_dialog_scroll, c16_filter_prunes_tree, c18_rolls_path_tree, c19_committed_desc_regroups, c20_multi_group_renders_everywhere, c21_show_filter_in_topbar, c22_draining_verdict_advances_anchor, c23_dnd_moves_one_membership, c24_dark_scheme_native_controls, c25_merge_dialog_cancel_button, c26_rolls_path_filter, c27_center_toolbar_view_matrix, c28_add_group_person_rows_only, c29_show_rejected_bin_165, c30_dialog_accept_takes_selection, c31_rolls_import_pane, c32_full_image_follows_person, c33_person_group_list_update, c34_rolls_branch_thumbnails, c35_rolls_layout, c36_review_lock, c37_person_sticky_colors, c38_verdict_icons, c39_rename_seated_person, c40_db_status_totals, c41_verdict_never_anchors, c42_edit_label_everywhere, c43_single_only_menu_items, c44_rotate_image_cascades, c45_face_menu_add_group, c46_edit_dialog_group_list, c47_first_run_no_database, c48_branch_rename_clash_merges, c49_cluster_stepping, c50_merge_chips_pick_target, c51_scope_button_sets_and_accepts, c52_committed_desc_prefills_reopened_dialog, c53_header_logo_and_favicon, c54_no_refs_in_ui_strings, c55_review_sticky_on_step, c56_new_is_orange, c57_split_crop_click_follows_person, c58_review_keeps_scroll, c59_tree_select_reanchors_review, c60_split_close_restores_grid_scroll, c61_full_view_verdict_lands_in_place, c62_one_ipc_transfer_per_action,
       c63_rolls_image_stepping, c64_roll_branch_reimport_recursive, c65_person_pane_merge_similar,
       c66_refcrop_image_menu, c67_glyph_vocabulary, c68_session_persistence,
       c69_export_annotated_entry_points, c70_export_open_after_tick,
