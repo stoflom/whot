@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 31.1**
+**Version: 31.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1741,20 +1741,27 @@ global filter). The
       failed accept surfaces its error toast and leaves the selection —
       nothing about the selection or the advance plan changes on
       failure.
-    - **The drain advance (#459)**: in Review, whenever the anchored
+    - **The drain advance (#459/#460)**: in Review, whenever the anchored
       person's pending set empties — a verdict on their last pending
-      face, the cluster header's 🗑 discarding the group (§4.58), or a
+      face, the cluster header's 🗑 discarding the group (§4.58), a
       person Remove (§4.13 — the tree context menu, a branch batch or
-      the multi-selection) deleting them — the focus advances to the
-      **next pending holder in the #447 step list (the tree's display
-      order)**: the anchor lands on them and the toolbar index points
-      at them, the centre grid reveals their section (the re-anchor
-      idiom, §4.40) and the tree follows (#448). A batch act skips
-      every drained or deleted person in one move — the target is the
-      first SURVIVING pending holder after the anchor's old step
+      the multi-selection) deleting them, or a **rename/assign that
+      confirms every face of the person** (§4.1 — every GUI rename
+      routes over ALL the person's faces through `assign_person`, so a
+      rename-in-place always drains the anchor) — the focus advances to
+      the **next pending holder in the #447 step list (the tree's
+      display order)**: the anchor lands on them and the toolbar index
+      points at them, the centre grid reveals their section (the
+      re-anchor idiom, §4.40) and the tree follows (#448). A batch act
+      skips every drained or deleted person in one move — the target is
+      the first SURVIVING pending holder after the anchor's old step
       position, which also makes the advance robust to seats moving in
       the tree (a reject re-homes the faces onto a `RejectedN` seat, an
-      assign re-seats them onto a named person). The last pending
+      assign re-seats them onto a named person). A **rename that merges
+      onto an existing person** (#460) re-anchors on the **survivor**
+      while the survivor still holds pending faces — rule 57's
+      unavoidable re-anchor; a drained survivor falls through to the
+      walk like any drained anchor. The last pending
       holder drained leaves Review **without an anchor** — the grid
       shows its empty state (*No new faces to review*) and the right
       pane the status Overview (rule 57); moving on is then explicit
@@ -2477,7 +2484,9 @@ global filter). The
      (the list shows the staged result); **Enter in the add input or
      the Update person button commits them** — the name field first
      (the rename-merge helper, §4.1 — which may re-anchor the pane on
-     the merge target), then the membership ops applied **in order
+     the merge target; in Review a rename that drains the anchor
+     advances the focus instead — §4.30, #460), then the membership
+     ops applied **in order
      against the surviving person** (`move_persons_between_groups`,
      §4.16 — one call per op: `from=''` add, `to=''` remove, both
      non-empty re-home). A failed name commit aborts the ops. The Name
@@ -3312,12 +3321,14 @@ paragraph and above the action row.
      moves, description edits, re-seatings, refcrop changes, mode
      switches, the tree's status filter, snapshot refreshes — leaves
      the anchor **exactly where it is**, through every state change,
-     in every mode — except in Review, where a verdict, a discard or a
-     remove that drains the anchor advances it to the next pending
-     holder (§4.30, #459).
+     in every mode — except in Review, where a verdict, a discard, a
+     remove **or a rename/assign** that drains the anchor advances it
+     to the next pending holder (§4.30, #459/#460).
    - **The unavoidable re-anchors** — a **rename-merge** that
      absorbs the displayed person re-anchors on the survivor (§4.1:
-     the pane must keep showing the person the faces now belong to);
+     the pane must keep showing the person the faces now belong to) —
+     **in Review this holds while the survivor still holds pending
+     faces; a drained survivor advances (§4.30, #460)**;
      **removing the displayed person** (§4.13) falls the pane back to
      the status Overview — **in Review the drain advance (§4.30, #459)
      takes precedence**: the anchor moves to the next pending holder in
