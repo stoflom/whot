@@ -61,7 +61,7 @@ import {
   renameGroupFor as renameGroup,
   type GroupOp,
 } from "./groupList";
-import { acceptAdvancePlan, drainAdvanceTarget } from "./reviewFlow";
+import { acceptAdvancePlan, drainLanding } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   FACELESS_SHELL_HINT,
@@ -886,14 +886,19 @@ export default function App() {
     anchorId: number;
     oldList: number[];
     snapAtArm: Snapshot | null;
+    // #460 — a rename's survivor (the renamed-in-place person, or the
+    // merge target when the name was taken); verdict paths pass null
+    survivorId: number | null;
   } | null>(null);
-  const armDrainAdvance = useCallback(() => {
+  // anchorId defaults to the current anchor; a rename passes the acted
+  // person explicitly (the pane's person) and its survivor (#460)
+  const armDrainAdvance = useCallback((anchorId?: number | null, survivorId?: number | null) => {
     if (modeRef.current !== "review") return;
-    const pid = personIdRef.current;
+    const pid = anchorId ?? personIdRef.current;
     if (pid == null) return;
     const list = reviewStepIdsRef.current;
     if (!list.includes(pid)) return;
-    setDrainArm({ anchorId: pid, oldList: list, snapAtArm: snapRef.current });
+    setDrainArm({ anchorId: pid, oldList: list, snapAtArm: snapRef.current, survivorId: survivorId ?? null });
     // snapRef is a stable ref object — listing it keeps the lint rule
     // quiet without churning the callback's identity
   }, [snapRef]);
@@ -1151,6 +1156,11 @@ export default function App() {
       const p = personsById.get(id);
       if (!name || name === p?.name) return id; // empty / no-op: never an error
       const taken = snap.persons.find((x) => x.id !== id && x.name === name);
+      // #460: a rename routes over ALL the person's faces, so it always
+      // drains the anchor — in Review arm the drain advance around the
+      // commit (the survivor is the merge target when the name was
+      // taken, else the person itself). A no-op above never arms.
+      armDrainAdvance(id, taken?.id ?? id);
       const ids = snap.faces.filter((f) => f.person_id === id).map((f) => f.id);
       if (ids.length === 0) {
         // faceless person: rename, or merge-by-deletion when the name is taken
@@ -1162,13 +1172,24 @@ export default function App() {
       const ok = await doAssign(ids, name, renameGroup(p));
       return ok ? (taken?.id ?? id) : null;
     },
-    [snap, personsById, mutate, doAssign]
+    [snap, personsById, mutate, doAssign, armDrainAdvance]
   );
   const renameOrMerge = useCallback(
     (id: number, n: string) => {
       // §4.38/ a rename-merge re-anchors the pane on the surviving
-      // person (the merge target) — the origin shell is deleted
-      void renameMerge(id, n).then((t) => t != null && setPersonId(t));
+      // person (the merge target) — the origin shell is deleted.
+      // #460: in Review, a rename of a PENDING holder arms the drain
+      // advance (inside renameMerge) — the resolve effect owns the
+      // anchor move (the survivor when it still holds pending faces,
+      // else the walk); the re-anchor only applies when the person was
+      // not a review anchor (rule 57's unavoidable re-anchor)
+      const reviewAnchor =
+        modeRef.current === "review" && reviewStepIdsRef.current.includes(id);
+      void renameMerge(id, n).then((t) => {
+        if (t == null) return;
+        if (reviewAnchor) return; // the drain resolve lands the anchor
+        setPersonId(t);
+      });
     },
     [renameMerge]
   );
@@ -1312,6 +1333,12 @@ export default function App() {
   const updatePerson = useCallback(
     (id: number, name: string, note: string, ops: GroupOp[]): Promise<boolean> =>
       (async () => {
+        // #460: in Review, a rename of a PENDING holder drains the
+        // anchor — the drain resolve lands it (the survivor when it
+        // still holds pending faces, else the walk); the re-anchor on
+        // the survivor applies outside that case
+        const reviewAnchor =
+          modeRef.current === "review" && reviewStepIdsRef.current.includes(id);
         const target = await renameMerge(id, name);
         if (target == null) return false;
         // the note and the list edits land in ONE mutate (one
@@ -1330,7 +1357,7 @@ export default function App() {
           });
           if (!ok) return false;
         }
-        setPersonId(target);
+        if (!reviewAnchor) setPersonId(target);
         return true;
       })(),
     [renameMerge, personsById, mutate]
@@ -1643,11 +1670,14 @@ export default function App() {
   // pending — a batch act skips every drained/removed person in one
   // move, and the old-position walk is robust to seats moving in the
   // tree: a reject re-homes onto a RejectedN seat, an assign re-seats
-  // onto a named person). No survivor: Review ends without an anchor —
-  // the grid's empty state + the status Overview (rule 57). A
-  // still-anchored person (a partial act) disarms without moving.
-  // Review only — the strict anchor contract (rule 57) stands
-  // everywhere else.
+  // onto a named person). #460 — a rename arms the drain with its
+  // survivor: the survivor keeps the anchor while it still holds
+  // pending faces (rule 57's unavoidable re-anchor), a drained
+  // survivor falls through to the walk (drainLanding). No survivor:
+  // Review ends without an anchor — the grid's empty state + the
+  // status Overview (rule 57). A still-anchored person (a partial act)
+  // disarms without moving. Review only — the strict anchor contract
+  // (rule 57) stands everywhere else.
   useEffect(() => {
     if (drainArm == null) return;
     if (snap === drainArm.snapAtArm) return;
@@ -1655,7 +1685,8 @@ export default function App() {
     setDrainArm(null);
     if (mode !== "review") return;
     if (reviewStepIds.includes(drainArm.anchorId)) return;
-    const target = drainAdvanceTarget(
+    const target = drainLanding(
+      drainArm.survivorId,
       drainArm.oldList,
       drainArm.anchorId,
       reviewStepIds

@@ -84,3 +84,24 @@ export function drainAdvanceTarget(
   }
   return null;
 }
+
+/** #460 — where a RENAME lands the anchor in Review. The survivor (the
+    renamed-in-place person, or the merge target when the name was
+    taken) keeps the anchor while it still holds pending faces — rule
+    57's unavoidable re-anchor ("the pane must keep showing the person
+    the faces now belong to"). A drained survivor (a rename-in-place
+    confirms every face, so the person itself is always drained; a merge
+    target with no pending faces of its own is drained too) falls
+    through to the drain walk from the anchor's OLD step position,
+    skipping every drained/deleted person. Null: no survivor remains —
+    Review ends without an anchor (the grid's empty state + the status
+    Overview). Verdict paths pass a null survivor and walk unchanged. */
+export function drainLanding(
+  survivorId: number | null,
+  oldList: readonly number[],
+  anchorId: number,
+  newList: readonly number[],
+): number | null {
+  if (survivorId != null && newList.includes(survivorId)) return survivorId;
+  return drainAdvanceTarget(oldList, anchorId, newList);
+}
