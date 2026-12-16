@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 4.0**
+**Version: 5.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -155,11 +155,14 @@ GUI settings are **not** in the database: `get_settings`/`set_settings`
 read and write the resolved whotrc.json (`config/whotrc.json` in repo
 mode — path from `CONFIG_FILE` in `.env`; `~/.config/whot/whotrc.json`
 in installed mode)
-(`{cluster_threshold, refcrop_n, face_filter, cluster_group,
+(`{cluster_threshold, det_threshold, refcrop_n, face_filter, cluster_group,
 merge_name_distance, merge_suffix_aliases, image_viewer,
 directory_viewer}` with defaults
-`0.40 / 5 / "all" / "accuracy" / 2 / [] / "" / ""`), creating it on
-first write. `image_viewer` / `directory_viewer` override the
+`0.40 / 0.51 / 5 / "all" / "accuracy" / 2 / [] / "" / ""`), creating it on
+first write. `det_threshold` is the detector-confidence gate at import
+time (gui-design §4.12): a serde default keeps configs written before
+it exists loading with `0.51`; hand-edited values clamp to `[0,1]` on
+read like the other numeric setting. `image_viewer` / `directory_viewer` override the
 opener plugin's system default for the *Open in system viewer* /
 *Open roll path* entries (gui-design §3); empty means "system
 default".
@@ -413,16 +416,17 @@ Behaviour rules: gui-design §4.36. Structure:
 
 - **`importer.rs`** owns everything process-related; no SQL, no Tauri
   types beyond what the commands need.
-- **`ImportOptions { roll_dir, dry_run, all, reimport, gpu, threshold, refcrop_n, recursive, create_db }`**
+- **`ImportOptions { roll_dir, dry_run, all, reimport, gpu, threshold, det_threshold, refcrop_n, recursive, create_db }`**
   (serde, camelCase over IPC) maps 1:1 onto the
   `import_roll.py` CLI; `build_args()` renders the flag vector
-  (deterministic order: mode flags, `--threshold`, `--refcrop-n`, the
-  directory) and
+  (deterministic order: mode flags, `--threshold`, `--det-threshold`,
+  `--refcrop-n`, the directory) and
   refuses `create_db && dry_run` before anything spawns; a `threshold`
-  outside `[0, 1]` (NaN/inf included) is rejected the same way, and so
-  is a `refcrop_n` below 1 (`refcrop_n` gates the #456 top-N corpora;
-  the GUI passes the `refcrop_n` setting, the script's CLI default is
-  5).
+  or `det_threshold` outside `[0, 1]` (NaN/inf included) is rejected the
+  same way, and so is a `refcrop_n` below 1 (`refcrop_n` gates the #456
+  top-N corpora; the GUI passes the `refcrop_n` setting, the script's
+  CLI default is 5; `det_threshold` is the §4.12 detection-side quality
+  gate, default 0.51, passed from the matching-named setting).
   `reimport` (the script's re-import pass — the per-image rules are
   gui-design §4.47) renders between `--all` and `--gpu` and is validated
   like the other combos: `reimport && create_db` is refused — the rework

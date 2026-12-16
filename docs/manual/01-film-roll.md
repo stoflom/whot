@@ -24,6 +24,9 @@ folder, finds the faces, and groups the ones that look alike.
    - `--threshold` — how alike two faces must look before WhoT calls them
      the same person. Leave it at the default unless a roll groups faces
      badly.
+   - `--det-threshold` — how sure the face finder must be before it counts
+     something as a face at all. Leave it at the default unless a roll
+     picks up non-faces.
    - `--gpu` — run the face finder on the computer's graphics card instead
      of the processor. The processor is the safe default; leave it as is
      unless you have a reason to change it.

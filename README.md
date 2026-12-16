@@ -111,7 +111,7 @@ suppressed).
 Flags: `--dry-run` (detect only, no writes), `--all` (also import faceless
 images), `--recursive`, `--gpu` (opt in to the MIGraphX GPU provider —
 **CPU is the default**: MIGraphX has hung GPUs and taken desktop
-sessions down with it; `--cpu` is still accepted as a no-op), `--threshold F` (cosine similarity, default 0.40), `--create-db` (build the
+sessions down with it; `--cpu` is still accepted as a no-op), `--threshold F` (cosine similarity for identity matching, default 0.40), `--det-threshold F` (minimum detector confidence before a result counts as a face, default 0.51; below this it is discarded, not stored), `--create-db` (build the
 database named by `FACES_DB` in `.env` from `database/schema.sql`, creating
 missing parent directories; refuses an existing non-empty database and
 exits 1; `ROLL_DIR` is optional with it — omit it to create only, pass it to
@@ -391,7 +391,7 @@ rules are `docs/gui-design.md` §4, architecture is
   confidence, link_status, state, rotation, inversion, import_id, created_at}],
   images: [{id, primary_path, width, height, orientation, rotation, inversion, rtype, state,
   first_import_id, last_import_id}], imports: [{id, path, started_at}],
-  settings {cluster_threshold, refcrop_n, face_filter, cluster_group,
+  settings {cluster_threshold, det_threshold, refcrop_n, face_filter, cluster_group,
   merge_name_distance, merge_suffix_aliases} }`
 - `get_data_version() → number` — the cheap change stamp (the
   snapshot's `version` column); equal to the last-seen stamp ⇒ the GUI

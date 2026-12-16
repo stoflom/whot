@@ -23,8 +23,9 @@ matching Ch. 0.3's tour.*
 - **About** — the About dialog: the project's statement (licence, warranty
   disclaimer) and the app version (Ch. 0).
 - **⚙** — the settings popover: the image and directory viewer programs,
-  the similarity threshold used for grouping, the number of reference
-  faces kept per person, and **environment…**, the dialog that shows where
+  the similarity threshold used for grouping, the minimum detection
+  confidence required for a new face, the number of reference faces kept
+  per person, and **environment…**, the dialog that shows where
   WhoT keeps its records and what paths it was given (Ch. 3's path setup
   lives there; changes take effect after a restart).
 

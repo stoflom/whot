@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 30.1**
+**Version: 31.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -94,12 +94,25 @@ first use — and the machine's environment keys ride the same file's
 `env` untouched; the environment dialog (rule 52) edits it:
 
 ```json
-{ "cluster_threshold": 0.40, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
+{ "cluster_threshold": 0.40, "det_threshold": 0.51, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
 ```
 
 `face_filter` is the **Person Tree's status filter** (§4.10):
 it prunes only the tree's person list — no other view, no rectangle,
 no thumbnail strip and the selection are never filtered by it.
+
+`det_threshold` (default **0.51**, §4.12) is the **minimum detection
+confidence** required before insightface's output counts as a face at
+import/re-import time. It is a per-detection quality gate on
+`faces.confidence` (the detector's `det_score`), not a similarity
+threshold: `cluster_threshold` (default `0.40`) remains the identity
+cut-off for matching/grouping/rematch. A detection scoring below
+`det_threshold` is discarded before it can be stored, matched or
+clustered into an `UnknownN`. It is configurable next to the match
+threshold in the settings popover and the import pane (`--det-threshold`),
+and applies only where detection happens: fresh import and `--reimport`.
+Rematch scores already-stored faces, so it is not re-gated (§4.62).
+Existing faces are never deleted or rewritten retroactively.
 
 ## 3. Layout
 
@@ -911,7 +924,21 @@ global filter). The
     follow `link_status` (warn/ok/bad). `no-face` images
     draw no rectangles — every face of every image draws one (no filter hides a face, §4.10), except discarded faces (§4.58) and
     the faces of soft-deleted persons (§4.60), which draw none.
-12. **Import-time appearance inheritance** ⇒ the importer's
+12. **Import-time appearance inheritance** ⇒ before any of this,
+    the detector-side gate applies: `Detector.detect()` discards every
+    insightface result whose `det_score < det_threshold` (default
+    **0.51**, §2) — it is not stored, matched or clustered, and a
+    `no-face` verdict can result. The threshold is the detector's own
+    confidence (insightface `det_score`, persisted as
+    `faces.confidence`), **not** the identity cosine threshold; both are
+    configurable side by side in settings (§4.48) and the import pane
+    (§4.36, `--det-threshold`). `--reimport` re-detects under the same
+    gate (§4.47); rematch scores existing faces and is not re-gated
+    (§4.62). Existing faces are never deleted retroactively. High-scoring
+    non-human/animal detections are a known limitation — confidence is a
+    quality gate, not a species classifier.
+
+    The importer's
     known/unknown corpora are keyed by `(person, COALESCE(description,''))` —
     a *partition* of the person's vectors, each group carrying only its
     **top `refcrop_n` (default 5) clearly-detected faces** — the #456
@@ -1647,6 +1674,17 @@ global filter). The
     becomes optional with it: omitted ⇒ create and exit 0; given ⇒
     create when needed, then continue with the import.
 
+    **Detection threshold (`--det-threshold`)**: the parser accepts a
+    detector-confidence cut-off in `[0,1]` (default `0.51`), refuses
+    NaN/inf/out-of-range values in `validate_args`, reports it in the
+    startup header next to `--threshold`, and `Detector.detect()`
+    discards every insightface result below it before embedding,
+    cropping, association or storage. Both fresh import and
+    `--reimport` use the same filter; nothing is applied retroactively
+    to faces already in the database. The flag maps to the saved
+    `det_threshold` setting (§2, §4.48) and is deliberately separate
+    from the `--threshold` cosine similarity cut-off.
+
     **Provider selection**: **CPU is the default** — MIGraphX over
     this machine's amdgpu wedges the GPU (ring timeout → MES unrecoverable
     → every reset fails → the session itself crashes), so the unsafe path
@@ -2270,7 +2308,11 @@ global filter). The
      opened the pane already found images below the top level, so a
      default-off import would silently skip the very sub-folders that
      triggered it), `--threshold <f>` (default `0.40`, the
-     script's `THRESHOLD_DEFAULT`); the **roll
+     script's `THRESHOLD_DEFAULT`, the identity/match cosine cut-off)
+     and `--det-threshold <f>` (default `0.51`, the detector-confidence
+     gate of §4.12 — **shown next to it** with a tooltip naming the two
+     separately; the configured `det_threshold` setting wins over the
+     pane default at start, as with `refcrop_n`); the **roll
      directory** and the resolved **database path** are shown read-only
      (the pane is opened with the directory pre-filled; re-picking goes
      through the path filter again). `--create-db` + `--dry-run` is
@@ -2808,7 +2850,12 @@ nothing).
 Per-image processing (existing images only):
 
 - **Re-detect** the faces with the current model (same decode path as a
-  fresh import).
+  fresh import), under the same detector-confidence gate as a fresh
+  import (`det_score >= det_threshold`, §4.12): a detection below the
+  gate is discarded before IoU matching, never stored, and cannot
+  re-link an existing face. Already-stored faces are not deleted; an
+  orphaned face whose re-detection fell below the gate stays unchanged
+  and is counted as orphaned.
 - **IoU-match** the new detections against the image's existing face
   crops: IoU = |A∩B|/|A∪B| ≥ `--min-overlap` (new flag, default
   **0.50**, the import_harvested §9.3 rule), **1:1 greedy best-IoU
@@ -2873,6 +2920,16 @@ Three related changes to the top bar's right corner:
   carries the window-level Escape handler, a visible
   **Close** button and click-away dismissal, like every dialog; no other
   behaviour changes.
+- **Settings popover — detection threshold**: the popover's numeric
+  fields gain **Minimum detection confidence** (`det_threshold`,
+  default `0.51`) directly below the similarity threshold. The tooltip
+  names the two cut-offs separately: this one is the detector's own
+  `det_score` required before an insightface result counts as a face at
+  import/re-import (§4.12), `0..1`, while the similarity threshold is
+  the identity/cosine cut-off. Clamped to `[0,1]` on save like the
+  similarity threshold; the import pane reads the saved value at start
+  (§4.36). Settings written by older versions lack the key and load
+  with the default via serde.
 - **Settings popover — system viewers**: the popover gains the two
   viewer settings as text inputs beside its numeric fields —
   **Image viewer** (`image_viewer`, the *Open in system viewer* program)
@@ -3436,6 +3493,14 @@ paragraph and above the action row.
       `refcrop_n` by detection confidence** (#456 — the importer's
       corpora gate, §4.12). `Unknown…` and Rejected persons are never
       targets, and pending faces never match pending faces.
+    - **Detection-side gate — decision (#458)**: rematch does **not**
+      apply `det_threshold` to the faces being judged. It has no
+      detections: it scores embeddings of faces already stored, whose
+      detection quality was gated at import/re-import (§4.12). Adding a
+      second gate here would silently make an existing face unassignable
+      without correcting any data, so the setting is deliberately
+      import/re-import-only; no stored face is deleted or rewritten
+      retroactively.
     - **Rule**: a face joins the person of its best-matching confirmed
       face by `cosine` similarity, and moves only at or above
       `settings.cluster_threshold` — the same nearest-neighbour rule
