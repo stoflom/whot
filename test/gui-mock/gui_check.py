@@ -239,6 +239,16 @@ Checks (contract refs: docs/gui-design.md):
       below (a prior selection is replaced), the roll scrolls it into
       view (the #428 grow-then-scroll reveal), and the right pane
       anchors on the face's person (rule 57)
+  C100 the Review rename advances the anchor (#460, §4.30): renaming
+      the anchored person via the pane's Name field in Review DRAINS
+      them (the rename routes over ALL their faces, so every face is
+      confirmed) — the focus advances to the next pending holder in
+      tree order (the #459 drain advance); the anchor, the right pane
+      and the tree selection agree on the next reviewable person
+  C101 the Person-mode rename keeps the anchor (#460/rule 57): the
+      strict anchor contract stands outside Review — renaming via the
+      pane's Name field in Person mode keeps the person in focus (id
+      and name both survive); the main difference between the two modes
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -3286,9 +3296,13 @@ def c33_person_group_list_update(t):
     (the dimmed empty hint shows, §4.35); renaming the pane person
     to a KNOWN person re-anchors the pane on the merge target and lists
     ITS groups; the system person Rejected sees the list read-only with
-    no Update button."""
+    no Update button. Runs in PERSON mode (#460): the pane contract is
+    mode-agnostic, but the merge re-anchor is rule 57's strict-anchor
+    contract — in Review a rename that drains the anchor advances the
+    focus instead (§4.30, pinned by C100)."""
     fresh(t)
     set_show_filter(t, "all")
+    go_person_mode(t)  # #460: rule 57's strict anchor — the merge re-anchor
 
     def rows():
         return js(t, r"""
@@ -4150,9 +4164,14 @@ def c39_rename_seated_person(t):
     KNOWN name — a clean merge, with the pane re-anchored on the target
     listing ITS groups (§4.38). Phase C: merging another person INTO
     the phase-A product (a named person holding only a seat) succeeds
-    and leaves its group untouched (F2 — the merge callers pass "")."""
+    and leaves its group untouched (F2 — the merge callers pass "").
+    Runs in PERSON mode (#460): the seat mechanics are mode-agnostic,
+    but the surviving anchor is rule 57's strict-anchor contract — in
+    Review a rename that drains the anchor advances the focus instead
+    (§4.30, pinned by C100)."""
     fresh(t)
     set_show_filter(t, "all")
+    go_person_mode(t)  # #460: rule 57's strict anchor — the anchor survives a rename
 
     def wait_for(pred, tries=30):
         for _ in range(tries):
@@ -9244,6 +9263,198 @@ def c99_match_accuracy_row(t):
            f"match={ui['match']!r} overflow={ui['overflow']}")
 
 
+def c100_review_rename_advances_anchor(t):
+    """ (#460, §4.30 drain advance): in Review, renaming the anchored
+    person via the right pane's Name field DRAINS them — every GUI
+    rename routes over ALL the person's faces through assign_person, so
+    a rename-in-place confirms every face and the person leaves the
+    review step list. The focus advances to the next pending holder in
+    tree order (the #459 drain advance): the anchor, the right pane and
+    the tree selection agree on the next reviewable person; no 'no more
+    persons to review' toast. The exact next holder is asserted when it
+    is mounted (the windowed tree mounts a contiguous range, so a
+    mounted pending neighbour IS the next in tree order); otherwise the
+    contract is the invariant: the anchor left the drained person onto
+    a person that still holds pending faces."""
+    fresh(t)
+    set_show_filter(t, "all")
+    pick = js(t, r"""
+      // an UnknownN holding pending faces — the repro (#460): the rename
+      // below renames it IN PLACE (the id survives, every face confirmed)
+      const seen = new Set(); const ids = [];
+      for (const el of document.querySelectorAll('.tree-person')) {
+        const id = String(el.getAttribute('data-person-id'));
+        if (!seen.has(id)) { seen.add(id); ids.push(id); }
+      }
+      const pend = id => window.__MOCK_SNAP.faces.filter(
+        f => f.person_id === Number(id) && f.link_status === 'provisional').length;
+      const nameOf = id => {
+        const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === id);
+        return p?.name ?? null;
+      };
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        if (pend(id) > 0 && /^unknown/i.test(nameOf(id) ?? '')) {
+          // the next MOUNTED row holding pending faces — the tree window
+          // is contiguous, so it is the next in tree order when present
+          let next = null;
+          for (let j = i + 1; j < ids.length; j++) {
+            if (pend(ids[j]) > 0) { next = ids[j]; break; }
+          }
+          const taken = new Set(window.__MOCK_SNAP.persons.map(x => x.name));
+          let nm = 'Ck100Renamed';
+          for (let k = 2; taken.has(nm); k++) nm = 'Ck100Renamed' + k;
+          return {a: id, aname: nameOf(id), next,
+                  nextName: next != null ? nameOf(next) : null, new: nm};
+        }
+      }
+      return null;
+    """)
+    if not pick:
+        record("C100 the Review rename advances the anchor to the next pending holder (#460)", True,
+               "no UnknownN holds pending faces — vacuous")
+        return
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{pick['a']}']").click()
+    time.sleep(1.0)
+    js(t, "[...document.querySelectorAll('.topbar nav button')][0].click();")  # Review
+    time.sleep(1.0)
+    # type the new name in the pane's Name field and press Enter (#460 repro)
+    js(t, r"""
+      const el = document.querySelector('.dp-person .typeahead input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, arguments[0]);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    """, pick["new"])
+    time.sleep(0.4)
+    js(t, r"""
+      document.querySelector('.dp-person .typeahead input')
+        ?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    """)
+    # wait for the rename to commit: the person keeps its id, takes the
+    # new name and drains (no pending faces left)
+    def renamed():
+        return js(t, r"""
+          const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === arguments[0]);
+          return !!p && p.name === arguments[1] && window.__MOCK_SNAP.faces.filter(
+            f => f.person_id === Number(arguments[0]) &&
+                 f.link_status === 'provisional').length === 0;
+        """, pick["a"], pick["new"])
+    for _ in range(20):
+        if renamed():
+            break
+        time.sleep(0.3)
+    time.sleep(1.5)  # let the drain resolve land (#459/#460)
+    landed = js(t, r"""
+      // the windowed tree may not MOUNT the selected row after the
+      // re-render — the selection is MODEL state on .tree-scroll (the
+      // same contract person_grid_ready reads), never a DOM row
+      const model = document.querySelector('.tree-scroll')
+        ?.getAttribute('data-selected-person');
+      const id = model ? Number(model) : null;
+      const info = document.querySelector('.info')?.textContent ?? null;
+      const dp = document.querySelector('.dp-person input');
+      const pend = id == null ? 0 : window.__MOCK_SNAP.faces.filter(
+        f => f.person_id === id && f.link_status === 'provisional').length;
+      const nameOf = id == null ? null : (
+        window.__MOCK_SNAP.persons.find(x => x.id === id)?.name ?? null);
+      return {
+        landed: id,
+        paneName: dp?.value ?? null,
+        info,
+        pendingLeft: pend,
+        landedName: nameOf,
+        actedLeft: window.__MOCK_SNAP.faces.filter(
+          f => f.person_id === Number(arguments[0]) &&
+               f.link_status === 'provisional').length,
+      };
+    """, pick["a"])
+    if pick["next"] is not None:
+        ok = (landed["landed"] == int(pick["next"])      # the exact next holder
+              and landed["paneName"] == pick["nextName"]  # …and the pane agrees
+              and landed["actedLeft"] == 0               # the renamed person drained
+              and landed["info"] is None)                # no "no more persons"
+        detail = (f"renamed {pick['aname']} → {pick['new']!r} drained → anchor "
+                  f"{landed['landed']} (expected {pick['next']}), "
+                  f"pane {landed['paneName']!r}, info={landed['info']!r}")
+    else:
+        ok = (landed["landed"] != int(pick["a"])         # the anchor left the drained person
+              and landed["pendingLeft"] > 0              # …onto a real pending holder
+              and landed["paneName"] == landed["landedName"]
+              and landed["actedLeft"] == 0
+              and landed["info"] is None)
+        detail = (f"renamed {pick['aname']} → {pick['new']!r} drained (no mounted next "
+                  f"holder) → anchor {landed['landed']} pending={landed['pendingLeft']}, "
+                  f"pane {landed['paneName']!r}, info={landed['info']!r}")
+    record("C100 the Review rename advances the anchor to the next pending holder (#460)", ok, detail)
+
+
+def c101_person_rename_keeps_anchor(t):
+    """ (#460/rule 57): OUTSIDE Review the strict anchor contract stands —
+    renaming via the pane's Name field in PERSON mode keeps the person in
+    focus: the renamed-in-place person survives with its id and takes the
+    new name, and the anchor, the pane and the tree selection stay on it.
+    The Review drain advance (#460, C100) is Review's only automatic
+    anchor move — this is the main difference between the two modes."""
+    fresh(t)
+    set_show_filter(t, "all")
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const p = snap.persons.find(x => /^unknown/i.test(x.name)
+        && snap.faces.some(f => f.person_id === x.id && f.link_status === 'provisional'));
+      if (!p) return null;
+      const taken = new Set(snap.persons.map(x => x.name));
+      let nm = 'Ck101Renamed';
+      for (let k = 2; taken.has(nm); k++) nm = 'Ck101Renamed' + k;
+      return {id: p.id, name: p.name, new: nm};
+    """)
+    if not pick:
+        record("C101 the Person-mode rename keeps the anchor (#460/rule 57)", True,
+               "no UnknownN with pending faces in the seed — vacuous")
+        return
+    go_person_mode(t)  # Person tab — the strict anchor contract
+    select_tree_person(t, pick["id"])
+    time.sleep(1.0)
+    js(t, r"""
+      const el = document.querySelector('.dp-person .typeahead input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, arguments[0]);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    """, pick["new"])
+    time.sleep(0.4)
+    js(t, r"""
+      document.querySelector('.dp-person .typeahead input')
+        ?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    """)
+    # wait for the rename to commit (id survives, new name, faces confirmed)
+    def renamed():
+        return js(t, r"""
+          const p = window.__MOCK_SNAP.persons.find(x => String(x.id) === arguments[0]);
+          return !!p && p.name === arguments[1] && window.__MOCK_SNAP.faces.every(
+            f => f.person_id !== Number(arguments[0]) || f.link_status === 'confirmed');
+        """, pick["id"], pick["new"])
+    for _ in range(20):
+        if renamed():
+            break
+        time.sleep(0.3)
+    time.sleep(1.0)
+    landed = js(t, r"""
+      const model = document.querySelector('.tree-scroll')
+        ?.getAttribute('data-selected-person');
+      const id = model ? Number(model) : null;
+      const dp = document.querySelector('.dp-person input');
+      const info = document.querySelector('.info')?.textContent ?? null;
+      return {landed: id, paneName: dp?.value ?? null, info};
+    """)
+    ok = (landed["landed"] == int(pick["id"])        # the anchor stayed on the person
+          and landed["paneName"] == pick["new"]      # …renamed in place
+          and landed["info"] is None)
+    record("C101 the Person-mode rename keeps the anchor (#460/rule 57)", ok,
+           f"renamed {pick['name']!r} → {pick['new']!r} in Person mode → "
+           f"anchor {landed['landed']} (expected {pick['id']}), "
+           f"pane {landed['paneName']!r}, info={landed['info']!r}")
+
+
 def r3_tree_commit_ms(t):
     """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -10834,7 +11045,8 @@ def main():
       c93_rect_click_reveals_card, c94_status_cluster_mode, c95_branch_face_totals,
       c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
       c98_flip_left_right_and_top_bottom,
-      c99_match_accuracy_row,
+      c99_match_accuracy_row, c100_review_rename_advances_anchor,
+      c101_person_rename_keeps_anchor,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

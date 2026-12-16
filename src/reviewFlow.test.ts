@@ -4,7 +4,7 @@
 // §4.30 — Review accept-&-next planning and the #459 drain advance.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
-import { acceptAdvancePlan, drainAdvanceTarget } from "./reviewFlow";
+import { acceptAdvancePlan, drainAdvanceTarget, drainLanding } from "./reviewFlow";
 
 // the grid's sections (Unknown-first / id order) — one per pending holder
 const sections = [
@@ -96,5 +96,42 @@ describe("drainAdvanceTarget (#459)", () => {
 
   it("the anchor missing from the old list → null", () => {
     expect(drainAdvanceTarget([1, 2], 9, [1])).toBeNull();
+  });
+});
+
+describe("drainLanding (#460)", () => {
+  it("a survivor that still holds pending faces keeps the anchor", () => {
+    // the merge target (7) holds pending faces — the walk would land on
+    // 3, but the survivor re-anchor (rule 57) takes precedence
+    expect(drainLanding(7, [1, 2, 3], 2, [1, 3, 7])).toBe(7);
+  });
+
+  it("a survivor BEFORE the anchor still wins (no position constraint)", () => {
+    // person 1 holds pending faces and sat before the anchor's old slot
+    expect(drainLanding(1, [1, 2, 3], 2, [1, 3])).toBe(1);
+  });
+
+  it("a rename-in-place drains the person itself → the walk", () => {
+    // survivor == anchor (rename-in-place keeps the id), drained from the
+    // list — the walk from the old position lands on 3
+    expect(drainLanding(2, [1, 2, 3], 2, [1, 3])).toBe(3);
+  });
+
+  it("a merge onto a drained target falls through to the walk", () => {
+    // the target (9) has no pending faces of its own — drained
+    expect(drainLanding(9, [1, 2, 3], 2, [1, 3])).toBe(3);
+  });
+
+  it("a null survivor (verdict paths) walks unchanged", () => {
+    expect(drainLanding(null, [1, 2, 3], 2, [1, 3])).toBe(3);
+  });
+
+  it("no survivor at all → null (Review ends without an anchor)", () => {
+    expect(drainLanding(null, [1, 2, 3], 3, [1, 2])).toBeNull();
+    expect(drainLanding(9, [1, 2, 3], 3, [1, 2])).toBeNull();
+  });
+
+  it("a batch act skips every drained person in one move", () => {
+    expect(drainLanding(null, [1, 2, 3, 4], 1, [3])).toBe(3);
   });
 });
