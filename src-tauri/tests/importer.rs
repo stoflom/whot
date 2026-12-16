@@ -18,6 +18,9 @@ fn env_lock() -> MutexGuard<'static, ()> {
     ENV.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+// the #456 refcrop_n field pushed the fixture builder past clippy's
+// 7-argument threshold — same allow as the db.rs / workflow.rs fixtures
+#[allow(clippy::too_many_arguments)]
 fn opts(
     dry_run: bool,
     all: bool,
