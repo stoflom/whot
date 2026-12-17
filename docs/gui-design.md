@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.1**
+**Version: 32.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -216,6 +216,8 @@ global filter). The
   - **Review** (default): all non-discarded faces of active persons that
     are `provisional` (i.e. still to be
     decided on), **grouped by their importer person** (`UnknownN` clusters).
+    The pending faces **within each section order by detection
+    confidence, descending** (rule 64, #467).
     **The section order is the person tree's display order** (#464): the
     tree's walk (branches, biggest clusters first within a branch) pruned
     to the pending holders — the same sequence the ‹ › step list walks
@@ -850,7 +852,9 @@ global filter). The
    `Similarity` (default) keeps the rule above — **and orders the faces
    within each cluster by state (#454): New (`provisional`) first, then
    Accepted (`confirmed`), any other link status after; within a state
-   the IPC's similarity order is kept (stable)**. Rejected faces never
+   the faces order by similarity descending and equal scores tie-break
+   by detection confidence, descending (rule 64, #467), then face id**.
+   Rejected faces never
    enter a similarity cluster — the IPC excludes them and the appended
    Rejected section carries them. `Description`
    collapses each appearance to **one section per distinct description**
@@ -862,7 +866,9 @@ global filter). The
    Sections
    are ordered by first appearance with the empty description last,
    titled `(no description)`, and make no
-   similarity claims in this mode. `Status` (#429) groups the person's
+   similarity claims in this mode. **Within each section the faces order
+   by detection confidence, descending (rule 64, #467), ties by face id**
+   — as does the appended Rejected section. `Status` (#429) groups the person's
    faces by their **effective verdict** — one section each for **New**
    (`provisional`), **Accepted** (`confirmed`) and **Rejected**
    (`rejected`), in that fixed order; empty verdict groups are omitted,
@@ -872,7 +878,8 @@ global filter). The
    always was; the Similarity grouping's reference-set scores do not feed
    it**: faces without similarity evidence
    (missing embedding, non-finite cosine → `0.0`) sort last within their
-   section, and equal scores keep the snapshot order (stable). The
+   section, and equal scores tie-break by detection confidence,
+   descending (rule 64, #467), then face id. The
    similarities come from a dedicated read-only IPC
    `face_similarities(person_id)` — one row per **non-discarded** face
    of the person, **every link status included, rejected too** (a
@@ -1490,6 +1497,10 @@ global filter). The
     cleanly copyable for filing issues:
     - error text is selectable (`user-select: text`) and **wraps/scrolls**
       instead of clipping at `max-width`;
+    - the fatal screen's message renders with its hard line breaks
+      **collapsed** — the text reads as flowing paragraphs that wrap to
+      fit (#466); **Copy** still writes the full raw message (line
+      breaks included), so a filed issue keeps the original shape;
     - a **Copy** button writes the full, untruncated message to the
       clipboard (one click; includes the operation that failed and the
       raw error string);
@@ -3196,7 +3207,9 @@ dialog.
   popover (beside its action row) and one in the first-run dialog
   (the machine's paths are exactly what a first run may need to
   point at real storage before the first import). Both open the
-  SAME dialog.
+  SAME dialog. On the first-run screen the dialog opens **on top of**
+  the first-run overlay — the topmost overlay owns the screen (the env
+  dialog renders above the first-run dialog, never beneath it; #465).
 - **Header**: the resolved mode and file — `repo` (a checkout: the
   settings file is `config/whotrc.json`, path from `CONFIG_FILE` in
   `.env`) or `installed` (`~/.config/whot/whotrc.json`) — the db
@@ -3325,8 +3338,10 @@ warranty disclaimer, Apache-2.0 grant) and the app version, read from
 
 - **The surface**: a `.dialog.about` modal — title row with the app
   name (whoT Face Manager) and a `v<version>` line, the ABOUT text in a
-  scrollable `pre` (the same 86vh cap
-  and scroll-under-the-chrome pattern as the environment dialog), and a
+  scrollable block rendered as **flowing paragraphs** — the file's hard
+  wraps collapse and the text wraps to fit the dialog (#466; blank lines
+  keep the paragraph separation) — under the same 86vh cap
+  and scroll-under-the-chrome pattern as the environment dialog, and a
   **close** button. Esc and click-away dismiss, like every other dialog.
 - **Sources**: `ABOUT.txt` is bundled via Vite's `?raw` import and the
   version via a `package.json` import — both are build-time constants,
@@ -3344,9 +3359,11 @@ first-start screen ("No database yet", §4.36) displays the project's
 `NOTICE.txt` — the licence notice the repo ships — below the intro
 paragraph and above the action row.
 
-- **The surface**: a `pre.notice` block in the dialog — verbatim
-  text (copyright, distribution terms, the modified-versions clause),
-  wrapped in the panel's muted block (the same treatment the About
+- **The surface**: a notice block in the dialog — the shipped text
+  (copyright, distribution terms, the modified-versions clause) rendered
+  as **flowing paragraphs**: the file's hard wraps collapse and the text
+  wraps to fit the dialog (#466; blank lines keep the paragraph
+  separation), in the panel's muted block (the same treatment the About
   dialog gives the statement, rule 55). The text is bundled at build
   time (`?raw` import of NOTICE.txt) so the screen cannot drift from
   the file the repo ships.
@@ -3707,6 +3724,23 @@ paragraph and above the action row.
 | `docs/schema-design.md` | `faces.db` DDL design: tables, identities, state-transition model (§7), version gate, drop & recreate |
 | `docs/backend-design.md` | Rust backend architecture: `lib.rs` command surface, `db.rs` data layer, path/env resolution, derived-state maintenance |
 | `AGENTS.md` | agent conventions: branching, versioning, testing |
+
+64. **Default face-card order within a section (#467)** ⇒ the
+    default order of face cards inside any section/cluster is
+    **detection confidence (`faces.confidence`), highest first**, with a
+    stable face-id-ascending tie-break (deterministic, no jitter across
+    renders). It replaces the snapshot (id) order everywhere a section
+    simply used it — the Review groups, the Description groups, the
+    Rejected section, the image-detail / film-roll per-person groups and
+    the full-image bar's Person-mode face list. Section/cluster order is
+    **not** affected: Review keeps the tree display order (#464),
+    Similarity keeps best-matching-first clusters with No-match last
+    (#457), Status keeps New → Accepted → Rejected (#429). Where a
+    section already has an explicit secondary key — Similarity (state
+    rank #454, then the IPC's similarity order) and Status (accuracy,
+    #454) — that key keeps precedence and confidence is the
+    deterministic **tie-break below it** (equal scores fall to
+    confidence desc, then face id), so the #454 rules are preserved.
 
 Behaviour rules (§4) are normative for every implementation of them —
 `src-tauri/src/db.rs`, the scripts and the frontend all follow §4; the
