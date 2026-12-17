@@ -2773,7 +2773,7 @@ def c26_rolls_path_filter(t):
 
 def c27_center_toolbar_view_matrix(t):
     """ the centre toolbar is view-scoped — browsing
-    Rolls renders NO toolbar at all (nav cluster + Description/Accuracy
+    Rolls renders NO toolbar at all (nav cluster + Description/Similarity
     seg both gone; the grid gets the pane's full height; /rule 46
     adds the one exception: a FULL image open in Rolls, C63) and ←/→
     person stepping is inert there (stepPerson always lands in the
@@ -5650,7 +5650,7 @@ def c49_cluster_stepping(t):
          if "Person" in b.text][0].click()
         time.sleep(1.0)
         # Description mode: sections are built straight from the visible
-        # faces (Accuracy mode groups by the mock's reference sets —
+        # faces (Similarity mode groups by the mock's reference sets —
         # one per description group, provisional faces included)
         js(t, r"""
           const b = [...document.querySelectorAll('.center-toolbar .seg button')]
@@ -9078,7 +9078,7 @@ def c83_person_pane_open_faces_back(t):
         deadline = time.time() + 6
         while time.time() < deadline:
             # the toolbar can land before the person's clusters (an IPC
-            # round-trip under Accuracy mode) — wait for the CARDS too,
+            # round-trip under Similarity mode) — wait for the CARDS too,
             # not just the toolbar
             if js(t, r"""
               return !!document.querySelector('.center-toolbar')
