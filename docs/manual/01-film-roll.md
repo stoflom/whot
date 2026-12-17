@@ -194,6 +194,14 @@ again against everyone you have named since.
   asks to confirm). The persons fall back to their status branch
   (New/Accepted) — nobody is lost, but they are no longer filed, so re-group
   them as needed.
+- **Act on a whole branch**: right-click a branch — or a status branch
+  like **New** — to act on **every person under it** at once:
+  **Rematch N persons onto known persons**, **Move N persons to
+  group…**, **Add group to N persons…**, **Merge N persons into…**,
+  **Rename N persons to…** and **Remove all persons in this branch**
+  (WhoT asks to confirm). The bulk entries grey out when the branch
+  holds a person WhoT will not touch (the rejected-cluster family or
+  deleted persons).
 - **Tidy up near-identical names**: click the **⧉** button at the top of
   the left pane. WhoT lists sets of names that look alike (case
   variants, "Smith" vs "Smith 2", small typos), with the evidence for each.

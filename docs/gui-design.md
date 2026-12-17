@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 31.4**
+**Version: 32.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -154,8 +154,10 @@ Existing faces are never deleted or rewritten retroactively.
   `Deleted` instead of its real groups and keeps its rows for an
   undelete.
   The three status paths are reserved segments (§4.16) — no typed path,
-  dialog or drop can produce them — and their branches carry no menu and
-  are not drop targets; the persons inside them are ordinary rows.
+  dialog or drop can produce them — and their branches are not drop
+  targets and carry no *group* menu, but they DO open the persons
+  bulk-action menu (#462 — below); the persons inside them are
+  ordinary rows.
   Leaves = persons (avatar, name, counts: total / provisional / confirmed /
   rejected). The tree's header — the **left pane's top bar** — is
   **three rows**: the **first row is the person filter (search) input
@@ -446,14 +448,25 @@ global filter). The
   **additional** membership; Move replaces) — the one-person-only
   entries (*Open person*, *Rename…*, *Select their pending faces*)
   grey out while the scope is a multi-selection (§4.14); **real group branches**
-  have their own menu — *remove all persons in this branch* (counts shown,
-  confirm dialog required) plus *rename/move group…* and *delete group*
-  (§4.16/§4.18: a group is added *to a person* — the branch and root
-  menus carry no *add group…* entry, and the root's empty-space menu goes
-  with its only item); the **status
-  branches** (`New`/`Accepted`/`Rejected`) offer **no** branch
-  menu — they are system furniture (§4.35), and bulk actions target
-  real branches only. Unknown cleanup needs **no button**: rejecting a
+  have their own menu — a **Group** section (*rename/move group…* and
+  *delete group*, §4.16) plus a **Persons** section: the person menu's
+  multi-scope actions applied to **every person in the branch's subtree**
+  (#462) — *Rematch N persons onto known persons* (§4.62's coarse
+  gate), *Move N persons to group…*, *Add group to N persons…*
+  (§4.18 — the subtree-scope additional-membership entry), *Merge N
+  persons into…*, *Rename N persons to…* (rename-merge) and *remove all
+  persons in this branch* (counts shown, confirm dialog required). The
+  bulk entries grey out when ANY person of the subtree is a reject-bin
+  or soft-deleted person (§4.35/§4.60 — the person menu's system gate);
+  the one-person-only entries (*Open person*, *Rename…*, *Select their
+  pending faces*) have no branch scope. The **status branches**
+  (`New`/`Accepted`/`Rejected`) open the same **Persons** section — no
+  Group section, a status seat is not a group — so a whole seat can be
+  re-matched or cleared in one go (#462); the **`Deleted`** seat and the
+  virtual `Unknown`/`Ungrouped` fallback branches stay menu-free
+  (§4.60: deleted persons are read-only; the virtual branches are a
+  fail-visible fallback), and the root's empty-space menu goes with its
+  only item. Unknown cleanup needs **no button**: rejecting a
   face moves it off its `UnknownN` onto a
   `RejectedN` cluster person, so a fully-decided `UnknownN` is already
   a zero-face shell that §4.27's stale-shell sweep deletes on every
@@ -481,10 +494,12 @@ global filter). The
   (`move_persons_to_group`-replace stays with *Move to group…*; the add
   runs `move_persons_between_groups` with `from = ''`, §4.16), so the
   group can never be empty — the person is in it — and the entry is
-  never disabled. The **branch and root menus offer no such entry**:
-  branches derive from person paths, so a branch-level entry could only
-  move the selection or do nothing, and the root's empty-space menu goes
-  with its only item.
+  never disabled. The **branch menu** offers the same entry at subtree
+  scope — *Add group to N persons…* applies the dialog to every person
+  in the branch (#462; the former no-branch-entry ruling covered adding
+  a group to the branch ITSELF — branches derive from person paths and
+  cannot be filed) — while the **root menu** offers no entry: its
+  empty-space menu goes with its only item.
 - **Full images get their own context menu**: the webview default
   menu's entries ("open image in new window", …) are not functional inside
   Tauri, so image areas intercept `contextmenu` and offer a WhoT menu —
