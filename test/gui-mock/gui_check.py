@@ -5453,7 +5453,7 @@ def c47_first_run_no_database(t):
         title: dlg.querySelector('h3')?.textContent.trim() ?? '',
         buttons: [...dlg.querySelectorAll('button')].map(b => b.textContent.trim()),
         noFatal: !document.body.innerText.includes('Could not load database'),
-        notice: dlg.querySelector('pre.notice')?.textContent ?? '',
+        notice: dlg.querySelector('.notice')?.textContent ?? '',
       };
     """)
     # (rule 56): the shipped NOTICE.txt is displayed on the dialog
@@ -5462,6 +5462,35 @@ def c47_first_run_no_database(t):
     d_ok = (d["title"] == "No database yet"
             and d["buttons"] == ["Retry", "Open import pane", "environment…"]
             and d["noFatal"] and notice_ok)
+
+    # #465 (rule 52): the environment… button opens the env dialog ON
+    # TOP of the first-run overlay — the topmost element at the dialog's
+    # centre must be inside the env dialog, not the first-run overlay
+    js(t, r"""
+      [...document.querySelectorAll('.first-run .dialog button')]
+        .find(b => b.textContent.trim() === 'environment…').click();
+    """)
+    env_up = False
+    for _ in range(25):
+        time.sleep(0.3)
+        if js(t, "return !!document.querySelector('.dialog.env')"):
+            env_up = True
+            break
+    env_top = js(t, r"""
+      const env = document.querySelector('.dialog.env');
+      if (!env) return null;
+      const r = env.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+      return { mounted: true, onTop: !!(el && env.contains(el)) };
+    """)
+    env_ok = env_up and env_top is not None and env_top["onTop"]
+    # close it again (backdrop mousedown) before the offer flow continues
+    js(t, r"""
+      const overlays = document.querySelectorAll('.overlay');
+      overlays[overlays.length - 1].dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    """)
+    time.sleep(0.4)
 
     # the offer — the native picker returns the seeded folder
     js(t, "window.__MOCK_DIALOG_PICK__ = '/mnt/rolls/first-roll';")
@@ -5524,10 +5553,10 @@ def c47_first_run_no_database(t):
             retry_ok = True
             break
 
-    ok = d_ok and pane_ok and combo_ok and back_ok and retry_ok
-    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303, NOTICE.txt shown #384) → standalone pane (--create-db pre-checked, combo refused) → × back → Retry loads the app",
+    ok = d_ok and env_ok and pane_ok and combo_ok and back_ok and retry_ok
+    record("C47 first-run (#185/#186): no usable DB → dialog (Retry, Open import pane, environment… #303, NOTICE.txt shown #384, env dialog on top #465) → standalone pane (--create-db pre-checked, combo refused) → × back → Retry loads the app",
            ok,
-           f"dialog={d} (ok={d_ok}); pane={p} (ok={pane_ok}); combo={combo} (ok={combo_ok}); "
+           f"dialog={d} (ok={d_ok}); env={env_top} (ok={env_ok}); pane={p} (ok={pane_ok}); combo={combo} (ok={combo_ok}); "
            f"back={back_ok} retry={retry_ok}")
 
 
