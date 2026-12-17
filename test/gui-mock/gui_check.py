@@ -41,15 +41,17 @@ Checks (contract refs: docs/gui-design.md):
   C15 served stylesheet fully parsed + merge dialog honours
       86vh cap, scrolling list, pinned action row
   C16 the tree's status filter prunes the tree person list (
-      §4.10 — tree-local; sees C8 updated accordingly)
+      §4.10; the grid's cards are pruned by the same filter — #471,
+      pinned by C103; sees C8 updated accordingly)
   C18 Rolls pane mirrors the filesystem path hierarchy; the tree's
       status filter prunes NOTHING here
   C19 a committed description edit (§4.24 — the dialog's Accept
       writes the DB) regroups the Description-mode sections
   C20 a person with SEVERAL group rows renders under EVERY path
       (§4.16 — stepped once; branch bulk-ops dedupe)
-  C21 the status filter is a TREE-LOCAL control and lives in the Person
-      Tree's pinned header as a compact seg (All/New/Accepted/Rejected)
+  C21 the status filter is a control in the Person Tree's pinned
+      header as a compact seg (All/New/Accepted/Rejected) — it prunes
+      the tree's person list AND the centre grid's cards (#471)
       (§3/§4.10): topbar select gone,
       centre-toolbar select gone, the view-local cluster-group seg
       stays in the person view
@@ -255,6 +257,10 @@ Checks (contract refs: docs/gui-design.md):
       a name + note and stage a group removal, move focus between the
       fields — the mock stays untouched; Enter in a field applies
       everything pending (name → note → group op) and clears the staging
+  C103 the status filter prunes the centre grid too (#471, §4.10): under
+      New/Accepted/Rejected only the anchored person's cards of that
+      status render (the Rejected section carries rejected faces under
+      Rejected); All restores every card
   R1 layout geometry: heading above cards in every section,
       empty labels are dimmed hints with normal row height
   R2 selection-toggle render time (informational, §4.31)
@@ -1053,9 +1059,9 @@ def tree_badges(t):
 
 
 def _tree_seg_js():
-    """ (§4.10): the tree's status filter seg — the ACTIVE
-    button's data-value ('all' when nothing is active). The filter is
-    TREE-LOCAL: it prunes the tree's person list only."""
+    """ (§4.10): the status filter seg — the ACTIVE
+    button's data-value ('all' when nothing is active). The filter
+    prunes the tree's person list AND the centre grid's cards (#471)."""
     return "document.querySelector('.tree-seg button.active')?.dataset.value ?? 'all'"
 
 
@@ -1109,9 +1115,10 @@ def person_grid_ready(t, pid, want_ids, timeout=15):
 
 
 def set_show_filter(t, value):
-    """flip the TREE-LOCAL status filter (§4.10) to `value`
+    """flip the status filter (§4.10) to `value`
     and wait for the seg to land on it. The filter prunes the tree's
-    person list only — grids, overlay and Rolls never prune.
+    person list and the centre grid's cards (#471) — the overlay and
+    the Rolls pane never prune.
 
     # (§4.40): nothing fires on mode entry to fight the dispatch; the
     # retry loop only covers the async refetch landing late."""
@@ -1310,7 +1317,9 @@ def select_tree_person(t, pid):
 def c16_filter_prunes_tree(t):
     """ (§4.10): with the tree's filter on
     New, persons without a provisional face are not listed; All lists
-    everyone again (incl. faceless shells). the tree mounts a
+    everyone again (incl. faceless shells). The SAME filter prunes the
+    centre grid's cards (#471 — pinned by C103); this check pins the
+    tree side. the tree mounts a
     bounded window, not the whole list — the contract is asserted over
     the MOUNTED window: no non-provisional person is listed under New,
     the pruned list is non-vacuous, and All restores the identical
@@ -1335,7 +1344,7 @@ def c16_filter_prunes_tree(t):
     nonvac = len(new_ids) > 0
     restores = all_again == all_ids
     ok = pruned and nonvac and restores
-    record("C16 the tree's status filter prunes the tree person list (#152, #389)", ok,
+    record("C16 the tree's status filter prunes the tree person list (#152, #389, #471)", ok,
            f"window: all={len(all_ids)} → new={len(new_ids)} "
            f"(all-pruned={pruned}, nonvacuous={nonvac}; {len(expected)} "
            f"provisional persons in the dump); All restores the "
@@ -1346,8 +1355,9 @@ def c29_show_rejected_bin_165(t):
     """ (§4.10): the All filter includes
     rejected — the reject-bin person (the `RejectedN` cluster family)
     and its branch list under All while it holds faces, as well as under
-    Rejected, and the tree seg's tooltip spells the tree-local contract
-    out (static — the mode never colours it; the Person tab's modeless
+    Rejected, and the tree seg's tooltip spells the filter's contract
+    out (#471: tree + centre grid; static — the mode never colours it;
+    the Person tab's modeless
     picker may open, the tree behind it is what this check reads)."""
     fresh(t)
     [b for b in t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
@@ -1357,7 +1367,7 @@ def c29_show_rejected_bin_165(t):
       const s = document.querySelector('.tree-header .tree-seg');
       return (s && s.getAttribute('title')) || '';
     """)
-    tip_ok = "prunes the tree only" in tip
+    tip_ok = "the centre grid shows only cards of that status" in tip
 
     # the legacy single bin `Rejected` is gone; the cluster family
     # `RejectedN` is the reject bin — the check
@@ -2261,10 +2271,11 @@ def c15_merge_dialog_scroll(t):
 
 
 def c21_show_filter_in_topbar(t):
-    """ (§3/§4.10): the status filter is a
-    TREE-LOCAL control and lives in the Person Tree's pinned header — a
-    compact segmented control (All/New/Accepted/Rejected) in the header's
-    second row. The top bar carries NO status filter any more, and the
+    """ (§3/§4.10): the status filter lives in the Person Tree's
+    pinned header — a compact segmented control
+    (All/New/Accepted/Rejected) in the header's second row. It prunes
+    the tree's person list AND the centre grid's cards (#471). The top
+    bar carries NO status filter any more, and the
     person view's centre toolbar keeps only the view-local cluster-group
     seg."""
     fresh(t)
@@ -2286,7 +2297,7 @@ def c21_show_filter_in_topbar(t):
           and r["labels"] == ["All", "New", "Accepted", "Rejected"]
           and r["active"] == "all"
           and r["topbarSel"] is False and r["centreSel"] is False)
-    record("C21 the tree-local status filter lives in the tree header (#389)", ok,
+    record("C21 the status filter lives in the tree header (#389, #471)", ok,
            f"tree seg={r['seg']} (vals={r['vals']}, labels={r['labels']}, "
            f"active={r['active']}), topbar select={r['topbarSel']}, "
            f"centre toolbar select={r['centreSel']}, "
@@ -9686,6 +9697,86 @@ def c102_pane_fields_draft_until_apply(t):
            f"writesFired={writes_fired()}; after={after}")
 
 
+def c103_filter_prunes_grid(t):
+    """(#471, §4.10): the status filter prunes the CENTRE grid too —
+    under New only the anchored person's provisional cards render,
+    under Accepted only confirmed cards, under Rejected only rejected
+    cards (the Rejected section carries them — the way back from the
+    bin); All restores every card. The dump's cluster_group is
+    Description, whose grouping never renders rejected faces — so
+    under Rejected the grid carries exactly the appended Rejected
+    section. The person view runs in the dump's mode; the cards are
+    read off the windowed grid (a ≤ 4-face person keeps every section
+    mounted)."""
+    fresh(t)
+    set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      // a person holding NON-DISCARDED faces of at least TWO statuses —
+      // a filter flip visibly changes the grid; fewest faces wins so
+      // every section stays inside the mount window
+      let best = null;
+      for (const p of snap.persons) {
+        if (p.state === 'deleted') continue;
+        const fl = snap.faces.filter(f => f.person_id === p.id
+          && f.state !== 'discarded');
+        if (fl.length === 0 || fl.length > 4) continue;
+        const statuses = new Set(fl.map(f => f.link_status));
+        if (statuses.size < 2) continue;
+        if (!best || fl.length < best.n) best = { id: p.id, n: fl.length };
+      }
+      return best;
+    """)
+    if not pick:
+        record("C103 the status filter prunes the centre grid (#471)", True,
+               "no mixed-status person with ≤ 4 faces in the dump — vacuous")
+        return
+    pid = str(pick["id"])
+    go_person_mode(t)
+    select_tree_person(t, pick["id"])
+    time.sleep(1.0)
+
+    def face_ids(status=None):
+        return js(t, r"""
+          const snap = window.__MOCK_SNAP;
+          const st = arguments[0];
+          return snap.faces
+            .filter(f => f.person_id === Number(arguments[1])
+              && f.state !== 'discarded'
+              && (st === null || f.link_status === st))
+            .map(f => String(f.id));
+        """, status, pid)
+
+    def cards_now():
+        return sorted(js(t,
+            "return [...document.querySelectorAll('.face-card')]"
+            ".map(c => c.getAttribute('data-face-id'))"))
+
+    def wait_cards(expected, timeout=10):
+        want = sorted(expected)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if cards_now() == want:
+                return True
+            time.sleep(0.3)
+        return False
+
+    results = {}
+    results["all"] = wait_cards(face_ids())          # baseline — every card
+    set_show_filter(t, "provisional")
+    results["new"] = wait_cards(face_ids("provisional"))
+    set_show_filter(t, "confirmed")
+    results["confirmed"] = wait_cards(face_ids("confirmed"))
+    set_show_filter(t, "rejected")
+    results["rejected"] = wait_cards(face_ids("rejected"))
+    set_show_filter(t, "all")
+    ok = all(results.values())
+    record("C103 the status filter prunes the centre grid (#471)", ok,
+           f"person {pid} ({pick['n']} faces): "
+           f"all={results['all']}, new={results['new']}, "
+           f"confirmed={results['confirmed']}, rejected={results['rejected']}")
+
+
 def r3_tree_commit_ms(t):
     """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -11278,7 +11369,7 @@ def main():
       c98_flip_left_right_and_top_bottom,
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
-      r3_tree_commit_ms):
+      c103_filter_prunes_grid, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

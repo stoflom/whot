@@ -624,9 +624,9 @@ GUI suite prints from `gui_check.py` — that list is authoritative):
 | Subsystem | Suite | Tests |
 |---|---|---|
 | Python (repo-level) | `test/*.py` — pytest | 333 |
-| Frontend (TS/React) | `src/**/*.test.ts(x)` — vitest | 868 |
+| Frontend (TS/React) | `src/**/*.test.ts(x)` — vitest | 888 |
 | Rust backend | `src-tauri/` — cargo test | 131 |
-| GUI contract | `test/gui-mock/gui_check.py` — C/R checks | 104 |
+| GUI contract | `test/gui-mock/gui_check.py` — C/R checks | 105 |
 | **Total** | | **1,436** |
 
 ```sh
