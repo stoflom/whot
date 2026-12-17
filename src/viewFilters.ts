@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // gui-design §4.10 / §4.9 — the persons-mode display
-// switches, as pure helpers. §4.10: the 4-state status
-// filter is TREE-LOCAL — it decides only which persons the left pane's
-// tree lists; no other view, rectangle, thumbnail strip or the
-// selection is ever filtered by it. What remains here: the presence
-// rule + the match predicate (the tree's own) and the Description-mode
-// grouping.
+// switches, as pure helpers. §4.10 (#471): the 4-state status
+// filter prunes the left pane's tree AND the centre face-card grid —
+// under New/Accepted/Rejected only cards whose link_status matches
+// render; no rectangle, thumbnail strip or the selection is ever
+// filtered by it. What remains here: the presence rule + the match
+// predicate (the tree's own), the grid's filter-empty guidance and the
+// Description-mode grouping.
 
 import type { Face } from "./api";
 
@@ -18,22 +19,23 @@ export type FaceFilter = "all" | "provisional" | "confirmed" | "rejected";
     rejected) instead of description or similarity. */
 export type ClusterGroup = "accuracy" | "description" | "status";
 
-/** does a face of this link_status pass the TREE's status filter?
-    `all` means every face, including `rejected` (#305/§4.10). #389:
-    the tree's own presence predicate — it prunes the tree's person
-    list and nothing else. */
+/** does a face of this link_status pass the status filter?
+    `all` means every face, including `rejected` (#305/§4.10). #471:
+    the ONE predicate both the tree's person presence and the centre
+    grid's card pruning run on. */
 export function matchesStatusFilter(status: string, filter: FaceFilter): boolean {
   return filter === "all" || status === filter;
 }
 
-/** (§4.41), simplified by #431 — the faceless-shell guidance, the
-    only empty state a person view can still show: #389 made the status
-    filter tree-local, so an anchored person WITH faces always renders
-    them (a filtered-empty grid is unreachable). #431: the person view's
-    ‹ › stepper steps that person's CLUSTERS (not persons), so the old
-    "click › to step to the next person" clause is retired — the shell
-    keeps one honest sentence. The filter parameterisation and the
-    "set Show to All" wording retired with the #176 guard dialogs (#390). */
+/** (§4.41), simplified by #431 — the faceless-shell guidance. #471:
+    the status filter prunes the grid, so an anchored person WITH faces
+    can now be filtered to an empty grid — that state carries its own
+    guidance (STATUS_FILTER_EMPTY_HINT); this hint stays for the shell
+    with no faces at all. #431: the person view's ‹ › stepper steps that
+    person's CLUSTERS (not persons), so the old "click › to step to the
+    next person" clause is retired — the shell keeps one honest
+    sentence. The filter parameterisation and the "set Show to All"
+    wording retired with the #176 guard dialogs (#390). */
 export const FACELESS_SHELL_HINT = "This person has no faces.";
 
 /** (§4.41, #431) — the Review grid's empty state. Review always
@@ -41,6 +43,11 @@ export const FACELESS_SHELL_HINT = "This person has no faces.";
     only empty state is "nothing new to review" — guidance, not the bare
     "nothing to show". */
 export const NO_PENDING_HINT = "No new faces to review.";
+
+/** (#471, §4.10) — the centre grid's filter-empty state: the status
+    filter left the grid without a card. Guidance, not the bare
+    "nothing to show" — it says WHY the grid is empty. */
+export const STATUS_FILTER_EMPTY_HINT = "No faces match this filter.";
 
 /** (§4.10, rewritten by; scoped tree-local by):
     the left-pane tree's person presence. Under 'all' — every face,
@@ -104,9 +111,9 @@ export function groupByStatus(
 
 /** Description mode: one cluster per distinct description over the
     faces given — ordered by first appearance, the empty description
-    last (Ungrouped convention). #389 (v26.0, §4.10): the caller passes
-    the person's faces UNFILTERED — no status filter prunes a view
-    anymore. */
+    last (Ungrouped convention). #471 (§4.10): the caller passes the
+    person's faces ALREADY PRUNED by the status filter — only matching
+    cards reach the grouping. */
 export function groupByDescription(
   faces: Pick<Face, "id" | "description">[],
 ): { description: string; faceIds: number[] }[] {

@@ -543,7 +543,7 @@ function DetailPane(props: Props) {
   }
   if (!snapshot) return <div className="dim">loading…</div>;
   // (rule 57): the no-selection Overview reports the RAW database
-  // totals — the tree-local status filter never touches it
+  // totals — the status filter never touches them (§4.10/#471)
   const t = { total: 0, provisional: 0, confirmed: 0, rejected: 0 };
   const faces = snapshot.faces;
   for (const f of faces) {

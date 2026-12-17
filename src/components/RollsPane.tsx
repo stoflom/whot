@@ -12,9 +12,9 @@ import { rovingTreeKey } from "../treeKeys";
 // its path segments, every segment an expandable branch, the image filed
 // in its file's directory branch. The pane ignores the imports and
 // simply organises the pictures by their paths.
-// (§4.10): EVERY image lists — the status filter is
-// tree-local and prunes no branch here; the branch counters are raw
-// totals.
+// (§4.10, #471): EVERY image lists — the status filter prunes the
+// tree's person list and the centre grid's cards only and prunes no
+// branch here; the branch counters are raw totals.
 // (§4.39): the centre renders NO thumbnails — a header
 // click toggles the branch AND selects it, and the selected branch's
 // direct images appear in the right pane (RollsThumbs).

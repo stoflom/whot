@@ -11,6 +11,7 @@ import {
   matchesStatusFilter,
   NO_PENDING_HINT,
   personTreeMembers,
+  STATUS_FILTER_EMPTY_HINT,
 } from "./viewFilters";
 
 describe("personTreeMembers (#152, rewritten by #165)", () => {
@@ -186,5 +187,11 @@ describe("FACELESS_SHELL_HINT (#194, §4.41, simplified by #390, #431)", () => {
 describe("NO_PENDING_HINT (#431, §4.41)", () => {
   it("is the Review grid's empty-state guidance", () => {
     expect(NO_PENDING_HINT).toBe("No new faces to review.");
+  });
+});
+
+describe("STATUS_FILTER_EMPTY_HINT (#471, §4.10)", () => {
+  it("the grid's filter-empty guidance says why the grid is empty", () => {
+    expect(STATUS_FILTER_EMPTY_HINT).toBe("No faces match this filter.");
   });
 });

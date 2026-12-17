@@ -6,8 +6,9 @@
 // and sub-branch lists are EQUIVALENT to the per-render recursive
 // walk (rollup + the sorted children) for every node of the fixture
 // trees — the fusion into one post-order pass must not move a single
-// counter. §4.10: the status filter is tree-local and lists EVERY
-// image and branch; the totals stay raw.
+// counter. §4.10 (#471): the status filter lists EVERY image and
+// branch (it prunes the tree's person list and the grid's cards only);
+// the totals stay raw.
 
 import { describe, expect, it } from "vitest";
 import type { Face, ImageRow } from "./api";

@@ -9,8 +9,9 @@
 // §4.9 the person view in both cluster-group modes (all of the
 // person's faces; the Rejected section always renders)
 // §4.35 the rejected section + the system person's empty rule default
-// §4.10: the status filter is TREE-LOCAL — no derivation here takes
-// a filter. The Description regroup (§4.24) reads the COMMITTED
+// §4.10 (#471): the status filter prunes the grid — every derivation
+// takes the filter and renders only matching cards ('all' = every
+// face). The Description regroup (§4.24) reads the COMMITTED
 // descriptions only.
 import { describe, expect, it } from "vitest";
 import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
@@ -131,6 +132,9 @@ function build(over: Partial<SectionInputs> = {}) {
     clusters: null,
     faceSims: null,
     clusterGroup: "accuracy",
+    // #471 (§4.10): the status filter defaults to 'all' — the grid
+    // renders every face; the filter tests override it
+    faceFilter: "all",
     snap: snapArg,
     treeOrder,
     facesById: new Map(facesFixture.map((f) => [f.id, f])), 
@@ -141,6 +145,7 @@ function build(over: Partial<SectionInputs> = {}) {
         snap(personsFixture, facesFixture),
         personsByIdFixture,
         imgId,
+        over.faceFilter ?? "all",
       ),
     ...over,
   });
@@ -1012,5 +1017,167 @@ describe("#467 (rule 64) — the default within-section card order is detection 
       face({ id: 13, person: 7, status: "confirmed", conf: 0.9 }),
     ];
     expect(personFaceList("review", 7, [], faces)).toEqual([12, 11]);
+  });
+});
+
+// ---------------------------------------------------------------- #471
+
+describe("#471 (§4.10) — the status filter prunes the centre grid", () => {
+  const personView = (over: Partial<SectionInputs> = {}) =>
+    build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      ...over,
+    });
+
+  it("Description mode renders only the faces whose status matches", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 4 })],
+      [
+        face({ id: 11, person: 1, status: "provisional", desc: "hat" }),
+        face({ id: 12, person: 1, status: "confirmed", desc: "hat" }),
+        face({ id: 13, person: 1, status: "provisional", desc: null }),
+        face({ id: 14, person: 1, status: "rejected", desc: "x" }),
+      ],
+    );
+    // New: only the two provisional faces group — and Description mode
+    // never renders rejected faces, so the Rejected section is gated
+    // out under a filter that cannot match them
+    const prov = personView({ clusterGroup: "description", faceFilter: "provisional" });
+    expect(prov.map((x) => [x.title, x.faceIds])).toEqual([
+      ["hat", [11]],
+      ["(no description)", [13]],
+    ]);
+    // Rejected: the grouping keeps nothing (rejected never groups here)
+    // but the appended Rejected section carries them — under the
+    // Rejected filter the grid shows exactly the reject-bin faces, the
+    // way back from the bin (§4.35)
+    expect(
+      personView({ clusterGroup: "description", faceFilter: "rejected" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Rejected", [14]]]);
+  });
+
+  it("Status mode keeps only the matching verdict sections", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "provisional" }),
+        face({ id: 12, person: 1, status: "confirmed" }),
+        face({ id: 13, person: 1, status: "rejected" }),
+      ],
+    );
+    expect(
+      personView({ clusterGroup: "status", faceFilter: "confirmed" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Accepted", [12]]]);
+    expect(
+      personView({ clusterGroup: "status", faceFilter: "rejected" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Rejected", [13]]]);
+    // New: only the New section — the verdict sections that do not
+    // match drop out entirely
+    expect(
+      personView({ clusterGroup: "status", faceFilter: "provisional" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["New", [11]]]);
+  });
+
+  it("Accuracy mode prunes the clusters' cards and gates the Rejected section", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "confirmed" }),
+        face({ id: 12, person: 1, status: "provisional" }),
+        face({ id: 14, person: 1, status: "rejected" }),
+      ],
+    );
+    const clusters: FaceCluster[] = [
+      {
+        description: "beard",
+        faces: [
+          { face_id: 11, sim: 0.9, mean: 0.8 },
+          { face_id: 12, sim: 0.6, mean: 0.5 },
+        ],
+      },
+    ];
+    // New: only the provisional card survives in the cluster; the
+    // rejected face's Rejected section is gated out
+    expect(
+      personView({ clusters, faceFilter: "provisional" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["beard", [12]]]);
+    // Accepted: only the confirmed card; no Rejected section
+    expect(
+      personView({ clusters, faceFilter: "confirmed" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["beard", [11]]]);
+    // Rejected: the cluster empties out (the IPC excludes rejected
+    // faces) and the Rejected section carries them
+    expect(
+      personView({ clusters, faceFilter: "rejected" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Rejected", [14]]]);
+    // All: everything renders — the cluster (New first, #454) plus the
+    // Rejected section
+    expect(
+      personView({ clusters, faceFilter: "all" }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["beard", [12, 11]], ["Rejected", [14]]]);
+  });
+
+  it("an emptied cluster section drops out entirely", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 1 })],
+      [face({ id: 11, person: 1, status: "confirmed" })],
+    );
+    const clusters: FaceCluster[] = [
+      { description: "beard", faces: [{ face_id: 11, sim: 0.9, mean: 0.8 }] },
+    ];
+    // the only card is confirmed — under New the cluster empties and
+    // the section is gone (no empty heading renders)
+    expect(personView({ clusters, faceFilter: "provisional" })).toEqual([]);
+  });
+
+  it("Review is empty under Accepted/Rejected; unchanged under New/All", () => {
+    resetFixtures(
+      [person(3, "Anna", { total: 2 })],
+      [
+        face({ id: 11, person: 3, status: "provisional" }),
+        face({ id: 12, person: 3, status: "confirmed" }),
+      ],
+    );
+    expect(build({ mode: "review", faceFilter: "all" })[0].faceIds).toEqual([11]);
+    expect(build({ mode: "review", faceFilter: "provisional" })[0].faceIds).toEqual([11]);
+    expect(build({ mode: "review", faceFilter: "confirmed" })).toEqual([]);
+    expect(build({ mode: "review", faceFilter: "rejected" })).toEqual([]);
+  });
+
+  it("reviewStepOrder is pruned to the same emptiness — counter and grid agree", () => {
+    const fs = [
+      face({ id: 1, person: 10, status: "provisional" }),
+      face({ id: 2, person: 10, status: "confirmed" }),
+    ];
+    expect(reviewStepOrder([10], fs, "all")).toEqual([10]);
+    expect(reviewStepOrder([10], fs, "provisional")).toEqual([10]);
+    expect(reviewStepOrder([10], fs, "confirmed")).toEqual([]);
+    expect(reviewStepOrder([10], fs, "rejected")).toEqual([]);
+  });
+
+  it("the image detail / film roll groups prune by status", () => {
+    const s = snap(
+      [person(1, "Anna", { total: 2 }), person(2, "Bert", { total: 1 })],
+      [
+        face({ id: 11, image: 9, person: 1, status: "provisional" }),
+        face({ id: 12, image: 9, person: 1, status: "confirmed" }),
+        face({ id: 13, image: 9, person: 2, status: "rejected" }),
+      ],
+    );
+    const byId = new Map(s.persons.map((p) => [p.id, p]));
+    // New: only Anna's provisional card — Bert's rejected card leaves
+    expect(
+      sectionsForImage(s, byId, 9, "provisional").map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Anna", [11]]]);
+    // Rejected: only Bert's card
+    expect(
+      sectionsForImage(s, byId, 9, "rejected").map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Bert", [13]]]);
+    // All: every face renders (the pre-#471 behaviour)
+    expect(
+      sectionsForImage(s, byId, 9, "all").map((x) => [x.title, x.faceIds]),
+    ).toEqual([["Anna", [11, 12]], ["Bert", [13]]]);
   });
 });

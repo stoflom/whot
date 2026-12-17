@@ -35,7 +35,8 @@ export function imageRowFor(
     selected branch's roll list): 0-based index, or -1 = not in the list
     (opened from the path filter in another branch) → `–/m`, both
     buttons disabled. #389 (v26.0 §4.39): every image lists — the status
-    filter is tree-local and never removes one from a list. */
+    filter prunes the tree's list and the grid's cards only and never
+    removes one from a list (§4.10/#471). */
 export function stepIndexIn(images: ImageRow[], imageId: number | null): number {
   return imageId != null ? images.findIndex((x) => x.id === imageId) : -1;
 }

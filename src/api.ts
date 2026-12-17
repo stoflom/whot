@@ -76,8 +76,8 @@ export interface Settings {
       similarity threshold above) */
   det_threshold: number;
   refcrop_n: number;
-  /** (§4.10): the Person Tree's status filter — tree-local:
-      it prunes the tree's person list only; replaces show_rejected */
+  /** (§4.10, #471): the status filter — it prunes the tree's person
+      list and the centre grid's cards; replaces show_rejected */
   face_filter: "all" | "provisional" | "confirmed" | "rejected";
   /** (§4.9): persons-view cluster grouping (status #429) */
   cluster_group: "accuracy" | "description" | "status";

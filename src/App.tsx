@@ -67,6 +67,7 @@ import {
   FACELESS_SHELL_HINT,
   NO_PENDING_HINT,
   personTreeMembers,
+  STATUS_FILTER_EMPTY_HINT,
   type ClusterGroup,
   type FaceFilter,
 } from "./viewFilters";
@@ -561,10 +562,10 @@ export default function App() {
     [rectSelect],
   );
   const selectedPerson = personId != null ? personsById.get(personId) ?? null : null;
-  // (§4.10) / the TREE-LOCAL status filter — it
-  // decides only which persons the left pane's tree lists
-  // (personTreeMembers); no other view, rectangle, thumbnail strip or
-  // the selection is ever filtered by it
+  // (§4.10, #471): the status filter — it decides which persons the
+  // left pane's tree lists (personTreeMembers) AND which cards the
+  // centre grid renders (buildSections/reviewStepOrder); no rectangle,
+  // thumbnail strip or the selection is ever filtered by it
   const faceFilter = (snap?.settings.face_filter ?? "all") as FaceFilter;
   // (rule 50): the persistence — the ONE restore effect (ids
   // validated against the snapshot; the boot-guard key pre-seeded)
@@ -599,10 +600,11 @@ export default function App() {
   // persons `RejectedN` list under All while they hold faces
   // (§4.35); New/Accepted/Rejected list only persons holding ≥ 1
   // face of that status; the listed badges stay raw totals ('s
-  // badge rule — unchanged, only presence moved). (rule 10): the
-  // pruning touches NOTHING else — the anchored person survives it
-  // (rule 57) and no selection member is ever dropped by a switch;
-  // the derived Deleted seat stays visible under every filter
+  // badge rule — unchanged, only presence moved). (rule 10, #471): the
+  // SAME predicate prunes the centre grid's cards (buildSections) —
+  // nothing else is touched: the anchored person survives the pruning
+  // (rule 57), no selection member is ever dropped by a switch and the
+  // derived Deleted seat stays visible under every filter
   const treePersons = useMemo(
     () => (snap ? personTreeMembers(snap.persons, snap.faces, faceFilter) : []),
     [snap, faceFilter],
@@ -646,13 +648,16 @@ export default function App() {
   // review branch reads), so the counter describes what ‹ › can actually
   // reach and every step lands on a real face set. A collapsed branch stays
   // in the list — it is visible in principle — and the tree unrolls it when
-  // a step lands inside (#448).
+  // a step lands inside (#448). #471 (§4.10): the status filter runs on
+  // the pending set too — under Accepted/Rejected the list is empty and
+  // the Review grid is empty with it, so the counter and the grid never
+  // disagree.
   // keyed on the FACES array, not the snapshot object (the (N1) rule): a
   // person-only delta must not re-prune the step list
   const reviewFaces = snap?.faces;
   const reviewStepIds = useMemo(
-    () => (reviewFaces == null ? stepIds : reviewStepOrder(stepIds, reviewFaces)),
-    [reviewFaces, stepIds]
+    () => (reviewFaces == null ? stepIds : reviewStepOrder(stepIds, reviewFaces, faceFilter)),
+    [reviewFaces, stepIds, faceFilter]
   );
   // #464 — the grid's section order: the tree's display order over
   // EVERY person (unpruned). buildSections' review branch orders its
@@ -1398,11 +1403,13 @@ export default function App() {
     // snapRef is useSnapshotSync's stable mirror ref
     [changeSel, snapRef]
   );
-  // (§4.40): there is no Review entry pin — the status filter is
-  // tree-local (§4.10) and Review is the pending set by its own
-  // definition (§4.30), so there is nothing to pin; `mode === "review"`
-  // drives the centre panel and nothing else (the mode selector is the
-  // only mode surface). No padlock indicator (TopBar).
+  // (§4.40): there is no Review entry pin — the status filter prunes
+  // the tree's list and the grid's cards (§4.10/#471) and Review is the
+  // pending set by its own definition (§4.30) — under
+  // Accepted/Rejected the grid is simply empty, still nothing to pin;
+  // `mode === "review"` drives the centre panel and nothing else (the
+  // mode selector is the only mode surface). No padlock indicator
+  // (TopBar).
   // + reopened (gui-design, §4.40) + the centre GRID
   // keeps its scroll place in EVERY mode — the place is saved while the
   // grid is on screen (the hook's gate: not while the full image is
@@ -1975,8 +1982,8 @@ export default function App() {
   // DIRECT children only (the directory of primary_path equals the
   // branch — never the recursion), filename order; `deeper` drives the
   // drill hint. (§4.39): EVERY image lists — the status
-  // filter is tree-local and prunes no thumbnail (faceless images
-  // included)
+  // filter prunes the tree's list and the grid's cards only and prunes
+  // no thumbnail (faceless images included; §4.10/#471)
   const branchThumbs = useMemo(() => {
     if (!snap) return { images: [] as ImageRow[], deeper: false };
     const under = rollBranch === "/" ? "/" : `${rollBranch}/`;
@@ -2424,8 +2431,8 @@ export default function App() {
   // detail and the focus-mode film roll share it (§4.44: the rule
   // is the pure sectionsForImage; this is the identity-stable wrapper)
   const sectionsForImage = useCallback(
-    (imgId: number): Section[] => sectionsForImageOf(snap, personsById, imgId),
-    [snap, personsById]
+    (imgId: number): Section[] => sectionsForImageOf(snap, personsById, imgId, faceFilter),
+    [snap, personsById, faceFilter]
   );
 
   // (§4.31): memoised — computed once per snapshot/view/person/focus
@@ -2455,10 +2462,11 @@ export default function App() {
         facesById,
         clusterGroup,
         treeOrder: gridTreeOrder,
+        faceFilter,
         sectionsForImage,
       }),
     [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, faceSims,
-     facesById, clusterGroup, gridTreeOrder, sectionsForImage]
+     facesById, clusterGroup, gridTreeOrder, faceFilter, sectionsForImage]
   );
   sectionsRef.current = sections;
   // the measured-height prefix — shared with FaceGrid (the spacer
@@ -2894,20 +2902,25 @@ export default function App() {
   const clusterPos = clusterCount > 0 ? Math.min(clusterIdx, clusterCount - 1) : 0;
   const currentKey =
     mode === "person" ? sections[clusterPos]?.key ?? null : null;
-  // §4.41 — the empty state says what to do next. made
-  // the filter tree-local, so the only empty state a person view can
-  // still show is the faceless shell (total 0): an anchored person with
-  // faces always renders them. #431: the person stepper steps clusters,
-  // so the faceless hint drops its "click ›" clause; the Review grid
-  // always renders the pending set (§4.30), so its only empty state is
-  // "nothing new" (#431). Everywhere else the bare message stays (the
-  // grid falls back when the hint is undefined).
+  // §4.41 — the empty state says what to do next. #471: the status
+  // filter prunes the grid, so it CAN empty a view that holds faces —
+  // the grid then shows the filter's own guidance instead of the bare
+  // message (Review under New/All keeps "nothing new": its pending set
+  // is unchanged there, §4.10). The faceless shell (total 0) keeps its
+  // hint — a filter cannot explain it (#431: the person stepper steps
+  // clusters, so the faceless hint drops its "click ›" clause).
+  // Everywhere else the bare message stays (the grid falls back when
+  // the hint is undefined).
   const emptyHint =
     mode === "person" && selectedPerson && selectedPerson.counts.total === 0
       ? FACELESS_SHELL_HINT
-      : mode === "review" && sections.length === 0
-        ? NO_PENDING_HINT
-        : undefined;
+      : sections.length === 0 &&
+          faceFilter !== "all" &&
+          !(mode === "review" && faceFilter === "provisional")
+        ? STATUS_FILTER_EMPTY_HINT
+        : mode === "review" && sections.length === 0
+          ? NO_PENDING_HINT
+          : undefined;
   // section under the mouse cursor: Ctrl-G must work with the
   // cursor anywhere inside a group, without a prior click/hover on one
   // of its cards — the cursor position is tracked, the DOM resolves it

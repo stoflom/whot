@@ -73,9 +73,10 @@ interface Props {
       same visible order the tree renders (#31) */
   filter: string;
   onFilter: (v: string) => void;
-  /** (§4.10): the TREE-LOCAL status filter — it prunes only
-      this pane's person list (personTreeMembers); no other view is ever
-      filtered by it. Owned by App (whotrc `face_filter`, persisted) */
+  /** (§4.10, #471): the status filter — it prunes this pane's person
+      list (personTreeMembers) AND the centre grid's cards (App's
+      buildSections); no rectangle, thumbnail strip or the selection is
+      ever filtered by it. Owned by App (whotrc `face_filter`, persisted) */
   faceFilter: FaceFilter;
   onFaceFilterChange: (f: FaceFilter) => void;
   onSelect: (id: number, e?: ReactMouseEvent) => void;
@@ -1062,17 +1063,18 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
               ×
             </button>
           </div>
-          {/* (§4.10): row 2 — the tree-local status filter:
-              a compact segmented control. It decides ONLY which persons
-              this tree lists (rule 10) — every face stays visible in
-              every other view, and switching it never drops the
-              selection. The titles stay reference-free (§4.43) */}
+          {/* (§4.10, #471): row 2 — the status filter:
+              a compact segmented control. It decides which persons this
+              tree lists AND which cards the centre grid renders
+              (rule 10) — the grid shows only cards of the chosen
+              status; switching it never drops the selection. The titles
+              stay reference-free (§4.43) */}
           <div className="tree-status-row">
             <span
               className="seg tree-seg"
               role="group"
               aria-label="status filter"
-              title="List only persons holding at least one face of the chosen status — the filter prunes the tree only; every face stays visible everywhere"
+              title="List only persons holding at least one face of the chosen status — the centre grid shows only cards of that status too"
             >
               <button
                 className={faceFilter === "all" ? "active" : ""}
@@ -1151,8 +1153,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         aria-label="persons and groups"
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* (§4.10): the filter's ONLY empty state — a short
-            dim line when the status filter matches no person. The §4.41
+        {/* (§4.10): the tree's empty state — a short
+            dim line when the status filter matches no person (the
+            centre grid carries its own guidance, #471). The §4.41
             guard dialogs are gone with the global filter (#390 retires
             the remnants) */}
         {rows.length === 0 && faceFilter !== "all" && (

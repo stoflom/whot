@@ -4,8 +4,9 @@
 // (gui-design 6.1) (gui-design, §3) — the left-pane
 // top bar re-org: the header is three rows — row 1 the person filter
 // (search) input filling the row's width with a Clear (×) button at its
-// right end; row 2 the TREE-LOCAL status filter seg (All/New/Accepted/
-// Rejected — it prunes the tree only, §4.10); row 3 the ⌃/⌄ roll
+// right end; row 2 the status filter seg (All/New/Accepted/Rejected —
+// it prunes the tree's person list AND the centre grid's cards,
+// §4.10/#471); row 3 the ⌃/⌄ roll
 // controls and the *Merge Similar* button. There is no *Review — N
 // pending* button (the top bar's status totals, §4.41, show the pending
 // count). Clearing the filter is available as the × button *and* as a

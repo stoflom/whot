@@ -87,10 +87,11 @@ export function buildTree(images: ImageRow[], root: string): DirNode {
   return tree;
 }
 
-/** per-image raw face counters. (§4.10): the Show filter
-    is tree-local — every image lists in the Rolls path tree and the
-    branch thumbnails (faceless images included), so there is no
-    filter-presence set to compute here anymore. */
+/** per-image raw face counters. (§4.10, #471): the status filter
+    prunes the tree's person list and the centre grid's cards only —
+    every image lists in the Rolls path tree and the branch thumbnails
+    (faceless images included), so there is no filter-presence set to
+    compute here. */
 export function faceTotalsOf(faces: Face[]): Map<number, Totals> {
   const faceTotals = new Map<number, Totals>();
   for (const f of faces) {
@@ -111,8 +112,8 @@ export function faceTotalsOf(faces: Face[]): Map<number, Totals> {
       (#129) — for EVERY node (the old rollup ran per rendered header
       per render);
     - visible: the branch's sub-branches, name-sorted. #389 (v26.0,
-      §4.10): EVERY image lists — the status filter is tree-local and
-      prunes no branch anywhere, so nothing is filtered out here. */
+      §4.10/#471): EVERY image lists — the status filter prunes no
+      branch anywhere, so nothing is filtered out here. */
 export function rollupIndex(
   tree: DirNode,
   faceTotals: Map<number, Totals>

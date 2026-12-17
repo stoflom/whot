@@ -896,11 +896,12 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 }
 .tree-filter-row .tree-filter { flex: 1; margin-bottom: 0; min-width: 0; }
 .tree-tools button { font-size: 0.9rem; padding: 0.1rem 0.45rem; flex: none; }
-/* #389 (v26.0, §4.10): the tree-local status filter — a compact seg;
+/* #389 (v26.0, §4.10/#471): the status filter — a compact seg;
    the generic button.active carries the selected state */
 .tree-seg { display: inline-flex; gap: 2px; }
-/* #389: the filter's only empty state — a short dim line in the tree's
-   scroll area when the status filter matches no person */
+/* #389: the tree's empty state — a short dim line in the tree's
+   scroll area when the status filter matches no person (the grid
+   carries its own guidance, #471) */
 .tree-filter-empty { color: var(--dim); font-size: 0.85rem; padding: 0.6rem 0.2rem; }
 
 /* reference groups per appearance (v1.3 §4.6) */

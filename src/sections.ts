@@ -17,7 +17,9 @@ import type { Face, FaceCluster, Person, Snapshot } from "./api";
 import {
   groupByDescription,
   groupByStatus,
+  matchesStatusFilter,
   type ClusterGroup,
+  type FaceFilter,
 } from "./viewFilters";
 import { renameGroupFor } from "./groupList";
 import { isRejectedBin } from "./personNames";
@@ -52,6 +54,11 @@ export interface SectionInputs {
   treeOrder: readonly number[];
   facesById: Map<number, Face>;
   clusterGroup: ClusterGroup;
+  /** #471 (§4.10): the status filter — the grid renders only cards
+      whose `link_status` matches it ('all' = every face). Every branch
+      runs on it, so the tree's pruning and the grid's pruning can
+      never disagree. */
+  faceFilter: FaceFilter;
   /** the §4.24 grouping (same module, below) as a callback so the
       branches share one identity (App memoises it per snapshot) */
   sectionsForImage: (imgId: number) => Section[];
@@ -92,17 +99,20 @@ function byConfidence(
 
 /** one section per person over an image's faces — the §4.24 Rolls image
     detail and the §4.19 focus-mode film roll share it. DIRECT grouping
-    over EVERY face of the image (#389, v26.0 §4.10: no status filter
-    hides a face anywhere); within each group the faces order by
-    detection confidence descending (#467, rule 64), ties by id. */
+    over every face of the image that the status filter leaves (#471,
+    §4.10 — 'all' renders every face); within each group the faces order
+    by detection confidence descending (#467, rule 64), ties by id. */
 export function sectionsForImage(
   snap: Snapshot | null,
   personsById: Map<number, Person>,
   imgId: number,
+  faceFilter: FaceFilter = "all",
 ): Section[] {
   if (!snap) return [];
   const byPerson = new Map<number | null, Face[]>();
-  for (const f of snap.faces.filter((x) => x.image_id === imgId)) {
+  for (const f of snap.faces.filter(
+    (x) => x.image_id === imgId && matchesStatusFilter(x.link_status, faceFilter),
+  )) {
     const arr = byPerson.get(f.person_id) ?? [];
     arr.push(f);
     byPerson.set(f.person_id, arr);
@@ -144,9 +154,18 @@ export function pendingByPerson(faces: Face[]): Map<number | null, Face[]> {
     walk and the snapshot), this owns the pruning, so the counter and the grid
     can never disagree about what a step can reach. A collapsed branch stays in
     the list (it is visible in principle, #448) — the tree unrolls it on
-    reveal. */
-export function reviewStepOrder(treeOrder: readonly number[], faces: Face[]): number[] {
-  const pending = pendingPersonIds(faces);
+    reveal. #471 (§4.10): the status filter runs on the pending set too —
+    under Accepted/Rejected no pending face matches, the list is empty
+    and the Review grid (pruned by the same filter in buildSections) is
+    empty with it — the counter and the grid never disagree. */
+export function reviewStepOrder(
+  treeOrder: readonly number[],
+  faces: Face[],
+  faceFilter: FaceFilter = "all",
+): number[] {
+  const pending = pendingPersonIds(
+    faces.filter((f) => matchesStatusFilter(f.link_status, faceFilter)),
+  );
   return treeOrder.filter((id) => pending.has(id));
 }
 
@@ -180,7 +199,7 @@ function stateRank(linkStatus: string | undefined): number {
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
   const { snap, mode, imageId, personId, selectedPerson, clusters,
-          faceSims, facesById, clusterGroup, treeOrder,
+          faceSims, facesById, clusterGroup, treeOrder, faceFilter,
           sectionsForImage } = inp;
   if (!snap) return [];
   if (imageId != null) {
@@ -202,7 +221,8 @@ export function buildSections(inp: SectionInputs): Section[] {
         (f) =>
           f.person_id === personId &&
           f.state !== "discarded" &&
-          f.link_status !== "rejected"
+          f.link_status !== "rejected" &&
+          matchesStatusFilter(f.link_status, faceFilter)
       );
       groupByDescription(
         visible.map((f) => ({
@@ -229,7 +249,10 @@ export function buildSections(inp: SectionInputs): Section[] {
       // in the Rejected section here, so the appended section below is
       // skipped (one section per face). No similarity IPC runs.
       const visible = snap.faces.filter(
-        (f) => f.person_id === personId && f.state !== "discarded"
+        (f) =>
+          f.person_id === personId &&
+          f.state !== "discarded" &&
+          matchesStatusFilter(f.link_status, faceFilter)
       );
       const titles: Record<string, string> = {
         provisional: "New",
@@ -270,15 +293,21 @@ export function buildSections(inp: SectionInputs): Section[] {
       // convention for the empty group), the No-match entry last.
       // Entries arrive best-matching-first from the IPC; a stale entry
       // (face gone from the snapshot) is dropped and the similarity
-      // claim recomputed over the faces that survive. (§4.10): no
-      // status filter prunes the section — the IPC itself excludes
-      // rejected faces, which live in the Rejected section below
-      // (decision 6)
+      // claim recomputed over the faces that survive. (#471, §4.10):
+      // the status filter prunes the cluster's cards below — the IPC
+      // itself excludes rejected faces, which live in the Rejected
+      // section below (decision 6)
       const groups = clusters ?? [];
       groups.forEach((cl, ci) => {
         const ids = cl.faces
           .map((c) => c.face_id)
-          .filter((id) => facesById.get(id) != null);
+          .filter((id) => {
+            const f = facesById.get(id);
+            // #471 (§4.10): the status filter prunes the cluster's
+            // cards too — a face whose status does not match leaves
+            // the section (an emptied section is dropped below)
+            return f != null && matchesStatusFilter(f.link_status, faceFilter);
+          });
         if (ids.length === 0) return;
         // #454: within the cluster, faces order by state — New before
         // Accepted; within a state by the IPC's similarity descending,
@@ -319,12 +348,14 @@ export function buildSections(inp: SectionInputs): Section[] {
         });
       });
     }
-    // (master decision 6, §4.9): the Rejected section
-    // ALWAYS renders — rejected faces live here, greyed, no toggle
+    // (master decision 6, §4.9): the Rejected section renders whenever
+    // rejected faces live here (greyed, no toggle) — #471 (§4.10): the
+    // status filter gates it, so it renders under 'all' and 'rejected'
+    // only
     const rej = snap.faces.filter(
       (f) => f.person_id === personId && f.link_status === "rejected"
     );
-    if (rej.length > 0)
+    if (rej.length > 0 && matchesStatusFilter("rejected", faceFilter))
       out.push({
         key: "rejected",
         title: "Rejected",
@@ -338,6 +369,11 @@ export function buildSections(inp: SectionInputs): Section[] {
   // re-looking at accepted/rejected persons is the tree filter + the
   // Person view — grouped by importer person, in the person tree's
   // display order (#464)
+  // #471 (§4.10): the status filter prunes the grid too — the pending
+  // set is provisional by definition, so under Accepted/Rejected no
+  // card matches and the grid is empty (reviewStepOrder is pruned to
+  // the same emptiness, so ‹ › and the counter agree)
+  if (faceFilter !== "all" && faceFilter !== "provisional") return [];
   const byPerson = pendingByPerson(snap.faces);
   // #464: the section order is the tree's display order — the same
   // sequence the ‹ › step list walks (#447) — so the next grid cluster
