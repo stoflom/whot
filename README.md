@@ -111,7 +111,7 @@ suppressed).
 Flags: `--dry-run` (detect only, no writes), `--all` (also import faceless
 images), `--recursive`, `--gpu` (opt in to the MIGraphX GPU provider —
 **CPU is the default**: MIGraphX has hung GPUs and taken desktop
-sessions down with it; `--cpu` is still accepted as a no-op), `--threshold F` (cosine similarity for identity matching, default 0.40), `--det-threshold F` (minimum detector confidence before a result counts as a face, default 0.51; below this it is discarded, not stored), `--create-db` (build the
+sessions down with it; `--cpu` is still accepted as a no-op), `--threshold F` (cosine similarity for identity matching, default 0.40), `--det-threshold F` (minimum detector confidence before a result counts as a face, default 0.51; below this it is discarded, not stored), `--refcrop-n N` (only the top N clearly-detected faces per person/description group teach future recognition, default 5), `--create-db` (build the
 database named by `FACES_DB` in `.env` from `database/schema.sql`, creating
 missing parent directories; refuses an existing non-empty database and
 exits 1; `ROLL_DIR` is optional with it — omit it to create only, pass it to
@@ -385,14 +385,14 @@ rules are `docs/gui-design.md` §4, architecture is
 
 **Reads**
 
-- `get_snapshot()` → `{ persons: [{id, name, state, note, primary_face_id,
+- `get_snapshot()` → `{ version, persons: [{id, name, state, note, primary_face_id,
   primary_pinned, created_at, groups[], counts{total, provisional, confirmed, rejected}}],
   faces: [{id, image_id, person_id, x, y, w, h, name, seq, description,
   confidence, link_status, state, rotation, inversion, import_id, created_at}],
   images: [{id, primary_path, width, height, orientation, rotation, inversion, rtype, state,
   first_import_id, last_import_id}], imports: [{id, path, started_at}],
   settings {cluster_threshold, det_threshold, refcrop_n, face_filter, cluster_group,
-  merge_name_distance, merge_suffix_aliases} }`
+  merge_name_distance, merge_suffix_aliases, image_viewer, directory_viewer} }`
 - `get_data_version() → number` — the cheap change stamp (the
   snapshot's `version` column); equal to the last-seen stamp ⇒ the GUI
   skips its focus/visibility reload
@@ -532,16 +532,17 @@ full-refreshes instead).
   (the GUI settings + the `env` object, backend-design §2)
 - `get_config_info()` — the resolved configuration: `{mode:
   "repo"|"installed", configPath, dbPath, envSource:
-  "dotenv"|"user-config"|"none"}` (the environment dialog's header,
-  gui-design §4 rule 52)
+  "dotenv"|"user-config"|"none", configError: string|null}` (the
+  environment dialog's header, gui-design §4 rule 52)
 
 **Import runner** (§4.36 — spawns, never blocks the GUI)
 
 - `start_import(options) → { running, killed, exitCode, elapsed,
   nextSince, lines }` — spawn `scripts/import_roll.py` as an independent
-  child process (`{rollDir, dryRun, all, reimport, gpu, threshold, recursive,
-  createDb}` → the CLI flags; cwd = project root; `WHOT_IMPORT_PYTHON`
-  overrides the interpreter; one run at a time; refused:
+  child process (`{rollDir, dryRun, all, reimport, gpu, threshold,
+  detThreshold, refcropN, recursive, createDb}` → the CLI flags; cwd =
+  project root; `WHOT_IMPORT_PYTHON` overrides the interpreter; one run at
+  a time; refused:
   `--create-db` + `--dry-run` and `--reimport` + `--create-db`)
 - `stop_import() → bool` — kill the running import child (if any)
 

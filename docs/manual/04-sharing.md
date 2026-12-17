@@ -1,4 +1,4 @@
-# Chapter 4 — Sharing your data: darktable, digiKam and Lap
+# Chapter 4 — Sharing your data: darktable, digiKam, Lightroom and Lap
 
 Status: current (§4.3 preliminary — the `lap` scripts live in a separate
 workspace).
