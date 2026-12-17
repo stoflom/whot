@@ -5988,8 +5988,18 @@ def c51_scope_button_sets_and_accepts(t):
     time.sleep(0.8)
     c1 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid1']}']")
     c2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid2']}']")
+    # #467 surfaced: the within-section card order is confidence-desc,
+    # so a picked card can sit below the fold — the windowed grid's
+    # auto-scroll does not land a raw click there (the suite's standard
+    # accommodation: scrollIntoView before the real click)
+    js(t, "arguments[0].scrollIntoView({block:'center'})", c1)
+    time.sleep(0.4)
+    c1 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid1']}']")
     c1.click()
     time.sleep(0.5)
+    js(t, "arguments[0].scrollIntoView({block:'center'})", c2)
+    time.sleep(0.4)
+    c2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid2']}']")
     modclick(t, Keys.CONTROL, c2)
     time.sleep(0.5)
     opened = js(t, r"""
@@ -6127,6 +6137,12 @@ def c52_committed_desc_prefills_reopened_dialog(t):
         """, v)
         time.sleep(0.4)
 
+    # #467 surfaced: the within-section card order is confidence-desc,
+    # so the picked card can sit below the fold — scroll it into view
+    # before the real click (the suite's standard accommodation)
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid']}']")
+    js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+    time.sleep(0.4)
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pick['fid']}']").click()
     time.sleep(0.5)
     if not open_dialog(pick["fid"]):
