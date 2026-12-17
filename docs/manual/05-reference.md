@@ -84,15 +84,15 @@ count every picture under the branch, whatever the person tree's status
 filter shows.
 
 **Person** — one person's faces, split into sections so impostors and
-mis-described faces stand out. The toolbar's `Description | Accuracy | Status`
-switch chooses how sections are formed: **Accuracy** (the default) groups
+mis-described faces stand out. The toolbar's `Description | Similarity | Status`
+switch chooses how sections are formed: **Similarity** (the default) groups
 faces by the reference set they match best — a description's clearly
 detected confirmed faces, up to five (an unknown's pending faces included);
 faces that match no reference set land in the trailing **No-match** section,
 ready to be cleared in one go; **Description** gives one section per
 description tag; **Status** gives one section each for **New** (pending),
 **Accepted** and **Rejected** faces. Within a section the faces are ordered
-by the other axis: Accuracy sections list new faces before accepted ones;
+by the other axis: Similarity sections list new faces before accepted ones;
 Status sections list the most accurate faces first — closest to the primary
 face — rejected faces included. Every face card carries read-only
 numbers, each prefixed by its glyph: the **detection confidence** (◉ —

@@ -347,7 +347,7 @@ glyph and keyboard shortcut). In short:
   branch re-homes that one membership.
 - **Centre pane** — by mode: Review groups the pending faces by the
   importer's `UnknownN` clusters; Person groups one person's faces by
-  similarity to the primary face (`Accuracy`, the default — no
+  similarity to the primary face (`Similarity`, the default — no
   description partition) or, with the centre toolbar's cluster-group
   toggle, one section per description or per verdict (§4.9); Rolls
   mirrors the pictures' filesystem paths. The centre toolbar's `‹ n/m ›`
@@ -439,7 +439,7 @@ rules are `docs/gui-design.md` §4, architecture is
   export, which already succeeded
 - `person_face_clusters(person_id, threshold) → [[{face_id, sim}]]` — a
   flat similarity-cluster list over the person's whole face set against
-  the primary face (§4.9, Accuracy mode — no description partition; the
+  the primary face (§4.9, Similarity mode — no description partition; the
   Description grouping makes no IPC call; Status mode reads
   `face_similarities` instead)
 - `face_similarities(person_id) → [{face_id, sim}]` — the similarity of

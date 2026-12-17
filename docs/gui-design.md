@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 31.3**
+**Version: 31.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -285,7 +285,7 @@ global filter). The
   **left pane's header** as the tree's own filter (§4.10) — the top bar
   keeps only the whot mark, the mode selector, the status totals and
   the help/settings buttons. The center pane's toolbar right side carries the
-  persons-mode cluster-group toggle `[Description | Accuracy | Status]`, and
+  persons-mode cluster-group toggle `[Description | Similarity | Status]`, and
   **only in the person view**: `cluster_group` shapes only how
 
   the person view forms its sections (§4.9), so the seg is hidden in
@@ -342,7 +342,7 @@ global filter). The
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
   the grid, which returns at its saved scroll place. The path is the
   original file's location — never the `/tmp` viewer-fallback copy
-  (above). The Description/Accuracy/Status seg stays with the **Person
+  (above). The Description/Similarity/Status seg stays with the **Person
   grid** toolbar only — it does not move into the full-image bar.
 - **Card double-click — full-image focus** (§4.19): double-clicking a
   face card opens the center pane's **focus mode**: the annotated full
@@ -771,9 +771,9 @@ global filter). The
    via a **manual refresh button** in the top bar and an automatic re-fetch
    when the window regains focus/visibility; focus-refetch errors are
    ignored so they cannot stomp the current view.
-9. **Reference-set grouping** (person view only) — the `Accuracy` mode
-   (default) clusters a person's faces by their **best-matching
-   reference set** (#457). A **reference set** is one
+9. **Reference-set grouping** (person view only) — the `Similarity`
+   mode (default; the persisted value stays `accuracy`, #463) clusters
+   a person's faces by their **best-matching reference set** (#457). A **reference set** is one
    `(person, description)` group's **top `refcrop_n` (default 5)
    clearly-detected faces** — ranked by the `faces.confidence`
    detection score, the #456 gate the importer's corpora (§4.12) and
@@ -789,7 +789,7 @@ global filter). The
    it does *not* re-cluster or reassign anything — the importer's
    grouping is authoritative, and no description or verdict edit changes
    a score. Each eligible face (non-discarded, non-rejected — rejected
-   faces never enter an accuracy section; the appended Rejected section
+   faces never enter a similarity section; the appended Rejected section
    carries them) is scored against **all** of the person's reference
    sets by **max cosine** — the nearest-neighbour rule of the importer's
    `associate` (§4.12) and rematch (§4.62), same default 0.40 threshold
@@ -822,11 +822,11 @@ global filter). The
    **only** there (hidden in Review and Rolls, where it changes
    nothing) — hugging its right edge. (The status filter is tree-local
    — §4.10 — and never changes what the person view renders.) Its values:
-   `Accuracy` (default) keeps the rule above — **and orders the faces
+   `Similarity` (default) keeps the rule above — **and orders the faces
    within each cluster by state (#454): New (`provisional`) first, then
    Accepted (`confirmed`), any other link status after; within a state
    the IPC's similarity order is kept (stable)**. Rejected faces never
-   enter an accuracy cluster — the IPC excludes them and the appended
+   enter a similarity cluster — the IPC excludes them and the appended
    Rejected section carries them. `Description`
    collapses each appearance to **one section per distinct description**
    over the visible faces — no similarity split: the threshold is not
@@ -844,7 +844,7 @@ global filter). The
    and discarded faces stay out of every view (§4.58). **Within each
    verdict section the faces are ordered by accuracy (#454) — similarity
    to the primary face, descending — primary-based, as `face_similarities`
-   always was; the Accuracy grouping's reference-set scores do not feed
+   always was; the Similarity grouping's reference-set scores do not feed
    it**: faces without similarity evidence
    (missing embedding, non-finite cosine → `0.0`) sort last within their
    section, and equal scores keep the snapshot order (stable). The
@@ -862,7 +862,7 @@ global filter). The
    IPC call. Every visible face lands in exactly one section, and the
    section headers' ✓/✕/🗑 actions act on that verdict group.
    **Match accuracy on the cards** (#457): in the person view — in
-   **every** cluster-group mode, not just Accuracy — the face cards
+   **every** cluster-group mode, not just Similarity — the face cards
    carry the match accuracy (best + mean against the winning reference
    set, §Face card) beside the detection confidence, so the number on
    the card is the number that drove the grouping; the App therefore
@@ -870,7 +870,9 @@ global filter). The
    full-image card strip shows detection confidence only (its cards span
    persons; the IPC is per-person). The choice
    persists as `cluster_group` in `whotrc.json` (`accuracy` default;
-   accepted values `accuracy` | `description` | `status`).
+   accepted values `accuracy` | `description` | `status`) — the seg
+   LABELS the `accuracy` value `Similarity` (#463); the internal value
+   and the persisted config key are unchanged.
 10. **Status filter — tree-local** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
     **left pane's pinned header** (the tree's own filter):
