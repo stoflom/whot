@@ -617,6 +617,18 @@ whot/
 
 ## Tests
 
+Current test counts, by subsystem (how to recount: `python3 -m pytest test/
+-q --collect-only`, `npx vitest list`, `cargo test`, and the check list the
+GUI suite prints from `gui_check.py` — that list is authoritative):
+
+| Subsystem | Suite | Tests |
+|---|---|---|
+| Python (repo-level) | `test/*.py` — pytest | 333 |
+| Frontend (TS/React) | `src/**/*.test.ts(x)` — vitest | 868 |
+| Rust backend | `src-tauri/` — cargo test | 131 |
+| GUI contract | `test/gui-mock/gui_check.py` — C/R checks | 104 |
+| **Total** | | **1,436** |
+
 ```sh
 npm test                          # vitest unit tests (src/*.test.ts)
 npx tsc --noEmit                  # TypeScript
