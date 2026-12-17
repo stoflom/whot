@@ -1,0 +1,224 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
+// #462 (gui-design 32.0, §3) — the branch context menus in the
+// left-pane person tree: a real group branch keeps its Group section
+// (rename/move + delete group, §4.16) and gains the person menu's
+// multi-scope actions over EVERY person in the subtree; the status
+// seats (New/Accepted/Rejected) open the same Persons section only —
+// a seat is not a group (§4.35); the Deleted seat (§4.60) and the
+// virtual Unknown/Ungrouped fallback branches stay menu-free. The
+// bulk entries mirror the person menu's gates: the system gate
+// (reject-bin / soft-deleted) and §4.62's coarse rematch gate.
+// Run: npm test (vitest run; jsdom pragma — a mounted component)
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+
+// no vitest globals here — unmount between tests explicitly
+afterEach(cleanup);
+import PersonTree from "./PersonTree";
+import type { Person } from "../api";
+import type { FaceFilter } from "../viewFilters";
+import { buildTree } from "../treeIndex";
+
+// jsdom does not implement scrollIntoView — stub it for the whole suite.
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+const person = (
+  id: number,
+  name: string,
+  groups: string[] = [],
+  over: Partial<Person> = {}
+): Person => ({
+  id,
+  name,
+  state: "created",
+  note: null,
+  primary_face_id: null,
+  primary_pinned: 0,
+  created_at: "2026-01-01T00:00:00Z",
+  groups,
+  counts: { total: 1, provisional: 0, confirmed: 1, rejected: 0 },
+  ...over,
+});
+
+const renderTree = (persons: Person[], over: Record<string, unknown> = {}) =>
+  render(
+    <PersonTree
+      tree={buildTree(persons)}
+      persons={persons}
+      selectedId={null}
+      filter=""
+      onFilter={() => {}}
+      faceFilter={"all" as FaceFilter}
+      onFaceFilterChange={() => {}}
+      collapsed={new Set()}
+      onSetCollapsed={() => {}}
+      onSelect={() => {}}
+      selectedIds={new Set()}
+      onRename={() => {}}
+      onRemovePersons={() => {}}
+      onRenameGroup={() => {}}
+      onDeleteGroup={() => {}}
+      onMovePersons={() => {}}
+      onAddGroup={() => {}}
+      onOpenMerge={() => {}}
+      onMergeInto={() => {}}
+      onRenameSelection={() => {}}
+      primaryRot={new Map()}
+      {...over}
+    />
+  );
+
+/** right-click the branch row with the given group path */
+const rightClickBranch = (groupPath: string) => {
+  const row = document.querySelector(`.tree-node[data-group-path="${groupPath}"]`);
+  if (!row) throw new Error(`no branch row for '${groupPath}'`);
+  fireEvent.contextMenu(row);
+};
+
+/** the open menu's group titles and item labels */
+const menuItems = () => {
+  const menu = document.querySelector(".ctx-menu");
+  if (!menu) return null;
+  return {
+    titles: Array.from(menu.querySelectorAll(".ctx-title")).map((t) => t.textContent),
+    items: Array.from(menu.querySelectorAll(".ctx-item")).map((b) => ({
+      label: (b as HTMLButtonElement).textContent ?? "",
+      disabled: (b as HTMLButtonElement).disabled,
+    })),
+  };
+};
+const item = (items: { label: string; disabled: boolean }[], label: string) => {
+  const it = items.find((x) => x.label === label);
+  if (!it) throw new Error(`no menu item '${label}' — have: ${items.map((x) => x.label).join(" | ")}`);
+  return it;
+};
+
+describe("branch context menus (#462, gui-design 32.0)", () => {
+  it("a real branch keeps the Group section and gains the subtree bulk actions", () => {
+    renderTree([
+      person(1, "Alice", ["Work"], { counts: { total: 2, provisional: 1, confirmed: 1, rejected: 0 } }),
+      person(2, "Bob", ["Work"]),
+    ]);
+    rightClickBranch("Work");
+    const m = menuItems()!;
+    expect(m.titles).toEqual(["Group", "Persons"]);
+    expect(m.items.map((x) => x.label)).toEqual([
+      "Rename/move group…",
+      "Delete group",
+      "Rematch 2 persons onto known persons",
+      "Move 2 persons to group…",
+      "Add group to 2 persons…",
+      "Merge 2 persons into…",
+      "Rename 2 persons to…",
+      "Remove all persons in this branch (2)",
+    ]);
+    // §4.62 coarse gate: Alice holds a pending face → offered
+    expect(item(m.items, "Rematch 2 persons onto known persons").disabled).toBe(false);
+    expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(false);
+  });
+
+  it("the bulk labels count the subtree — singular for one person", () => {
+    renderTree([person(1, "Alice", ["Work"], { counts: { total: 1, provisional: 1, confirmed: 0, rejected: 0 } })]);
+    rightClickBranch("Work");
+    const m = menuItems()!;
+    expect(item(m.items, "Rematch 1 person onto known persons").disabled).toBe(false);
+    expect(item(m.items, "Move 1 person to group…")).toBeTruthy();
+    expect(item(m.items, "Add group to 1 person…")).toBeTruthy();
+    expect(item(m.items, "Merge 1 person into…")).toBeTruthy();
+    expect(item(m.items, "Rename 1 person to…")).toBeTruthy();
+    expect(item(m.items, "Remove all persons in this branch (1)").disabled).toBe(false);
+  });
+
+  it("a status seat (New) opens the Persons section only — no Group section", () => {
+    renderTree([
+      person(1, "Unknown1", ["New"], { counts: { total: 3, provisional: 3, confirmed: 0, rejected: 0 } }),
+    ]);
+    rightClickBranch("New");
+    const m = menuItems()!;
+    expect(m.titles).toEqual(["Persons"]);
+    expect(m.items.map((x) => x.label)).toEqual([
+      "Rematch 1 person onto known persons",
+      "Move 1 person to group…",
+      "Add group to 1 person…",
+      "Merge 1 person into…",
+      "Rename 1 person to…",
+      "Remove all persons in this branch (1)",
+    ]);
+    expect(item(m.items, "Rematch 1 person onto known persons").disabled).toBe(false);
+  });
+
+  it("the Deleted seat stays menu-free (§4.60 — read-only furniture)", () => {
+    renderTree([person(1, "Alice", ["Work"], { state: "deleted" })]);
+    rightClickBranch("Deleted");
+    expect(menuItems()).toBeNull();
+  });
+
+  it("the virtual Unknown fallback branch stays menu-free", () => {
+    renderTree([person(1, "Unknown7", [])]);
+    rightClickBranch("Unknown");
+    expect(menuItems()).toBeNull();
+  });
+
+  it("the system gate greys the bulk entries when the subtree holds a reject-bin person", () => {
+    renderTree([
+      person(1, "Alice", ["Work"]),
+      person(2, "Rejected2", ["Work"], { counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 } }),
+    ]);
+    rightClickBranch("Work");
+    const m = menuItems()!;
+    expect(item(m.items, "Move 2 persons to group…").disabled).toBe(true);
+    expect(item(m.items, "Add group to 2 persons…").disabled).toBe(true);
+    expect(item(m.items, "Merge 2 persons into…").disabled).toBe(true);
+    expect(item(m.items, "Rename 2 persons to…").disabled).toBe(true);
+    // the person menu's gate covers Remove too
+    expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(true);
+    // the Group section is untouched by the person gate
+    expect(item(m.items, "Delete group").disabled).toBe(false);
+  });
+
+  it("§4.62: rematch greys out when nobody in the subtree holds a pending face", () => {
+    renderTree([person(1, "Alice", ["Work"], { counts: { total: 2, provisional: 0, confirmed: 2, rejected: 0 } })]);
+    rightClickBranch("Work");
+    const m = menuItems()!;
+    expect(item(m.items, "Rematch 1 person onto known persons").disabled).toBe(true);
+    expect(item(m.items, "Move 1 person to group…").disabled).toBe(false);
+  });
+
+  it("the subtree count dedupes a multi-group person's placements (#156)", () => {
+    // Alice sits in 'Trip' directly AND under the 'Trip|Ski' sub-branch
+    renderTree([
+      person(1, "Alice", ["Trip", "Trip|Ski"], { counts: { total: 1, provisional: 1, confirmed: 0, rejected: 0 } }),
+    ]);
+    rightClickBranch("Trip");
+    const m = menuItems()!;
+    expect(item(m.items, "Remove all persons in this branch (1)").disabled).toBe(false);
+    expect(item(m.items, "Move 1 person to group…")).toBeTruthy();
+  });
+
+  it("the branch-scope Move opens the move dialog for the whole subtree", () => {
+    renderTree([
+      person(1, "Alice", ["Work"]),
+      person(2, "Bob", ["Work"]),
+    ]);
+    rightClickBranch("Work");
+    fireEvent.click(
+      Array.from(document.querySelectorAll(".ctx-item")).find(
+        (b) => b.textContent === "Move 2 persons to group…"
+      )! as HTMLButtonElement
+    );
+    // the shared GroupDialog — titled with the subtree's size
+    expect(document.querySelector(".dialog h3")?.textContent).toBe("Move 2 persons to a group");
+  });
+
+  it("no Rename N persons… entry without the rename-merge callback", () => {
+    renderTree([person(1, "Alice", ["Work"])], { onRenameSelection: undefined });
+    rightClickBranch("Work");
+    const m = menuItems()!;
+    expect(m.items.some((x) => /^Rename \d+ persons to…$/.test(x.label))).toBe(false);
+  });
+});

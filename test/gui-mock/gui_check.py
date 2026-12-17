@@ -78,11 +78,13 @@ Checks (contract refs: docs/gui-design.md):
       renders no toolbar at all (nav + seg gone, full grid height) and
       ←/→ are inert there (no person-view yank); Review keeps nav only;
       the person view keeps nav + seg
-  C28 'Add group…' lives on person rows only: branch
-      menu keeps rename/move + delete but no add entry, the root empty
-      space offers no menu at all, and the person dialog ADDS the typed
-      path as another membership (current groups kept; Move keeps
-      replace-all)
+  C28 group filing: the person-row 'Add group…' ADDS the typed path
+      as another membership (current groups kept; Move keeps
+      replace-all); the branch menu (#462) carries the subtree-scope
+      'Add group to N persons…' instead of the person-row entry and
+      keeps rename/move + delete; a status seat (#462) opens the
+      Persons section only (bulk actions, no Group section); the root
+      empty space offers no menu at all
   C29 the All filter includes rejected: the reject-bin person
       (`RejectedN` family) and its branch list under All while it holds
       faces (as well as under Rejected), and the tree seg's tooltip
@@ -2817,11 +2819,14 @@ def c27_center_toolbar_view_matrix(t):
 
 
 def c28_add_group_person_rows_only(t):
-    """ 'Add group…' lives on person rows only — the branch
-    menu keeps Rename/move + Delete but no add entry, the tree root's
-    empty space offers no menu at all (superseded), and the person
+    """ group filing (#164, #462) — the person-row 'Add group…'
     dialog ADDS the typed path as another membership: every current
-    group is kept (Move to group… keeps the replace-all semantics)."""
+    group is kept (Move to group… keeps the replace-all semantics);
+    the branch menu keeps Rename/move + Delete and carries the
+    subtree-scope 'Add group to N persons…' (#462) instead of the
+    person-row entry; a status seat opens the Persons bulk section
+    only (no Group section, #462); the tree root's empty space offers
+    no menu at all (superseded)."""
     fresh(t)
     set_show_filter(t, "all")
 
@@ -2832,8 +2837,9 @@ def c28_add_group_person_rows_only(t):
         js(t, "document.body.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))")
         time.sleep(0.3)
 
-    # 1) branch menu — a REAL branch (discovered): no Add, keeps
-    # rename/delete. the windowed tree mounts only the top rows —
+    # 1) branch menu — a REAL branch (discovered): keeps
+    # rename/delete and the subtree-scope 'Add group to N persons…'
+    # (#462), not the person-row 'Add group…'. the windowed tree mounts only the top rows —
     # at boot that is the 'New' seat branch — so the branch is brought
     # into the DOM through the filter (which ALSO matches group paths),
     # scrolled to like a person reveal, and only then menued.
@@ -2866,6 +2872,33 @@ def c28_add_group_person_rows_only(t):
     close_menu()
     branch_closed = js(t, "return document.querySelectorAll('.ctx-menu').length") == 0
     tree_filter(t, "")  # restore the full tree before the root check
+
+    # 1b) status seat (#462) — the 'New' seat opens the Persons bulk
+    # section ONLY: bulk actions, no Group section. the windowed tree
+    # mounts the top rows at boot — the seat is among them when the
+    # snapshot holds one (the importer seeds New for every UnknownN)
+    seat_mounted = js(t, r"""
+      return [...document.querySelectorAll('.tree-node')].some(x =>
+        x.querySelector('.tree-node-name')?.textContent.trim() === 'New');
+    """)
+    seat_ok = True
+    if seat_mounted:
+        js(t, r"""
+          const n = [...document.querySelectorAll('.tree-node')].find(x =>
+            x.querySelector('.tree-node-name')?.textContent.trim() === 'New');
+          n?.dispatchEvent(new MouseEvent('contextmenu',
+            {bubbles: true, cancelable: true, clientX: 80, clientY: 220}));
+        """)
+        time.sleep(0.4)
+        seat_items = ctx_labels()
+        seat_titles = js(t,
+            "return [...document.querySelectorAll('.ctx-title')].map(x => x.textContent.trim())")
+        close_menu()
+        seat_ok = (len(seat_items) > 0
+                   and any(x.startswith("Remove all persons in this branch") for x in seat_items)
+                   and any(x.startswith("Rematch ") for x in seat_items)
+                   and not any("Rename/move group" in x for x in seat_items)
+                   and seat_titles == ["Persons"])
 
     # 2) root empty space — no menu at all. the tree body is
     # .tree-scroll (the fixed .tree-header is the other .person-tree
@@ -2944,7 +2977,10 @@ def c28_add_group_person_rows_only(t):
               dialogGone: !document.querySelector('.dialog')};
     """)
 
-    no_add_on_branch = not any(x.startswith("Add group") for x in branch_items)
+    # #462: the branch menu carries the subtree-scope entry —
+    # 'Add group to N persons…' — not the person-row 'Add group…'
+    branch_subtree_add = any(x.startswith("Add group to ") for x in branch_items)
+    branch_no_person_add = not any(x == "Add group…" for x in branch_items)
     branch_keeps = (any("Rename/move group" in x for x in branch_items)
                     and any("Delete group" in x for x in branch_items))
     person_has_add = "Add group…" in person_items
@@ -2952,12 +2988,14 @@ def c28_add_group_person_rows_only(t):
                  and new_path in after["groups"]
                  and all(g in after["groups"] for g in picked["groups"]))
     rows_ok = after.get("rows") == len(after.get("groups") or [])
-    ok = (branch_found and branch_closed and no_add_on_branch and branch_keeps
+    ok = (branch_found and branch_closed and branch_subtree_add and branch_no_person_add
+          and branch_keeps and seat_ok
           and root_menus == 0 and picked is not None and person_has_add
           and clicked and dlg.get("open") and typed and submitted
           and after.get("dialogGone") and groups_ok and rows_ok)
-    record("C28 branch/root have no Add group…, person row adds a membership (#164)", ok,
+    record("C28 branch menu: subtree Add group to N persons…, seat Persons-only, person row adds a membership (#164/#462)", ok,
            f"branch found={branch_found} closed={branch_closed} items={branch_items}; "
+           f"seat mounted={seat_mounted} ok={seat_ok}; "
            f"root menus={root_menus}; person items has-add={person_has_add}; "
            f"dialog={dlg} typed={typed} submitted={submitted}; groups "
            f"{picked['groups'] if picked else None} → {after.get('groups')} "
