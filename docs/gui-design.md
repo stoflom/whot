@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.2**
+**Version: 32.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -97,9 +97,10 @@ first use — and the machine's environment keys ride the same file's
 { "cluster_threshold": 0.40, "det_threshold": 0.51, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
 ```
 
-`face_filter` is the **Person Tree's status filter** (§4.10):
-it prunes only the tree's person list — no other view, no rectangle,
-no thumbnail strip and the selection are never filtered by it.
+`face_filter` is the **status filter** (§4.10): it prunes the
+left pane's person list AND the centre face-card grid's cards (#471) —
+no rectangle, no thumbnail strip and the selection are never filtered
+by it.
 
 `det_threshold` (default **0.51**, §4.12) is the **minimum detection
 confidence** required before insightface's output counts as a face at
@@ -164,8 +165,8 @@ Existing faces are never deleted or rewritten retroactively.
   filling the row's width, with a Clear (×) button at its right end**;
   the **second row is the tree's status filter** — a compact
   `[All | New | Accepted | Rejected]` segmented control (§4.10:
-  the filter is **tree-local** — it prunes only this pane's person list,
-  never any other view); the **third row is the ⌃/⌄ roll up/down
+  the filter prunes this pane's person list **and** the centre
+  face-card grid's cards — #471); the **third row is the ⌃/⌄ roll up/down
   buttons and the *Merge
   Similar* button** (§4.28) — **icon-only** (the `⧉` glyph, like its
   ⌃/⌄ neighbours; the wording lives in the button's tooltip) — **pinned flush to the top of the pane**
@@ -175,9 +176,10 @@ Existing faces are never deleted or rewritten retroactively.
   status totals (§4.41) already show the pending
   count, and Review is entered from the top-bar mode selector.
   When the status filter matches no person, the tree's scroll area shows
-  a short dim line (*no persons match this filter*) — the only empty
-  state the filter has (§4.41's guard dialogs are gone with the
-global filter). The
+  a short dim line (*no persons match this filter*); when it leaves the
+  centre grid without a card, the grid shows *No faces match this
+  filter.* (#471) — the two empty states the filter has (§4.41's guard
+  dialogs are gone with the global filter). The
   filter matches **person name and/or
   group path** (case-insensitive substring); tree stays hierarchical
   below the match. **Clearing** the filter is available as the ×
@@ -222,10 +224,13 @@ global filter). The
     tree's walk (branches, biggest clusters first within a branch) pruned
     to the pending holders — the same sequence the ‹ › step list walks
     (#447) — so the next grid cluster is always the next pending person in
-    the tree. The old UnknownN-first/id order is gone. The filters stay
-    tree-local (§4.10): the grid keeps EVERY pending holder whatever the
-    name/status filter, and a filter only prunes rows — it never re-orders
-    them, so the grid's relative order still matches the tree's.
+    the tree. The old UnknownN-first/id order is gone. The name filter
+    stays tree-local (§4.10): it prunes only rows — it never re-orders
+    them, so the grid's relative order still matches the tree's. The
+    status filter prunes the grid's cards too (#471): under
+    `New`/`All` every pending holder renders; under
+    `Accepted`/`Rejected` the grid is empty and the ‹ › step list is
+    pruned to the same emptiness (§4.10, §4.30).
     Each group section has: select-all checkbox, face count, the current
     `UnknownN` name, the verdict/delete buttons **✓ / ✕ / 🗑**
     (§4.42/§4.58 — the whole group) and one
@@ -262,7 +267,8 @@ global filter). The
     thumbnail opens that image's faces and its preview **annotated
     with its detected face rectangles** (see below); a
     single click only selects it. **Every image lists** — no status
-    filter prunes the path tree (the status filter is tree-local, §4.10;
+    filter prunes the path tree (the status filter prunes the tree's
+    person list and the centre grid's cards only, §4.10/#471;
     a `no-face` image lists like any other). An empty DB
     shows `no images yet`.
     **Path filter**: the pane is topped by a pinned (sticky)
@@ -575,9 +581,11 @@ global filter). The
   `(person, description)` reference set of top-N clearly-detected faces
   (§4.9), max cosine at `cluster_threshold`, the No-match section last —
   so impostors and mis-described faces stand out and can be triaged in
-  batches. **Every face of the person renders whatever the tree's status
-  filter** (§4.10) — rejected faces sit in the person's Rejected section
-  (greyed, §4.10). Same selection/operations as Review.
+  batches. **The status filter prunes the person's cards** (#471,
+  §4.10): under `All` every face renders — rejected faces sit in the
+  person's Rejected section (greyed); under `New`/`Accepted`/`Rejected`
+  only the matching cards render and the Rejected section appears only
+  under `Rejected`. Same selection/operations as Review.
 - **Right pane — person detail** (when a person is selected — the pane is
   **strictly coupled** to the selection, rule 57): name (editable
   for known persons), group path (editable, `|`-separated; empty ⇒
@@ -596,9 +604,9 @@ global filter). The
     face is **selected** (single-select semantics, a card click) and
     **scrolled into view** in the centre grid (the virtualised grid
     mounts the window around the face first, as with the re-anchor/
-    reveal scrolls) — no filter switch is needed: every face of an active
-    person renders in every view (§4.10; discarded faces and
-    deleted persons' faces are the §4.58/§4.60 exceptions);
+    reveal scrolls) — a face whose status the tree's status filter
+    excludes renders no card to scroll to (#471, §4.10; discarded
+    faces and deleted persons' faces are the §4.58/§4.60 exceptions);
   - *Remove reference face*: the row's × button action;
   - *Open full image*: the face's image in focus mode (the same
     `setSplitImageId` path as the avatar click);
@@ -741,7 +749,8 @@ global filter). The
    (primary/refcrops/seat, §4.5/§4.6/§4.35).
    Rejected faces: excluded from similarity grouping, primary-face
    eligibility, refcrops and importer corpora — **visible in every view**
-   (no filter hides a face anywhere, §4.10). **Exit is assignment alone —
+   — except the centre grid under a status filter that does not match
+   rejected (#471, §4.10). **Exit is assignment alone —
    the claim rule:** plain Accept never
    un-rejects (§4.3); only an explicit assignment (assign, rename, merge,
    move, section rule, the Edit dialog committed with a name) un-rejects
@@ -847,8 +856,8 @@ global filter). The
    `unwrap_or(Ordering::Equal)`).
    A **cluster-group toggle** sits in the Person view's centre toolbar —
    **only** there (hidden in Review and Rolls, where it changes
-   nothing) — hugging its right edge. (The status filter is tree-local
-   — §4.10 — and never changes what the person view renders.) Its values:
+   nothing) — hugging its right edge. (The status filter prunes the
+   person view's cards — §4.10/#471.) Its values:
    `Similarity` (default) keeps the rule above — **and orders the faces
    within each cluster by state (#454): New (`provisional`) first, then
    Accepted (`confirmed`), any other link status after; within a state
@@ -905,48 +914,60 @@ global filter). The
    accepted values `accuracy` | `description` | `status`) — the seg
    LABELS the `accuracy` value `Similarity` (#463); the internal value
    and the persisted config key are unchanged.
-10. **Status filter — tree-local** (`face_filter`) ⇒ the
+10. **Status filter — tree + centre grid** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
     **left pane's pinned header** (the tree's own filter):
     one setting (whotrc `face_filter`: `all` (default) | `provisional` —
     UI label **New**, the face-card badge's word — | `confirmed` —
     UI label **Accepted** — | `rejected`). A legacy `show_rejected` key
     in the config file is ignored on read.
-    - **Scope: the left pane only.** The filter decides **which persons
-      the tree lists**: under `New`/`Accepted`/`Rejected`, only persons
-      holding ≥ 1 face of that status are listed; under `All`, **every**
-      active person lists — the faceless shells and the `RejectedN` cluster
-      persons included (§4.35). **Deleted** persons (§4.60) are never
-      listed in the normal branches: they appear only under the
-      `Deleted` seat, which remains visible while it holds anyone — under
-      every status filter — so a
-      soft-deleted person stays recoverable. The badges of the listed persons carry
-      their **raw totals**: the filter changes who is listed, never any
-      counter. Branch rows badge the same raw totals **accumulated up the
-      branch** (#433 — provisional + total over every listed person in
-      the subtree), so the filter prunes which persons feed a branch's
-      sum but never re-scales a face. When the filter matches nobody, the tree's scroll area
-      shows a dim *no persons match this filter* line.
-    - **Nothing else is filtered** (beyond the two lifecycle exclusions:
-      discarded faces, §4.58, and the faces of deleted persons, §4.60).
-      The Review grid is the provisional
-      set by its own definition (§4.30); the Person view always shows
-      **all** of the anchored person's faces (rejected faces render in
-      the person's Rejected section, greyed); the full-image rectangles
-      draw **every** face (§4.11); the Rolls path tree and the branch
-      thumbnails list **every** image (`no-face` images included);
-      the right-pane Overview shows the **raw DB totals**. **Switching
-      the filter never drops faces from the selection** — the filter
-      cannot hide a face anywhere, so no selection surgery is needed.
+    - **Scope (#471): the left pane's tree AND the centre face-card
+      grid.** The filter decides **which persons the tree lists** and
+      **which face cards the centre grid renders**: under
+      `New`/`Accepted`/`Rejected`, the tree lists only persons holding
+      ≥ 1 face of that status, and the centre grid renders only cards
+      whose `link_status` matches — in **every mode the grid runs in**
+      (Person §4.9, Review §4.30, the open image's detail and the film
+      roll §4.24). Under `All`, every face renders as before (the two
+      lifecycle exclusions stay: discarded faces §4.58, deleted
+      persons' faces §4.60). In the Person view the appended Rejected
+      section renders only under `All`/`Rejected`; in Status grouping
+      the non-matching verdict sections drop out. Review is the
+      provisional set by its own definition (§4.30): under `New`/`All`
+      it is unchanged, under `Accepted`/`Rejected` the grid is empty —
+      and the ‹ › step list is pruned to the same emptiness, so the
+      counter and the grid never disagree (#447).
+      **Deleted** persons (§4.60) are never listed in the normal
+      branches: they appear only under the `Deleted` seat, which remains
+      visible while it holds anyone — under every status filter — so a
+      soft-deleted person stays recoverable.
+    - **Everything else is untouched.** The badges of the listed
+      persons carry their **raw totals**: the filter changes who is
+      listed and which cards render, never any counter. Branch rows
+      badge the same raw totals **accumulated up the branch** (#433).
+      The full-image rectangles draw **every** face (§4.11); the Rolls
+      path tree and the branch thumbnails list **every** image
+      (`no-face` images included); the right-pane Overview and the
+      person detail show the **raw DB totals**; the person-search
+      (name) filter stays tree-local. **Switching the filter never drops
+      faces from the selection** — hidden cards may stay selected and
+      keep answering bulk actions; no selection surgery happens.
+    - **The empty states**: when the filter matches no person, the
+      tree's scroll area shows a dim *no persons match this filter*
+      line; when the filter leaves the centre grid without a card, the
+      grid shows *No faces match this filter.* (#471) — the Person
+      view's faceless-shell hint still wins for a person with no faces
+      at all (§4.41).
     - **The reject bin is a tree route**: `Rejected` in the tree filter
-      lists the `RejectedN` cluster persons (§4.35); picking one shows
-      its faces in the Person view to assign from. There is **no
-      dedicated reject-bin view** and the Review mode has **no status
-      variants** — Review is always the provisional set.
+      lists the `RejectedN` cluster persons (§4.35) and shows their
+      cards in the centre grid; picking one shows its faces in the
+      Person view to assign from. There is **no dedicated reject-bin
+      view** and the Review mode has **no status variants** — Review is
+      always the provisional set.
     - `link_status` never changes: the filter is pure navigation. The
       anchored person survives the filter pruning them from the tree —
-      the right pane keeps showing them (rule 57) and the Person view
-      keeps rendering their faces.
+      the right pane keeps showing them (rule 57) and a filter switch
+      never moves the anchor.
 11. **Full-image annotation** ⇒ every full-size image draws one rectangle
     per visible face from `faces.x/y/w/h` against the canonical
     `images.width/height` coordinate space, percentage-scaled so it stays
@@ -1129,8 +1150,8 @@ global filter). The
     person with no matching face is not listed, so reach them
     by switching the tree's filter to All. The badges of the persons
     that stay listed always carry their raw totals; the filter changes
-    who is listed — never whose faces exist, their counts, or which
-    faces any view renders (§4.10). A person renders under **every**
+    who is listed — never whose faces exist or their counts — but it
+    does prune which cards the centre grid renders (#471, §4.10). A person renders under **every**
     listed path (see §3); further groups stay visible in the row tooltip.
     A branch whose listed persons are all filtered out disappears with
     them; the `RejectedN` cluster persons are listed under the tree
@@ -1458,7 +1479,8 @@ global filter). The
       **Accept never un-rejects (§4.2):** a field-only commit on a
       rejected face skips it — while committing a **name** to it is the
       claim (§4.35: the assignment un-rejects). The tree's status filter
-      hides no face anywhere (§4.10).
+      prunes the centre grid's cards but never rewrites a face
+      (§4.10/#471).
     - The right-panel DetailPane and
       the tree inline rename **stay inline** (a single person, no
       scope ambiguity); the grid's cards, cluster headers and rule bar
@@ -2672,8 +2694,10 @@ global filter). The
      detail keeps its Review/Person-mode home (§4.38).
 
 40. **Review mode: sticky mode, kept scroll place** ⇒ the status
-   filter is tree-local (§4.10) and Review is the provisional set by its
-   own definition (§4.30):
+   filter prunes the tree's list and the grid's cards (§4.10/#471) and
+   Review is the provisional set by its own definition (§4.30) — under
+   `Accepted`/`Rejected` the Review grid is empty and its ‹ › step list
+   is pruned to the same emptiness:
    - **The mode selector is the only mode surface**: no lock indicator,
      no pinning, no disabled control — `mode === "review"` drives the
      centre panel and nothing else.
@@ -2702,9 +2726,9 @@ global filter). The
    - **Actions**: no verdict or assignment rule is mode-dependent.
 
 41. **Person mode: counts, status colours, the no-anchor state** ⇒
-   with the status filter tree-local (§4.10) and the anchor strict
-   (rule 57), no status change can empty the anchored person's view,
-   so nothing needs guarding:
+   the anchor is strict (rule 57) and a filter switch never re-anchors —
+   it CAN empty the anchored person's view, so the grid's empty state
+   carries guidance (#471, §4.10):
    - **The Person tab is always clickable**: a plain mode switch — the
      anchor survives mode switches (§3), so the person last worked on
      is still the one shown. **Without an anchor** the switch is plain
@@ -2715,11 +2739,15 @@ global filter). The
      with **no faces at all** (a faceless shell) gets guidance, not a
      bare *nothing to show*: *This person has no faces.* (#431 retired
      the old "click **›** to step to the next person" clause — the person
-     view's ‹ › stepper steps clusters, not persons.) The **Review** grid
-     always renders the pending set (§4.30) and is not person-scoped, so
-     its only empty state gets its own guidance: *No new faces to review.*
-     (#431). Without an anchored person (and everywhere the pane has no
-     person context — Rolls, image detail) the bare *nothing to show* stays.
+     view's ‹ › stepper steps clusters, not persons.) The **status
+     filter** leaving the grid without a card gets its own guidance:
+     *No faces match this filter.* (#471). The **Review** grid
+     renders the pending set (§4.30) and is not person-scoped, so its
+     empty state under `New`/`All` keeps its own guidance: *No new
+     faces to review.* (#431) — under `Accepted`/`Rejected` it shows the
+     filter's line instead (#471). Without an anchored person (and
+     everywhere the pane has no person context — Rolls, image detail)
+     the bare *nothing to show* stays.
    - **Verdicts never move the anchor** (rule 57): Accept/Reject acts
      on the selection; the right pane stays on the anchored person
      through the whole run of verdicts.
@@ -3388,7 +3416,8 @@ paragraph and above the action row.
      a full-image surface (§37), and opening **a face's** full image
      (§37). Everything else — verdicts, assignments, renames, group
      moves, description edits, re-seatings, refcrop changes, mode
-     switches, the tree's status filter, snapshot refreshes — leaves
+     switches, the tree's status filter (#471 prunes the grid's cards
+     but never re-anchors), snapshot refreshes — leaves
      the anchor **exactly where it is**, through every state change,
      in every mode — except in Review, where a verdict, a discard, a
      remove **or a rename/assign** that drains the anchor advances it
@@ -3412,8 +3441,8 @@ paragraph and above the action row.
    - **Session state**: the anchor is persisted and restored like the
      rest of the session state (rule 50), and survives mode switches
      (§3). The tree's status filter is likewise session state — it
-     prunes the tree's list only and can never hide, drop or re-anchor
-     anything (§4.10).
+     prunes the tree's list and the centre grid's cards and can never
+     drop or re-anchor anything (#471, §4.10).
 
 58. **Delete — discard a face permanently** ⇒
     the `Delete` action sets `faces.state='discarded'` **and**

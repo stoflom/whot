@@ -105,9 +105,10 @@ bin.
 
 - Accepting a whole group by naming it is the same as reviewing each face
   by hand — only much faster.
-- The tree's status filter (`All | New | Accepted | Rejected`) only
-  narrows the person list on the left — it never hides a face anywhere
-  else. Set it back to `All` to list everyone again.
+- The tree's status filter (`All | New | Accepted | Rejected`) narrows
+  the person list on the left and the face cards in the center grid —
+  under `New`/`Accepted`/`Rejected` only cards of that status appear.
+  Set it back to `All` to show everyone and every face again.
 - WhoT marks the moment your changes become visible on screen before the
   record is written; if a change fails, it is rolled back and an error
   toast appears.

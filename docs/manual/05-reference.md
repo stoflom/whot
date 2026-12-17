@@ -32,11 +32,12 @@ matching Ch. 0.3's tour.*
 ## 5.2 Left pane — the person list
 
 - **Filter box** — finds a person by name or group; × clears it.
-- **`All | New | Accepted | Rejected`** — the tree's status filter, a
+- **`All | New | Accepted | Rejected`** — the status filter, a
   control in the pane's header: it narrows the list to persons holding a
-  face of that status (Ch. 1.2). It only ever narrows this list — every
-  face stays visible in the other views, and the count badges always show
-  true totals.
+  face of that status (Ch. 1.2), and narrows the center face-card grid to
+  the cards of that status. The count badges always show true totals;
+  everything outside the tree and the grid (rectangles, roll thumbnails,
+  the detail pane) keeps showing every face.
 - **`⌃` / `⌄`** — roll every group up / down.
 - **`⧉`** — merge similar persons (Ch. 1.4): lists sets of
   near-identical names with the evidence, then merge / rename / regroup in
