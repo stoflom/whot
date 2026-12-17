@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.0**
+**Version: 32.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -216,6 +216,14 @@ global filter). The
   - **Review** (default): all non-discarded faces of active persons that
     are `provisional` (i.e. still to be
     decided on), **grouped by their importer person** (`UnknownN` clusters).
+    **The section order is the person tree's display order** (#464): the
+    tree's walk (branches, biggest clusters first within a branch) pruned
+    to the pending holders — the same sequence the ‹ › step list walks
+    (#447) — so the next grid cluster is always the next pending person in
+    the tree. The old UnknownN-first/id order is gone. The filters stay
+    tree-local (§4.10): the grid keeps EVERY pending holder whatever the
+    name/status filter, and a filter only prunes rows — it never re-orders
+    them, so the grid's relative order still matches the tree's.
     Each group section has: select-all checkbox, face count, the current
     `UnknownN` name, the verdict/delete buttons **✓ / ✕ / 🗑**
     (§4.42/§4.58 — the whole group) and one
@@ -420,7 +428,9 @@ global filter). The
   the list is the tree's current (filtered) display order **pruned to the
   persons that hold pending faces** (#447) — Review sections exist only
   for those (§4.30), so the counter describes what a step can actually
-  reach and every step lands on a real face set. A **collapsed branch stays
+  reach and every step lands on a real face set. The grid's sections are
+  in the **same order** (#464) — step list and grid cluster order never
+  disagree about which person comes next. A **collapsed branch stays
   in the list** (it is visible in principle) and the tree **unrolls** it
   when a step lands inside (#448). Each step **reveals the stepped
   person's section in the centre grid** — grow-then-scroll through the
@@ -1731,7 +1741,9 @@ global filter). The
       #447 step list — the tree's display order** (#459) with all of its
       faces as the selection and its section revealed in the grid, and
       when no pending holder remains the selection clears — the hand-over
-      walks the step list, not the grid's grouping order, so the
+      walks the step list (the grid's sections follow the tree's display
+      order too — #464 — but the step list is the filter-pruned sequence
+      ‹ › and the drain advance reach), so the
       selection, the anchor, the reveal and the toolbar index always
       agree. The plan comes from the pre-accept sections
       (`acceptAdvancePlan`), which stay valid afterwards because
