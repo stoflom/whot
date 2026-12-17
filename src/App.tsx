@@ -3136,8 +3136,17 @@ export default function App() {
     // loadError/noDb/error states exactly as the inline branch did
     return (
       <>
-        {/* the first-run entry — the dialog renders as a sibling
-            overlay on top of the first-run screen */}
+        <FirstRun
+          refresh={refresh}
+          onUsable={() => setNoDb(false)}
+          onBroken={(m) => setLoadError(m)}
+          onError={setError}
+          onEnv={() => setEnvOpen(true)}
+        />
+        {/* #465: the env dialog renders AFTER the first-run overlay —
+            both are `.overlay` at the same z-index, so DOM order is the
+            stacking order: the env dialog must come last to open ON
+            TOP of the first-run screen (rule 52) */}
         {envOpen && (
           <EnvDialog
             onClose={() => setEnvOpen(false)}
@@ -3149,13 +3158,6 @@ export default function App() {
             }}
           />
         )}
-        <FirstRun
-          refresh={refresh}
-          onUsable={() => setNoDb(false)}
-          onBroken={(m) => setLoadError(m)}
-          onError={setError}
-          onEnv={() => setEnvOpen(true)}
-        />
       </>
     );
   }
