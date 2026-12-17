@@ -72,10 +72,29 @@ export function sectionsPersonKey(
   return mode === "person" ? personId : null;
 }
 
+/** #467 (rule 64) — the default within-section card order: detection
+    confidence (`faces.confidence`) DESCENDING, ties by face id
+    ascending (deterministic, no jitter across renders). Every section
+    that simply used snapshot (id) order runs its faceIds through this;
+    sections with an explicit secondary key (Similarity #454/#457,
+    Status #454) keep that key first and use confidence as the
+    deterministic tie-break below it. */
+function byConfidence(
+  ids: readonly number[],
+  facesById: Map<number, Face>,
+): number[] {
+  return [...ids].sort(
+    (a, b) =>
+      (facesById.get(b)?.confidence ?? 0) -
+        (facesById.get(a)?.confidence ?? 0) || a - b,
+  );
+}
+
 /** one section per person over an image's faces — the §4.24 Rolls image
     detail and the §4.19 focus-mode film roll share it. DIRECT grouping
     over EVERY face of the image (#389, v26.0 §4.10: no status filter
-    hides a face anywhere), order = snapshot order. */
+    hides a face anywhere); within each group the faces order by
+    detection confidence descending (#467, rule 64), ties by id. */
 export function sectionsForImage(
   snap: Snapshot | null,
   personsById: Map<number, Person>,
@@ -93,7 +112,12 @@ export function sectionsForImage(
     return {
       key: `img-${pid}`,
       title: p?.name ?? "unassigned",
-      faceIds: fl.map((f) => f.id),
+      // #467 (rule 64): confidence desc, ties by id — the flat film
+      // roll renders sections.flatMap(faceIds), so this is the strip's
+      // card order
+      faceIds: [...fl]
+        .sort((a, b) => b.confidence - a.confidence || a.id - b.id)
+        .map((f) => f.id),
       ruleDefaultName: p?.name,
       // the rename keeps the person's current group path
       ruleDefaultGroup: renameGroupFor(p),
@@ -190,7 +214,9 @@ export function buildSections(inp: SectionInputs): Section[] {
           key: `pd-${personId}-${g.description}`,
           title: g.description || "(no description)",
           description: g.description || undefined,
-          faceIds: g.faceIds,
+          // #467 (rule 64): the default order — confidence desc, ties
+          // by id (the grouping itself stays first-appearance)
+          faceIds: byConfidence(g.faceIds, facesById),
           ruleDefaultName: pname,
           // the rename keeps the person's current group path
           ruleDefaultGroup: rg,
@@ -215,15 +241,20 @@ export function buildSections(inp: SectionInputs): Section[] {
           // #454: within each verdict section, faces order by
           // accuracy — similarity to the primary, descending. A face
           // missing from the map has no similarity evidence (0.0, the
-          // missing-embedding rule) and sorts last; equal scores keep
-          // the snapshot order (stable sort). While the IPC is in
-          // flight (faceSims null) the section keeps snapshot order
-          // and re-sorts when the similarities land.
+          // missing-embedding rule) and sorts last; equal scores
+          // tie-break by detection confidence desc, then face id
+          // (#467, rule 64). While the IPC is in flight (faceSims
+          // null) the default order (#467) holds and re-sorts when the
+          // similarities land.
           const faceIds = faceSims
             ? [...g.faceIds].sort(
-                (a, b) => (faceSims.get(b) ?? 0) - (faceSims.get(a) ?? 0)
+                (a, b) =>
+                  (faceSims.get(b) ?? 0) - (faceSims.get(a) ?? 0) ||
+                  (facesById.get(b)?.confidence ?? 0) -
+                    (facesById.get(a)?.confidence ?? 0) ||
+                  a - b,
               )
-            : g.faceIds;
+            : byConfidence(g.faceIds, facesById);
           out.push({
             key: `st-${g.status}`,
             title: titles[g.status] ?? g.status,
@@ -250,13 +281,21 @@ export function buildSections(inp: SectionInputs): Section[] {
           .filter((id) => facesById.get(id) != null);
         if (ids.length === 0) return;
         // #454: within the cluster, faces order by state — New before
-        // Accepted (stable: the IPC's similarity order holds within a
-        // rank); rejected faces never reach here (the IPC excludes
-        // them — the appended Rejected section carries them)
+        // Accepted; within a state by the IPC's similarity descending,
+        // and equal scores tie-break by detection confidence desc, then
+        // face id (#467, rule 64 — the state/similarity keys keep
+        // precedence, confidence is the deterministic fallback).
+        // Rejected faces never reach here (the IPC excludes them — the
+        // appended Rejected section carries them)
+        const simByFace = new Map(cl.faces.map((c) => [c.face_id, c.sim]));
         ids.sort(
           (a, b) =>
             stateRank(facesById.get(a)?.link_status) -
-            stateRank(facesById.get(b)?.link_status)
+              stateRank(facesById.get(b)?.link_status) ||
+            (simByFace.get(b) ?? 0) - (simByFace.get(a) ?? 0) ||
+            (facesById.get(b)?.confidence ?? 0) -
+              (facesById.get(a)?.confidence ?? 0) ||
+            a - b,
         );
         const kept = new Set(ids);
         const minSim = Math.min(
@@ -286,7 +325,12 @@ export function buildSections(inp: SectionInputs): Section[] {
       (f) => f.person_id === personId && f.link_status === "rejected"
     );
     if (rej.length > 0)
-      out.push({ key: "rejected", title: "Rejected", faceIds: rej.map((f) => f.id) });
+      out.push({
+        key: "rejected",
+        title: "Rejected",
+        // #467 (rule 64): the default order — confidence desc, ties by id
+        faceIds: byConfidence(rej.map((f) => f.id), facesById),
+      });
     return out;
   }
   // review (and any other non-person, non-image view): ALWAYS the
@@ -314,7 +358,11 @@ export function buildSections(inp: SectionInputs): Section[] {
       key: `rev-${p.id}`,
       title: p.name,
       subtitle: p.counts.total > byPerson.get(p.id)!.length ? `${p.counts.total} faces total` : undefined,
-      faceIds: byPerson.get(p.id)!.map((f) => f.id),
+      // #467 (rule 64): within the section, confidence desc, ties by id
+      faceIds: byConfidence(
+        byPerson.get(p.id)!.map((f) => f.id),
+        facesById,
+      ),
       // §4.35/ the reject-bin persons' reserved names never
       // prefill — committing a claim needs a typed name
       ruleDefaultName: isRejectedBin(p.name) ? "" : p.name,
@@ -343,8 +391,10 @@ export function personFaceList(
 ): number[] {
   if (personId == null) return [];
   if (mode === "person") return sections.flatMap((s) => s.faceIds);
+  // #467 (rule 64): the default order — confidence desc, ties by id
   return faces
     .filter((f) => f.person_id === personId && f.link_status === "provisional")
+    .sort((a, b) => b.confidence - a.confidence || a.id - b.id)
     .map((f) => f.id);
 }
 

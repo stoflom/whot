@@ -28,6 +28,8 @@ function face(o: {
   status?: string;
   desc?: string | null;
   state?: string;
+  /** #467: the detection confidence the card order sorts on */
+  conf?: number;
   x?: number;
   y?: number;
 }): Face {
@@ -40,7 +42,7 @@ function face(o: {
     name: "ignored",
     seq: 0,
     description: o.desc ?? null,
-    confidence: 0,
+    confidence: o.conf ?? 0,
     link_status: o.status ?? "provisional",
     state: o.state ?? "live",
     rotation: 0, inversion: "none",
@@ -377,10 +379,13 @@ describe("person view — accuracy mode (§4.9)", () => {
       selectedPerson: personsByIdFixture.get(1)!,
       clusters: single,
     });
-    // §4.9: the stale entry leaves; the survivor keeps its set's title
+    // §4.9: the stale entry leaves; the survivor keeps its set's title.
+    // #467 (rule 64): within the cluster, similarity descending is the
+    // explicit key — 13 (0.8) leads 12 (0.7) whatever the IPC's row
+    // order was
     expect(out).toHaveLength(1);
     expect(out[0].title).toBe("(no description)");
-    expect(out[0].faceIds).toEqual([12, 13]);
+    expect(out[0].faceIds).toEqual([13, 12]);
     expect(out[0].subtitle).toBe("≥ 70% match");
   });
 
@@ -639,7 +644,7 @@ describe("person view — status mode (#429)", () => {
     expect(out2[0].faceIds).toEqual([12, 11, 13]);
   });
 
-  it("#454: while the similarity IPC is in flight (faceSims null) the sections keep snapshot order", () => {
+  it("#454/#467: while the similarity IPC is in flight (faceSims null) the sections keep the default order (#467)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 2 })],
       [
@@ -654,7 +659,9 @@ describe("person view — status mode (#429)", () => {
       clusterGroup: "status",
       faceSims: null,
     });
-    expect(out[0].faceIds).toEqual([11, 12]); // snapshot order, no sort yet
+    // #467: the default order holds while the IPC is in flight — with
+    // equal confidence it is the id order (the snapshot order)
+    expect(out[0].faceIds).toEqual([11, 12]);
   });
 
   it("groups only the anchored person's faces", () => {
@@ -872,5 +879,138 @@ describe("reviewStepOrder (#447) — the Review ‹ › list is the tree order p
 
   it("no pending faces anywhere: an empty step list", () => {
     expect(reviewStepOrder([10, 11], [face({ person: 10, status: "confirmed" })])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- #467
+
+describe("#467 (rule 64) — the default within-section card order is detection confidence desc, ties by id", () => {
+  it("Review groups: cards order by confidence desc, equal scores by id", () => {
+    resetFixtures(
+      [person(3, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 3, status: "provisional", conf: 0.4 }),
+        face({ id: 12, person: 3, status: "provisional", conf: 0.9 }),
+        face({ id: 13, person: 3, status: "provisional", conf: 0.9 }),
+        face({ id: 14, person: 3, status: "confirmed" }),
+      ],
+    );
+    const out = build({ mode: "review" });
+    expect(out[0].faceIds).toEqual([12, 13, 11]); // 0.9, 0.9 (id tie), 0.4
+  });
+
+  it("the image detail / film roll groups order by confidence desc", () => {
+    const s = snap(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 21, image: 9, person: 1, conf: 0.2 }),
+        face({ id: 22, image: 9, person: 1, conf: 0.8 }),
+        face({ id: 23, image: 9, person: 1, conf: 0.8 }),
+      ],
+    );
+    const out = sectionsForImage(s, new Map(s.persons.map((p) => [p.id, p])), 9);
+    expect(out[0].faceIds).toEqual([22, 23, 21]);
+  });
+
+  it("Description groups: the grouping stays first-appearance, the cards order by confidence", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "confirmed", desc: "beard", conf: 0.3 }),
+        face({ id: 12, person: 1, status: "confirmed", desc: "beard", conf: 0.7 }),
+        face({ id: 13, person: 1, status: "confirmed", desc: "hat", conf: 0.5 }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "description",
+    });
+    expect(out.map((x) => x.title)).toEqual(["beard", "hat"]); // first appearance
+    expect(out[0].faceIds).toEqual([12, 11]); // confidence desc within the group
+    expect(out[1].faceIds).toEqual([13]);
+  });
+
+  it("Status groups: accuracy keeps precedence; equal scores fall to confidence, then id", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "provisional", conf: 0.9 }),
+        face({ id: 12, person: 1, status: "provisional", conf: 0.2 }),
+        face({ id: 13, person: 1, status: "provisional", conf: 0.5 }),
+      ],
+    );
+    // 11 and 13 tie at 0.5 — confidence breaks the tie (11 over 13);
+    // 12 (0.9) leads regardless of its low confidence
+    const faceSims = new Map<number, number>([
+      [11, 0.5], [12, 0.9], [13, 0.5],
+    ]);
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "status",
+      faceSims,
+    });
+    expect(out[0].faceIds).toEqual([12, 11, 13]);
+  });
+
+  it("Similarity clusters: the state rank and similarity keep precedence; confidence is the tie-break", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 3 })],
+      [
+        face({ id: 11, person: 1, status: "provisional", conf: 0.9 }),
+        face({ id: 12, person: 1, status: "confirmed", conf: 0.1 }),
+        face({ id: 13, person: 1, status: "provisional", conf: 0.2 }),
+      ],
+    );
+    // one cluster, one state each: 11/13 New (sim ties at 0.6 — 11's
+    // higher confidence leads), 12 Accepted behind them despite its
+    // low confidence (the state rank keeps precedence)
+    const clusters: FaceCluster[] = [
+      {
+        description: "beard",
+        faces: [
+          { face_id: 12, sim: 0.6, mean: 0.6 },
+          { face_id: 11, sim: 0.6, mean: 0.6 },
+          { face_id: 13, sim: 0.6, mean: 0.6 },
+        ],
+      },
+    ];
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusters,
+    });
+    expect(out[0].faceIds).toEqual([11, 13, 12]);
+  });
+
+  it("the Rejected section orders by confidence desc", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 2 })],
+      [
+        face({ id: 14, person: 1, status: "rejected", conf: 0.2 }),
+        face({ id: 15, person: 1, status: "rejected", conf: 0.8 }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusters: [],
+    });
+    expect(out.map((x) => x.key)).toEqual(["rejected"]);
+    expect(out[0].faceIds).toEqual([15, 14]);
+  });
+
+  it("the full-image bar's Person-mode face list orders by confidence (Review)", () => {
+    const faces = [
+      face({ id: 11, person: 7, status: "provisional", conf: 0.3 }),
+      face({ id: 12, person: 7, status: "provisional", conf: 0.8 }),
+      face({ id: 13, person: 7, status: "confirmed", conf: 0.9 }),
+    ];
+    expect(personFaceList("review", 7, [], faces)).toEqual([12, 11]);
   });
 });
