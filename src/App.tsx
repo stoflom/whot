@@ -654,6 +654,21 @@ export default function App() {
     () => (reviewFaces == null ? stepIds : reviewStepOrder(stepIds, reviewFaces)),
     [reviewFaces, stepIds]
   );
+  // #464 — the grid's section order: the tree's display order over
+  // EVERY person (unpruned). buildSections' review branch orders its
+  // sections by it, so the next grid cluster is always the next pending
+  // person in the tree. Built over snap.persons, NOT treePersons: a
+  // status-filtered person out of the tree keeps its canonical place
+  // instead of falling to the end — every filter (name/status) only
+  // prunes rows, never re-orders them, so the relative order still
+  // matches whatever the tree shows.
+  const gridTreeOrder = useMemo(
+    () =>
+      snap
+        ? orderedVisiblePersonIdsFromTree(buildTree(snap.persons), snap.persons, "")
+        : [],
+    [snap],
+  );
   // the list ‹ › / ← → walks in the CURRENT mode: Review walks the pending
   // holders in tree order (#447); every other mode walks the tree order
   // (the person view's arrows step clusters, Rolls steps images — the list
@@ -2439,10 +2454,11 @@ export default function App() {
         faceSims,
         facesById,
         clusterGroup,
+        treeOrder: gridTreeOrder,
         sectionsForImage,
       }),
     [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, faceSims,
-     facesById, clusterGroup, sectionsForImage]
+     facesById, clusterGroup, gridTreeOrder, sectionsForImage]
   );
   sectionsRef.current = sections;
   // the measured-height prefix — shared with FaceGrid (the spacer
@@ -2557,10 +2573,12 @@ export default function App() {
         return;
       }
       // #459: the hand-over walks the #447 step list (the tree display
-      // order — the same list ‹ › steps), not the grid's grouping order,
-      // so the selection, the anchor, the reveal and the toolbar index
-      // always agree; the step list is read at event time through the
-      // ref (the identity rule)
+      // order — the same list ‹ › steps); the grid's sections follow the
+      // tree's display order too (#464), but the step list is the
+      // filter-pruned sequence the advance reaches, so the selection,
+      // the anchor, the reveal and the toolbar index always agree; the
+      // step list is read at event time through the ref (the identity
+      // rule)
       const plan = acceptAdvancePlan(
         sections,
         reviewStepIdsRef.current,

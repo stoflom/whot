@@ -11,9 +11,10 @@
 //
 // #459 — the hand-over and the drain advance walk the **#447 step list**
 // (the tree's display order pruned to pending holders) — the same list
-// ‹ › steps and the toolbar counts — never the grid's grouping order, so
-// the selection, the anchor, the reveal and the toolbar index always
-// agree.
+// ‹ › steps and the toolbar counts. The grid's sections follow the tree's
+// display order too (#464), but the step list is the filter-pruned
+// sequence the advance reaches, so the selection, the anchor, the reveal
+// and the toolbar index always agree.
 
 export interface ReviewTarget {
   personId: number;

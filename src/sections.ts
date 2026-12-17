@@ -45,6 +45,11 @@ export interface SectionInputs {
   /** §4.9 (#454) status-mode face → similarity map (App's IPC state;
       null while the IPC is in flight or outside Status mode) */
   faceSims: Map<number, number> | null;
+  /** #464: the person tree's display order over EVERY person — the
+      review branch orders its sections by it (the grid's cluster
+      sequence == the tree's, pruned to the pending holders). Only the
+      review branch reads it; the other branches never touch it. */
+  treeOrder: readonly number[];
   facesById: Map<number, Face>;
   clusterGroup: ClusterGroup;
   /** the §4.24 grouping (same module, below) as a callback so the
@@ -151,7 +156,7 @@ function stateRank(linkStatus: string | undefined): number {
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
   const { snap, mode, imageId, personId, selectedPerson, clusters,
-          faceSims, facesById, clusterGroup,
+          faceSims, facesById, clusterGroup, treeOrder,
           sectionsForImage } = inp;
   if (!snap) return [];
   if (imageId != null) {
@@ -287,14 +292,22 @@ export function buildSections(inp: SectionInputs): Section[] {
   // review (and any other non-person, non-image view): ALWAYS the
   // pending set (§4.30): Review has no status variant;
   // re-looking at accepted/rejected persons is the tree filter + the
-  // Person view — grouped by importer person, UnknownN first
+  // Person view — grouped by importer person, in the person tree's
+  // display order (#464)
   const byPerson = pendingByPerson(snap.faces);
-  const order = [...snap.persons].sort((a, b) => {
-    const au = a.name.startsWith("Unknown");
-    const bu = b.name.startsWith("Unknown");
-    if (au !== bu) return au ? -1 : 1;
-    return a.id - b.id;
-  });
+  // #464: the section order is the tree's display order — the same
+  // sequence the ‹ › step list walks (#447) — so the next grid cluster
+  // is always the next pending person in the tree. A person missing
+  // from the order (only a deleted person can be — their faces are
+  // hidden, so they hold no pending face) sorts last by id.
+  const pos = new Map(treeOrder.map((id, i) => [id, i]));
+  const order = [...snap.persons]
+    .filter((p) => byPerson.has(p.id))
+    .sort(
+      (a, b) =>
+        (pos.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (pos.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id - b.id,
+    );
   return order
     .filter((p) => byPerson.has(p.id))
     .map((p) => ({
