@@ -4,8 +4,8 @@
 // §4.44 — the centre-pane section derivations are
 // pure; this suite pins the grouping rules the grid runs on:
 // §4.24 the image detail / focus film roll (by person, EVERY face)
-// §4.30 the review grouping (importer person, UnknownN first, always
-// the pending set)
+// §4.30 the review grouping (importer person, in the person tree's
+// display order — #464, always the pending set)
 // §4.9 the person view in both cluster-group modes (all of the
 // person's faces; the Rejected section always renders)
 // §4.35 the rejected section + the system person's empty rule default
@@ -14,6 +14,7 @@
 // descriptions only.
 import { describe, expect, it } from "vitest";
 import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
+import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
 import type { Face, FaceCluster, ImageRow, Person, Snapshot } from "./api";
@@ -111,8 +112,15 @@ function resetFixtures(persons: Person[], faces: Face[]) {
   personsByIdFixture = new Map(persons.map((p) => [p.id, p]));
 }
 
-/** buildSections over the fixture snapshot, with the given overrides */
+/** buildSections over the fixture snapshot, with the given overrides.
+    The treeOrder input defaults to the REAL tree walk over the fixture
+    persons (#464) — the review branch orders its sections by it, so the
+    suite pins grid order == tree order out of the box; an override can
+    pass an explicit order. */
 function build(over: Partial<SectionInputs> = {}) {
+  const snapArg = over.snap !== undefined ? over.snap : snap(personsFixture, facesFixture);
+  const persons = snapArg?.persons ?? [];
+  const treeOrder = orderedVisiblePersonIdsFromTree(buildTree(persons), persons, "");
   return buildSections({
     mode: "review",
     imageId: null,
@@ -121,8 +129,9 @@ function build(over: Partial<SectionInputs> = {}) {
     clusters: null,
     faceSims: null,
     clusterGroup: "accuracy",
-    snap: snap(personsFixture, facesFixture),
-    facesById: new Map(facesFixture.map((f) => [f.id, f])),
+    snap: snapArg,
+    treeOrder,
+    facesById: new Map(facesFixture.map((f) => [f.id, f])), 
     // the §4.24 branch only matters inside this suite when imageId is set;
     // App's wrapper is identity-stable, the tests only need correctness
     sectionsForImage: (imgId) =>
@@ -190,7 +199,7 @@ describe("sectionsForImage (image detail, §4.24)", () => {
 // ---------------------------------------------------------------- §4.30
 
 describe("review grouping (§4.30)", () => {
-  it("groups the review-status faces by importer person, UnknownN first, then id", () => {
+  it("groups the review-status faces by importer person in the person tree's display order (#464)", () => {
     resetFixtures(
       [
         person(3, "Anna", { total: 5 }),
@@ -206,11 +215,44 @@ describe("review grouping (§4.30)", () => {
       ],
     );
     const out = build({ mode: "review" });
-    expect(out.map((x) => x.key)).toEqual(["rev-5", "rev-7", "rev-3"]);
-    // Unknown1: 1 section face == 1 total → no subtitle; Anna: 2 of 5 → subtitle
-    expect(out[0].subtitle).toBeUndefined();
-    expect(out[2].subtitle).toBe("5 faces total");
-    expect(out[2].ruleDefaultName).toBe("Anna");
+    // the tree files Anna under Ungrouped (the insertion-first branch)
+    // and the UnknownN cluster under Unknown — the grid follows THAT
+    // order, not the old UnknownN-first/id rule (#464)
+    expect(out.map((x) => x.key)).toEqual(["rev-3", "rev-5", "rev-7"]);
+    // Anna: 2 of 5 → subtitle; the Unknowns: 1 section face == 1 total
+    // → no subtitle
+    expect(out[0].subtitle).toBe("5 faces total");
+    expect(out[0].ruleDefaultName).toBe("Anna");
+    expect(out[1].subtitle).toBeUndefined();
+    expect(out[2].ruleDefaultName).toBe("Unknown2");
+  });
+
+  it("the grid's cluster order is the given tree order, not person id or name (#464)", () => {
+    resetFixtures(
+      [person(3, "Anna", { total: 5 }), person(5, "Unknown1", { total: 1 })],
+      [
+        face({ person: 3, status: "provisional" }),
+        face({ person: 5, status: "provisional" }),
+      ],
+    );
+    // an explicit order beats id/name order: the grid follows the tree
+    const out = build({ mode: "review", treeOrder: [5, 3] });
+    expect(out.map((x) => x.key)).toEqual(["rev-5", "rev-3"]);
+  });
+
+  it("a person missing from the tree order sorts last, by id (#464 fallback)", () => {
+    resetFixtures(
+      [person(3, "Anna", { total: 1 }), person(5, "Unknown1", { total: 1 })],
+      [
+        face({ person: 3, status: "provisional" }),
+        face({ person: 5, status: "provisional" }),
+      ],
+    );
+    // only Anna is in the order — Unknown1 (a deleted person's faces are
+    // hidden, so this cannot arise in practice) keeps a deterministic
+    // place instead of drifting
+    const out = build({ mode: "review", treeOrder: [3] });
+    expect(out.map((x) => x.key)).toEqual(["rev-3", "rev-5"]);
   });
 
   it("Review is ALWAYS the pending set — no status variant any more (#389, §4.30)", () => {

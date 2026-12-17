@@ -434,24 +434,67 @@ _SCAN_CONTAINERS = (".center-scroll", ".film-roll", ".right")
 
 
 # the review grid's section order is derivable from the snapshot
-# (sections.ts: Unknown* persons first, then ascending person id; the
-# grid lists the persons holding a face of the reviewed status) — the
-# helper below re-derives it so a scroll-reach can find a target's
-# place by BINARY SEARCH over the scroll positions (~12 probes) instead
-# of scanning the whole list. The mounted sections' keys map to order
-# indices through the same ordering.
+# (#464: sections.ts orders the review sections by the PERSON TREE's
+# display order — buildTree's walk: group placement first, within a
+# branch biggest clusters first (ties by name, then id), pre-order;
+# the grid lists the persons holding a pending face) — the helper
+# below re-derives it (the same walk in JS) so a scroll-reach can find
+# a target's place by BINARY SEARCH over the scroll positions (~12
+# probes) instead of scanning the whole list. The mounted sections'
+# keys map to order indices through the same ordering.
 _GRID_ORDER_JS = r"""
-  const has = new Set(window.__MOCK_SNAP.faces
+  const snap = window.__MOCK_SNAP;
+  const pending = new Set(snap.faces
     .filter(f => f.link_status === 'provisional' && f.person_id != null)
     .map(f => f.person_id));
-  return [...window.__MOCK_SNAP.persons]
-    .filter(p => has.has(p.id))
-    .sort((a, b) => {
-      const au = a.name.startsWith('Unknown'), bu = b.name.startsWith('Unknown');
-      if (au !== bu) return au ? -1 : 1;
-      return a.id - b.id;
-    })
-    .map(p => p.id);
+  const byId = new Map(snap.persons.map(p => [p.id, p]));
+  const root = { name: '', personIds: [], children: [] };
+  const find = (parent, name) => {
+    let n = parent.children.find(c => c.name === name);
+    if (!n) { n = { name, personIds: [], children: [] }; parent.children.push(n); }
+    return n;
+  };
+  for (const p of snap.persons) {
+    if (p.state === 'deleted') continue;
+    if ((p.groups || []).length > 0) {
+      for (const g of p.groups) {
+        const parts = g.split('|').filter(Boolean);
+        let node = root;
+        for (const part of parts) node = find(node, part);
+        node.personIds.push(p.id);
+      }
+    } else {
+      find(root, p.name.startsWith('Unknown') ? 'Unknown' : 'Ungrouped')
+        .personIds.push(p.id);
+    }
+  }
+  for (const p of snap.persons)
+    if (p.state === 'deleted') find(root, 'Deleted').personIds.push(p.id);
+  const sortNodes = (n) => {
+    n.personIds.sort((a, b) => {
+      const pa = byId.get(a), pb = byId.get(b);
+      const d = (((pb && pb.counts) ? pb.counts.total : 0)
+               - ((pa && pa.counts) ? pa.counts.total : 0));
+      if (d !== 0) return d;
+      const c = ((pa && pa.name) || '').localeCompare((pb && pb.name) || '');
+      return c !== 0 ? c : a - b;
+    });
+    n.children.forEach(sortNodes);
+  };
+  sortNodes(root);
+  const out = [];
+  const seen = new Set();
+  const walk = (n) => {
+    for (const id of n.personIds) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const p = byId.get(id);
+      if (p && p.state !== 'deleted' && pending.has(id)) out.push(id);
+    }
+    n.children.forEach(walk);
+  };
+  walk(root);
+  return out;
 """
 
 _GRID_TARGET_JS = r"""
@@ -6526,34 +6569,29 @@ def c59_tree_select_reanchors_review(t):
           return v ? Number(v) : null;
         """)
 
-    pick = js(t, r"""
-      // model-driven pick — the windowed tree mounts only the
-      // visible rows, so the candidate list comes from the snapshot in
-      // the REVIEW SECTION order (sections.ts: UnknownN first, then
-      // person id ascending — the order the grid reveals in): the middle
-      // of it, not the anchor, not last (stepping off it must have a
-      // next). The old DOM walk picked the middle of the MOUNTED rows —
-      // an accident of the full-mount tree that the windowed tree no
-      // longer reproduces.
-      const snap = window.__MOCK_SNAP;
-      const has = new Set(snap.faces
-        .filter(f => f.link_status === 'provisional' && f.person_id != null)
-        .map(f => f.person_id));
-      const order = [...snap.persons]
-        .filter(p => has.has(p.id))
-        .sort((a, b) => {
-          const au = a.name.startsWith('Unknown'), bu = b.name.startsWith('Unknown');
-          if (au !== bu) return au ? -1 : 1;
-          return a.id - b.id;
-        });
-      const curEl = document.querySelector('.tree-scroll');
-      const cur = curEl
-        ? Number(curEl.getAttribute('data-selected-person') || 0) : 0;
-      const cand = order.map((p, i) => ({id: p.id, name: p.name, i}))
-        .filter(x => x.id !== cur && x.i < order.length - 1);
-      return cand.length
-        ? cand[Math.floor(cand.length / 2)] : null;
-    """)
+    # model-driven pick — the windowed tree mounts only the
+    # visible rows, so the candidate list comes from the snapshot in
+    # the REVIEW SECTION order (#464: the person tree's display order —
+    # _GRID_ORDER_JS re-derives it): the middle of it, not the anchor,
+    # not last (stepping off it must have a next). The old DOM walk
+    # picked the middle of the MOUNTED rows — an accident of the
+    # full-mount tree that the windowed tree no longer reproduces.
+    order = js(t, _GRID_ORDER_JS)
+    pick = None
+    if order:
+        cur = js(t, r"""
+          const v = document.querySelector('.tree-scroll')
+            ?.getAttribute('data-selected-person');
+          return v ? Number(v) : 0;
+        """)
+        cand = [pid for pid in order if pid != cur and pid != order[-1]]
+        if cand:
+            mid = cand[len(cand) // 2]
+            name = js(t, r"""
+              const p = window.__MOCK_SNAP.persons.find(x => x.id === arguments[0]);
+              return p ? p.name : '';
+            """, mid)
+            pick = {"id": mid, "name": name, "i": order.index(mid)}
     if pick is None:
         record("C59 tree select re-anchors Review (#200 reopened, §4.40)", True,
                "no candidate row — vacuous")
@@ -8621,45 +8659,53 @@ def c80_deep_large_reveal_sticks(t):
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review (idempotent — fresh already lands there)
     time.sleep(1.2)
-    pick = js(t, r"""
-      // corpus-agnostic: the review section order (sections.ts —
-      // UnknownN first, then person id ascending). The DEEP-LARGE
-      // candidate follows the mechanism: deep (back third — the
-      // reveal window is pure estimate territory), large itself, AND
-      // three large neighbours before it — the two sections above the
-      // target are overestimated enough to slip the poll's anchor below
-      // the target (the window slides up over them), and the third is
-      // the estimate-vs-natural delta source that shifts the mounted
-      // content under the stationary scrollTop. Fallback (no such
-      // candidate): the most-faced person in the back third — the
-      // scenario shape, may be vacuous on a corpus without the
-      // neighbour pattern.
-      const snap = window.__MOCK_SNAP;
-      const cnt = {};
-      for (const f of snap.faces)
-        if (f.link_status === 'provisional' && f.person_id != null)
-          cnt[f.person_id] = (cnt[f.person_id] || 0) + 1;
-      const order = [...snap.persons]
-        .filter(p => cnt[p.id])
-        .sort((a, b) => {
-          const au = a.name.startsWith('Unknown'), bu = b.name.startsWith('Unknown');
-          if (au !== bu) return au ? -1 : 1;
-          return a.id - b.id;
-        });
-      const cut = Math.floor(order.length * 0.66);
-      const deep = order.map((p, i) => ({p, i})).filter(x => x.i >= cut);
-      const byFaces = (a, b) => cnt[b.p.id] - cnt[a.p.id];
-      const neighbour = deep.filter(x =>
-        cnt[x.p.id] >= 30 && x.i >= 3 &&
-        cnt[order[x.i - 1].id] >= 30 && cnt[order[x.i - 2].id] >= 30 &&
-        cnt[order[x.i - 3].id] >= 30);
-      const pool = neighbour.length ? neighbour.sort(byFaces) : deep.sort(byFaces);
-      const x = pool[0];
-      return x ? {id: x.p.id, name: x.p.name, faces: cnt[x.p.id],
-                  i: x.i, n: order.length,
-                  neighbours: [x.i - 1, x.i - 2, x.i - 3].map(j => order[j] ? cnt[order[j].id] : null),
-                  viaNeighbourRule: neighbour.length > 0} : null;
-    """)
+    # corpus-agnostic: the review section order (#464: the person tree's
+    # display order — _GRID_ORDER_JS re-derives it). The DEEP-LARGE
+    # candidate follows the mechanism: deep (back third — the
+    # reveal window is pure estimate territory), large itself, AND
+    # three large neighbours before it — the two sections above the
+    # target are overestimated enough to slip the poll's anchor below
+    # the target (the window slides up over them), and the third is
+    # the estimate-vs-natural delta source that shifts the mounted
+    # content under the stationary scrollTop. Fallback (no such
+    # candidate): the most-faced person in the back third — the
+    # scenario shape, may be vacuous on a corpus without the
+    # neighbour pattern.
+    order = js(t, _GRID_ORDER_JS)
+    pick = None
+    if order:
+        cnt = js(t, r"""
+          const cnt = {};
+          for (const f of window.__MOCK_SNAP.faces)
+            if (f.link_status === 'provisional' && f.person_id != null)
+              cnt[f.person_id] = (cnt[f.person_id] || 0) + 1;
+          return cnt;
+        """)
+        # the JS object's numeric keys arrive as strings through JSON
+        cnt = {int(k): v for k, v in cnt.items()}
+        cut = int(len(order) * 0.66)
+        deep = [(pid, i) for i, pid in enumerate(order) if i >= cut]
+        neighbour = [
+            (pid, i) for pid, i in deep
+            if cnt.get(pid, 0) >= 30 and i >= 3
+            and cnt.get(order[i - 1], 0) >= 30
+            and cnt.get(order[i - 2], 0) >= 30
+            and cnt.get(order[i - 3], 0) >= 30
+        ]
+        pool = sorted(neighbour or deep,
+                      key=lambda x: cnt.get(x[0], 0), reverse=True)
+        pid, i = pool[0]
+        name = js(t, r"""
+          const p = window.__MOCK_SNAP.persons.find(x => x.id === arguments[0]);
+          return p ? p.name : '';
+        """, pid)
+        pick = {
+            "id": pid, "name": name,
+            "faces": cnt.get(pid, 0), "i": i, "n": len(order),
+            "neighbours": [cnt.get(order[j]) if 0 <= j < len(order) else None
+                           for j in (i - 1, i - 2, i - 3)],
+            "viaNeighbourRule": bool(neighbour),
+        }
     if pick is None:
         record("C80 deep-large reveal sticks (#370, rule 31)", True,
                "no candidate — vacuous")
