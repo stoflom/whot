@@ -8,6 +8,7 @@
 // button puts the FULL message on the clipboard, and dismissal is an
 // explicit × — clicking/selecting the text never dismisses it.
 import { useEffect, useRef, useState } from "react";
+import { paragraphsOf } from "../textBlocks";
 
 async function copyText(text: string): Promise<boolean> {
   // secure contexts (tauri://) have the async clipboard API...
@@ -90,12 +91,19 @@ export function InfoToast({ message }: { message: string }) {
   );
 }
 
-/** Fatal load-failure screen (design §4.26): selectable text + Copy. */
+/** Fatal load-failure screen (design §4.26, #466): selectable text +
+    Copy. The message renders as flowing paragraphs — its hard line
+    breaks collapse so the text wraps to fit; Copy still writes the
+    FULL raw message (line breaks included). */
 export function FatalError({ title, message }: { title: string; message: string }) {
   return (
     <div className="fatal">
       <h2>{title}</h2>
-      <p className="fatal-text">{message}</p>
+      <div className="fatal-text">
+        {paragraphsOf(message).map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
+      </div>
       <CopyButton text={`${title}\n${message}`} label="Copy error" />
     </div>
   );

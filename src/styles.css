@@ -97,14 +97,16 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .dim { color: var(--dim); }
 .center-msg { display: flex; align-items: center; justify-content: center; height: 100%; }
 .fatal { padding: 2rem; }
-/* §4.26 (#81): the fatal error text is selectable and wraps */
+/* §4.26 (#81), #466: the fatal error text is selectable and wraps —
+   flowing paragraphs, the message's hard line breaks collapsed */
 .fatal-text {
   user-select: text;
   -webkit-user-select: text;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
   max-width: 70ch;
 }
+.fatal-text p { margin: 0 0 0.55rem; }
+.fatal-text p:last-child { margin-bottom: 0; }
 
 /* ---------------------------------------------------------------- layout */
 
@@ -1118,10 +1120,10 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
   background: var(--bg);
 }
 .first-run .import-pane { width: min(760px, 92vw); }
-/* #384 (rule 56): the first-run dialog shows the shipped NOTICE.txt —
-   verbatim text, wrapped, in the panel's muted block */
+/* #384 (rule 56), #466: the first-run dialog shows the shipped
+   NOTICE.txt as flowing paragraphs — the file's hard wraps collapse,
+   the text wraps to fit — in the panel's muted block */
 .first-run .dialog .notice {
-  white-space: pre-wrap;
   overflow-wrap: break-word;
   margin: 0;
   padding: 0.6rem 0.7rem;
@@ -1132,6 +1134,8 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.first-run .dialog .notice p { margin: 0 0 0.55rem; }
+.first-run .dialog .notice p:last-child { margin-bottom: 0; }
 
 /* #67: name typeahead — suggestion dropdown over the existing persons */
 .typeahead { position: relative; display: block; }
@@ -1296,8 +1300,9 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
    the same 86vh cap the other long dialogs use, never the chrome */
 .dialog.about { max-height: 86vh; overflow-y: auto; }
 .dialog.about .version { margin: 0; font-size: 0.9rem; letter-spacing: 0.02em; }
+/* #383 (rule 55), #466: the ABOUT statement as flowing paragraphs —
+   the file's hard wraps collapse, the text wraps to fit */
 .dialog.about .about-text {
-  white-space: pre-wrap;
   overflow-wrap: break-word;
   margin: 0;
   padding: 0.6rem 0.7rem;
@@ -1308,3 +1313,5 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.dialog.about .about-text p { margin: 0 0 0.55rem; }
+.dialog.about .about-text p:last-child { margin-bottom: 0; }

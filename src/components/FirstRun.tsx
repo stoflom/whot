@@ -6,6 +6,7 @@ import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import Dialog from "./Dialog";
 import ImportPane from "./ImportPane";
 import noticeText from "../../NOTICE.txt?raw";
+import { paragraphsOf } from "../textBlocks";
 
 // §4.44 (gui-design stage 3) — the first-run screen as a
 // component: everything below is that screen's own surface, and the
@@ -49,10 +50,16 @@ export default function FirstRun({
               No usable database exists at the configured path — build it from{" "}
               <b>database/schema.sql</b> and import your first roll.
             </p>
-            {/* (rule 56): the licensing notice the project ships
-                (NOTICE.txt, bundled verbatim) — the first run is the
-                first screen a user ever sees, so the notice is here */}
-            <pre className="notice">{noticeText}</pre>
+            {/* (rule 56, #466): the licensing notice the project ships
+                (NOTICE.txt, bundled) — flowing paragraphs, the file's
+                hard wraps collapsed so the text fits the dialog; the
+                first run is the first screen a user ever sees, so the
+                notice is here */}
+            <div className="notice">
+              {paragraphsOf(noticeText).map((p, i) => (
+                <p key={i}>{p}</p>
+              ))}
+            </div>
             <div className="dialog-actions">
               <button
                 onClick={() =>

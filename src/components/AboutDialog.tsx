@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import Dialog from "./Dialog";
 import pkg from "../../package.json";
 import aboutText from "../../ABOUT.txt?raw";
+import { paragraphsOf } from "../textBlocks";
 
 interface Props {
   onClose: () => void;
@@ -31,7 +32,13 @@ export default function AboutDialog({ onClose }: Props) {
       <div className="dialog settings about">
         <h3>WhoT <span className="dim">Face Manager</span></h3>
         <p className="version dim">v{pkg.version}</p>
-        <pre className="about-text">{aboutText}</pre>
+        {/* #466: flowing paragraphs — the file's hard wraps collapse
+            and the statement wraps to fit the dialog */}
+        <div className="about-text">
+          {paragraphsOf(aboutText).map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+        </div>
         <div className="dialog-actions">
           <button className="secondary" onClick={onClose}>
             close

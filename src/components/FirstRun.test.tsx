@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import FirstRun from "./FirstRun";
 import noticeText from "../../NOTICE.txt?raw";
+import { paragraphsOf } from "../textBlocks";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
@@ -30,13 +31,23 @@ const mount = () =>
     />
   );
 
-describe("FirstRun notice (#384)", () => {
-  it("displays the shipped NOTICE.txt in the dialog", () => {
+describe("FirstRun notice (#384, #466)", () => {
+  it("displays the shipped NOTICE.txt as flowing paragraphs", () => {
     mount();
-    // the whole notice as one pre block — the file the repo ships
-    expect(
-      screen.getByText((_, el) => el?.textContent?.trim() === noticeText.trim())
-    ).toBeTruthy();
+    const notice = document.querySelector(".first-run .dialog .notice");
+    expect(notice).toBeTruthy();
+    // #466: no hard line breaks — the file's wraps collapse and the
+    // text wraps to fit; a phrase the file wraps mid-sentence reads
+    // contiguously
+    expect(notice?.textContent).not.toContain("\n");
+    expect(notice?.textContent).toContain(
+      "without any guarantee of usefulness, reliability, or fitness",
+    );
+    // every paragraph of the shipped file renders (rule 56 — the
+    // screen cannot drift from NOTICE.txt)
+    expect(notice?.querySelectorAll("p").length).toBe(
+      paragraphsOf(noticeText).length,
+    );
     expect(screen.getByText(/Copyright 2026 C Lombard/)).toBeTruthy();
     expect(
       screen.getByText(/Modified versions must clearly indicate that changes were made/)

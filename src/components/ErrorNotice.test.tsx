@@ -8,11 +8,32 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { CopyButton } from "./ErrorNotice";
+import { CopyButton, FatalError } from "./ErrorNotice";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("FatalError (#466, §4.26)", () => {
+  it("renders the message as flowing paragraphs — hard line breaks collapse", () => {
+    const message =
+      "database schema v1.6 does not match this build (v2.0) — no migrations by policy.\n"
+        + "Preserve the annotations and recreate:\n"
+        + "scripts/annotation_snapshot.py export, then\n"
+        + "sqlite3 /data/faces.db < database/schema.sql";
+    render(<FatalError title="Could not load database" message={message} />);
+    const block = document.querySelector(".fatal .fatal-text");
+    expect(block).toBeTruthy();
+    // #466: the display carries no hard breaks — the recipe reads as
+    // flowing text that wraps to fit
+    expect(block?.textContent).not.toContain("\n");
+    expect(block?.textContent).toContain(
+      "Preserve the annotations and recreate: scripts/annotation_snapshot.py export",
+    );
+    // the raw message stays selectable/copyable in full (rule 26)
+    expect(block?.textContent).toContain("sqlite3 /data/faces.db < database/schema.sql");
+  });
 });
 
 describe("CopyButton (#268 shared copy affordance)", () => {
