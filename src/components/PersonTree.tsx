@@ -349,6 +349,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     y: number;
     node: TreeNode;
     groupPath: string;      // '|' path — branch ops live in that namespace
+    // #462: a status seat (New/Accepted/Rejected) opens the persons
+    // bulk section only — a seat is not a group, so no Group section
+    system: boolean;
   } | null>(null);
   // §4.16 — group dialogs: rename/move a branch, move persons,
   // add a group (supersedes person rows only — the typed path
@@ -716,6 +719,20 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       : [menu.id]
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
+  // #462: the branch scope's gates mirror the person menu's — the bulk
+  // entries grey out when ANY subtree person is a reject-bin or
+  // soft-deleted person (§4.35/§4.60); an empty branch (a cleared
+  // status seat) offers nothing; rematch keeps §4.62's coarse gate over
+  // the whole subtree
+  const branchEmpty = branchIds.length === 0;
+  const systemInBranch = branchIds.some((id) => {
+    const p = byId.get(id);
+    return isRejectedBin(p?.name ?? "") || p?.state === "deleted";
+  });
+  const rematchInBranch = rematchOffered(branchIds, byId);
+  // #462: the branch-scope labels count the subtree — singular for a
+  // one-person branch (the person menu's N-labels mirrored)
+  const branchN = branchIds.length === 1 ? "1 person" : `${branchIds.length} persons`;
   // §4.35/ reject-bin persons offer no rename/move/file/
   // merge/remove — and §4.60: neither does a soft-deleted person
   const systemInMenu = menuTargets.some((id) => {
@@ -956,10 +973,18 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          // virtual and status branches offer no branch menu
-          // status branches are system furniture (§4.35)
-          if (row.virtual || row.system) return;
-          setBranchMenu({ x: e.clientX, y: e.clientY, node, groupPath: row.groupPath });
+          // virtual branches are fail-visible fallbacks — no menu;
+          // the Deleted seat is read-only furniture (§4.60) — no menu;
+          // status seats (New/Accepted/Rejected) open the persons bulk
+          // section only (#462)
+          if (row.virtual || (row.system && node.name === "Deleted")) return;
+          setBranchMenu({
+            x: e.clientX,
+            y: e.clientY,
+            node,
+            groupPath: row.groupPath,
+            system: row.system ?? false,
+          });
         }}
         draggable={!row.virtual && !row.system}
         onDragStart={(e) => !row.virtual && !row.system && startDragBranch(e, row.groupPath)}
@@ -1282,39 +1307,81 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
             x: branchMenu.x,
             y: branchMenu.y,
             groups: [
-              // (§4.16): real branches can be renamed/moved and
-              // deleted; virtual and status branches never open this
-              // menu (status branches are system furniture, §4.35)
+              // (§4.16): real branches keep the Group section —
+              // status seats are not groups (§4.35) and the virtual
+              // branches never open a menu
+              ...(branchMenu.system
+                ? []
+                : [
+                    {
+                      title: "Group",
+                      items: [
+                        {
+                          label: "Rename/move group…",
+                          onClick: () =>
+                            setGroupDialog({ kind: "rename-branch", path: branchMenu.groupPath }),
+                        },
+                        {
+                          label: "Delete group",
+                          onClick: () =>
+                            setConfirmDeleteGroup({
+                              path: branchMenu.groupPath,
+                              count: branchIds.length,
+                            }),
+                          disabled: branchEmpty,
+                          danger: true,
+                        },
+                      ],
+                    },
+                  ]),
+              // (#462): the person menu's multi-scope actions over
+              // EVERY person in the subtree — the gates mirror the
+              // person menu (system/rematch), one-person-only entries
+              // (Open person, Rename…, Select their pending faces)
+              // have no branch scope
               {
-                title: "Group",
+                title: "Persons",
                 items: [
                   {
-                    // (§4.18): 'Add group…' moved to person rows —
-                    // branches derive from person paths, so a branch
-                    // entry could only move the selection (disabled
-                    // without one) or "create" nothing visible
-                    label: "Rename/move group…",
-                    onClick: () =>
-                      setGroupDialog({ kind: "rename-branch", path: branchMenu.groupPath }),
+                    label: `Rematch ${branchN} onto known persons`,
+                    onClick: () => onRematchPersons?.(branchIds),
+                    disabled: !rematchInBranch,
                   },
                   {
-                    label: "Delete group",
-                    onClick: () =>
-                      setConfirmDeleteGroup({
-                        path: branchMenu.groupPath,
-                        count: branchIds.length,
-                      }),
-                    disabled: branchIds.length === 0,
-                    danger: true,
+                    label: `Move ${branchN} to group…`,
+                    onClick: () => setGroupDialog({ kind: "move-persons", ids: branchIds }),
+                    disabled: systemInBranch || branchEmpty,
                   },
-                ],
-              },
-              {
-                items: [
                   {
+                    // (§4.18): the subtree-scope ADDITIONAL membership
+                    // — Move replaces every group, this keeps them all
+                    label: `Add group to ${branchN}…`,
+                    onClick: () => setGroupDialog({ kind: "add-group", ids: branchIds }),
+                    disabled: systemInBranch || branchEmpty,
+                  },
+                  {
+                    label: `Merge ${branchN} into…`,
+                    onClick: () => onMergeInto(branchIds),
+                    disabled: systemInBranch || branchEmpty,
+                  },
+                  // (§4.28): rename-merge over all their faces — the
+                  // single-person inline rename has no branch scope
+                  ...(onRenameSelection
+                    ? [
+                        {
+                          label: `Rename ${branchN} to…`,
+                          onClick: () => onRenameSelection(branchIds),
+                          disabled: systemInBranch || branchEmpty,
+                        },
+                      ]
+                    : []),
+                  {
+                    // the person menu's system gate covers Remove as
+                    // well — a reject-bin/soft-deleted person is not
+                    // removable, so the bulk entry greys out for them
                     label: `Remove all persons in this branch (${branchIds.length})`,
                     onClick: () => onRemovePersons(branchIds),
-                    disabled: branchIds.length === 0,
+                    disabled: systemInBranch || branchEmpty,
                     danger: true,
                   },
                 ],
