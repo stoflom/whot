@@ -20,6 +20,11 @@ interface Props {
   /** (§4.62): how many selected faces are eligible to rematch — the
       ⇄ entry greys out when none are */
   rematchable: number;
+  /** #480 (§4.2): how many selected faces sit on a known, named
+      person — the ✕ entry greys out when none are (reject is a
+      decision about a positive identity claim; the backend skips the
+      rest per face — defence in depth for mixed selections) */
+  rejectable: number;
   /** open the Edit dialog scoped to the selection */
   onAssign: () => void;
   /** accept the selection (advances in Review) */
@@ -39,6 +44,7 @@ export default function RuleBar({
   count,
   verdictInFlight,
   rematchable,
+  rejectable,
   onAssign,
   onAccept,
   onReject,
@@ -80,9 +86,15 @@ export default function RuleBar({
       </button>
       <button
         className="reject"
-        disabled={none || !!verdictInFlight}
-        onClick={onReject}
-        title={`Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (🗑 discards the faces themselves) (shortcut: R)`}
+        disabled={none || !!verdictInFlight || rejectable === 0}
+        onClick={() => rejectable > 0 && onReject()}
+        title={
+          rejectable === 0 && !none
+            ? // #480 (§4.2): reject applies only to a known-person link —
+              // product-language copy saying why, reference-free (§4.43)
+              "Reject applies only to a known-person link — the selection's faces sit on unknown clusters or rejected-bin persons (no identity claim to reject); assign them to a person instead (shortcut: R)"
+            : `Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (🗑 discards the faces themselves) (shortcut: R)`
+        }
       >
         ✕
       </button>

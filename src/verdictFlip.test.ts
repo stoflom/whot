@@ -7,9 +7,13 @@
 // restoreLinkStatus rolls a failed verdict back. The identity rule
 // is pinned here: untouched rows (and the snapshot itself, on a no-op)
 // keep their referential identity.
+// #480: the flip mirrors the backend verdict semantics — accept
+// confirms every face, rejected included (D2); reject flips only faces
+// on a known, named person (the backend's `rejectable_face_ids` guard,
+// defence in depth for mixed selections).
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
-import type { Face, Snapshot } from "./api";
+import type { Face, Person, Snapshot } from "./api";
 import { flipLinkStatus, restoreLinkStatus } from "./verdictFlip";
 
 function faceOf(
@@ -37,10 +41,26 @@ function faceOf(
   } as Face;
 }
 
-function snapOf(faces: Face[]): Snapshot {
+function personOf(id: number, name: string): Person {
+  return {
+    id,
+    name,
+    state: "live",
+    note: null,
+    primary_face_id: null,
+    primary_pinned: 0,
+    created_at: "",
+    groups: [],
+    counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 },
+  } as Person;
+}
+
+// the default person (id 3, "Alice") matches faceOf's default owner —
+// a KNOWN, named person, so the reject guard lets those faces flip
+function snapOf(faces: Face[], persons: Person[] = [personOf(3, "Alice")]): Snapshot {
   return {
     version: 1,
-    persons: [],
+    persons,
     faces,
     images: [],
     imports: [],
@@ -66,12 +86,13 @@ describe("flipLinkStatus — accept", () => {
     expect(r.prior.get(1)).toBe(snap.faces[0]);
   });
 
-  it("never un-rejects (backend parity: accept skips rejected faces)", () => {
+  it("#480 D2: accept confirms rejected faces too — the un-reject skip is retired", () => {
+    // the old guard ("accept skips rejected faces") is gone: ✓ on a
+    // bin face confirms its link as-is; an assignment is the claim route
     const snap = snapOf([faceOf(1, "rejected")]);
     const r = flipLinkStatus(snap, [1], "confirmed");
-    expect(r.next).toBe(snap); // a no-op — same snapshot object
-    expect(r.prior.size).toBe(0);
-    expect(snap.faces[0].link_status).toBe("rejected");
+    expect(r.next.faces[0].link_status).toBe("confirmed");
+    expect(r.prior.get(1)).toBe(snap.faces[0]);
   });
 
   it("an already-confirmed face is a no-op (no new identity)", () => {
@@ -95,6 +116,39 @@ describe("flipLinkStatus — reject", () => {
     const r = flipLinkStatus(snap, [1], "rejected");
     expect(r.next).toBe(snap);
     expect(r.prior.size).toBe(0);
+  });
+
+  it("#480: reject skips faces on an UnknownN person (no identity claim)", () => {
+    const snap = snapOf([faceOf(1, "provisional")], [personOf(3, "Unknown2")]);
+    const r = flipLinkStatus(snap, [1], "rejected");
+    expect(r.next).toBe(snap);
+    expect(r.prior.size).toBe(0);
+  });
+
+  it("#480: reject skips faces on a RejectedN bin person (already postponed)", () => {
+    const snap = snapOf([faceOf(1, "provisional")], [personOf(3, "Rejected1")]);
+    const r = flipLinkStatus(snap, [1], "rejected");
+    expect(r.next).toBe(snap);
+    expect(r.prior.size).toBe(0);
+  });
+
+  it("#480: reject skips personless faces (the backend's INNER JOIN drops them)", () => {
+    const snap = snapOf([faceOf(1, "provisional", null)]);
+    const r = flipLinkStatus(snap, [1], "rejected");
+    expect(r.next).toBe(snap);
+    expect(r.prior.size).toBe(0);
+  });
+
+  it("#480: a mixed scope rejects only the known-person faces (defence in depth)", () => {
+    // face 1 on Alice (known), face 2 on Unknown2 (no claim)
+    const snap = snapOf(
+      [faceOf(1, "provisional"), faceOf(2, "provisional", 4)],
+      [personOf(3, "Alice"), personOf(4, "Unknown2")],
+    );
+    const r = flipLinkStatus(snap, [1, 2], "rejected");
+    expect(r.next.faces[0].link_status).toBe("rejected");
+    expect(r.next.faces[1].link_status).toBe("provisional");
+    expect(r.prior.size).toBe(1);
   });
 });
 

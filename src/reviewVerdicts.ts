@@ -7,21 +7,24 @@
 // these callbacks (#459, §4.30) — a verdict that drains the anchor moves
 // it to the next pending holder in tree order, but the move is App's
 // resolve effect, never the hook's. The identity rule is preserved by construction:
-// the callbacks read their render values through refs inside the hook
-// (the pendingRef pattern), never through the render value, so the
+// the callbacks close over nothing but the verdict runner, so the
 // identity chain doAccept/doReject → faceMenu → gridHandlers stays
 // stable across a tree select in Review — a verdict re-renders no
 // untouched FaceCard (every behavioural correction is regression-tested
 // in reviewVerdicts.test.tsx).
+//
+// #480: the verdict semantics live in the backend + verdictFlip (accept
+// confirms every face, rejected included — D2; reject flips only faces
+// on a known, named person). The hook carries no rejected-only guard
+// any more — the old "plain accept never un-rejects" inert branch is
+// retired with D2.
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import * as api from "./api";
-import type { Face } from "./api";
 import type { Verdict } from "./verdictFlip";
 
 /** everything the verdict callbacks read from App */
 export interface ReviewVerdictInputs {
-  facesById: Map<number, Face>;
   /** the App verdict runner (rule 45): optimistic flip + in-flight
       bookkeeping + the #219 delta/refresh, clearSel — true on success */
   verdictMutate: (
@@ -30,38 +33,27 @@ export interface ReviewVerdictInputs {
     to: Verdict,
     clearSel?: boolean
   ) => Promise<boolean>;
-  setInfo: (info: string | null) => void;
 }
 
 export function useReviewVerdicts(inp: ReviewVerdictInputs) {
-  const { verdictMutate, setInfo } = inp;
-  // (N1): facesById is read through its own ref, so a verdict delta
-  // (a fresh map) churns no identity either: doAccept/doReject stay put
-  // and memo(FaceCard) skips every untouched card on every verdict.
-  const facesByIdRef = useRef(inp.facesById);
-  facesByIdRef.current = inp.facesById;
+  const { verdictMutate } = inp;
 
   const doAccept = useCallback(
     (ids: number[]) => {
-      // §4.35: plain accept never un-rejects — a rejected-only scope
-      // is inert with guidance (an assignment is the claim path; the
-      // Edit dialog claims by staging a NAME, see commitPending)
-      if (
-        ids.length > 0 &&
-        ids.every((id) => facesByIdRef.current.get(id)?.link_status === "rejected")
-      ) {
-        setInfo("assign a person to bring it back");
-        return;
-      }
+      // #480 D2: plain accept confirms EVERY face, rejected included —
+      // a bin face's ✓ confirms its link as-is ("these faces are this
+      // unknown-to-me person"); no inert rejected-only guard any more
+      // (an assignment is the claim route, §4.35)
       // (rule 57): no markExhaust, no focus-follow — the anchor is
       // the user's, not the verdict's
       return verdictMutate(() => api.acceptFaces(ids), ids, "confirmed", true);
     },
-    [verdictMutate, setInfo]
+    [verdictMutate]
   );
   const doReject = useCallback(
     (ids: number[]) => {
-      // a rejection just flips the verdict
+      // a rejection just flips the verdict (verdictFlip mirrors the
+      // backend's known-person guard — #480)
       return verdictMutate(
         () => api.rejectFaces(ids),
         ids,

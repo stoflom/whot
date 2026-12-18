@@ -154,13 +154,15 @@ describe("person pane context menu (#382, rule 54)", () => {
   });
 });
 
-// #477 (§4.35/#4.38): the RejectedN bin person's pane is not a dead
-// end — the ✎ Assign faces… action takes Update person's slot and
-// routes the bin → assign-back workflow; a real person keeps Update
-// person and never shows the assign action.
-describe("DetailPane bin person assign-back route (#477)", () => {
+// #480 (§4.35/#4.38): the RejectedN bin person's pane carries the
+// SAME person-editing affordances as an UnknownN — Update person takes
+// the top slot for EVERY person (the ✎ Assign faces… special case is
+// retired: rename-in-place via the Name field IS the bin →
+// assign-back route), and the Name/Groups fields are editable;
+// Remove/Merge stay gated (§4.13/§4.28).
+describe("DetailPane bin person parity (#480)", () => {
   const BIN: Person = { ...PERSON, name: "Rejected1" };
-  const mount = (person: Person, onAssignFaces: () => void) =>
+  const mount = (person: Person) =>
     render(
       <DetailPane
         person={person}
@@ -168,24 +170,29 @@ describe("DetailPane bin person assign-back route (#477)", () => {
         snapshot={null}
         onOpenPrimary={() => {}}
         onRemoveRefcrop={() => {}}
-        onAssignFaces={onAssignFaces}
       />,
     );
 
-  it("a rejected-cluster person gets the ✎ Assign faces… action that routes the assign-back", () => {
-    const onAssignFaces = vi.fn();
-    const { container } = mount(BIN, onAssignFaces);
-    const btn = container.querySelector(".dp-assign") as HTMLButtonElement;
+  it("a rejected-cluster person gets Update person — the ✎ Assign faces… slot is retired", () => {
+    const { container } = mount(BIN);
+    expect(container.querySelector(".dp-assign")).toBeNull();
+    const btn = container.querySelector(".dp-update") as HTMLButtonElement;
     expect(btn).not.toBeNull();
-    expect(btn.textContent).toBe("✎ Assign faces…");
-    expect(btn.title).toMatch(/postponed/);
-    fireEvent.click(btn);
-    expect(onAssignFaces).toHaveBeenCalledWith(BIN.id);
+    expect(btn.textContent).toBe("✓ Update person");
   });
 
-  it("a real person keeps Update person — no assign action", () => {
-    const { container } = mount(PERSON, () => {});
-    expect(container.querySelector(".dp-assign")).toBeNull();
+  it("the Name and Groups fields are editable — no 'not renameable'/'not editable' gate", () => {
+    const { container } = mount(BIN);
+    expect(container.textContent).not.toMatch(/not renameable/);
+    expect(container.textContent).not.toMatch(/not editable/);
+    // the Name field is an input holding the person's committed name
+    const nameInput = container.querySelector(".dp-field input") as HTMLInputElement;
+    expect(nameInput).not.toBeNull();
+    expect(nameInput.value).toBe("Rejected1");
+  });
+
+  it("a real person keeps the same affordances — nothing person-specific gates the pane", () => {
+    const { container } = mount(PERSON);
     expect(container.querySelector(".dp-update")).not.toBeNull();
   });
 });

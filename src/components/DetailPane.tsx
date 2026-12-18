@@ -53,11 +53,6 @@ interface Props {
   facesOpen?: boolean;
   /** §4.62 — rematch this person's eligible pending faces */
   onRematchFaces?: (ids: number[]) => void;
-  /** §4.35/#477 — the bin person's assign-back route: select this
-      person's faces and open the §4.24 Edit dialog over them
-      (Selection scope) — the assignment was postponed, the dialog's
-      Accept-with-a-name claims the faces onto the typed person */
-  onAssignFaces?: (id: number) => void;
 }
 
 function Editable({
@@ -180,7 +175,7 @@ function RefcropThumb({
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, onAssignFaces }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
@@ -350,31 +345,22 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
           <span>▢</span>
         )}
       </button>
-      {/* §4.35 — the reject-bin persons (RejectedN): not
-          renameable, their group list not editable; the strings stay
-          reference-free (§4.43) */}
-      {system ? (
-        <div className="dp-field">
-          <span>Name</span>
-          <span className="dim">rejected cluster person — not renameable</span>
-        </div>
-      ) : (
-        <Editable
-          label="Name"
-          value={person.name}
-          persons={snapshot?.persons}
-          title="Name — an existing person merges into (Enter applies all pending changes)"
-          onDraft={setNameDraft}
-          onApply={apply}
-        />
-      )}
-      {system ? (
-        <div className="dp-field">
-          <span>Groups</span>
-          <span className="dim">rejected cluster seat, not editable</span>
-        </div>
-      ) : (
-        // §4.38 — the group LIST replaces the single field: every
+      {/* §4.35/#480 — the reject-bin persons (RejectedN) carry the SAME
+          person-editing affordances as an `UnknownN` (#480 parity): the
+          Name is rename-in-place out of the family via the assign route
+          (the bin → assign-back route — the claim rule confirms the
+          faces and the person re-seats by state), the group list is
+          editable. Remove/Merge stay gated (§4.13/§4.28); the strings
+          stay reference-free (§4.43) */}
+      <Editable
+        label="Name"
+        value={person.name}
+        persons={snapshot?.persons}
+        title="Name — an existing person merges into (Enter applies all pending changes)"
+        onDraft={setNameDraft}
+        onApply={apply}
+      />
+      {/* §4.38 — the group LIST replaces the single field: every
         // REAL membership with an × that stages its removal — the status
         // seat is never a row (a seated person's list is empty, §4.35/
         // display rule); rows are editable inline (re-home that one
@@ -382,20 +368,19 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         // commits via Enter-in-add or the Update person button —
         // never per-gesture. the rows live in the SHARED
         // GroupListEditor (the Edit dialog fronts the same list when the
-        // Name holds a known person)
-        <div className="dp-field">
-          <span>Groups ({display.length})</span>
-          <GroupListEditor
-            groups={person.groups}
-            ops={ops}
-            onOps={setOps}
-            options={pathOptions}
-            className="dp-groups"
-            onAddCommit={commit}
-            flushRef={groupFlush}
-          />
-        </div>
-      )}
+        // Name holds a known person) */}
+      <div className="dp-field">
+        <span>Groups ({display.length})</span>
+        <GroupListEditor
+          groups={person.groups}
+          ops={ops}
+          onOps={setOps}
+          options={pathOptions}
+          className="dp-groups"
+          onAddCommit={commit}
+          flushRef={groupFlush}
+        />
+      </div>
       <Editable
         label="Note"
         value={person.note ?? ""}
@@ -410,45 +395,28 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         <span className="c-conf">{person.counts.confirmed} ✓</span>
         <span className="c-rej">{person.counts.rejected} ✕</span>
       </div>
-      {/* §4.38/#477 — the action stack's top slot: for a real person
-          Update person (directly above Remove person, styled like it:
-          commits the pending name (rename-merge), the pending note and
-          the staged group ops, in that order — the same action as Enter
-          in any pane field (#461). mousedown must NOT blur the focused
-          field: the click leaves the field focused with its draft
-          intact). For a RejectedN bin person the slot carries the
-          ✎ Assign faces… action instead — the person-edit gates stay
-          (§4.35) but the pane is not a dead end: the bin → assign-back
-          route selects this person's faces and opens the §4.24 Edit
-          dialog over them */}
-      {system ? (
-        <button
-          type="button"
-          className="dp-assign"
-          onMouseDown={(e) => e.preventDefault()}
-          title={
-            "Assign these faces to a person — the assignment was postponed; " +
-            "the Edit dialog opens over all of this person's faces (type the correct person's name)"
-          }
-          onClick={() => onAssignFaces?.(person.id)}
-        >
-          ✎ Assign faces…
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="dp-update"
-          onMouseDown={(e) => e.preventDefault()}
-          title={
-            ops.length > 0
-              ? "Commit the pending name/note and the staged group changes — same as Enter"
-              : "Commit any pending name/note change — same as Enter"
-          }
-          onClick={apply}
-        >
-          ✓ Update person
-        </button>
-      )}
+      {/* §4.38/#480 — the action stack's top slot: Update person for
+          EVERY person, bin persons included (#480 parity — the ✎
+          Assign faces… special case is retired: rename-in-place via the
+          Name field IS the bin → assign-back route). Directly above
+          Remove person, styled like it: commits the pending name
+          (rename-merge / assign route), the pending note and the staged
+          group ops, in that order — the same action as Enter in any
+          pane field (#461). mousedown must NOT blur the focused field:
+          the click leaves the field focused with its draft intact */}
+      <button
+        type="button"
+        className="dp-update"
+        onMouseDown={(e) => e.preventDefault()}
+        title={
+          ops.length > 0
+            ? "Commit the pending name/note and the staged group changes — same as Enter"
+            : "Commit any pending name/note change — same as Enter"
+        }
+        onClick={apply}
+      >
+        ✓ Update person
+      </button>
       {/* §4.35/§4.60/ the reject-bin persons cannot be removed —
           the title says so in product language (§4.43). The removal
           title describes the soft-delete behaviour (person listed

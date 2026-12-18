@@ -3669,22 +3669,18 @@ pub fn move_persons_between_groups(
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch: the guard reads the name from the same
-    // rows, so it needs no extra query.
+    // the per-pid existence COUNT is one IN-cluster fetch.
+    // #480: a `RejectedN` bin person is groupable like any other seat
+    // holder (parity with `UnknownN`) — the writer-owned guard is gone
+    // (the GUI tree gates these bulk routes per §4.35; this function
+    // also serves the detail-pane and Edit-dialog group editors, which
+    // #480 makes editable for bin persons).
     let list = ids_list(&id_list);
-    let present: Vec<(i64, String)> = {
-        let mut st = tx.prepare(&format!("SELECT id, name FROM persons WHERE id IN ({list})"))?;
-        st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?
-    };
-    let mut moved = 0;
-    for (_, pname) in &present {
-        if pname == "Rejected" || is_rejected_cluster_name(pname) {
-            bail!("'{pname}' is writer-owned (the RejectedN cluster family, #266) and cannot be changed");
-        }
-        moved += 1;
-    }
+    let moved: i64 = tx.query_row(
+        &format!("SELECT COUNT(*) FROM persons WHERE id IN ({list})"),
+        [],
+        |r| r.get(0),
+    )?;
     if moved == 0 {
         bail!("none of the selected persons exist any more");
     }
@@ -3720,15 +3716,23 @@ pub fn move_persons_between_groups(
     } else {
         // §4.35: last membership removed ⇒ the derived seat — ensure_seat
         // for the whole selection at once (insert only where the person
-        // has no row left; the seat is derived per person by the same CASE
-        // as derive_seat)
+        // has no row left; the seat is derived per person by the same
+        // CASE as derive_seat — #480 D1: provisional ⇒ New, else
+        // rejected ⇒ Rejected, else Accepted)
         tx.execute(
             &format!(
                 "INSERT OR IGNORE INTO person_groups (person_id, path)
-                   SELECT p.id, CASE WHEN EXISTS(SELECT 1 FROM faces f
-                                     WHERE f.person_id = p.id
-                                       AND f.link_status = 'provisional')
-                                THEN 'New' ELSE 'Accepted' END
+                   SELECT p.id, CASE
+                     WHEN EXISTS(SELECT 1 FROM faces f
+                                  WHERE f.person_id = p.id
+                                    AND f.link_status = 'provisional')
+                       THEN 'New'
+                     WHEN EXISTS(SELECT 1 FROM faces f
+                                  WHERE f.person_id = p.id
+                                    AND f.link_status = 'rejected')
+                       THEN 'Rejected'
+                     ELSE 'Accepted'
+                   END
                      FROM persons p WHERE p.id IN ({list})
                        AND NOT EXISTS (SELECT 1 FROM person_groups g
                                         WHERE g.person_id = p.id)"

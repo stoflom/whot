@@ -1782,15 +1782,23 @@ fn status_seats_and_system_person_guards_165() {
     db::set_link_status(&p, &[1], "rejected").unwrap();
     let s = db::snapshot(&p).unwrap();
     let rej = s.persons.iter().find(|x| x.name == "Rejected1").expect("cluster person");
-    assert_eq!(rej.groups, vec!["Rejected".to_string()], "the fixed seat");
+    assert_eq!(rej.groups, vec!["Rejected".to_string()], "the seat derives by state (#480 D1)");
     assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().person_id, Some(rej.id));
 
-    // the cluster person is guarded everywhere
+    // rename stays writer-owned (the way out is the assign route)
     assert!(db::set_person_name(&p, rej.id, "Nope").is_err());
     // #480 parity: a bin person is groupable through the per-person
-    // editor like any other seat holder (the bulk tree move stays guarded)
+    // editors like any other seat holder — the pane's group ops and the
+    // Edit dialog ride move_persons_between_groups; the bulk tree
+    // "Move to group…" stays guarded (§4.35 — the GUI gates it too)
     assert!(db::set_person_group(&p, rej.id, "x").is_ok());
     assert!(db::move_persons_to_group(&p, &[rej.id], "x").is_err());
+    // the pane's group-op route (#480): a re-home replaces one
+    // membership — the seat was already replaced by set_person_group
+    assert!(db::move_persons_between_groups(&p, &[rej.id], "x", "y").is_ok());
+    let s = db::snapshot(&p).unwrap();
+    let rej2 = s.persons.iter().find(|x| x.id == rej.id).unwrap();
+    assert_eq!(rej2.groups, vec!["y".to_string()], "re-home replaces one membership");
     assert!(db::remove_persons(&p, &[rej.id]).is_err());
 
     // #480 D2: plain accept confirms a bin face; the assignment is the

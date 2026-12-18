@@ -220,10 +220,11 @@ function PersonRow({
   };
   const cls = `tree-person${selected ? " selected" : ""}${multi ? " multi-selected" : ""}${dropTarget ? " merge-target" : ""}`;
   // a reject-bin person's tooltip (legacy `Rejected` or a
-  // `RejectedN` cluster, §4.35) states the way back in product
-  // language, reference-free (§4.43)
+  // `RejectedN` cluster, §4.35) states the ways out in product
+  // language, reference-free (§4.43) — #480: rename it out of the
+  // family, accept it as-is (D2), or Revert its faces
   const title = isRejectedBin(person.name)
-    ? `${person.name} — a rejected cluster; assignment is its only way out`
+    ? `${person.name} — a rejected cluster person; open it to rename it out of the family, accept it as-is, or Revert its faces`
     : deleted
       ? `${person.name} — soft-deleted; its faces stay linked but hidden`
       : `${person.groups.join(", ") || "(no group)"} — double-click to rename`;

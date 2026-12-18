@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { Face, MatchAcc } from "../api";
 import { useFaceImage } from "../hooks";
+import { isKnownPersonName } from "../personNames";
 import { rotStyle } from "../rotation";
 
 interface Props {
@@ -105,6 +106,14 @@ function FaceCard({
   const descVal = face.description ?? "";
   // unowned faces (defensive — none exist since, §4.13): no primary/reference actions
   const unowned = face.person_id == null;
+  // #480 (§4.2): reject is a decision about a positive identity claim —
+  // it is offered only on the faces of a KNOWN, named person. An
+  // `UnknownN` link carries no identity claim and a `RejectedN` bin face
+  // is already postponed, so the ✕ greys out with copy saying why (the
+  // backend guards the same rule — defence in depth)
+  // #480: a personless face carries no identity claim either (the
+  // backend's INNER JOIN drops it) — personName undefined = no person
+  const rejectable = personName != null && isKnownPersonName(personName);
   // (§4.14): this card is part of a multi-selection — ★/◈ cannot
   // apply to more than one face, so they are greyed out, never re-routed
   const scopeMulti = selected && (selSize ?? 0) > 1;
@@ -287,13 +296,13 @@ function FaceCard({
         >
           ◈
         </button>
-        {/* §4.35: the Un-reject (undo) affordance retired — plain
-            accept never un-rejects, the way back is an assignment; a
-            rejected face renders no REJECT button. #177/§4.42: the ✓
-            renders for every face accept can still address — a
-            confirmed card needs none (its status badge reads ✓).
-            §4.14 scope model: the card's glyphs act on the CARD —
-            the titles never name the selection. */}
+        {/* §4.35/#480: a rejected face renders no REJECT button (it is
+            already postponed). #177/§4.42: the ✓ renders for every
+            face accept can still address — a confirmed card needs none
+            (its status badge reads ✓); a rejected face's ✓ confirms its
+            link as-is (#480 D2 — "these faces are this unknown-to-me
+            person"). §4.14 scope model: the card's glyphs act on the
+            CARD — the titles never name the selection. */}
         {face.link_status !== "confirmed" && (
           <button
             className={`card-accept${inFlight ? " in-flight" : ""}`}
@@ -301,7 +310,7 @@ function FaceCard({
             title={
               "Accept this card as-is" +
               (face.link_status === "rejected"
-                ? " — a rejected face needs an assignment"
+                ? " — confirms the link to the person it sits on: a bin face stays with its bin person (these faces are this unknown-to-me person)"
                 : "")
             }
             onClick={() => onAccept(face.id)}
@@ -312,15 +321,19 @@ function FaceCard({
         {face.link_status !== "rejected" && (
           <button
             className={`card-reject${inFlight ? " in-flight" : ""}`}
-            disabled={inFlight} // (rule 45)
+            disabled={inFlight || !rejectable} // (rule 45; #480 — unknown/bin faces carry no identity claim)
             title={
-              // (§4.58): Reject rejects the LINK to the person — the
-              // face moves onto a rejected cluster person and stays
-              // recoverable; the face itself is only ever discarded by
-              // Delete. The titles stay reference-free (§4.43).
-              "Reject — the link to the person is rejected: the face moves onto a rejected cluster person and stays recoverable (Delete discards the face itself)"
+              !rejectable
+                ? // #480 (§4.2): reject applies only to a known-person link —
+                  // product-language copy saying why, reference-free (§4.43)
+                  "Reject applies only to a known-person link — this face sits on an unknown cluster or a rejected-bin person (no identity claim to reject); assign it to a person instead"
+                : // (§4.58): Reject rejects the LINK to the person — the
+                  // face moves onto a rejected cluster person and stays
+                  // recoverable; the face itself is only ever discarded by
+                  // Delete. The titles stay reference-free (§4.43).
+                  "Reject — the link to the person is rejected: the face moves onto a rejected cluster person and stays recoverable (Delete discards the face itself)"
             }
-            onClick={() => onReject(face.id)}
+            onClick={() => rejectable && onReject(face.id)}
           >
             ✕
           </button>

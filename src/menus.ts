@@ -10,11 +10,12 @@
 // only COMPOSES — no state, no DOM access. The disabled/danger rules
 // are unit-pinned in menus.test.ts.
 
-import type { Face, ImageRow } from "./api";
+import type { Face, ImageRow, Person } from "./api";
 import type { MenuGroup } from "./components/ContextMenu";
 import type { Section } from "./components/FaceGrid";
 import type { ImageSel } from "./imageSelect";
 import { imageScope } from "./imageSelect";
+import { isKnownPersonName } from "./personNames";
 import type { StageScope } from "./stage";
 
 // ---------------------------------------------------------------- face
@@ -32,6 +33,10 @@ export interface FaceMenuInput {
   /** the face's section, or null when none (select-all needs it) */
   section: Section | null;
   facesById: Map<number, Face>;
+  /** #480: resolves the scope's faces to their persons — the Reject
+      entry is offered only on known, named persons (the backend skips
+      the rest per face — defence in depth) */
+  personsById: Map<number, Person>;
   toggle: (id: number) => void;
   toggleMany: (ids: number[], on: boolean) => void;
   doAccept: (ids: number[]) => void;
@@ -64,11 +69,20 @@ export interface FaceMenuInput {
 }
 
 export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
-  const { id, face: f, sel, section, facesById } = inp;
+  const { id, face: f, sel, section, facesById, personsById } = inp;
   // actions hit the whole selection when this card is part of it
   const scope = inp.actionScope(id);
   const multi = scope.length > 1;
   const label = (s: string) => (multi ? `${s} (${scope.length} selected)` : s);
+  // #480 (§4.2): Reject is a decision about a positive identity claim —
+  // offered only when a face of the scope sits on a known, named person
+  // (an UnknownN/bin link carries none; a rejected face always sits on
+  // its bin, so this subsumes the old all-rejected disable)
+  const rejectableScope = scope.filter((sid) => {
+    const person = facesById.get(sid)?.person_id;
+    const p = person != null ? personsById.get(person) : undefined;
+    return p != null && isKnownPersonName(p.name);
+  });
   // (§4.18): the distinct OWNED persons of the effective scope —
   // the Add group… entry files them all (unowned faces count nothing)
   const groupIds = [
@@ -110,8 +124,9 @@ export function faceMenuGroups(inp: FaceMenuInput): MenuGroup[] {
           label: label("Reject"),
           hint: "R",
           onClick: () => inp.doReject(scope),
-          // reject stays offered while any face of the scope is not rejected
-          disabled: !scope.some((sid) => facesById.get(sid)?.link_status !== "rejected"),
+          // #480 (§4.2): offered only while a face of the scope sits on
+          // a known, named person — the backend skips the rest per face
+          disabled: rejectableScope.length === 0,
           danger: true,
         },
         {

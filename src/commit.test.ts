@@ -139,7 +139,6 @@ describe("planEditCommit (#259, v27.0/#396) — the direct-commit plan", () => {
     const plan = planEditCommit([], [5]);
     expect(plan.union).toEqual([]);
     expect(plan.acceptScope).toEqual([5]);
-    expect(plan.claimed).toBe(false);
   });
 
   it("the staged union dedups stages that overlap faces", () => {
@@ -153,12 +152,10 @@ describe("planEditCommit (#259, v27.0/#396) — the direct-commit plan", () => {
     expect(planEditCommit([A], []).acceptScope).toEqual([1, 2]); // empty ⇒ fallback
   });
 
-  it("claimed = some stage carries a NAME (rejected faces are already claimed, §4.35)", () => {
-    expect(planEditCommit([B], undefined).claimed).toBe(false);
-    expect(planEditCommit([{ ...B, name: " Alice " }], undefined).claimed).toBe(true);
-    // whitespace-only name claims nothing
-    expect(planEditCommit([{ ...B, name: "  " }], undefined).claimed).toBe(false);
-  });
+  // #480 D2: the claimed flag is retired — accept confirms every
+  // face, rejected included; a name stage claims rejected faces onto
+  // the typed person (the claim rule, §4.35) and the scope accept then
+  // confirms them as-is. No guard flags the accept any more.
 });
 
 describe("ownersForGroupOps (#259) — the #181 owners", () => {
@@ -250,40 +247,32 @@ describe("routeAccept + reviewScope (#259) — the accept routing / advance", ()
     { key: "rev-3", faceIds: [30, 31] },
   ];
   const stepList = [1, 2, 3];
-  const fresh = (id: number, status = "provisional") => faces([face(id, 1, status)]);
-  const rejectedOnly = (ids: number[]) => faces(ids.map((id) => face(id, 1, "rejected")));
 
-  it("#165: an unclaimed rejected-only scope is inert with guidance", () => {
-    expect(routeAccept("review", [1], rejectedOnly([1]), false, null, null, sections)).toEqual({ kind: "inert" });
-    expect(routeAccept("person", [1, 2], rejectedOnly([1, 2]), false, null, null, sections)).toEqual({ kind: "inert" });
-  });
-
-  it("a claimed stage name skips the rejected-only guard (§4.35: the claim did the work)", () => {
-    expect(routeAccept("review", [1], rejectedOnly([1]), true, null, null, sections)).toMatchObject({ kind: "review" });
-  });
-
-  it("the accepted scope overlaps rejected faces — still routable (not EVERY id rejected)", () => {
-    const fs = faces([face(1, 1, "rejected"), face(2, 1, "provisional")]);
-    expect(routeAccept("review", [1, 2], fs, false, null, null, sections)).toMatchObject({ kind: "review" });
+  it("#480 D2: a rejected-only scope is no longer inert — accept confirms it as-is", () => {
+    // the old #165 inert guard ("assign a person to bring it back") is
+    // retired: ✓ on a bin face confirms its link as-is; an assignment
+    // is the claim route (§4.35)
+    expect(routeAccept("review", [1], null, null, sections)).toMatchObject({ kind: "review" });
+    expect(routeAccept("person", [1, 2], null, null, sections)).toEqual({ kind: "plain" });
   });
 
   it("#188/§4.40: outside Review the verdict is plain (no any-view widening)", () => {
     for (const mode of ["person", "rolls"] as const)
-      expect(routeAccept(mode, [1], fresh(1), false, null, null, sections)).toEqual({ kind: "plain" });
+      expect(routeAccept(mode, [1], null, null, sections)).toEqual({ kind: "plain" });
   });
 
   it("Review: the acted key anchors on last-selected › hovered › first id (§4.25)", () => {
-    expect(routeAccept("review", [10, 11], fresh(10), false, 11, 10, sections)).toMatchObject({
+    expect(routeAccept("review", [10, 11], 11, 10, sections)).toMatchObject({
       kind: "review", actedKey: "rev-1",
     });
-    const last = routeAccept("review", [20], fresh(20), false, null, null, sections);
+    const last = routeAccept("review", [20], null, null, sections);
     expect(last).toMatchObject({ kind: "review", actedKey: "rev-2" }); // ids[0] fallback
-    const hover = routeAccept("review", [30], fresh(30), false, null, 31, sections);
+    const hover = routeAccept("review", [30], null, 31, sections);
     expect(hover).toMatchObject({ kind: "review", actedKey: "rev-3" });
   });
 
   it("an anchor outside every section ⇒ actedKey null ⇒ no advance at all", () => {
-    const r = routeAccept("review", [10], fresh(10), false, 99, null, sections);
+    const r = routeAccept("review", [10], 99, null, sections);
     expect(r).toEqual({ kind: "review", actedKey: null });
     const plan = acceptAdvancePlan(sections, stepList, (r as { actedKey: string | null }).actedKey, [10]);
     expect(plan).toBeNull();

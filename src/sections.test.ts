@@ -347,16 +347,28 @@ describe("the system person's rule defaults (§4.35)", () => {
     expect(build({ mode: "review" })).toEqual([]);
   });
 
-  it("a RejectedN person's default name is never prefilled (#165)", () => {
-    // the claim path only ever prefills TYPED names — a bin person that
-    // nonetheless holds a pending face groups with an EMPTY default
+  it("a RejectedN person's section carries their committed name (#480 parity)", () => {
+    // #480: bin persons show their committed name like everyone else —
+    // the section label IS the committed value (§4.24); the way out of
+    // the bin is the assign route (rename-in-place via the Name field).
+    // Status mode: the bin person's rejected faces live in the Rejected
+    // section, whose default name is the person's name (not "")
     resetFixtures(
-      [person(99, "Rejected3", { total: 1 })],
-      [face({ person: 99, status: "provisional" })],
+      [person(99, "Rejected3", { total: 2 })],
+      [
+        face({ person: 99, status: "rejected" }),
+        face({ person: 99, status: "rejected" }),
+      ],
     );
-    const out = build({ mode: "review" });
-    expect(out.map((x) => x.key)).toEqual(["rev-99"]);
-    expect(out[0].ruleDefaultName).toBe(""); // a claim needs a typed name
+    const out = build({
+      mode: "person",
+      personId: 99,
+      selectedPerson: personsByIdFixture.get(99)!,
+      clusterGroup: "status",
+    });
+    expect(out.map((x) => x.key)).toEqual(["st-rejected"]);
+    expect(out[0].ruleDefaultName).toBe("Rejected3");
+    expect(out[0].ruleDefaultGroup).toBe(""); // the seat never prefills
   });
 });
 
