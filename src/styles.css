@@ -1072,6 +1072,10 @@ button.in-flight { opacity: 0.45; cursor: progress; }
 
 /* #172/#173 (§4.38) — the person pane's staged group list + Update person */
 .dp-update { margin: 0.5rem 0 0; }
+
+/* #477 (§4.38): the bin person's ✎ Assign faces… action — the same
+   top-slot styling as Update person */
+.dp-assign { margin: 0.5rem 0 0; }
 /* v13.0 (#287) — the anchored Merge Similar route: a plain (non-danger)
    secondary action that opens the triage dialog */
 .dp-merge-similar { margin: 0.5rem 0 0; }

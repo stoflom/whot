@@ -1927,6 +1927,23 @@ export default function App() {
     [changeSel, prefillFor, selRef, snapRef]
   );
 
+  // (§4.35/#477): the bin person's assign-back route — the pane's
+  // ✎ Assign faces… action: select the person's faces and open the
+  // §4.24 Edit dialog over them (Selection scope). The target rides
+  // the `group` argument so openEdit re-selects atomically (no
+  // stale-selRef read); reads at event time through the snapshot ref
+  // so the identity stays stable (the pane is memoised).
+  const paneAssignFaces = useCallback(
+    (id: number) => {
+      const ids = (snapRef.current?.faces ?? [])
+        .filter((f) => f.person_id === id && f.state !== "discarded")
+        .map((f) => f.id);
+      if (ids.length === 0) return;
+      openEdit("selection", { group: ids });
+    },
+    [openEdit, snapRef]
+  );
+
   // (N1): the map read goes through the ref so the identity never
   // churns with a delta (faceMenu feeds the gridHandlers memo — a churn
   // re-renders every mounted section and its cards)
@@ -3593,6 +3610,8 @@ export default function App() {
                   // §4.62 — the pane's ⇄ acts on this person's eligible
                   // pending faces (the pane computes the scope)
                   onRematchFaces={doRematch}
+                  // §4.35/#477 — the bin person's assign-back route
+                  onAssignFaces={paneAssignFaces}
                 />
               )}
             </>

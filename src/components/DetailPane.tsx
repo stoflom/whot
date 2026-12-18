@@ -53,6 +53,11 @@ interface Props {
   facesOpen?: boolean;
   /** §4.62 — rematch this person's eligible pending faces */
   onRematchFaces?: (ids: number[]) => void;
+  /** §4.35/#477 — the bin person's assign-back route: select this
+      person's faces and open the §4.24 Edit dialog over them
+      (Selection scope) — the assignment was postponed, the dialog's
+      Accept-with-a-name claims the faces onto the typed person */
+  onAssignFaces?: (id: number) => void;
 }
 
 function Editable({
@@ -175,7 +180,7 @@ function RefcropThumb({
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, onAssignFaces }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
@@ -405,13 +410,31 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         <span className="c-conf">{person.counts.confirmed} ✓</span>
         <span className="c-rej">{person.counts.rejected} ✕</span>
       </div>
-      {/* §4.38 — Update person, directly above Remove person and
-          styled like it: commits the pending name (rename-merge), the
-          pending note and the staged group ops, in that order — the
-          same action as Enter in any pane field (#461). mousedown must
-          NOT blur the focused field: the click leaves the field focused
-          with its draft intact */}
-      {!system && (
+      {/* §4.38/#477 — the action stack's top slot: for a real person
+          Update person (directly above Remove person, styled like it:
+          commits the pending name (rename-merge), the pending note and
+          the staged group ops, in that order — the same action as Enter
+          in any pane field (#461). mousedown must NOT blur the focused
+          field: the click leaves the field focused with its draft
+          intact). For a RejectedN bin person the slot carries the
+          ✎ Assign faces… action instead — the person-edit gates stay
+          (§4.35) but the pane is not a dead end: the bin → assign-back
+          route selects this person's faces and opens the §4.24 Edit
+          dialog over them */}
+      {system ? (
+        <button
+          type="button"
+          className="dp-assign"
+          onMouseDown={(e) => e.preventDefault()}
+          title={
+            "Assign these faces to a person — the assignment was postponed; " +
+            "the Edit dialog opens over all of this person's faces (type the correct person's name)"
+          }
+          onClick={() => onAssignFaces?.(person.id)}
+        >
+          ✎ Assign faces…
+        </button>
+      ) : (
         <button
           type="button"
           className="dp-update"

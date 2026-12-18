@@ -109,7 +109,7 @@ export default function RuleBar({
       <button
         disabled={none}
         onClick={onRevert}
-        title={`Restore the ${count} selected face(s) to their provisional (import-time) state — undoes a reassignment; a face already provisional is left untouched`}
+        title={`Restore the ${count} selected face(s) to their provisional (import-time) person — undoes a reassignment; for a rejected face this is the way back when the provisional assignment was right after all (it becomes New again); a face already on its provisional person is left untouched`}
       >
         Revert
       </button>

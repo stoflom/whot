@@ -154,6 +154,42 @@ describe("person pane context menu (#382, rule 54)", () => {
   });
 });
 
+// #477 (§4.35/#4.38): the RejectedN bin person's pane is not a dead
+// end — the ✎ Assign faces… action takes Update person's slot and
+// routes the bin → assign-back workflow; a real person keeps Update
+// person and never shows the assign action.
+describe("DetailPane bin person assign-back route (#477)", () => {
+  const BIN: Person = { ...PERSON, name: "Rejected1" };
+  const mount = (person: Person, onAssignFaces: () => void) =>
+    render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+        onAssignFaces={onAssignFaces}
+      />,
+    );
+
+  it("a rejected-cluster person gets the ✎ Assign faces… action that routes the assign-back", () => {
+    const onAssignFaces = vi.fn();
+    const { container } = mount(BIN, onAssignFaces);
+    const btn = container.querySelector(".dp-assign") as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    expect(btn.textContent).toBe("✎ Assign faces…");
+    expect(btn.title).toMatch(/postponed/);
+    fireEvent.click(btn);
+    expect(onAssignFaces).toHaveBeenCalledWith(BIN.id);
+  });
+
+  it("a real person keeps Update person — no assign action", () => {
+    const { container } = mount(PERSON, () => {});
+    expect(container.querySelector(".dp-assign")).toBeNull();
+    expect(container.querySelector(".dp-update")).not.toBeNull();
+  });
+});
+
 // #476: the "Remove person" tooltip must describe the actual
 // soft-delete behaviour (person listed under Deleted; faces stay
 // linked, hidden from grids/counts, never rejected or re-homed) —
