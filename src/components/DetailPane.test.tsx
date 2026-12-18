@@ -154,6 +154,43 @@ describe("person pane context menu (#382, rule 54)", () => {
   });
 });
 
+// #476: the "Remove person" tooltip must describe the actual
+// soft-delete behaviour (person listed under Deleted; faces stay
+// linked, hidden from grids/counts, never rejected or re-homed) —
+// NOT the old reject/re-home wording, and consistent with the
+// ConfirmRemoveDialog copy.
+describe("DetailPane Remove person tooltip (#476)", () => {
+  const mount = (person: Person) =>
+    render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+
+  it("a live person's tooltip describes the soft-delete, not reject/re-home", () => {
+    const { container } = mount(PERSON);
+    const btn = container.querySelector(".dp-remove") as HTMLButtonElement;
+    expect(btn.title).toBe(
+      "Remove this person from the working list (listed under Deleted) — " +
+        "their faces leave the grids and counts but stay linked; " +
+        "not rejected or moved (no undo)",
+    );
+    // the old (wrong) wording must not come back
+    expect(btn.title).not.toMatch(/rejected cluster/i);
+  });
+
+  it("a rejected-cluster person stays disabled with the cannot-remove tooltip", () => {
+    const { container } = mount({ ...PERSON, name: "Rejected1" });
+    const btn = container.querySelector(".dp-remove") as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe("A rejected cluster person cannot be removed");
+  });
+});
+
 // #461 (§4.38 draft-only until apply): the pane's fields never commit
 // on blur — focus moves between them freely (edits in any order);
 // Enter in any field (or the Update person button) applies everything

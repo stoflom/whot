@@ -426,14 +426,18 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
           ✓ Update person
         </button>
       )}
-      {/* §4.35/ the reject-bin persons cannot be removed —
-          the title says so in product language (§4.43) */}
+      {/* §4.35/§4.60/ the reject-bin persons cannot be removed —
+          the title says so in product language (§4.43). The removal
+          title describes the soft-delete behaviour (person listed
+          under Deleted; faces stay linked, hidden from grids/counts,
+          never rejected or re-homed — #476), matching the confirm
+          dialog's copy */}
       <button
         className="bad dp-remove"
         title={
           system
             ? "A rejected cluster person cannot be removed"
-            : "Reject all this person's faces onto their rejected cluster and remove them (no undo)"
+            : "Remove this person from the working list (listed under Deleted) — their faces leave the grids and counts but stay linked; not rejected or moved (no undo)"
         }
         disabled={system}
         onClick={() => onRemovePerson?.(person.id)}
