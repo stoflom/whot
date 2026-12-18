@@ -10,7 +10,6 @@
 // ops in the same order against the surviving person.
 
 import type { Person } from "./api";
-import { isRejectedBin } from "./personNames";
 
 export interface GroupOp {
   from: string;
@@ -48,7 +47,9 @@ export const firstRealGroup = (groups: string[]): string =>
     front) — "" derives the seat by state instead. Pure; the section
     derivations (sections.ts) use it for the rule bar defaults. */
 export function renameGroupFor(p: Person | undefined): string {
-  const g = p && !isRejectedBin(p.name) ? p.groups[0] ?? "" : "";
+  // #480 parity: bin persons are treated like everyone else — their
+  // groups[0] is the seat, which isSeat already filters out
+  const g = p?.groups[0] ?? "";
   return isSeat(g) ? "" : g;
 }
 

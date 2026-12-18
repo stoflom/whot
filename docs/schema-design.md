@@ -196,11 +196,11 @@ gives the reason; every unmarked row is produced by the listed triggers.
 | --- | --- | --- | --- | --- |
 | — | — | `detected` | `provisional` | **roll import INSERT** (`store_image`) — both columns born fixed: `state='detected'`, status starts `provisional` (new cluster, joined cluster or known-person match alike) |
 | `detected` | `provisional` | `detected` | `confirmed` | **Accept** (§4.3); **Assignment/merge** (§4.1, person re-homes); **snapshot restore** applying a recorded `confirmed` |
-| `detected` | `provisional` | `detected` | `rejected` | **Reject** (§4.2 — re-homes onto its `RejectedN` cluster person); **restore** of a recorded-rejected face |
-| `detected` | `confirmed` | `detected` | `rejected` | **Reject**; **restore** of a recorded-rejected face |
+| `detected` | `provisional` | `detected` | `rejected` | **Reject** (§4.2 — re-homes onto its `RejectedN` cluster person; offered only when the face's person is a **known, named person**, #480); **restore** of a recorded-rejected face |
+| `detected` | `confirmed` | `detected` | `rejected` | **Reject** (known-named person only, #480); **restore** of a recorded-rejected face |
 | `detected` | `confirmed` | `detected` | `provisional` | **Harvest claim `--overwrite`** (forces `provisional`; person re-homes) |
 | `detected` | `rejected` | `detected` | `provisional` | **Harvest claim `--overwrite`** — also moves the face *out* of the reject bin (claim-like) |
-| `detected` | `rejected` | `detected` | `confirmed` | **Assignment = the claim** (§4.35 — the only GUI exit from `rejected`); restore of a recorded-`confirmed` face over a rejected one |
+| `detected` | `rejected` | `detected` | `confirmed` | **Assignment = the claim** (§4.35 — re-homes the face onto its target); **Accept (✓)** confirms a bin face as belonging to its `RejectedN` person (#480 D2 — the face stays on the bin person, which re-seats by state); restore of a recorded-`confirmed` face over a rejected one |
 | `detected` | any | `detected` | recorded value | **Snapshot restore** (`annotation_snapshot`) — writes the recorded `link_status` + person move; recorded-rejected homes on its recorded `RejectedN` cluster bin (or the exact-name `Rejected` bin); unmatched faces skipped |
 | `detected` | `confirmed` | `detected` | `confirmed` | pair unchanged — **person re-homes** on assignment/merge; description/seq/name/rotation edits (derived/display only) |
 | `detected` | `provisional` | `detected` | `provisional` | pair unchanged — **harvest claim of a provisional face** (status kept; person re-homes) |
@@ -234,6 +234,7 @@ in the row's existence.
 | — | — | `created` | real path / seat | **snapshot restore creates** (recorded groups; groupless ⇒ seat pass) |
 | — | — | `created` | seat `Rejected` | **a reject-bin person created on demand** — first Reject (per cluster resolution), restore of a recorded bin, or the exact-name `Rejected` split |
 | `created`, `imported` | seat `New` | `created`, `imported` | seat `Accepted` | **last provisional leaves** — Accept of it, reject-move/claim/harvest-claim takes it, or restore's seat pass |
+| `created` | seat `Rejected` | `created` | seat `Accepted` | **last rejected face confirmed** — Accept of it (#480 D2) or a claim/assignment takes it; the bin person re-seats by state (#480 D1) |
 | `created`, `imported` | seat `Accepted` | `created`, `imported` | seat `New` | **roll import matches** a new provisional onto a seated person (`store_image` re-seat) |
 | `created`, `imported` | seat … | `created`, `imported` | real path P | **filing replaces the seat** — assign-with-path, *Move to group…*, *Add group…*, D&D |
 | `created`, `imported` | real path P | `created`, `imported` | seat-by-state | **unfiling re-derives** — `delete_group` (last row), empty *Move to group…*, `rename_group → ""`, D&D-unfile |
@@ -253,6 +254,11 @@ in the row's existence.
 - `path = 'New'` on a person whose §7.2 faces contain **zero
   `provisional`** is not logical — seat derivation re-evaluates at every
   mutation (`reseat`), including harvest claims of the origin's faces.
+  #480 D1: the derivation gains a rejected case (≥ 1 provisional ⇒
+  `New`, else ≥ 1 rejected ⇒ `Rejected`, else `Accepted`), and a
+  `RejectedN` bin person's seat is **no longer fixed** — `reseat`
+  re-derives it like any person's, so an accepted bin person lands on
+  `Accepted`.
 - **Discarded faces are invisible**: every read path filters
   `faces.state != 'discarded'`; a discarded face still exists (re-import
   must consume its detection) but never reaches a grid, count, corpus,

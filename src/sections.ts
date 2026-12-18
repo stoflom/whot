@@ -22,7 +22,6 @@ import {
   type FaceFilter,
 } from "./viewFilters";
 import { renameGroupFor } from "./groupList";
-import { isRejectedBin } from "./personNames";
 import type { Section } from "./components/FaceGrid";
 
 /** the App view state that selects the section source. Declared here
@@ -399,9 +398,10 @@ export function buildSections(inp: SectionInputs): Section[] {
         byPerson.get(p.id)!.map((f) => f.id),
         facesById,
       ),
-      // §4.35/ the reject-bin persons' reserved names never
-      // prefill — committing a claim needs a typed name
-      ruleDefaultName: isRejectedBin(p.name) ? "" : p.name,
+      // #480 parity: bin persons show their committed name like
+      // everyone else (the label IS the committed value — §4.24);
+      // renaming them is the assign route (rename-in-place)
+      ruleDefaultName: p.name,
       // the rename keeps the person's current group path
       ruleDefaultGroup: renameGroupFor(p),
     }));

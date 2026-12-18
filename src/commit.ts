@@ -4,9 +4,9 @@
 // §4.24 — the commit engine's PURE core, co-tested like
 // stage.ts / reviewFlow.ts: what a commit's field ops turn into (the
 // routing), the note/list-op resolution, and where an accept leaves
-// the context (the rejected-only gate + mode routing + the review
-// advance). A commit run is ONE dialog's direct write
-// (planEditCommit): a failed write surfaces its error toast and the
+// the context (mode routing + the review advance). A commit run is
+// ONE dialog's direct write (planEditCommit): a failed write surfaces
+// its error toast and the
 // user retries from the dialog.
 // The IPC execution (awaiting the api calls in plan order), the delta
 // flushing/applyDelta and the state transitions stay in App — this
@@ -90,18 +90,19 @@ export function planStageOps(
   return out;
 }
 
-/** what ONE direct commit run accepts over: `claimed`
-    says a field stage already claimed rejected faces with a NAME
-    assignment (§4.35 — the advance must not trip the rejected-only
-    guard on stale state); `acceptScope` is the caller's DISPLAYED scope
-    (bar/keys: selection or cursor-as-target, dialog: its chosen scope)
-    — the field stages supply only the edits; an empty scope falls back
-    to the staged ids' union. A run with no field stages at all still
-    accepts its scope (§4.30 — "Accept with no changes still accepts
-    the scope"), and the caller raises the "nothing to apply" toast. */
+/** what ONE direct commit run accepts over: `acceptScope` is the
+    caller's DISPLAYED scope (bar/keys: selection or cursor-as-target,
+    dialog: its chosen scope) — the field stages supply only the edits;
+    an empty scope falls back to the staged ids' union. A run with no
+    field stages at all still accepts its scope (§4.30 — "Accept with no
+    changes still accepts the scope"), and the caller raises the
+    "nothing to apply" toast.
+    #480 D2: accept confirms EVERY face, rejected included — a name
+    stage claims rejected faces onto the typed person (the claim rule,
+    §4.35) and the scope accept then confirms them as-is; no claimed
+    flag guards the accept any more. */
 export interface EditCommitPlan {
   union: number[];
-  claimed: boolean;
   acceptScope: number[];
 }
 
@@ -112,7 +113,6 @@ export function planEditCommit(
   const union = [...new Set(stages.flatMap((s) => s.faceIds))];
   return {
     union,
-    claimed: stages.some((s) => (s.name ?? "").trim().length > 0),
     acceptScope: acceptIds && acceptIds.length > 0 ? acceptIds : union,
   };
 }
@@ -197,35 +197,27 @@ export function ownersForGroupOps(
   ];
 }
 
-/** §4.30 + §4.35 + §4.40 — where an ACCEPT leaves the
-    context. `inert`: a plain (unclaimed) rejected-only scope never
-    un-rejects — guidance instead of momentum; `plain`: outside Review
-    there is no any-view widening — the verdict applies with focus
-    following (#189) and no advance; `review`: the acted key derives
-    from the anchor (last-selected, hovered, first accepted id —
-    yesterday's cursor-as-target ordering §4.25) and feeds
-    reviewFlow's acceptAdvancePlan. */
+/** §4.30 + §4.40 — where an ACCEPT leaves the
+    context. `plain`: outside Review there is no any-view widening — the
+    verdict applies with focus following (#189) and no advance; `review`:
+    the acted key derives from the anchor (last-selected, hovered, first
+    accepted id — yesterday's cursor-as-target ordering §4.25) and feeds
+    reviewFlow's acceptAdvancePlan.
+    #480 D2: accept confirms EVERY face in the scope, rejected included
+    — a rejected-only scope is no longer inert (✓ confirms a bin face
+    as-is, "these faces are this unknown-to-me person"; an assignment is
+    the claim route, §4.35). */
 export type AcceptRoute =
-  | { kind: "inert" }
   | { kind: "plain" }
   | { kind: "review"; actedKey: string | null };
 
 export function routeAccept(
   mode: Mode,
   ids: number[],
-  facesById: Map<number, Face>,
-  claimed: boolean,
   lastSel: number | null,
   hover: number | null,
   sections: { key: string; faceIds: number[] }[],
 ): AcceptRoute {
-  if (
-    !claimed &&
-    ids.length > 0 &&
-    ids.every((id) => facesById.get(id)?.link_status === "rejected")
-  ) {
-    return { kind: "inert" };
-  }
   if (mode !== "review") {
     return { kind: "plain" };
   }

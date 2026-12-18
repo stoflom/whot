@@ -154,6 +154,86 @@ describe("person pane context menu (#382, rule 54)", () => {
   });
 });
 
+// #480 (§4.35/#4.38): the RejectedN bin person's pane carries the
+// SAME person-editing affordances as an UnknownN — Update person takes
+// the top slot for EVERY person (the ✎ Assign faces… special case is
+// retired: rename-in-place via the Name field IS the bin →
+// assign-back route), and the Name/Groups fields are editable;
+// Remove/Merge stay gated (§4.13/§4.28).
+describe("DetailPane bin person parity (#480)", () => {
+  const BIN: Person = { ...PERSON, name: "Rejected1" };
+  const mount = (person: Person) =>
+    render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+
+  it("a rejected-cluster person gets Update person — the ✎ Assign faces… slot is retired", () => {
+    const { container } = mount(BIN);
+    expect(container.querySelector(".dp-assign")).toBeNull();
+    const btn = container.querySelector(".dp-update") as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    expect(btn.textContent).toBe("✓ Update person");
+  });
+
+  it("the Name and Groups fields are editable — no 'not renameable'/'not editable' gate", () => {
+    const { container } = mount(BIN);
+    expect(container.textContent).not.toMatch(/not renameable/);
+    expect(container.textContent).not.toMatch(/not editable/);
+    // the Name field is an input holding the person's committed name
+    const nameInput = container.querySelector(".dp-field input") as HTMLInputElement;
+    expect(nameInput).not.toBeNull();
+    expect(nameInput.value).toBe("Rejected1");
+  });
+
+  it("a real person keeps the same affordances — nothing person-specific gates the pane", () => {
+    const { container } = mount(PERSON);
+    expect(container.querySelector(".dp-update")).not.toBeNull();
+  });
+});
+
+// #476: the "Remove person" tooltip must describe the actual
+// soft-delete behaviour (person listed under Deleted; faces stay
+// linked, hidden from grids/counts, never rejected or re-homed) —
+// NOT the old reject/re-home wording, and consistent with the
+// ConfirmRemoveDialog copy.
+describe("DetailPane Remove person tooltip (#476)", () => {
+  const mount = (person: Person) =>
+    render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+
+  it("a live person's tooltip describes the soft-delete, not reject/re-home", () => {
+    const { container } = mount(PERSON);
+    const btn = container.querySelector(".dp-remove") as HTMLButtonElement;
+    expect(btn.title).toBe(
+      "Remove this person from the working list (listed under Deleted) — " +
+        "their faces leave the grids and counts but stay linked; " +
+        "not rejected or moved (no undo)",
+    );
+    // the old (wrong) wording must not come back
+    expect(btn.title).not.toMatch(/rejected cluster/i);
+  });
+
+  it("a rejected-cluster person stays disabled with the cannot-remove tooltip", () => {
+    const { container } = mount({ ...PERSON, name: "Rejected1" });
+    const btn = container.querySelector(".dp-remove") as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe("A rejected cluster person cannot be removed");
+  });
+});
+
 // #461 (§4.38 draft-only until apply): the pane's fields never commit
 // on blur — focus moves between them freely (edits in any order);
 // Enter in any field (or the Update person button) applies everything

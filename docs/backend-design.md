@@ -188,7 +188,17 @@ An unknown `show_rejected` key is ignored (the setting is the 4-state
   writer-maintained like the rest of the derived state (no triggers,
   schema-design §4). The reject writers also split any faces still homed
   on the exact-name `Rejected` person into `RejectedN` clusters
-  (idempotent; a no-op once that person is gone).
+  (idempotent; a no-op once that person is gone). **#480**: the seat
+  derivation gains a rejected case (≥ 1 provisional ⇒ `New`, else ≥ 1
+  rejected ⇒ `Rejected`, else `Accepted`) and a bin person's seat is no
+  longer fixed — `reseat` re-derives it like any person's, so an
+  accepted bin person lands on `Accepted`; `reject_faces` guards that
+  the origin person is known-named (reject is offered only on known,
+  named persons, gui-design §4.2); `accept_faces` confirms rejected
+  faces (no longer skips them, gui-design §4.3 / #480 D2); and
+  `assign_person` may rename a bin person **out** of the `RejectedN`
+  family while a rename **into** it stays reserved (#266) — removal of
+  the family stays gated (§4.13/§4.60).
 - `connect()` serves one pooled connection per database path (opened
   once per process, guarded by the `POOL` mutex); reads reuse it and
   mutations run **one transaction** and commit. The pool keeps being

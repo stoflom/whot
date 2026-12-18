@@ -51,8 +51,16 @@ interface Props {
   /** live face counts of each scope (0 = the choice is disabled) */
   counts: { card: number; group: number; selection: number };
   /** is the scope fully rejected? the Reject button is then
-      disabled — an assignment is the only way back (#165, §4.35) */
+      disabled — re-rejecting a postponed face is a no-op (the backend
+      skips faces already home; #165, §4.35) */
   rejected: Record<StageScope, boolean>;
+  /** #480 (§4.2): has NO face of the scope a known, named person?
+      the Reject button is then greyed with copy — reject is a decision
+      about a positive identity claim, and an `UnknownN`/`RejectedN`
+      origin carries none (the backend skips such faces per face —
+      defence in depth for mixed scopes). Optional for tests; the
+      backend guard is the authority either way */
+  rejectBlocked?: Record<StageScope, boolean>;
   prefills: Record<StageScope, Prefill>;
   persons: Person[];
   pathOptions: SuggestOption[];
@@ -83,6 +91,7 @@ export default function EditDialog({
   defaultScope,
   counts,
   rejected,
+  rejectBlocked,
   prefills,
   persons,
   pathOptions,
@@ -112,6 +121,10 @@ export default function EditDialog({
           ? "group"
           : defaultScope
   );
+  // #480 (§4.2): the Reject entry greys out when the CURRENT scope has
+  // no known, named person faces — no identity claim to reject (the
+  // backend skips such faces per face — defence in depth)
+  const blocked = (s: StageScope): boolean => rejectBlocked?.[s] ?? false;
   const base = prefills[scope] ?? {};
   const [name, setName] = useState(base.name ?? "");
   const [group, setGroup] = useState(base.group ?? "");
@@ -237,9 +250,11 @@ export default function EditDialog({
           >
             ⊘
           </button>
-          {/* §4.35 + §4.2 wording: rejected faces come back
-              only via an assignment; Reject moves the scope onto a
-              rejected cluster person — the titles stay reference-free
+          {/* §4.35 + §4.2 wording: Reject moves the scope onto a
+              rejected cluster person, and is offered only on a known,
+              named person (#480 — an UnknownN/bin link carries no
+              identity claim); a fully-rejected scope's ✓ confirms its
+              faces as-is (#480 D2) — the titles stay reference-free
               (§4.43). #307: the action buttons are blur-proof — mousedown
               never takes the focus from a field (the DetailPane "Update
               person" idiom), so a click acts as if Enter was pressed
@@ -247,16 +262,24 @@ export default function EditDialog({
           <button
             className="reject"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onReject(scope)}
-            disabled={rejected[scope]}
+            onClick={() =>
+              !rejected[scope] && !blocked(scope) && onReject(scope)
+            }
+            disabled={rejected[scope] || blocked(scope)}
             title={
-              // (§4.58): Reject rejects the LINKS to the persons —
-              // the faces move onto rejected cluster persons and stay
-              // recoverable; nothing is deleted (🗑 is). Reference-
-              // free (§4.43). §4.61: icon-only, tooltip-named.
               rejected[scope]
-                ? "already rejected — an assignment is the way back"
-                : "Reject — the links to the persons are rejected: the faces move onto rejected cluster persons and stay recoverable (nothing is deleted)"
+                ? // re-rejecting a postponed face is a no-op — the exits
+                  // are the assignment (the claim) or ✓ (D2: confirm as-is)
+                  "already rejected — an assignment or ✓ (accept as-is) are the way back"
+                : blocked(scope)
+                  ? // #480 (§4.2): reject applies only to a known-person
+                    // link — product-language copy saying why (§4.43)
+                    "Reject applies only to a known-person link — the scope's faces sit on unknown clusters or rejected-bin persons (no identity claim to reject); assign them to a person instead"
+                  : // (§4.58): Reject rejects the LINKS to the persons —
+                    // the faces move onto rejected cluster persons and stay
+                    // recoverable; nothing is deleted (🗑 is). Reference-
+                    // free (§4.43). §4.61: icon-only, tooltip-named.
+                    "Reject — the links to the persons are rejected: the faces move onto rejected cluster persons and stay recoverable (nothing is deleted)"
             }
           >
             ✕
@@ -278,7 +301,15 @@ export default function EditDialog({
             className="ok"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => done(false)}
-            title="Accept — write the pending fields to the DB and accept the scope (and advance in Review)"
+            title={
+              rejected[scope] && !knownName
+                ? // #480 D2: a fully-rejected scope with no typed name is
+                  // an accept-as-is — the scope's rejected faces confirm
+                  // with their current (bin) person; a typed name claims
+                  // them onto that person (§4.35)
+                  "Accept — confirms the scope's rejected faces as-is (they stay with their current person; type a name to claim them onto that person instead)"
+                : "Accept — write the pending fields to the DB and accept the scope (and advance in Review)"
+            }
           >
             ✓
           </button>

@@ -12,6 +12,7 @@ import type { Face, MatchAcc, Person } from "../api";
 import type { GridWindow } from "../gridMount";
 import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
+import { isKnownPersonName } from "../personNames";
 import { rematchableFaceIds } from "../rematch";
 
 export interface Section {
@@ -195,6 +196,15 @@ const SectionView = memo(
     // holds eligible pending faces — UnknownN or named (the backend filters
     // the rest of the scope)
     const rematchable = rematchableFaceIds(section.faceIds, faces, persons);
+    // #480 (§4.2): the header's ✕ acts on the group's rejectable faces —
+    // only faces on a KNOWN, named person carry an identity claim to
+    // reject; greyed with copy when none of the group's faces qualify
+    // (the backend skips the rest per face — defence in depth)
+    const rejectable = section.faceIds.some((id) => {
+      const f = faces.get(id);
+      const p = f?.person_id != null ? persons.get(f.person_id) : undefined;
+      return p != null && isKnownPersonName(p.name); // personless faces carry no claim either
+    });
     // (§4.24): labels, not inputs — they show the
     // COMMITTED values; a direct commit re-renders the section from the
     // fresh snapshot
@@ -259,14 +269,18 @@ const SectionView = memo(
             </button>
             <button
               className={`sec-reject${groupInFlight ? " in-flight" : ""}`}
-              disabled={groupInFlight} // (rule 45)
-              onClick={() => onRejectGroup(section.faceIds)}
+              disabled={groupInFlight || !rejectable} // (rule 45; #480 — no identity claim in the group)
+              onClick={() => rejectable && onRejectGroup(section.faceIds)}
               title={
-                // (§4.58): Reject rejects the LINKS — the faces move
-                // onto rejected cluster persons and stay recoverable;
-                // Delete is the faces' own permanent discard. Reference-
-                // free (§4.43).
-                `Reject all ${section.faceIds.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
+                !rejectable
+                  ? // #480 (§4.2): reject applies only to a known-person
+                    // link — product-language copy saying why (§4.43)
+                    "Reject applies only to a known-person link — this group's faces sit on unknown clusters or rejected-bin persons (no identity claim to reject); assign them to a person instead"
+                  : // (§4.58): Reject rejects the LINKS — the faces move
+                    // onto rejected cluster persons and stay recoverable;
+                    // Delete is the faces' own permanent discard. Reference-
+                    // free (§4.43).
+                    `Reject all ${section.faceIds.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
               }
             >
               ✕

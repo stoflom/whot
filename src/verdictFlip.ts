@@ -8,10 +8,14 @@
 // `restoreLinkStatus` rolls a failed verdict back.
 //
 // Flip rules mirror the backend (db.rs):
-// accept → faces with link_status != 'rejected' become 'confirmed'
-// (accept never un-rejects)
-// reject → faces with link_status != 'rejected' become 'rejected'
-// (reject re-homes onto a `RejectedN` cluster person, §4.35/
+// accept → EVERY face in the scope becomes 'confirmed', rejected
+// included (#480 D2 — a bin face confirms its link as-is, "these
+// faces are this unknown-to-me person"; accept no longer skips
+// rejected faces)
+// reject → faces with link_status != 'rejected' become 'rejected',
+// but ONLY faces whose person is a known, named person (#480 — the
+// backend skips `UnknownN`/`RejectedN` origins; the flip mirrors the
+// guard). Reject re-homes onto a `RejectedN` cluster person (§4.35) —
 // the local flip does NOT
 // re-home: it only marks the status, so the card's badge and
 // buttons respond at once. The authoritative delta moves the
@@ -22,6 +26,7 @@
 // memo(FaceCard) skips untouched cards.
 
 import type { Face, Snapshot } from "./api";
+import { isKnownPersonName } from "./personNames";
 
 /** the verdict a flip applies — the destination `link_status` */
 export type Verdict = "confirmed" | "rejected";
@@ -34,8 +39,10 @@ export interface FlipResult {
 }
 
 /** Flip `ids`' `link_status` to `to` in `snap` (see the module header).
-    Faces already at `to` (or, for accept, already `rejected`) are
-    no-ops — no new identity, no rollback entry. */
+    Faces already at `to` are no-ops — no new identity, no rollback
+    entry. A reject only flips faces whose person is a known, named
+    person (#480 — the backend skips `UnknownN`/`RejectedN` origins).
+    Accept flips every face, rejected included (#480 D2). */
 export function flipLinkStatus(
   snap: Snapshot,
   ids: number[],
@@ -44,9 +51,18 @@ export function flipLinkStatus(
   const idSet = new Set(ids);
   const prior = new Map<number, Face>();
   let changed = false;
+  // the reject guard mirrors the backend's `rejectable_face_ids`: the
+  // person names are read once per flip (the snapshot's own rows)
+  const personById = new Map(snap.persons.map((p) => [p.id, p]));
   const faces = snap.faces.map((f) => {
-    if (!idSet.has(f.id) || f.link_status === "rejected") return f;
+    if (!idSet.has(f.id)) return f;
     if (f.link_status === to) return f; // no-op
+    if (to === "rejected") {
+      const p = f.person_id != null ? personById.get(f.person_id) : undefined;
+      // #480: no identity claim to reject — the backend's INNER JOIN
+      // drops personless faces too, so a missing person is skipped here
+      if (p == null || !isKnownPersonName(p.name)) return f;
+    }
     prior.set(f.id, f);
     changed = true;
     return { ...f, link_status: to };

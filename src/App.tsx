@@ -29,7 +29,7 @@ import DialogHost from "./components/DialogHost";
 // the copy + button contracts as components, actions stay App-side
 import { FatalError } from "./components/ErrorNotice";
 import { FullImageBar } from "./components/FullImageBar";
-import { isRejectedBin } from "./personNames";
+
 import { personDataSig } from "./personSig";
 import { useFaceDrag } from "./useFaceDrag";
 import {
@@ -115,6 +115,7 @@ import { faceMenuGroups, imageAreaMenuGroups, rollBranchMenuGroups, thumbMenuGro
 // §4.62 — the rematch eligibility predicate and toast wording are the
 // pure, co-tested helpers (rematch.ts); App binds them to the command
 import { isRematchEligible, rematchableFaceIds, rematchMessage } from "./rematch";
+import { isKnownPersonName } from "./personNames";
 // §4.44: the centre-pane section derivations are the
 // pure, co-tested buildSections/sectionsForImageOf; App owns only the
 // identities (see the rules there)
@@ -996,9 +997,7 @@ export default function App() {
   // memo(FaceCard) skips untouched cards on every verdict
   const { doAccept: verdictAccept, doReject: verdictReject } =
     useReviewVerdicts({
-      facesById,
       verdictMutate,
-      setInfo,
     });
   // #459: every verdict can drain the anchor — arm the drain advance
   // around both (the resolve effect moves the anchor only when it left
@@ -1869,15 +1868,14 @@ export default function App() {
         (id) => {
           const f = facesByIdRef.current.get(id);
           const p = f?.person_id != null ? personsByIdRef.current.get(f.person_id) : undefined;
-          // §4.35/ the reject-bin persons' reserved name/seat
-          // never prefills — a claim needs a typed name (untouched = no
-          // stage). (§4.35 display rule): a status seat never
-          // prefills either — the group prefill is the person's first
+          // (#480 parity): bin persons prefill like everyone else —
+          // untouched = no stage, typing a name is the claim/assign
+          // route (§4.35). (§4.35 display rule): a status seat never
+          // prefills — the group prefill is the person's first
           // REAL group
-          const system = p != null && isRejectedBin(p.name);
           return {
-            name: system ? "" : p?.name ?? "",
-            group: system ? "" : firstRealGroup(p?.groups ?? []),
+            name: p?.name ?? "",
+            group: firstRealGroup(p?.groups ?? []),
             desc: f?.description ?? "",
             // the owner's note prefills (uniform across the
             // scope, else the field opens mixed/empty)
@@ -1945,6 +1943,9 @@ export default function App() {
       actionScope,
       section: sectionsRef.current.find((s) => s.faceIds.includes(id)) ?? null,
       facesById: facesByIdRef.current,
+      // #480: the Reject entry resolves the scope's persons (known-
+      // named only) — the ref keeps the menu identity stable
+      personsById: personsByIdRef.current,
       toggle,
       toggleMany,
       doAccept,
@@ -2550,24 +2551,18 @@ export default function App() {
   // routeAccept/reviewScope (commit.ts, co-tested); App binds the mark,
   // the verdict mutate and the focus follow in the same order.
   const acceptAndNext = useCallback(
-    async (ids: number[], claimed = false) => {
+    async (ids: number[]) => {
       if (!snap) return;
       const route = routeAccept(
         mode,
         ids,
-        facesById,
-        claimed,
         lastSelRef.current,
         hoverRef.current,
         sections
       );
-      // §4.35: plain accept never un-rejects — a rejected-only scope
-      // is inert with guidance (commitEdit passes claimed=true after a
-      // NAME assignment stage has already done the claiming)
-      if (route.kind === "inert") {
-        setInfo("assign a person to bring it back");
-        return;
-      }
+      // #480 D2: accept confirms every face, rejected included — the
+      // rejected-only inert guard is retired (a bin face's ✓ confirms
+      // its link as-is; an assignment is the claim route, §4.35)
       if (route.kind === "plain") {
         // §4.40 + reopened: the lock is the mode —
         // no any-view widening; the plain path applies only OUTSIDE Review
@@ -2677,11 +2672,11 @@ export default function App() {
       There is no pending set any more: a failed field write surfaces its
       error toast, lands the deltas that did apply and leaves the rest
       to the user (the field writes are idempotent — reopening the dialog
-      and Accepting again retries them). #259: the plan (the claimed flag,
-      the scope) is the pure commit.ts core; App binds the sequencing. */
+      and Accepting again retries them). #259: the plan (the scope) is
+      the pure commit.ts core; App binds the sequencing. */
   const commitEdit = useCallback(
     async (stages: Stage[], acceptIds: number[], groupOps: GroupOp[]) => {
-      const { claimed, acceptScope } = planEditCommit(stages, acceptIds);
+      const { acceptScope } = planEditCommit(stages, acceptIds);
       // collect the commit's deltas — they carry the fresh
       // face→owner mapping (the claim/merge moves faces between persons),
       // so the group ops below need no full snapshot re-fetch.
@@ -2750,7 +2745,7 @@ export default function App() {
         const st = stages.find((s) => s.desc !== undefined);
         if (st != null && st.faceIds[0] != null) setRevealFace(st.faceIds[0]);
       }
-      await acceptAndNext(acceptScope, claimed);
+      await acceptAndNext(acceptScope);
       // (§4.24): signal the stay-open rebase — the effect below
       // recomputes the (still-mounted) dialog's prefills from the fresh
       // snapshot; a no-op when the dialog closed (the Accept button)
@@ -2802,6 +2797,20 @@ export default function App() {
   // count and scope (the backend re-checks the rest)
   const rematchSelIds = useMemo(
     () => rematchableFaceIds([...sel], facesById, personsById),
+    [sel, facesById, personsById]
+  );
+
+  // #480 (§4.2): how many selected faces sit on a known, named
+  // person — the rule bar's ✕ greys out when none are (reject is a
+  // decision about a positive identity claim; the backend skips the
+  // rest per face — defence in depth for mixed selections)
+  const rejectableSelCount = useMemo(
+    () =>
+      [...sel].filter((id) => {
+        const f = facesById.get(id);
+        const p = f?.person_id != null ? personsById.get(f.person_id) : undefined;
+        return p != null && isKnownPersonName(p.name);
+      }).length,
     [sel, facesById, personsById]
   );
 
@@ -3604,6 +3613,7 @@ export default function App() {
         count={sel.size}
         verdictInFlight={barInFlight} // (rule 45)
         rematchable={rematchSelIds.length} // §4.62 — ⇄ greys out when none are
+        rejectable={rejectableSelCount} // #480 (§4.2) — ✕ greys out when none are
         onAssign={() => openEdit("selection")}
         onAccept={() => acceptAndNext([...selRef.current])}
         onReject={() => doReject([...sel])}

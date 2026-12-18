@@ -1748,10 +1748,12 @@ fn is_status_seat(path: &str) -> bool {
     STATUS_SEATS.contains(&path)
 }
 
-/// §4.35 seat derivation: any provisional face ⇒ `New`, else `Accepted`
-/// (all confirmed — or none left). `Rejected` is never derived: it is
-/// the reject-bin persons' own fixed seat (the `RejectedN` family,
-/// §4.35).
+/// §4.35/#480 D1 seat derivation: any provisional face ⇒ `New`, else any
+/// rejected face ⇒ `Rejected`, else `Accepted` (all confirmed — or none
+/// left). The `Rejected` branch only ever fires for a `RejectedN` bin
+/// person (ordinary persons hold only provisional/confirmed faces);
+/// once its last rejected face is claimed the person re-seats to
+/// `Accepted` and becomes an ordinary accepted person (#480 D1).
 fn derive_seat(con: &Connection, person_id: i64) -> Result<&'static str> {
     let has_new: bool = con.query_row(
         "SELECT EXISTS(SELECT 1 FROM faces
@@ -1759,7 +1761,16 @@ fn derive_seat(con: &Connection, person_id: i64) -> Result<&'static str> {
         params![person_id],
         |r| r.get(0),
     )?;
-    Ok(if has_new { "New" } else { "Accepted" })
+    if has_new {
+        return Ok("New");
+    }
+    let has_rejected: bool = con.query_row(
+        "SELECT EXISTS(SELECT 1 FROM faces
+                 WHERE person_id = ?1 AND link_status = 'rejected')",
+        params![person_id],
+        |r| r.get(0),
+    )?;
+    Ok(if has_rejected { "Rejected" } else { "Accepted" })
 }
 
 /// §4.35 — writer-owned group invariant: a person left with no
@@ -1781,11 +1792,13 @@ fn ensure_seat(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// §4.35 — re-evaluate a seat holder's seat after its faces changed
-/// (accept/reject/import). No-op unless ALL of the person's rows are
-/// status seats: filing replaces the seat (§4.18), and a user-given
-/// group is never touched. A reject-bin person's seat is never derived
-/// (§4.35).
+/// §4.35/#480 D1 — re-evaluate a seat holder's seat after its faces
+/// changed (accept/reject/import). No-op unless ALL of the person's rows
+/// are status seats: filing replaces the seat (§4.18), and a user-given
+/// group is never touched. A `RejectedN` bin person re-derives like any
+/// other seat holder (#480 D1): while it still holds rejected faces it
+/// stays `Rejected`, and once its last rejected face is claimed it
+/// re-seats to `Accepted`.
 fn reseat(con: &Connection, person_id: i64) -> Result<()> {
     let exists: bool = con.query_row(
         "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?)",
@@ -1794,9 +1807,6 @@ fn reseat(con: &Connection, person_id: i64) -> Result<()> {
     )?;
     if !exists {
         return Ok(()); // shells deleted by the same tx never get a seat
-    }
-    if is_system_person(con, person_id)? {
-        return Ok(()); // §4.35: a reject-bin person's seat is fixed
     }
     let (seats, total): (i64, i64) = con.query_row(
         "SELECT COALESCE(SUM(path IN ('New', 'Accepted', 'Rejected')), 0), COUNT(*)
@@ -1840,6 +1850,42 @@ fn is_rejected_cluster_name(name: &str) -> bool {
         .strip_prefix("rejected")
         .and_then(|rest| rest.parse::<i64>().ok())
         .is_some()
+}
+
+/// #480 — the name of a KNOWN, named person: not an `UnknownN`
+/// placeholder and not a `RejectedN`/legacy `Rejected` bin person.
+/// Reject is a decision about a positive identity claim, so it is only
+/// offered on the faces of such a person (an `UnknownN` link carries no
+/// identity claim and a bin face is already postponed).
+fn is_known_person_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.to_ascii_lowercase().starts_with("unknown")
+        && !n.eq_ignore_ascii_case("Rejected")
+        && !is_rejected_cluster_name(n)
+}
+
+/// #480 — the faces a Reject may claim: those whose current person is a
+/// known, named person. Faces on an `UnknownN` or a `RejectedN` bin
+/// person are skipped (the GUI hides the ✕ on them; this guard is
+/// defence in depth for mixed selections).
+fn rejectable_face_ids(tx: &Connection, face_ids: &[i64]) -> Result<Vec<i64>> {
+    if face_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = ids_list(face_ids);
+    let mut st = tx.prepare(&format!(
+        "SELECT f.id, p.name FROM faces f
+          JOIN persons p ON p.id = f.person_id
+          WHERE f.id IN ({list})"
+    ))?;
+    let rows = st
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter(|(_, name)| is_known_person_name(name))
+        .map(|(id, _)| id)
+        .collect())
 }
 
 /// the next collision-free `RejectedN` number: the max of the
@@ -2110,29 +2156,11 @@ fn split_legacy_rejected_person(tx: &Connection, threshold: f64) -> Result<Split
     Ok(SplitLegacy { removed: vec![legacy], targets, faces: fids })
 }
 
-/// writer-owned persons: the legacy system person
-/// `Rejected` and the `RejectedN` cluster family.
-fn is_system_person(con: &Connection, person_id: i64) -> Result<bool> {
-    let name: Option<String> = con
-        .query_row("SELECT name FROM persons WHERE id = ?", params![person_id], |r| r.get(0))
-        .optional()?;
-    Ok(matches!(
-        name.as_deref(),
-        Some(n) if n == "Rejected" || is_rejected_cluster_name(n)
-    ))
-}
-
-/// §4.35 — writer-owned persons are never renamed, re-grouped or removed.
-fn guard_system_person(con: &Connection, person_id: i64) -> Result<()> {
-    if is_system_person(con, person_id)? {
-        let name: String = con
-            .query_row("SELECT name FROM persons WHERE id = ?", params![person_id], |r| r.get(0))?;
-        bail!(
-            "'{name}' is writer-owned (the RejectedN cluster family, #266) and cannot be changed"
-        );
-    }
-    Ok(())
-}
+// #480: the writer-owned rename/group guards (`is_system_person`,
+// `guard_system_person`) are gone — a `RejectedN` bin person is now
+// editable like an `UnknownN` (renamed out of the family via the assign
+// route, grouped, noted). Removal stays gated in `remove_persons`, and
+// renaming INTO the family stays reserved in `validate_person_name`.
 
 /// §4.2/§4.35 — the reject move: `link_status='rejected'`
 /// plus the re-home onto each face's `RejectedN` cluster person (cluster
@@ -2275,11 +2303,14 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             (id, false)
         }
         None => {
-            let single_unknown = if old_persons.len() == 1 {
+            // rename-in-place: the single affected `UnknownN` — or a
+            // `RejectedN` bin person renamed OUT of the family (#480, the
+            // claim rule then confirms its faces) — keeps its identity.
+            let single_renamable = if old_persons.len() == 1 {
                 let pid = *old_persons.iter().next().unwrap();
                 let pname: String =
                     tx.query_row("SELECT name FROM persons WHERE id = ?", params![pid], |r| r.get(0))?;
-                if pname.starts_with("Unknown") {
+                if pname.starts_with("Unknown") || is_rejected_cluster_name(&pname) {
                     tx.execute("UPDATE persons SET name = ? WHERE id = ?", params![name, pid])?;
                     Some(pid)
                 } else {
@@ -2288,7 +2319,7 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             } else {
                 None
             };
-            match single_unknown {
+            match single_renamable {
                 Some(pid) => {
                     old_persons.remove(&pid);
                     (pid, true)
@@ -2456,12 +2487,15 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
     )
 }
 
-/// §4.2/§4.3 — set the face verdict. `rejected` RE-HOMES
-/// every face into its `RejectedN` cluster person in the same
+/// §4.2/§4.3 — set the face verdict. `rejected` RE-HOMES every face of
+/// a KNOWN, named person into its `RejectedN` cluster person in the same
 /// transaction (cluster resolution per the face's embedding; seq/name
-/// re-derived per §4.7, §4.35); `confirmed` NEVER un-rejects — rejected
-/// faces are skipped: the claim rule makes an assignment the only
-/// exit from `rejected`.
+/// re-derived per §4.7, §4.35); faces on an `UnknownN` or a bin person
+/// are skipped (#480 — reject is a decision about a positive identity
+/// claim). `confirmed` confirms every face in the scope, rejected
+/// included (#480 D2): a rejected face sits on its `RejectedN` bin
+/// person, and confirming it there makes that person an ordinary accepted
+/// person. An assignment is the other exit from `rejected` (the claim).
 pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<Delta> {
     if !matches!(status, "confirmed" | "rejected") {
         bail!("bad status {status}");
@@ -2478,14 +2512,23 @@ pub fn set_link_status(paths: &Paths, face_ids: &[i64], status: &str) -> Result<
     // retire the legacy `Rejected` bin: its targets join the affected
     // persons, its deleted id and moved faces ride the delta.
     let (affected, mut removed, extra_faces) = if status == "rejected" {
-        reject_and_rehome(&tx, face_ids, settings.cluster_threshold)?
+        // §4.2/#480: reject is offered only on the faces of a known,
+        // named person — an `UnknownN` link carries no identity claim and
+        // a `RejectedN` bin face is already postponed, so those faces are
+        // skipped (the GUI hides the ✕ on them; this guard is defence in
+        // depth for mixed selections).
+        let rejectable = rejectable_face_ids(&tx, face_ids)?;
+        reject_and_rehome(&tx, &rejectable, settings.cluster_threshold)?
     } else {
-        // §4.3/§4.35: accept skips rejected faces — never un-rejects
+        // §4.3/#480 D2: accept confirms every face in the scope, rejected
+        // included — a rejected face sits on its `RejectedN` bin person, and
+        // confirming it there makes the bin person an ordinary accepted
+        // person (it re-seats by state, §4.35/D1). An assignment is the
+        // other exit from `rejected` (the claim rule).
         tx.execute(
             &format!(
                 "UPDATE faces SET link_status = 'confirmed'
-                  WHERE id IN ({}) AND link_status != 'rejected'
-                    AND state != 'discarded'",
+                  WHERE id IN ({}) AND state != 'discarded'",
                 ids_list(face_ids)
             ),
             [],
@@ -3348,7 +3391,8 @@ pub fn set_person_group(paths: &Paths, person_id: i64, path: &str) -> Result<Del
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    guard_system_person(&tx, person_id)?; // §4.35
+    // #480: a `RejectedN` bin person is groupable like any other seat
+    // holder (parity with `UnknownN`) — the writer-owned guard is gone.
     // §4.35: the final row (given path, or the derived seat for empty
     // input) lands BEFORE the old rows drop — never zero rows.
     let final_path = if path.is_empty() {
@@ -3625,22 +3669,18 @@ pub fn move_persons_between_groups(
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch: the guard reads the name from the same
-    // rows, so it needs no extra query.
+    // the per-pid existence COUNT is one IN-cluster fetch.
+    // #480: a `RejectedN` bin person is groupable like any other seat
+    // holder (parity with `UnknownN`) — the writer-owned guard is gone
+    // (the GUI tree gates these bulk routes per §4.35; this function
+    // also serves the detail-pane and Edit-dialog group editors, which
+    // #480 makes editable for bin persons).
     let list = ids_list(&id_list);
-    let present: Vec<(i64, String)> = {
-        let mut st = tx.prepare(&format!("SELECT id, name FROM persons WHERE id IN ({list})"))?;
-        st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?
-    };
-    let mut moved = 0;
-    for (_, pname) in &present {
-        if pname == "Rejected" || is_rejected_cluster_name(pname) {
-            bail!("'{pname}' is writer-owned (the RejectedN cluster family, #266) and cannot be changed");
-        }
-        moved += 1;
-    }
+    let moved: i64 = tx.query_row(
+        &format!("SELECT COUNT(*) FROM persons WHERE id IN ({list})"),
+        [],
+        |r| r.get(0),
+    )?;
     if moved == 0 {
         bail!("none of the selected persons exist any more");
     }
@@ -3676,15 +3716,23 @@ pub fn move_persons_between_groups(
     } else {
         // §4.35: last membership removed ⇒ the derived seat — ensure_seat
         // for the whole selection at once (insert only where the person
-        // has no row left; the seat is derived per person by the same CASE
-        // as derive_seat)
+        // has no row left; the seat is derived per person by the same
+        // CASE as derive_seat — #480 D1: provisional ⇒ New, else
+        // rejected ⇒ Rejected, else Accepted)
         tx.execute(
             &format!(
                 "INSERT OR IGNORE INTO person_groups (person_id, path)
-                   SELECT p.id, CASE WHEN EXISTS(SELECT 1 FROM faces f
-                                     WHERE f.person_id = p.id
-                                       AND f.link_status = 'provisional')
-                                THEN 'New' ELSE 'Accepted' END
+                   SELECT p.id, CASE
+                     WHEN EXISTS(SELECT 1 FROM faces f
+                                  WHERE f.person_id = p.id
+                                    AND f.link_status = 'provisional')
+                       THEN 'New'
+                     WHEN EXISTS(SELECT 1 FROM faces f
+                                  WHERE f.person_id = p.id
+                                    AND f.link_status = 'rejected')
+                       THEN 'Rejected'
+                     ELSE 'Accepted'
+                   END
                      FROM persons p WHERE p.id IN ({list})
                        AND NOT EXISTS (SELECT 1 FROM person_groups g
                                         WHERE g.person_id = p.id)"

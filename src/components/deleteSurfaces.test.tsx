@@ -17,7 +17,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import FaceCard from "./FaceCard";
 import FaceGrid, { type Section } from "./FaceGrid";
 import EditDialog from "./EditDialog";
-import type { Face } from "../api";
+import type { Face, Person } from "../api";
 
 // the card's thumbnail loader talks IPC — the surfaces under test never
 // read the image, so the hook is stubbed to "no image yet"
@@ -42,8 +42,23 @@ const face = (o: { id?: number; status?: Face["link_status"] } = {}): Face =>
     created_at: "",
   }) as Face;
 
+// a KNOWN, named person for the face fixture (#480: the ✕ needs an
+// identity claim in the group to be offered)
+const ALICE: Person = {
+  id: 4,
+  name: "Alice",
+  state: "live",
+  note: null,
+  primary_face_id: null,
+  primary_pinned: 0,
+  created_at: "",
+  groups: [],
+  counts: { total: 1, provisional: 1, confirmed: 0, rejected: 0 },
+} as Person;
+
 const cardProps = (f: Face, over: Partial<React.ComponentProps<typeof FaceCard>> = {}) => ({
   face: f,
+  personName: "Alice",
   selected: false,
   isPrimary: false,
   onToggle: () => {},
@@ -101,7 +116,7 @@ describe("cluster header Delete (#411, §4.58)", () => {
   const noop = () => {};
   const gridProps = (
     section: Section,
-    over: { onDeleteGroup?: (ids: number[]) => void } = {}
+    over: { onDeleteGroup?: (ids: number[]) => void; persons?: Map<number, Person> } = {}
   ) => ({
     sections: [section],
     sel: new Set<number>(),
@@ -109,7 +124,9 @@ describe("cluster header Delete (#411, §4.58)", () => {
     faceDropTarget: null,
     prefix: [0, 1000],
     faces: new Map([[section.faceIds[0], face({ id: section.faceIds[0] })]]),
-    persons: new Map(),
+    // the section's face sits on ALICE (a known, named person) — the
+    // header's ✕ needs an identity claim in the group (#480)
+    persons: over.persons ?? new Map([[4, ALICE]]),
     primaryFaceId: null,
     onOpen: noop,
     onContextMenu: noop,
@@ -159,6 +176,24 @@ describe("cluster header Delete (#411, §4.58)", () => {
     ) as HTMLButtonElement;
     expect(rej.title).toMatch(/rejects their links/);
     expect(rej.title).toMatch(/recoverable/);
+  });
+
+  it("#480: the header's ✕ greys out when the group holds no known-person faces", () => {
+    // an UnknownN group's faces carry no identity claim — the backend
+    // skips them per face (defence in depth); the header greys out
+    // with copy instead of offering a no-op reject
+    const section: Section = { key: "k", title: "Unknown1", faceIds: [7] };
+    const { container } = render(
+      <FaceGrid
+        {...gridProps(section, { persons: new Map([[4, { ...ALICE, name: "Unknown1" } as Person]]) })}
+      />
+    );
+    const rej = [...container.querySelectorAll(".face-section-header button")].find(
+      (b) => b.textContent === "✕"
+    ) as HTMLButtonElement;
+    expect(rej.disabled).toBe(true);
+    expect(rej.title).toMatch(/known-person link/);
+    expect(rej.title).toMatch(/assign them to a person instead/);
   });
 });
 

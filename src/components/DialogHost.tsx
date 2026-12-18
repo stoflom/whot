@@ -31,6 +31,7 @@ import {
 } from "../stage";
 import { faceMergePlan } from "../faceDrop";
 import type { GroupOp } from "../groupList";
+import { isKnownPersonName } from "../personNames";
 import type { SuggestOption } from "./SuggestInput";
 import type { MenuState } from "./ContextMenu";
 import MergeSimilarDialog from "./MergeSimilarDialog";
@@ -159,6 +160,16 @@ export default function DialogHost(p: Props) {
     setSplitImageId, setSelPersons,
     setPersonId, setMode, setInfo, setError,
   } = p;
+  // #480 (§4.2): a scope is rejectable when ANY of its faces sits on a
+  // known, named person — the backend rejects the known subset per face
+  // (defence in depth for mixed scopes); the Edit dialog's ✕ greys out
+  // only when NONE of the scope's faces qualifies
+  const scopeRejectable = (ids: number[]): boolean =>
+    ids.some((id) => {
+      const f = facesById.get(id);
+      const person = f?.person_id != null ? personsById.get(f.person_id) : undefined;
+      return person != null && isKnownPersonName(person.name); // personless faces carry no claim either
+    });
   return (
     <>
       {mergeOpen && snap && (
@@ -321,6 +332,13 @@ export default function DialogHost(p: Props) {
             selection:
               sel.size > 0 &&
               [...sel].every((id) => facesById.get(id)?.link_status === "rejected"),
+          }}
+          rejectBlocked={{
+            // #480 (§4.2): greyed when no face of the scope sits on a
+            // known, named person — no identity claim to reject
+            card: edit.card.length > 0 && !scopeRejectable(edit.card),
+            group: edit.group.length > 0 && !scopeRejectable(edit.group),
+            selection: sel.size > 0 && !scopeRejectable([...sel]),
           }}
           onCancel={() => setEdit(null)}
         />

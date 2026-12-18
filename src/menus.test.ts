@@ -22,7 +22,7 @@ import {
   type ThumbMenuInput,
   type ImageAreaMenuInput,
 } from "./menus";
-import type { Face, ImageRow } from "./api";
+import type { Face, ImageRow, Person } from "./api";
 import type { Section } from "./components/FaceGrid";
 
 let nextId = 300;
@@ -74,8 +74,24 @@ function item(
 
 const noOp = () => {};
 
+/** person 1 is a known, named person — the default fixture owner, so
+    the Reject entry is offered unless a case overrides personsById */
+const person = (id: number, name: string): Person =>
+  ({
+    id,
+    name,
+    state: "live",
+    note: null,
+    primary_face_id: null,
+    primary_pinned: 0,
+    created_at: "",
+    groups: [],
+    counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 },
+  }) as Person;
+
 /** complete callback bag; individual cases override what they pin */
 const faceCb = {
+  personsById: new Map<number, Person>([[1, person(1, "Alice")]]),
   actionScope: (id: number) => [id],
   toggle: noOp,
   toggleMany: noOp,
@@ -193,7 +209,9 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
     expect(item(on, "Rematch onto known persons")?.disabled).toBeFalsy();
   });
 
-  it("disables Reject only when EVERY face of the scope is rejected", () => {
+  it("#480: disables Reject when no face of the scope sits on a known, named person", () => {
+    // face 1 is rejected (its person is absent from the map — a bin
+    // face, not rejectable); face 2 sits on Alice (known) — offered
     const g = faceMenuGroups({
       ...faceCb,
       id: 1,
@@ -202,22 +220,24 @@ describe("faceMenuGroups (#49, §4.18, #51)", () => {
       section: null,
       actionScope: () => [1, 2],
       facesById: new Map<number, Face>([
-        [1, face({ id: 1, status: "rejected" })],
-        [2, face({ id: 2, status: "confirmed" })],
+        [1, face({ id: 1, status: "rejected", person: 2 })],
+        [2, face({ id: 2, status: "confirmed", person: 1 })],
       ]),
     });
     expect(item(g, "Reject (2 selected)")!.disabled).toBe(false);
+    // every face on an UnknownN — no identity claim in the scope
     const g2 = faceMenuGroups({
       ...faceCb,
       id: 1,
-      face: face({ id: 1, status: "rejected" }),
+      face: face({ id: 1, person: 3 }),
       sel: new Set<number>(),
       section: null,
       actionScope: () => [1, 2],
       facesById: new Map<number, Face>([
-        [1, face({ id: 1, status: "rejected" })],
-        [2, face({ id: 2, status: "rejected" })],
+        [1, face({ id: 1, person: 3 })],
+        [2, face({ id: 2, person: 3 })],
       ]),
+      personsById: new Map<number, Person>([[3, person(3, "Unknown2")]]),
     });
     expect(item(g2, "Reject (2 selected)")!.disabled).toBe(true);
   });

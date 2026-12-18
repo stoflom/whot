@@ -167,9 +167,9 @@ fn full_workflow() {
     assert_eq!(f5.description.as_deref(), Some("beard|glasses"));
     assert!(f5.name.starts_with("Carol-beard|glasses-"), "{}", f5.name);
 
-    // 3) reject / claim roundtrip (§4.2/§4.3/§4.35): reject
-    // re-homes the face onto a RejectedN cluster person, plain accept
-    // never un-rejects, an assignment claims it back
+    // 3) reject / claim roundtrip (§4.2/§4.3/§4.35/#480): reject re-homes
+    // the face onto a RejectedN cluster person, plain accept confirms it
+    // (#480 D2), an assignment claims it back
     db::set_link_status(&p, &[5], "rejected").unwrap();
     let s = db::snapshot(&p).unwrap();
     let f5 = s.faces.iter().find(|f| f.id == 5).unwrap();
@@ -182,8 +182,8 @@ fn full_workflow() {
     let s = db::snapshot(&p).unwrap();
     assert_eq!(
         s.faces.iter().find(|f| f.id == 5).unwrap().link_status,
-        "rejected",
-        "plain accept never un-rejects (#165)"
+        "confirmed",
+        "plain accept confirms a bin face (#480 D2)"
     );
     db::assign_person(&p, &[5], "Carol", "family|test").unwrap(); // the claim
     let s = db::snapshot(&p).unwrap();
@@ -247,14 +247,17 @@ fn pin_survives_recompute() {
 #[test]
 fn rejected_primary_reassigned() {
     let p = fixture_paths("rejprim");
-    db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap();
+    // #480: reject is offered only on a KNOWN, named person — assign the
+    // cluster to a real name (confirms the faces and renames Unknown1 →
+    // Alice in one step), so the reject below has a known origin
+    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap();
     let s = db::snapshot(&p).unwrap();
-    let u1 = s.persons.iter().find(|x| x.name == "Unknown1").unwrap();
-    assert_eq!(u1.primary_face_id, Some(1), "highest confidence (.90) wins");
+    let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
+    assert_eq!(alice.primary_face_id, Some(1), "highest confidence (.90) wins");
     db::set_link_status(&p, &[1], "rejected").unwrap();
     let s = db::snapshot(&p).unwrap();
-    let u1 = s.persons.iter().find(|x| x.name == "Unknown1").unwrap();
-    assert_eq!(u1.primary_face_id, Some(2), "rejected face must not stay primary");
+    let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
+    assert_eq!(alice.primary_face_id, Some(2), "rejected face must not stay primary");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1055,7 +1058,10 @@ fn embeddingless_face_reports_zero_sim() {
 #[test]
 fn corrupt_embedding_blob_degrades_not_bails_320() {
     let p = fixture_paths("corrupt");
-    db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap();
+    // #480: reject is offered only on a KNOWN, named person — give the
+    // cluster a real name first (rename-in-place, which also confirms
+    // the faces)
+    db::assign_person(&p, &[1, 2, 6], "Dave", "").unwrap();
     {
         let con = db::connect(&p).unwrap();
         con.execute(
@@ -1408,12 +1414,20 @@ fn recompute_tolerates_null_preview() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// §4.2/§4.35 — an assignment CLAIMS rejected faces (un-rejects
-/// and moves them); plain accept never un-rejects.
+/// §4.2/§4.35/#480 — an assignment CLAIMS rejected faces (un-rejects
+/// and moves them); plain accept confirms a bin face (#480 D2).
 #[test]
 fn rename_merge_claims_rejected() {
     let p = fixture_paths("claim");
-    // Unknown1: confirm 1+6, reject 2 (the reject re-homes face 2)
+    // #480: reject is offered only on a KNOWN, named person — give face 2
+    // a known origin first (SQL surgery keeps the fixture's Unknown
+    // clusters intact)
+    {
+        let con = db::connect(&p).unwrap();
+        add_named_person(&con, 4, "Dave", "New");
+        con.execute("UPDATE faces SET person_id = 4 WHERE id = 2", []).unwrap();
+    }
+    // Unknown1: confirm 1+6; Dave: reject 2 (the reject re-homes face 2)
     db::set_link_status(&p, &[1, 6], "confirmed").unwrap();
     db::set_link_status(&p, &[2], "rejected").unwrap();
 
@@ -1438,11 +1452,19 @@ fn rename_merge_claims_rejected() {
     assert_eq!(f2.person_id, Some(carol.id), "the face follows the merge");
     assert_eq!(f2.link_status, "confirmed");
 
-    // 3) plain accept is never an exit from rejected
-    db::set_link_status(&p, &[2], "rejected").unwrap(); // → system person
+    // 3) #480 D2: plain accept confirms a bin face — the bin person
+    // re-seats by state (D1); an assignment is the other exit (the claim)
+    db::set_link_status(&p, &[2], "rejected").unwrap(); // → bin person
     db::set_link_status(&p, &[2], "confirmed").unwrap();
     let s = db::snapshot(&p).unwrap();
-    assert_eq!(s.faces.iter().find(|f| f.id == 2).unwrap().link_status, "rejected");
+    let f2 = s.faces.iter().find(|f| f.id == 2).unwrap();
+    assert_eq!(f2.link_status, "confirmed", "plain accept confirms a bin face (#480 D2)");
+    let bin = s.persons.iter().find(|x| Some(x.id) == f2.person_id).unwrap();
+    assert_eq!(
+        bin.groups,
+        vec!["Accepted".to_string()],
+        "the bin person re-seats by state (#480 D1)"
+    );
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1760,19 +1782,30 @@ fn status_seats_and_system_person_guards_165() {
     db::set_link_status(&p, &[1], "rejected").unwrap();
     let s = db::snapshot(&p).unwrap();
     let rej = s.persons.iter().find(|x| x.name == "Rejected1").expect("cluster person");
-    assert_eq!(rej.groups, vec!["Rejected".to_string()], "the fixed seat");
+    assert_eq!(rej.groups, vec!["Rejected".to_string()], "the seat derives by state (#480 D1)");
     assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().person_id, Some(rej.id));
 
-    // the cluster person is guarded everywhere
+    // rename stays writer-owned (the way out is the assign route)
     assert!(db::set_person_name(&p, rej.id, "Nope").is_err());
-    assert!(db::set_person_group(&p, rej.id, "x").is_err());
+    // #480 parity: a bin person is groupable through the per-person
+    // editors like any other seat holder — the pane's group ops and the
+    // Edit dialog ride move_persons_between_groups; the bulk tree
+    // "Move to group…" stays guarded (§4.35 — the GUI gates it too)
+    assert!(db::set_person_group(&p, rej.id, "x").is_ok());
     assert!(db::move_persons_to_group(&p, &[rej.id], "x").is_err());
+    // the pane's group-op route (#480): a re-home replaces one
+    // membership — the seat was already replaced by set_person_group
+    assert!(db::move_persons_between_groups(&p, &[rej.id], "x", "y").is_ok());
+    let s = db::snapshot(&p).unwrap();
+    let rej2 = s.persons.iter().find(|x| x.id == rej.id).unwrap();
+    assert_eq!(rej2.groups, vec!["y".to_string()], "re-home replaces one membership");
     assert!(db::remove_persons(&p, &[rej.id]).is_err());
 
-    // plain accept never un-rejects; the assignment claims
+    // #480 D2: plain accept confirms a bin face; the assignment is the
+    // other exit — here it claims the face onto Clara
     db::set_link_status(&p, &[1], "confirmed").unwrap();
     let s = db::snapshot(&p).unwrap();
-    assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().link_status, "rejected");
+    assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().link_status, "confirmed");
     db::assign_person(&p, &[1], "Clara", "").unwrap();
     let s = db::snapshot(&p).unwrap();
     let clara = s.persons.iter().find(|x| x.name == "Clara").unwrap();
@@ -2584,36 +2617,45 @@ fn delta_base_is_the_prewrite_stamp_281() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
-/// the §4.27 sweep's deletions ride `removed`: a reject that
-/// empties an `UnknownN` (its faces re-homed) and a claim that empties a
-/// writer-owned `RejectedN` both leave the GUI holding stale shell rows
-/// unless the swept ids are reported.
+/// the §4.27 sweep's deletions ride `removed`: a discard whose reject
+/// half empties an `UnknownN` (#480: ✕ reject is no longer offered on
+/// UnknownN faces, so Delete's re-home half is the writer that can now
+/// empty one) and a claim that empties a writer-owned `RejectedN` both
+/// leave the GUI holding stale shell rows unless the swept ids are
+/// reported.
 #[test]
 fn swept_shells_ride_removed_281() {
     let p = fixture_paths("sweep281");
-    // reject face 3 — its owner Unknown2 is emptied by the re-home and
-    // swept by the same write: the id must be reported
-    let d = db::set_link_status(&p, &[3], "rejected").unwrap();
+    // discard face 3 — its reject half re-homes it onto Rejected1 and
+    // empties its owner Unknown2, which the sweep reclaims in the same
+    // write: the id must be reported
+    let d = db::discard_faces(&p, &[3]).unwrap();
     assert!(d.removed.contains(&2), "swept Unknown2 reported: {:?}", d.removed);
-    let rej1: i64 = {
+    // the claim sweep: a known-origin reject homes face 4 onto its bin;
+    // claiming it onto an EXISTING person moves it off the bin — the
+    // emptied `RejectedN` is writer-owned (never deleted inline, only
+    // swept): the swept id must be reported. (A claim of exactly the
+    // bin's faces renames the bin in place instead — #480's assign-back
+    // route — and empties nothing.)
+    db::assign_person(&p, &[4, 5], "Bob", "").unwrap(); // Unknown3 → Bob (#480 known origin)
+    db::set_link_status(&p, &[4], "rejected").unwrap(); // homes onto Rejected2
+    db::assign_person(&p, &[1, 2, 6], "Carol", "").unwrap(); // Unknown1 → Carol (the claim target)
+    let rej2: i64 = {
         let con = db::connect(&p).unwrap();
-        con.query_row("SELECT id FROM persons WHERE name = 'Rejected1'", [], |r| r.get(0)).unwrap()
+        con.query_row("SELECT id FROM persons WHERE name = 'Rejected2'", [], |r| r.get(0)).unwrap()
     };
-    // claim the rejected face for Alice — the claim un-rejects it, the
-    // emptied `Rejected1` is writer-owned (never deleted inline, only
-    // swept): the swept id must be reported
-    let d2 = db::assign_person(&p, &[3], "Alice", "").unwrap();
-    assert!(d2.removed.contains(&rej1),
-            "swept Rejected1 ({rej1}) reported: {:?}", d2.removed);
+    let d2 = db::assign_person(&p, &[4], "Carol", "").unwrap();
+    assert!(d2.removed.contains(&rej2),
+            "swept Rejected2 ({rej2}) reported: {:?}", d2.removed);
     // and the row itself is gone from the delta's persons — the GUI
     // drops it by id instead of upserting a shell
     let persons = d2.persons.as_ref().unwrap();
-    assert!(!persons.iter().any(|x| x.id == rej1), "swept shell not upserted");
-    // the claimed face landed confirmed on Alice
+    assert!(!persons.iter().any(|x| x.id == rej2), "swept shell not upserted");
+    // the claimed face landed confirmed on Carol
     let faces = d2.faces.as_ref().unwrap();
-    let f3 = faces.iter().find(|f| f.id == 3).unwrap();
-    assert_eq!(f3.link_status, "confirmed");
-    assert!(f3.name.starts_with("Alice-"), "name re-derived: {}", f3.name);
+    let f4 = faces.iter().find(|f| f.id == 4).unwrap();
+    assert_eq!(f4.link_status, "confirmed");
+    assert!(f4.name.starts_with("Carol-"), "name re-derived: {}", f4.name);
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -2797,10 +2839,16 @@ fn seed_faces(db_path: &std::path::Path, person_id: i64, first_id: i64, descs: &
     }
 }
 
-/// Run a reject batch over `descs` faces (all on Unknown1) in a fresh
+/// Run a reject batch over `descs` faces (all on person 1, renamed to a
+/// known name — #480 offers reject only on known-person faces) in a fresh
 /// fixture and return the write-phase statement count (BEGIN..COMMIT).
 fn reject_count_fixture(name: &str, first_id: i64, descs: &[&str]) -> usize {
     let p = fixture_paths(name);
+    {
+        // #480: give the fixture's Unknown1 a real name so the batch runs
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("UPDATE persons SET name = 'Known1' WHERE id = 1", []).unwrap();
+    }
     seed_faces(&p.db, 1, first_id, descs);
     let fids: Vec<i64> = (first_id..first_id + descs.len() as i64).collect();
     // arm the trace on the pooled connection, release the guard, then run
@@ -2850,7 +2898,13 @@ fn reject_batch_no_per_face_scaling_220() {
 #[test]
 fn reject_multigroup_seq_monotonic_220() {
     let p = fixture_paths("seqmono220");
-    // pre-state: faces 1 (Unknown1) and 4 (Unknown3) already rejected —
+    // #480: reject is offered only on a KNOWN, named person — give the
+    // three clusters real names first (rename-in-place keeps the ids),
+    // so the rejects below have known origins
+    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap(); // Unknown1 → Alice
+    db::assign_person(&p, &[4, 5], "Bob", "").unwrap(); // Unknown3 → Bob
+    db::assign_person(&p, &[3], "Carol", "").unwrap(); // Unknown2 → Carol
+    // pre-state: faces 1 (Alice) and 4 (Bob) already rejected —
     // dissimilar embeddings (cos 0) ⇒ TWO separate cluster bins
     db::set_link_status(&p, &[1, 4], "rejected").unwrap();
     let rej1: i64 = {
@@ -2861,9 +2915,9 @@ fn reject_multigroup_seq_monotonic_220() {
         let con = db::connect(&p).unwrap();
         con.query_row("SELECT id FROM persons WHERE name = 'Rejected2'", [], |r| r.get(0)).unwrap()
     };
-    // Rejected1 already has an 'a'-group face (seq 1); Unknown2 has three
-    // 'b' faces and one 'a' face whose embeddings match face 1 — reject
-    // the four in ONE batch (they all join Rejected1)
+    // Rejected1 already has an 'a'-group face (seq 1); Carol (person 2) has
+    // three 'b' faces and one 'a' face whose embeddings match face 1 —
+    // reject the four in ONE batch (they all join Rejected1)
     let con = Connection::open(&p.db).unwrap();
     con.execute(
         "INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status, state, origin,

@@ -39,6 +39,9 @@ const face = (o: { id?: number; status?: Face["link_status"] } = {}): Face =>
 
 const cardProps = (f: Face, over: Partial<React.ComponentProps<typeof FaceCard>> = {}) => ({
   face: f,
+  // a KNOWN, named person (#480: the card's ✕ needs an identity claim
+  // in the group to be offered — these tests pin the scope model)
+  personName: "Alice",
   selected: false,
   isPrimary: false,
   onToggle: () => {},
