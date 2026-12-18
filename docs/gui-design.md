@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.4**
+**Version: 32.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -185,10 +185,19 @@ Existing faces are never deleted or rewritten retroactively.
   group path** (case-insensitive substring); tree stays hierarchical
   below the match. **Clearing** the filter is available as the ×
   button *and* as a *Clear* entry in the input's context menu.
-  Within every branch, persons are ordered by **face count, most first**
-  (ties broken by name, then id — deterministic, no sort toggle);
-  sub-branches keep their order. The stepping shortcuts and the
-  selection ranges therefore follow this display order.
+  **Display order (#474)**: the branch rows order as — the **`New` seat
+  first** (the snapshot files `Unknown*` persons first, so the review
+  queue stays contiguous at the head of the tree and of the grid), then
+  the **real branches A–Z by name at every level** (twigs included),
+  then the archival seats trailing in lifecycle order **`Accepted`,
+  `Rejected`, `Deleted`** (Deleted keeps §4.60's trailing convention).
+  The fail-visible fallback buckets (`Unknown`/`Ungrouped`) sort as
+  ordinary branches — a healthy tree never shows them. Within a branch,
+  persons are ordered **A–Z by name** (ties by id — deterministic, no
+  sort toggle), **except on the `New` branch**, where the seated
+  `UnknownN` clusters keep **face count, most first** (ties by name,
+  then id) — the review queue's triage order. The stepping shortcuts
+  and the selection ranges follow this display order.
   Branches **roll up/down** by clicking their header (any branch holding
   persons or sub-branches, arrows reflect state) and all at once via
   the **⌃ roll-up / ⌄ roll-down** buttons at the left of the top bar.
@@ -221,11 +230,15 @@ Existing faces are never deleted or rewritten retroactively.
     decided on), **grouped by their importer person** (`UnknownN` clusters).
     The pending faces **within each section order by detection
     confidence, descending** (rule 64, #467).
-    **The section order is the person tree's display order** (#464): the
-    tree's walk (branches, biggest clusters first within a branch) pruned
-    to the pending holders — the same sequence the ‹ › step list walks
-    (#447) — so the next grid cluster is always the next pending person in
-    the tree. The old UnknownN-first/id order is gone. The name filter
+    **The section order is the person tree's display order** (#464,
+    #473): the tree's walk (§3's display order — the `New` seat's
+    UnknownN clusters biggest-first, real branches and named persons
+    A–Z) pruned to the pending holders — the same sequence the ‹ › step
+    list walks (#447) — so the next grid cluster is always the next
+    pending person in the tree, **named persons and UnknownN alike**:
+    when a cluster is given a group and re-seated, the next step lands
+    on the next person in the tree walk, even in a different branch.
+    The old UnknownN-first/id order is gone. The name filter
     stays tree-local (§4.10): it prunes only rows — it never re-orders
     them, so the grid's relative order still matches the tree's. The
     status filter prunes the grid's cards too (#471): under
@@ -1824,7 +1837,10 @@ Existing faces are never deleted or rewritten retroactively.
       the first SURVIVING pending holder after the anchor's old step
       position, which also makes the advance robust to seats moving in
       the tree (a reject re-homes the faces onto a `RejectedN` seat, an
-      assign re-seats them onto a named person). A **rename that merges
+      assign re-seats them onto a named person) — #473: the grid
+      sequence and the step list are the tree's display order for named
+      persons and UnknownN alike, so after a move the next focus is the
+      next person in the tree walk, even across branches. A **rename that merges
       onto an existing person** (#460) re-anchors on the **survivor**
       while the survivor still holds pending faces — rule 57's
       unavoidable re-anchor; a drained survivor falls through to the

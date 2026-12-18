@@ -45,6 +45,10 @@ matching Ch. 0.3's tour.*
 - **`New` / `Accepted` / `Rejected` branches** — the three status branches
   WhoT manages (Ch. 0.2). They carry no menu and are not drop targets; the
   persons inside them are ordinary rows.
+- **Ordering** — the `New` branch sits at the top and its `Unknown…`
+  clusters are listed most-faces-first; the real groups and the persons
+  under them are listed A–Z by name, and the `Accepted`, `Rejected` and
+  `Deleted` branches trail the real ones.
 - **Count badges** — each person's row shows total / pending / accepted /
   rejected face counts, always the true numbers.
 - **Click / Ctrl-click / Shift-click** — select, add to selection, select a
