@@ -53,8 +53,9 @@ folder, finds the faces, and groups the ones that look alike.
 ## 1.2 Reviewing the faces
 
 Reviewing means deciding, face by face, one of three things: **accept**
-("this is who I say it is"), **reject** ("not a face worth keeping"), or
-**assign** ("this belongs to that person").
+("this link is correct"), **reject** ("this link is wrong / not this
+person"), or **assign** ("this belongs to that person"). **Delete** is
+separate: use it only when a face is not worth keeping.
 
 Click **Review** in the top bar. WhoT shows the pending faces grouped by
 their `Unknown…` groups, each with a select-all box and its face count.
@@ -72,8 +73,11 @@ The way out of Review is choosing **Rolls** or **Person** in the top bar.
    the faces).
 
 **Accepting without a name**: select faces and click the **✓** Accept button in the
-rule bar (or press `A`). They stay with their `Unknown…` group but count as
-reviewed. Faces you have already rejected are skipped by plain accept.
+rule bar (or press `A`). The faces become accepted but stay with the same
+person (often an `UnknownN` cluster). WhoT does not rename that person and
+does not move the faces to someone else. An `UnknownN` is a normal person:
+you can give it a real group, accept some or all of its faces, or rename it
+later. Faces you have already rejected are skipped by plain accept.
 
 **Rematching against people you have named since**: if faces were imported
 before you named someone (a legacy harvest, or a later naming round), their
@@ -93,13 +97,20 @@ untouched rather than re-numbered.
 
 **Rejecting**: select faces and click the **✕** Reject button (or press `R`). Rejected
 faces move to the **Rejected bin**; the tree lists those `Rejected…`
-persons under **All** or the **Rejected** filter, and the `✕` total in the
-top bar counts them. Rejecting is safe — it deletes nothing.
+cluster persons under **All** or the **Rejected** filter, and the `✕` total
+in the top bar counts them. Rejecting means the current face-person link is
+rejected; it does not mean the person is bad and it does not mean the face
+is worthless. Rejecting is safe — it does not delete the face.
 
-**The way back from the bin is an assignment.** Plain accept never
-un-rejects; set the tree's status filter to **Rejected**, select the faces,
-and use **Edit…** to give them a person. That claim moves them out of the
-bin.
+**The way back from the bin is an assignment.** The `Rejected…` bin persons
+are managed by WhoT and cannot be renamed or filed into a real group. Plain
+accept never un-rejects; set the tree's status filter to **Rejected**,
+select the faces, and use **Edit…** to assign them to a person. That
+assignment moves them out of the bin and confirms them.
+
+**Deleting / discarding**: use **🗑** only when a face is not worth keeping.
+Delete is permanent and is different from reject: reject keeps the face in
+the Rejected bin so it can be assigned later.
 
 **Good to know**
 
@@ -108,6 +119,7 @@ bin.
 - The tree's status filter (`All | New | Accepted | Rejected`) narrows
   the person list on the left and the face cards in the center grid —
   under `New`/`Accepted`/`Rejected` only cards of that status appear.
+  It does not change full-size picture overlays or roll thumbnails.
   Set it back to `All` to show everyone and every face again.
 - WhoT marks the moment your changes become visible on screen before the
   record is written; if a change fails, it is rolled back and an error

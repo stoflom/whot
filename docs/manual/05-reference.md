@@ -44,7 +44,10 @@ matching Ch. 0.3's tour.*
   bulk — always with a confirmation, because merging cannot be undone.
 - **`New` / `Accepted` / `Rejected` branches** — the three status branches
   WhoT manages (Ch. 0.2). They carry no menu and are not drop targets; the
-  persons inside them are ordinary rows.
+  persons inside them are ordinary rows. An `UnknownN` inside `New` (or
+  `Accepted`, once its faces are accepted) is a normal person: it can be
+  given a real group or renamed. `Rejected…` bin persons are different:
+  WhoT manages them and they cannot be renamed or filed into a real group.
 - **Ordering** — the `New` branch sits at the top and its `Unknown…`
   clusters are listed most-faces-first; the real groups and the persons
   under them are listed A–Z by name, and the `Accepted`, `Rejected` and
@@ -64,8 +67,11 @@ matching Ch. 0.3's tour.*
   select their pending faces, rematch their pending faces onto known
   persons, merge into…, remove. Group branches: rename
   or move the group, delete the group, remove everyone in the branch.
-  Removing a person **cannot be undone** — their faces go to the Rejected
-  bin (assignable back one by one), the person row is gone.
+  Removing a person **cannot be undone** — the person is removed from the
+  normal working list and listed under `Deleted`; their faces stay linked
+  in the database but are hidden from the normal grids/counts (they are not
+  rejected or moved to the Rejected bin). Note: this is different from
+  deleting a face (`🗑`), which discards the face permanently.
 
 ## 5.3 Centre pane — the three views
 
@@ -157,13 +163,15 @@ flips, face selection, **Remove…** and **⇄ Rematch onto known persons**.
 Appears whenever faces are selected:
 `N selected · [✎] [✓] [✕] [🗑] [⇄] [Revert] [clear]` — the action buttons
 are icon-only, their tooltips naming them. **✎** opens the shared Edit
-dialog on the selection, **✓** accepts the faces, **✕** rejects their
-links (recoverable), **🗑** deletes the faces permanently (no undo),
-**⇄** rematches the selection's pending faces — `Unknown…` or named —
-onto known persons (Ch. 1.2), **Revert** restores a face's import-time provisional
-link, **clear** empties the selection (`Ctrl-U` does the same from the
-keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects
-it.
+dialog on the selection, **✓** accepts the faces (plain accept does not
+rename/move an `UnknownN` and never un-rejects a rejected face), **✕**
+rejects their links and moves the faces to the Rejected bin (recoverable by
+assigning them to a person), **🗑** deletes/discards the faces permanently
+(not worth keeping, no undo), **⇄** rematches the selection's pending faces
+— `Unknown…` or named — onto known persons (Ch. 1.2), **Revert** restores a
+face's import-time provisional link, **clear** empties the selection
+(`Ctrl-U` does the same from the keyboard). In Review, `A` and `Enter`
+accept the selection, `R` rejects it.
 
 ## 5.7 Dialogs
 

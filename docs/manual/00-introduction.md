@@ -29,6 +29,12 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
   see the glossary). You never type these three names yourself; WhoT
   manages them.
 
+  An `UnknownN` name is just WhoT's temporary name for a cluster of faces
+  that look alike. An `UnknownN` is a normal person: you can leave it as
+  is, give it a real group, accept its faces, or rename it later. The only
+  special rule is that you may not give a person a name that starts with
+  `Unknown`.
+
 ## 0.3 The window at a glance
 
 <!-- screenshot: annotated full-window screenshot with the five areas numbered — tracked by #419 -->
@@ -39,9 +45,10 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
    (⚙).
 2. **Left pane** — the list of persons and groups, arranged like folders.
    Type in its filter box to find a person fast. The **All | New |
-   Accepted | Rejected** control in its header narrows the list to the
-   persons holding a face of that status — it only ever narrows this list,
-   never hides a face anywhere else.
+   Accepted | Rejected** control in its header narrows the person list and
+   the face cards shown in the centre grid to that status. It does not
+   change the full-size picture overlays or the roll thumbnails, and the
+   totals/badges keep showing the real numbers.
 3. **Centre pane** — the faces or pictures you are currently working on.
    What it shows depends on the view chosen in the top bar.
 4. **Right pane** — everything about the one person you have selected:
@@ -79,14 +86,19 @@ inside WhoT at any time (Ch. 1.5).
 - **person** — a named identity one or more faces belong to.
 - **primary face** — the one picture that represents a person everywhere
   (star ★).
-- **reject** — file a face away in the Rejected bin because it is not a
-  face worth keeping (not a face at all, a pet, a poster…). Nothing is
-  deleted.
+- **reject** — mark a face's link as rejected and move that face into the
+  Rejected bin. This is about the link/verdict for that face, not a
+  judgement that the person is worthless and not a judgement that the
+  face can never be useful. Rejecting does not delete the face; you can
+  bring it back by assigning it to a person.
+- **delete / discard** — remove a face as not worth keeping. Unlike
+  reject, this is permanent and the face leaves the normal working set.
 - **rematch** (`⇄`) — check pending faces again against everyone already
   confirmed, in case the reference set grew since the roll was imported
   (Ch. 1.2). It proposes; it never decides.
 - **film roll** — a folder of photographs brought into WhoT at one time.
-- **the Rejected bin** — where every rejected face goes. It looks like a
-  person called `Rejected…` in the list; the tree's **Rejected** filter
-  (or **All**) lists them, and the only way to take a face out is to
-  assign it to a person (Ch. 1.2).
+- **the Rejected bin** — where every rejected face goes. It appears as
+  `Rejected…` cluster persons in the list (shown under the **Rejected**
+  filter, or **All**). These bin persons are managed by WhoT: you cannot
+  rename them or file them into a real group. The way out of the bin is to
+  assign the face to a person.

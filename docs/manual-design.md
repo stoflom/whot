@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.6**
+**Version: 2.7**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -90,7 +90,8 @@ Each chapter file opens with a one-line status note
 | group | a folder-like home for persons (e.g. `family|Smith`) |
 | description | the short tag string on a face (`beard|sunglasses`) |
 | pending faces | faces not yet accepted or rejected |
-| the Rejected bin | the hidden "person" holding every rejected face |
+| the Rejected bin | rejected-link holding area shown as `Rejected…` cluster persons (not a delete) |
+| delete / discard | permanently remove a face as not worth keeping |
 
 ## 5. Chapter briefs
 
