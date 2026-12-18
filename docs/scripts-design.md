@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.3**
+**Version: 7.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -67,10 +67,10 @@ The three source families (each enabled by canonical name):
 
 - **H1 — sources are read-only.** Every external database is opened with
   SQLite `mode=ro` (`&immutable=1` for the `.lrcat`, which is checkpointed);
-  sidecar files are opened for reading only. The archive
-  (`/run/media/…/Seagate Expansion Drive`) is mounted strictly read-only;
-  the harvester must never write there — or create WAL/SHM files next to a
-  source DB.
+  sidecar files are opened for reading only. The archive (`ARCHIVE_DIR`
+  from `.env`, e.g. an external drive) is mounted strictly read-only;
+  the harvester must never write there — or create WAL/SHM files next to
+  a source DB.
 - **H2 — `faces.db` is never touched.** Not read, not seeded from, not
   written. The only write target is the staging DB, created fresh per run
   (`O_EXCL` create; refusing to overwrite an existing file is an error).
@@ -190,15 +190,16 @@ local archive — a *lookup aid only*: identity stays the BLAKE3 hash
 (J2/H3), and an ambiguous or still-unmapped path is counted and logged,
 never guessed (H4).
 
-**File** (`PATH_MAP` in `.env`, or `--path-map FILE`; repeatable flag
-for ad-hoc additions): one mapping per line, longest-prefix-first,
-case-insensitive, forward/back slashes normalised, `#` comments and
-blank lines ignored, plain prefix rewrite — **no globbing**:
+**File** (path from `PATH_MAP` in `.env`, or `--path-map FILE`;
+repeatable flag for ad-hoc additions): one mapping per line,
+longest-prefix-first, case-insensitive, forward/back slashes normalised,
+`#` comments and blank lines ignored, plain prefix rewrite — **no
+globbing**:
 
 ```
-# legacy root                       -> local root
-D:/images/PicFiles                  = /run/media/testuser/Seagate Expansion Drive/LIVE/PICTURES/PicFiles
-D:/LIVE                             = /run/media/testuser/Seagate Expansion Drive/LIVE
+# legacy root                       -> local root (example; set the right side to your ARCHIVE_DIR)
+D:/images/PicFiles                  = /mnt/archive/PICTURES/PicFiles
+D:/LIVE                             = /mnt/archive
 ```
 
 `parse_lr_roots` and the digiKam name-size resolution consult the map
@@ -504,18 +505,18 @@ triage hint, never as lost-person evidence.
 ### 9.7 CLI
 
 ```
-scripts/import_harvested.py STAGING.db [--faces-db data/faces.db]
+scripts/import_harvested.py STAGING.db [--faces-db <FACES_DB>]
     [--min-overlap 0.50] [--overwrite] [--dry-run] [--path-map FILE …]
 ```
 
-`--faces-db` defaults to `FACES_DB` from `.env`. `--dry-run` runs the full
-pipeline read-only (no copy, no writes anywhere; report to stdout).
-`--path-map` (repeatable) adds ad-hoc rescue rules: staging images whose
-file is reachable now are re-hashed — a stated path without a hash is
-tried as-is, then through the map; a pathless image is resolved by
-`(name, file_size)` uniquely under the map's local roots. The overlay is
-in-memory only (the staging DB is never written), and `!`-excluded lines
-are never rescued (§8.6).
+`--faces-db` defaults to `FACES_DB` from `.env` (see `.env` for the
+default path). `--dry-run` runs the full pipeline read-only (no copy, no
+writes anywhere; report to stdout). `--path-map` (repeatable) adds
+ad-hoc rescue rules: staging images whose file is reachable now are
+re-hashed — a stated path without a hash is tried as-is, then through
+the map; a pathless image is resolved by `(name, file_size)` uniquely
+under the map's local roots. The overlay is in-memory only (the staging
+DB is never written), and `!`-excluded lines are never rescued (§8.6).
 
 ## 10. CLI console contract — header, status, quiet
 

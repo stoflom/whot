@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 5.0**
+**Version: 5.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -75,13 +75,13 @@ src-tauri/tests/
    fresh clone has no `data/` yet).
 3. Parse `.env` (`KEY=VALUE`, `${VAR}` references resolved against other
    `.env` keys first, then the process environment, 4 passes — same
-   algorithm as the Python `load_env`s), then read `FACES_DB` (default
-   `data/faces.db`) and `CONFIG_FILE` (default `config/whotrc.json`),
-   joined onto the root. `Paths` keeps the resolved `root` itself
-   (the importer locates `scripts/import_roll.py` and sets the child
-   process's cwd there). A `.env` present in repo mode is the
-   environment source of record — whotrc's `env` object (below) is
-   NOT read there; when `.env` exists it wins.
+   algorithm as the Python `load_env`s), then read `FACES_DB` and
+   `CONFIG_FILE` (defaults from `.env`: `data/faces.db` /
+   `config/whotrc.json`), joined onto the root. `Paths` keeps the
+   resolved `root` itself (the importer locates `scripts/import_roll.py`
+   and sets the child process's cwd there). A `.env` present in repo
+   mode is the environment source of record — whotrc's `env` object
+   (below) is NOT read there; when `.env` exists it wins.
 
 **Installed mode** — no `WHOT_ROOT`, and the walk-up finds
 no repo (packaged builds; also a scripts checkout without `.env`):
@@ -103,8 +103,8 @@ no repo (packaged builds; also a scripts checkout without `.env`):
    always writes the file; only a failed write leaves
    `Settings::default()` in effect until the first settings save.
 5. The environment keys come from whotrc's `env` object (below):
-   `FACES_DB` (default `data/faces.db`) resolves a relative path
-   against the app data home `~/.local/share/whot`
+   `FACES_DB` (default from `.env`: `data/faces.db`) resolves a relative
+   path against the app data home `~/.local/share/whot`
    (`$WHOT_DATA_DIR` overrides; `$XDG_DATA_HOME` honoured). `Paths.root`
    in installed mode is that data home — the importer child spawn
    finds no scripts there and fails with its normal not-found error
@@ -152,8 +152,8 @@ vanishing behind the default values; a missing file (first run) is
 `None`.
 
 GUI settings are **not** in the database: `get_settings`/`set_settings`
-read and write the resolved whotrc.json (`config/whotrc.json` in repo
-mode — path from `CONFIG_FILE` in `.env`; `~/.config/whot/whotrc.json`
+read and write the resolved whotrc.json (path from `CONFIG_FILE` in
+`.env`; default `config/whotrc.json` in repo mode, `~/.config/whot/whotrc.json`
 in installed mode)
 (`{cluster_threshold, det_threshold, refcrop_n, face_filter, cluster_group,
 merge_name_distance, merge_suffix_aliases, image_viewer,
@@ -327,7 +327,7 @@ arbitrary face-id scope (§6).
   reject-moves); named persons are never swept.
 - **The `data_version` probe is READ-ONLY:** it fires on every GUI
   focus/visibility event and opens with `SQLITE_OPEN_READ_ONLY`, so it
-  never materialises an empty `data/faces.db` as a side effect and a
+  never materialises an empty `FACES_DB` as a side effect and a
   missing database reports "cannot open" (the GUI's `refreshIfChanged`
   already swallows the error — nothing to sync while the no-DB screen is
   up). The cached read-only probe still observes every other

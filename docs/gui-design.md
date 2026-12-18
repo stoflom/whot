@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.3**
+**Version: 32.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -15,7 +15,8 @@ drift there ships a wrong version to users.
 This document describes the current designed behaviour only.
 
 Tauri-based desktop app for reviewing, naming, accepting, rejecting and
-annotating faces imported by `scripts/import_roll.py` into `data/faces.db`.
+annotating faces imported by `scripts/import_roll.py` into the faces DB
+(`FACES_DB`, path from `.env`).
 
 The script designs (§8/§9) live in `docs/scripts-design.md` *keeping their
 section numbers*, the Tauri command reference and repository layout in
@@ -66,15 +67,15 @@ soft-deleted — §4.13/§4.60.)
   harvest scripts (scripts-design §8) |
 
 App root = repository root (`package.json`, `src/`, `src-tauri/`).
-DB path resolved like `import_roll.py`: parse `.env` (`FACES_DB`, default
-`data/faces.db`), relative to project root. Image `primary_path` values
-are resolved to an absolute path when served to the GUI, so the Rolls
-path hierarchy (§4.39) mirrors the real filesystem path even when the
-database stores a relative path. A repo-mode relative path resolves
-against the project root; an installed-mode one resolves against the
-per-user data home (`Paths.root`, backend-design §2 — the same root a
-relative `FACES_DB` resolves against). An empty recorded path is served
-unchanged — it is never joined to the root.
+DB path resolved like `import_roll.py`: parse `.env` (`FACES_DB`, whose
+default is defined in `.env`), relative to project root. Image
+`primary_path` values are resolved to an absolute path when served to
+the GUI, so the Rolls path hierarchy (§4.39) mirrors the real filesystem
+path even when the database stores a relative path. A repo-mode
+relative path resolves against the project root; an installed-mode one
+resolves against the per-user data home (`Paths.root`, backend-design
+§2 — the same root a relative `FACES_DB` resolves against). An empty
+recorded path is served unchanged — it is never joined to the root.
 
 The database carries a single-row `schema_version` table (currently `'2.0'`).
 The GUI (`db::connect`) and `import_roll.py` verify it on every connection
@@ -85,9 +86,9 @@ preserves manual annotations across a drop & recreate.
 database: it reaches v1.7 only, so the v2.0 database itself is rebuilt
 from `database/schema.sql` and the annotations are restored.
 
-GUI settings live in `config/whotrc.json` (repo mode; path from
-`CONFIG_FILE` in `.env`). In an installed setup the file
-is `~/.config/whot/whotrc.json` — copied from the packaged default
+GUI settings live in the file pointed to by `CONFIG_FILE` (default from
+`.env`: `config/whotrc.json` in repo mode). In an installed setup the
+file is `~/.config/whot/whotrc.json` — copied from the packaged default
 (`/usr/share/whot/whotrc.json`, else the binary-embedded default) on
 first use — and the machine's environment keys ride the same file's
 `env` object (backend-design §2). The `Settings` IPC payload round-trips
@@ -1717,16 +1718,16 @@ Existing faces are never deleted or rewritten retroactively.
     summary (scripts-design §10), so path detail is quieted by `-q` and
     never by anything else.
 
-    **Database handling**: a missing `FACES_DB` file is reported
-    as `database not found: <path>` (+ how to create it) and exits 1
-    *before* connecting — `sqlite3.connect()` would otherwise create an
-    empty file, which the schema gate then rejected with a bogus
-    "wrong schema version" style message. The gate's
+    **Database handling**: a missing database file (`FACES_DB`, path from
+    `.env`) is reported as `database not found: <path>` (+ how to create
+    it) and exits 1 *before* connecting — `sqlite3.connect()` would
+    otherwise create an empty file, which the schema gate then rejected
+    with a bogus "wrong schema version" style message. The gate's
     empty-`schema_version`-table case gets its own message instead of
     `schema vempty schema_version table …`.
 
-    **`--create-db`**: builds the database at the `.env`
-    `FACES_DB` path from `database/schema.sql`, creating missing parent
+    **`--create-db`**: builds the database at the `FACES_DB` path (from
+    `.env`) from `database/schema.sql`, creating missing parent
     directories. An existing **usable** database (any schema at all —
     `sqlite_master` non-empty) ⇒ warning on
     stderr, exit 1, nothing written; a **schema-less placeholder** —
@@ -3239,13 +3240,13 @@ dialog.
   the first-run overlay — the topmost overlay owns the screen (the env
   dialog renders above the first-run dialog, never beneath it; #465).
 - **Header**: the resolved mode and file — `repo` (a checkout: the
-  settings file is `config/whotrc.json`, path from `CONFIG_FILE` in
-  `.env`) or `installed` (`~/.config/whot/whotrc.json`) — the db
-  path, and where the environment comes from. A repo `.env` present
-  is a warning line: **the `.env` overrides these values** (edits to
-  whotrc's `env` are inert until the `.env` goes away — the `.env`
-  precedence rule). A **malformed** settings file (it exists but does
-  not parse) is a warning line too: **settings file is
+  settings file is the `CONFIG_FILE` path from `.env`, default
+  `config/whotrc.json`) or `installed` (`~/.config/whot/whotrc.json`) —
+  the db path (`FACES_DB`), and where the environment comes from. A
+  repo `.env` present is a warning line: **the `.env` overrides these
+  values** (edits to whotrc's `env` are inert until the `.env` goes away
+  — the `.env` precedence rule). A **malformed** settings file (it
+  exists but does not parse) is a warning line too: **settings file is
   malformed (…reason…) — the default settings are in effect** — the
   `get_settings` fallback alone would silently replace the user's
   edits with the defaults, so `get_config_info` carries

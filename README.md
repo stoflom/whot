@@ -44,7 +44,7 @@ section below points to its manual chapter instead of repeating it.
 | Part | Where | Notes |
 |---|---|---|
 | Schema | `database/schema.sql` | single source of truth; DB is dropped & recreated on schema changes |
-| Roll import | `scripts/import_roll.py` | scans a roll, detects faces, clusters (single-linkage ≥ 0.40), writes `data/faces.db` |
+| Roll import | `scripts/import_roll.py` | scans a roll, detects faces, clusters (single-linkage ≥ 0.40), writes the faces DB (`FACES_DB`, default path in `.env`) |
 | Legacy harvest | `scripts/harvest_legacy.py` | read-only scan of sidecars/Lightroom/digiKam into a staging DB (`docs/scripts-design.md` §8) |
 | Harvest import | `scripts/import_harvested.py` | attaches harvested persons to existing faces in a **copy** of `faces.db` (`docs/scripts-design.md` §9) |
 | Annotation snapshot | `scripts/annotation_snapshot.py` | export/restore manual annotations across drop & recreate |
@@ -53,7 +53,7 @@ section below points to its manual chapter instead of repeating it.
 | Staging schema | `database/harvest_schema.sql` | harvest staging DB, created by `harvest_legacy.py` |
 | Sidecar writer | `scripts/write_sidecars.py` | writes accepted face knowledge into darktable/digiKam/Lightroom XMP sidecars (`docs/sidecar-design.md`) |
 | GUI | repo root (Tauri 2 + React + TS, Rust backend in `src-tauri/`) | review/naming/annotation; serves images from DB BLOBs, no Python at runtime |
-| Config | `.env` (paths, repo checkout) — `config/whotrc.json` (GUI settings; created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use) | |
+| Config | `.env` (paths, repo checkout) — `CONFIG_FILE` (GUI settings; default `config/whotrc.json`, created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use) | |
 
 ## Setup
 
@@ -189,13 +189,13 @@ faces you already confirmed/rejected — they become provisional again),
 
 **Path map** (both scripts; `docs/scripts-design.md` §8.6): legacy
 sources state roots that no longer exist (`D:/LIVE/...`). Point both
-scripts at one text file — `PATH_MAP=config/pathmap.txt` in `.env`, or
-`--path-map FILE` (repeatable):
+scripts at one text file — the `PATH_MAP` path from `.env` (or
+`--path-map FILE`, repeatable):
 
 ```text
-# legacy root                = local root
-D:/images/PicFiles           = /run/media/testuser/Seagate Expansion Drive/LIVE/PICTURES/PicFiles
-D:/LIVE                      = /run/media/testuser/Seagate Expansion Drive/LIVE
+# legacy root                = local root (example; set the right side to your ARCHIVE_DIR)
+D:/images/PicFiles           = /mnt/archive/PICTURES/PicFiles
+D:/LIVE                      = /mnt/archive
 !D:/LIVE/PICTURES/PicFiles/SourcePictures   # deliberately ignored (not in scope)
 ```
 
@@ -225,12 +225,13 @@ Developer-level specifics that stay here:
   converges (`faces_moved=0`, `persons_created=0`) instead of duplicating
   persons, so extend the path map and iterate until the coverage warning
   settles.
-- The harvest writes a fresh staging DB per run under
-  `~/.cache/whot/harvest/` (or `--out`); the import writes a new **copy**
-  `data/faces-<YYYYmmdd-HHMMSS>.db` plus its `.import.log`/`.import.json`
-  — `data/faces.db` is never written. **Import from the source
-  `data/faces.db`, not from a copy** — a copy that already received a
-  harvest import is the wrong base for the next one.
+- The harvest writes a fresh staging DB per run under `HARVEST_DB`'s
+  directory (`~/.cache/whot/harvest/` by default in `.env`, or `--out`);
+  the import writes a new **copy** `faces-<YYYYmmdd-HHMMSS>.db` next to
+  `FACES_DB` plus its `.import.log`/`.import.json` — the original
+  `FACES_DB` is never written. **Import from the source `FACES_DB`, not
+  from a copy** — a copy that already received a harvest import is the
+  wrong base for the next one.
 - The import's **rescue pass** (active whenever a path map is configured)
   re-hashes staging images whose files are reachable under a mapped root
   before matching — on a large archive the initial index walk takes a few
@@ -528,8 +529,8 @@ full-refreshes instead).
   `to_group = ''` ungroups that one membership only); all normalised;
   the `Ungrouped`, `New`, `Accepted`, `Rejected` and `Unknown` segments
   are reserved
-- `get_settings()` / `set_settings(json)` — `config/whotrc.json`
-  (the GUI settings + the `env` object, backend-design §2)
+- `get_settings()` / `set_settings(json)` — the `CONFIG_FILE` settings
+  file (the GUI settings + the `env` object, backend-design §2)
 - `get_config_info()` — the resolved configuration: `{mode:
   "repo"|"installed", configPath, dbPath, envSource:
   "dotenv"|"user-config"|"none", configError: string|null}` (the
@@ -594,7 +595,7 @@ whot/
     cli_console.py                 # shared header/status/quiet console (scripts-design §10)
     dbutil.py                      # shared .env / read-only / coverage / seat helpers
     pathmap.py                     # legacy path-map file (scripts-design §8.6)
-    import_roll.py                 # roll import into data/faces.db
+    import_roll.py                 # roll import into the faces DB (FACES_DB)
     annotation_snapshot.py         # annotation export/restore across drop&recreate
     compare_rebuild.py             # verify a rebuilt faces.db against the baseline
     fix_status_groups.py           # data fix: v1.6 -> v1.7 status-group layout
@@ -609,8 +610,8 @@ whot/
     fixtures/sidecars/             # darktable/digiKam/Lightroom sidecar fixtures (sidecar-design §11)
     gui-mock/                      # GUI contract checks against a mocked backend (see test/gui-mock/README.md)
   docs/                            # design documents (see Docs below)
-  config/whotrc.json               # created at runtime
-  data/faces.db                    # (existing; never touched by the §8/§9 scripts)
+  config/whotrc.json               # created at runtime (CONFIG_FILE default in .env)
+  data/faces.db                    # faces DB (FACES_DB default in .env; never touched by the §8/§9 scripts)
   dist/                            # vite build output (npm run build); dist must be
                                    # current for cargo test and test/gui-mock
 ```

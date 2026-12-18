@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.2**
+**Version: 3.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -121,8 +121,8 @@ invariant.
 - `schema_version` holds **one row**; `version` is checked by **exact
   match** — there are no migrations (AGENTS.md). A missing or mismatched
   marker is refused up-front with recreate instructions
-  (`sqlite3 data/faces.db < database/schema.sql`), never on the first
-  query.
+  (`sqlite3 "$FACES_DB" < database/schema.sql`, see `.env` for the
+  `FACES_DB` path), never on the first query.
 - The expected value `'2.0'` is defined once per language: `SCHEMA_VERSION`
   in `scripts/dbutil.py` (the Python reference, imported by
   `import_roll.py` and `annotation_snapshot.py`); the `INSERT` in
@@ -137,7 +137,6 @@ invariant.
   the current `'2.0'` target.
 - **Nullability contract:** `persons.primary_face_id` is nullable and
   queries must tolerate `NULL` (a person with no eligible face has no
-  primary — freshly imported `UnknownN`s, harvested persons before GUI
   confirmation). Any expression derived from it must be NULL-safe
   (`IS NULL` / `COALESCE`), never bare `= (SELECT …)` in a boolean
   context that is later read as an integer.
