@@ -440,14 +440,16 @@ _SCAN_CONTAINERS = (".center-scroll", ".film-roll", ".right")
 
 
 # the review grid's section order is derivable from the snapshot
-# (#464: sections.ts orders the review sections by the PERSON TREE's
-# display order — buildTree's walk: group placement first, within a
-# branch biggest clusters first (ties by name, then id), pre-order;
-# the grid lists the persons holding a pending face) — the helper
-# below re-derives it (the same walk in JS) so a scroll-reach can find
-# a target's place by BINARY SEARCH over the scroll positions (~12
-# probes) instead of scanning the whole list. The mounted sections'
-# keys map to order indices through the same ordering.
+# (#464/#473/#474: sections.ts orders the review sections by the PERSON
+# TREE's display order — buildTree's walk: the New seat first (its
+# UnknownN clusters biggest-first), real branches A–Z by name (twigs
+# included), Accepted/Rejected/Deleted trailing; within a branch persons
+# A–Z by name (ties by id), except the New seat (face count desc,
+# ties by name then id); pre-order — the grid lists the persons holding
+# a pending face) — the helper below re-derives it (the same walk in JS)
+# so a scroll-reach can find a target's place by BINARY SEARCH over the
+# scroll positions (~12 probes) instead of scanning the whole list. The
+# mounted sections' keys map to order indices through the same ordering.
 _GRID_ORDER_JS = r"""
   const snap = window.__MOCK_SNAP;
   const pending = new Set(snap.faces
@@ -476,14 +478,24 @@ _GRID_ORDER_JS = r"""
   }
   for (const p of snap.persons)
     if (p.state === 'deleted') find(root, 'Deleted').personIds.push(p.id);
+  const SEAT_RANK = { New: 0, Accepted: 2, Rejected: 3, Deleted: 4 };
+  const seatRank = (name) => (name in SEAT_RANK) ? SEAT_RANK[name] : 1;
   const sortNodes = (n) => {
     n.personIds.sort((a, b) => {
       const pa = byId.get(a), pb = byId.get(b);
-      const d = (((pb && pb.counts) ? pb.counts.total : 0)
-               - ((pa && pa.counts) ? pa.counts.total : 0));
-      if (d !== 0) return d;
+      if (n.name === 'New') {
+        // the New seat: biggest clusters first (the triage order)
+        const d = (((pb && pb.counts) ? pb.counts.total : 0)
+                 - ((pa && pa.counts) ? pa.counts.total : 0));
+        if (d !== 0) return d;
+      }
+      // A–Z by name, ties by id — everywhere else
       const c = ((pa && pa.name) || '').localeCompare((pb && pb.name) || '');
       return c !== 0 ? c : a - b;
+    });
+    n.children.sort((a, b) => {
+      const r = seatRank(a.name) - seatRank(b.name);
+      return r !== 0 ? r : a.name.localeCompare(b.name);
     });
     n.children.forEach(sortNodes);
   };

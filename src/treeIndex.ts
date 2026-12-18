@@ -67,18 +67,45 @@ export function buildTree(persons: Person[]): TreeNode {
   for (const p of persons) {
     if (p.state === "deleted") find(root, "Deleted").personIds.push(p.id);
   }
-  // (§3): within every branch, biggest clusters first — persons
-  // ordered by face count desc; ties by name, then id (deterministic).
-  // Sub-branches keep their (snapshot) order.
+  // (§3, #474): the display order. Branch rows: the `New` seat FIRST
+  // (the snapshot files Unknown* persons first, so the review queue
+  // stays contiguous at the head of the tree and of the grid), then the
+  // REAL branches A–Z by name at every level (twigs included), then the
+  // archival seats trailing in lifecycle order Accepted, Rejected,
+  // Deleted (§4.60 keeps Deleted trailing the real ones). The
+  // fail-visible fallback buckets (Unknown/Ungrouped) sort as ordinary
+  // branches — a healthy tree never shows them. The seats are reserved
+  // (§4.16), so no real branch can ever share a seat name.
+  // Within a branch, persons order A–Z BY NAME (ties by id —
+  // deterministic), EXCEPT on the `New` branch, where the seated
+  // UnknownN clusters keep FACE COUNT DESC (ties by name, then id) —
+  // the review queue's triage order. A nested "New" branch is
+  // impossible (reserved segment), so the seat test is the name alone.
+  const SEAT_RANK: Record<string, number> = {
+    New: 0,
+    Accepted: 2,
+    Rejected: 3,
+    Deleted: 4,
+  };
+  const seatRank = (name: string): number => SEAT_RANK[name] ?? 1;
   const byId = new Map(persons.map((p) => [p.id, p]));
   const sortNodes = (n: TreeNode) => {
     n.personIds.sort((a, b) => {
       const pa = byId.get(a);
       const pb = byId.get(b);
-      const d = (pb?.counts.total ?? 0) - (pa?.counts.total ?? 0);
-      if (d !== 0) return d;
+      if (n.name === "New") {
+        // the New seat: biggest clusters first (the triage order)
+        const d = (pb?.counts.total ?? 0) - (pa?.counts.total ?? 0);
+        if (d !== 0) return d;
+      }
+      // A–Z by name, ties by id — everywhere else (incl. the New seat's
+      // name tie-break above)
       const c = (pa?.name ?? "").localeCompare(pb?.name ?? "");
       return c !== 0 ? c : a - b;
+    });
+    n.children.sort((a, b) => {
+      const r = seatRank(a.name) - seatRank(b.name);
+      return r !== 0 ? r : a.name.localeCompare(b.name);
     });
     n.children.forEach(sortNodes);
   };

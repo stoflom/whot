@@ -222,8 +222,8 @@ describe("review grouping (§4.30)", () => {
       ],
     );
     const out = build({ mode: "review" });
-    // the tree files Anna under Ungrouped (the insertion-first branch)
-    // and the UnknownN cluster under Unknown — the grid follows THAT
+    // the tree files Anna under Ungrouped and the UnknownN cluster under
+    // Unknown — A–Z (#474: Ungrouped < Unknown) — the grid follows THAT
     // order, not the old UnknownN-first/id rule (#464)
     expect(out.map((x) => x.key)).toEqual(["rev-3", "rev-5", "rev-7"]);
     // Anna: 2 of 5 → subtitle; the Unknowns: 1 section face == 1 total
@@ -260,6 +260,49 @@ describe("review grouping (§4.30)", () => {
     // place instead of drifting
     const out = build({ mode: "review", treeOrder: [3] });
     expect(out.map((x) => x.key)).toEqual(["rev-3", "rev-5"]);
+  });
+
+  it("after a cluster is grouped and re-seated the grid sequence follows the tree walk across branches (#473)", () => {
+    const faces = [
+      face({ person: 1, status: "provisional" }),
+      face({ person: 2, status: "provisional" }),
+      face({ person: 3, status: "provisional" }),
+    ];
+    // pre-move: Unknown3 on the New seat (it leads the tree), Alice on
+    // Albums, Bob on Zoo — the grid walks New → Albums → Zoo
+    resetFixtures(
+      [
+        person(1, "Unknown3", { total: 5 }, ["New"]),
+        person(2, "Alice", { total: 2 }, ["Albums"]),
+        person(3, "Bob", { total: 1 }, ["Zoo"]),
+      ],
+      faces,
+    );
+    expect(build({ mode: "review" }).map((x) => x.key)).toEqual([
+      "rev-1", "rev-2", "rev-3",
+    ]);
+    // the user gives the cluster the group "Albums" — filing replaces the
+    // seat (§4.35); the tree walk re-derives: Albums [Alice, Unknown3 —
+    // A–Z], Zoo [Bob]
+    resetFixtures(
+      [
+        person(1, "Unknown3", { total: 5 }, ["Albums"]),
+        person(2, "Alice", { total: 2 }, ["Albums"]),
+        person(3, "Bob", { total: 1 }, ["Zoo"]),
+      ],
+      faces,
+    );
+    const out = build({ mode: "review" });
+    // the moved cluster sits inside Albums (A–Z: Alice < Unknown3) and the
+    // NEXT grid cluster after it is Bob — a person in a DIFFERENT branch
+    // (Zoo): the grid sequence is the tree walk, named persons and
+    // UnknownN alike
+    expect(out.map((x) => x.key)).toEqual(["rev-2", "rev-1", "rev-3"]);
+    // the ‹ › step list is the same sequence (#447) — grid and stepper agree
+    const treeOrder = orderedVisiblePersonIdsFromTree(
+      buildTree(personsFixture), personsFixture, "",
+    );
+    expect(reviewStepOrder(treeOrder, facesFixture)).toEqual([2, 1, 3]);
   });
 
   it("Review is ALWAYS the pending set — no status variant any more (#389, §4.30)", () => {

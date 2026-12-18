@@ -50,16 +50,18 @@ const person = (id: number, name: string, groups: string[], total = 1): Person =
   counts: counts(total),
 });
 
-/** the canonical small tree used across the flatten tests:
+/** the canonical small tree used across the flatten tests (the display
+ * order, #474 — real branches A–Z; the fail-visible Unknown bucket
+ * sorts as an ordinary branch, so it lands between Family and Work):
  *
  * Family
  * Alice(5) Bob(3) Eve(1)
  * Kids
  * Carol(2)
- * Work
- * Dave(4) Eve(1) ← Eve is multi-group
  * Unknown ← virtual branch (groupless UnknownN)
  * Unknown1(2)
+ * Work
+ * Dave(4) Eve(1) ← Eve is multi-group
  */
 const makePersons = () => [
   person(1, "Alice", ["Family"], 5),
@@ -94,11 +96,11 @@ describe("flattenVisibleRows (#365)", () => {
       `p:${5}@Family`, // Eve (Family placement)
       "b:Family/Kids",
       `p:${3}@Family|Kids`, // Carol
+      "b:Unknown", // A–Z: Family < Unknown < Work (#474)
+      `p:${6}@Unknown`, // Unknown1
       "b:Work",
       `p:${4}@Work`, // Dave
       `p:${5}@Work`, // Eve (Work placement)
-      "b:Unknown",
-      `p:${6}@Unknown`, // Unknown1
     ]);
   });
 
@@ -170,10 +172,10 @@ describe("flattenVisibleRows (#365)", () => {
   it("states the APG position of every row (setsize/posinset)", () => {
     const { rows } = flatten(makePersons());
     const at = (key: string) => rows.find((r) => r.key === key)!;
-    // root has three visible children: Family, Work, Unknown
+    // root has three visible children, A–Z (#474): Family, Unknown, Work
     expect(at("b:Family")).toMatchObject({ setsize: 3, posinset: 1 });
-    expect(at("b:Work")).toMatchObject({ setsize: 3, posinset: 2 });
-    expect(at("b:Unknown")).toMatchObject({ setsize: 3, posinset: 3 });
+    expect(at("b:Unknown")).toMatchObject({ setsize: 3, posinset: 2 });
+    expect(at("b:Work")).toMatchObject({ setsize: 3, posinset: 3 });
     // Family's visible children: Alice, Bob, Eve (persons) + Kids (branch)
     expect(at("p:1@Family")).toMatchObject({ setsize: 4, posinset: 1 });
     expect(at("p:2@Family")).toMatchObject({ setsize: 4, posinset: 2 });

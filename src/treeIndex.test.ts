@@ -310,6 +310,76 @@ describe("buildTree — the derived Deleted seat (§4.60/#400)", () => {
 });
 
 
+// ---------------------------------------------------------------- #474
+
+describe("buildTree — the display order (#474)", () => {
+  it("the New seat leads, real branches A–Z, the archival seats trail", () => {
+    const persons = [
+      person(1, "Alice", ["Zoo"], 1),
+      person(2, "Bob", ["Albums"], 1),
+      person(3, "Unknown3", ["New"], 5),
+      person(4, "Carol", ["Accepted"], 1),
+      person(5, "Dan", ["Rejected"], 1),
+      person(6, "Solo", [], 1), // group-less → the Ungrouped fallback bucket
+      { ...person(7, "Ghost", ["Family"]), state: "deleted" },
+    ];
+    const tree = buildTree(persons);
+    const names = tree.children.map((c) => c.name);
+    // New first (the review queue stays contiguous at the head of the
+    // tree and of the grid), real branches and the fail-visible fallback
+    // bucket A–Z (Albums < Ungrouped < Zoo), then the archival seats in
+    // lifecycle order — Deleted last (§4.60)
+    expect(names).toEqual([
+      "New", "Albums", "Ungrouped", "Zoo", "Accepted", "Rejected", "Deleted",
+    ]);
+  });
+
+  it("twigs sort A–Z on their branch too", () => {
+    const persons = [
+      person(1, "X", ["Family|Zoo"], 1),
+      person(2, "Y", ["Family|Albums"], 1),
+      person(3, "Z", ["Family|Mid"], 1),
+    ];
+    const tree = buildTree(persons);
+    const family = tree.children.find((c) => c.name === "Family")!;
+    expect(family.children.map((c) => c.name)).toEqual(["Albums", "Mid", "Zoo"]);
+  });
+
+  it("named persons sort A–Z by name — face count never matters outside the New seat", () => {
+    const persons = [
+      person(3, "Carol", ["Trips"], 1),
+      person(1, "Anna", ["Trips"], 1), // the FEWEST faces — still first by name
+      person(2, "Bob", ["Trips"], 9), // the MOST faces — not first
+    ];
+    const tree = buildTree(persons);
+    const trips = tree.children.find((c) => c.name === "Trips")!;
+    expect(trips.personIds).toEqual([1, 2, 3]); // Anna, Bob, Carol — A–Z
+  });
+
+  it("the New seat keeps face count desc, ties by name then id", () => {
+    const persons = [
+      person(1, "Unknown3", ["New"], 3),
+      person(2, "Unknown7", ["New"], 9),
+      person(3, "Unknown5", ["New"], 9), // tie with Unknown7 → the name decides
+    ];
+    const tree = buildTree(persons);
+    const neu = tree.children.find((c) => c.name === "New")!;
+    expect(neu.personIds).toEqual([3, 2, 1]); // Unknown5(9), Unknown7(9), Unknown3(3)
+  });
+
+  it("the step walk follows the display order across branches (#473)", () => {
+    const persons = [
+      person(1, "Unknown3", ["New"], 5),
+      person(2, "Alice", ["Albums"], 2),
+      person(3, "Bob", ["Zoo"], 1),
+    ];
+    const tree = buildTree(persons);
+    // New leads (Unknown3), then Albums (Alice), then Zoo (Bob) — the
+    // ‹ › walk crosses the branches in the tree's display order
+    expect(orderedVisiblePersonIdsFromTree(tree, persons, "")).toEqual([1, 2, 3]);
+  });
+});
+
 // ---------------------------------------------------------------- #448
 
 describe("collapsedHidingPerson (#448) — the branches the reveal must open", () => {
