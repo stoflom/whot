@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.6**
+**Version: 32.7**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -498,23 +498,25 @@ Existing faces are never deleted or rewritten retroactively.
   virtual `Unknown`/`Ungrouped` fallback branches stay menu-free
   (§4.60: deleted persons are read-only; the virtual branches are a
   fail-visible fallback), and the root's empty-space menu goes with its
-  only item. Unknown cleanup needs **no button**: rejecting a
-  face moves it off its `UnknownN` onto a
-  `RejectedN` cluster person, so a fully-decided `UnknownN` is already
-  a zero-face shell that §4.27's stale-shell sweep deletes on every
-  read. The reference-set
+  only item. Unknown cleanup needs **no button**: assigning a face's
+  name (or moving it) takes it off its `UnknownN` — reject is not
+  offered on `UnknownN` faces (§4.2/#480) — so a fully-decided
+  `UnknownN` is already a zero-face shell that §4.27's stale-shell
+  sweep deletes on every read. The reference-set
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
   **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
-  *Merge similar* `⧉`, *Assign faces…* `✎` — consistent with the glyph
-  vocabulary of §4.49). For the **`RejectedN` bin persons** the
-  person-edit gates stay (not renameable, not group-editable, no
-  remove/merge — §4.35) but the pane is **not a dead end** (#477): the
-  **✎ Assign faces…** action renders in *Update person*'s place — it
-  selects the person's faces and opens the §4.24 Edit dialog over them
-  (Selection scope), the bin → assign-back workflow: the assignment was
-  postponed (§4.35), and the dialog's Accept-with-a-name claims the
-  faces onto the typed person.
+  *Merge similar* `⧉` — consistent with the glyph vocabulary of §4.49).
+  For the **`RejectedN` bin persons** the pane carries the **same
+  person-editing affordances as an `UnknownN`** (#480): editable
+  **Name** (rename-in-place via the assign route, giving a real name),
+  **Groups** and **Note**, plus **Update person** and **Accept** — the
+  bin → assign-back route is ordinary rename-in-place, so the #477
+  **✎ Assign faces…** special action is retired. The §4.35 person-edit
+  gates are lifted for editing; a bin person is still **not a merge
+  target** (§4.28) and **cannot be removed** while it holds its
+  `RejectedN` name (§4.13/§4.60) — rename it out of the family first to
+  make it an ordinary, removable person.
 - **Group management & drag-and-drop** (§4.16): real group branches
   (not the status branches) can be **renamed/moved**
   (a path dialog, prefilled; the whole subtree follows the prefix rewrite)
@@ -730,7 +732,8 @@ Existing faces are never deleted or rewritten retroactively.
      rule §4.35 — a `rejected` face in the selection is un-rejected by
      the move), `reassigned=1`. Faces **not**
      selected stay with their original person
-     (e.g. `UnknownN`) for later assignment or rejection.
+     (e.g. `UnknownN`) for later assignment — or rejection when the
+     face sits on a known, named person (§4.2/#480).
    - Assigning to a name that matches an **existing person merges** the
      selection into that person (names are not required to be unique for
      assign); the target person's group path and note are **left untouched**
@@ -760,31 +763,47 @@ Existing faces are never deleted or rewritten retroactively.
    - After any assignment the person enters the importer's *known corpus*
      automatically (name not `Unknown*` + confirmed faces); corpus entries
      are per `(person, description)` — see §4.12.
-2. **Reject** ⇒ `link_status='rejected'` **and the face moves onto its
-   `RejectedN` cluster person** (seat `Rejected`, created on demand —
-   §4.35): the assignment is deemed invalid, so the face leaves the person
-   it was on; the face's embedding is matched (single-linkage, cosine ≥
-   `cluster_threshold`) against the existing `RejectedN` faces — faces
-   rejected in the same batch cluster among themselves — and the face joins
-   the matching `RejectedN` or starts a fresh one; `seq`/`name` re-derive
-   against that person (§4.7) and the origin person is recomputed
-   (primary/refcrops/seat, §4.5/§4.6/§4.35).
+2. **Reject — known, named persons only** ⇒ `link_status='rejected'`
+   **and the face moves onto its `RejectedN` cluster person** (§4.35):
+   Reject is a decision about a **positive identity claim** — "the
+   provisional link to this *known, named* person is wrong" — so it is
+   offered **only** on a face whose current person is a known, named
+   person. An `UnknownN` link carries no identity claim ("I don't know
+   who this is"), so rejecting it is semantically void: an undecided
+   face is already parked `New` until assigned, and splitting a wrong
+   `UnknownN` cluster is already done by assignment (rule 1). A bin face
+   is already postponed. The ✕ affordance is therefore hidden/greyed on
+   `UnknownN`/`RejectedN` faces with product-language copy saying why;
+   the backend `reject_faces` guards that the origin person is
+   known-named (defence in depth), and `verdictFlip.ts` mirrors it.
+   When offered, the assignment is deemed invalid, so the face leaves the
+   person it was on; the face's embedding is matched (single-linkage,
+   cosine ≥ `cluster_threshold`) against the existing `RejectedN` faces —
+   faces rejected in the same batch cluster among themselves — and the
+   face joins the matching `RejectedN` or starts a fresh one; `seq`/`name`
+   re-derive against that person (§4.7) and the origin person is
+   recomputed (primary/refcrops/seat, §4.5/§4.6/§4.35).
    Rejected faces: excluded from similarity grouping, primary-face
    eligibility, refcrops and importer corpora — **visible in every view**
    — except the centre grid under a status filter that does not match
-   rejected (#471, §4.10). **Exit is assignment alone —
-   the claim rule:** plain Accept never
-   un-rejects (§4.3); only an explicit assignment (assign, rename, merge,
-   move, section rule, the Edit dialog committed with a name) un-rejects
-   the faces it claims *and* moves them to the target. A rejected face is
-   visible (and selectable) everywhere — claiming one is
-   still a deliberate act: plain Accept skips it, only an explicit
-   assignment un-rejects it.
+   rejected (#471, §4.10). **Exits from `rejected` (#480):** an explicit
+   assignment (assign, rename, merge, move, the Edit dialog committed
+   with a name) claims the face onto its target; **plain Accept (✓)
+   confirms a bin face** as belonging to its `RejectedN` person — "these
+   faces are this unknown-to-me person" (rule 3, #480 D2); and **Revert**
+   (§4.59) returns it to its provisional person. A rejected face is
+   visible (and selectable) everywhere; every exit is a deliberate act.
 3. **Accept (without rename)** ⇒ selected faces `link_status='confirmed'`
-   (stay with their current person; confirm an `UnknownN` as-is).
-   `rejected` faces in the scope are **skipped** — accept never un-rejects
-   (§4.2); and when the person holds no user-given group, the accept
-   re-seats it `Accepted` (§4.35).
+   (stay with their current person; confirm an `UnknownN` or a
+   `RejectedN` bin person **as-is** — "I accept that this person is
+   unknown to me now", #480). Accept **confirms every face in the scope,
+   rejected included** (#480 D2): a rejected face sits on its `RejectedN`
+   bin person, and ✓ confirms the link to that bin person rather than
+   skipping it — accept no longer "never un-rejects". An accepted
+   `UnknownN`/`RejectedN` is then a **normal person** that can hold
+   groups and a note; when the person holds no user-given group, the
+   accept re-seats it **by state** (§4.35, #480 D1) — a bin person with
+   all faces confirmed lands on `Accepted`.
 4. **Description** ⇒ free text, spaces around `|` trimmed by the writer (a
    `|`-prefixed dialog value is the §4.24 add mode — append to each face's
    existing descriptors, no duplicates); the
@@ -981,11 +1000,14 @@ Existing faces are never deleted or rewritten retroactively.
       view's faceless-shell hint still wins for a person with no faces
       at all (§4.41).
     - **The reject bin is a tree route**: `Rejected` in the tree filter
-      lists the `RejectedN` cluster persons (§4.35) and shows their
-      cards in the centre grid; picking one shows its faces in the
-      Person view to assign from. There is **no dedicated reject-bin
-      view** and the Review mode has **no status variants** — Review is
-      always the provisional set.
+      lists the persons holding ≥ 1 rejected face — in practice the
+      `RejectedN` bin persons whose faces are still rejected (§4.35;
+      #480 D1 — an accepted bin person has re-seated to `Accepted` and
+      left this branch) — and shows their cards in the centre grid;
+      picking one shows its faces in the Person view to assign from or
+      accept. There is **no dedicated reject-bin view** and the Review
+      mode has **no status variants** — Review is always the provisional
+      set.
     - `link_status` never changes: the filter is pure navigation. The
       anchored person survives the filter pruning them from the tree —
       the right pane keeps showing them (rule 57) and a filter switch
@@ -1463,13 +1485,14 @@ Existing faces are never deleted or rewritten retroactively.
     - **Reject in the dialog**: acts on the chosen scope (Card →
       that face; Group → the cluster; Selection → the selected set),
       **commits immediately** (a verdict, not a field edit — the same
-      path as the rule-bar Reject; §4.2) and closes
-      the dialog. Pending ops touching rejected faces are dropped from
-      the set (the commit would skip them anyway). A fully-rejected
-      scope makes the dialog an **assignment** (§4.35): with a name typed
-      its Accept claims the scope (un-rejects + moves), without one the
-      Accept stays inert with the info toast “assign a person to bring
-      it back”. No
+      path as the rule-bar Reject; §4.2) and closes the dialog — but
+      only when the scope's person is a **known, named person**
+      (§4.2/#480); on an `UnknownN`/`RejectedN` scope the Reject entry
+      is hidden/greyed with the same copy. A fully-rejected scope makes
+      the dialog an **assignment** (§4.35): with a name typed its Accept
+      claims the scope (un-rejects + moves); without one its Accept
+      **confirms the scope's rejected faces as-is** — they stay on their
+      `RejectedN` bin person, which re-seats by state (#480 D2/D1). No
       dialog key for it — Enter/Esc keep their meaning.
     - **Scope**: every action targets the **selection**; bottom-bar
       buttons and plain keys never confirm, and the dialog's selector is
@@ -1498,9 +1521,10 @@ Existing faces are never deleted or rewritten retroactively.
       the `|` add-mode and the per-person final note are computed at
       commit; an empty touched note clears) — an empty field counts as
       unchanged.
-      **Accept never un-rejects (§4.2):** a field-only commit on a
-      rejected face skips it — while committing a **name** to it is the
-      claim (§4.35: the assignment un-rejects). The tree's status filter
+      **The ✓ accept confirms the scope's faces, rejected included
+      (#480 D2):** committing a **name** additionally claims a rejected
+      face onto the typed person (§4.35: the assignment un-rejects and
+      re-homes it). The tree's status filter
       prunes the centre grid's cards but never rewrites a face
       (§4.10/#471).
     - The right-panel DetailPane and
@@ -1557,23 +1581,23 @@ Existing faces are never deleted or rewritten retroactively.
       apply — change a field first”, “nothing to merge — the selected
       persons have no faces”, “no faces to rename — the selection has no
       faces”, “already merged — the drop target is the only selection”,
-      “no more
-      persons to review”, “assign a person to bring it back” (rejected
-      scope, §4.35) — are **info, not error**: a quiet toast, **no
+      "no more
+      persons to review" — are **info, not error**: a quiet toast, **no
       Copy button, no ×**, and it **auto-goes-away on the next user
       action** (any click or keystroke that acts). Real errors (failed
       operations, backend exceptions) keep the copyable red toast with ×
       — the copyability rule above applies to them only.
 27. **Stale-shell sweep** ⇒ every **writer that can empty a person** —
-    the §4.1 assign/merge, the §4.2/§4.35 reject-move and the v2.0
+    the §4.1 assign/merge and the v2.0
     §4.58 Delete / §4.59 Revert — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
     (`^Rejected\d+$`) with **zero faces** in its transaction (leftovers
     from pre-v1.9 runs and external writers are swept by the next such
-    write; `UnknownN`s emptied when the reject-move of §4.2/§4.35 took
-    their last face are swept immediately, and a `RejectedN` fully
-    **claimed** — every face assigned away — is swept the same way;
-    §4.35). The read path is pure: `get_snapshot()` never writes.
+    write; `UnknownN`s emptied when §4.1 assign took their
+    last face are swept immediately (reject is not offered on
+    `UnknownN` faces, §4.2/#480), and a `RejectedN` fully **claimed** or
+    reverted — every face assigned or Reverted away — is swept the same
+    way; §4.35). The read path is pure: `get_snapshot()` never writes.
     Named persons are never swept: an empty *named* person is a
     legitimate future assignment target. The sweep is one statement, cheap and
     idempotent.
@@ -1872,8 +1896,8 @@ Existing faces are never deleted or rewritten retroactively.
       from the single `useOverlayCount()`. One source of truth: adding a
       modal in the future means using the hook, not remembering state
       lists.
-    - Accept never touches rejected faces (claiming is an assignment,
-      §4.35; §4.2 plain accept never un-rejects). Esc closes layers in
+    - Accept confirms the scope's faces, rejected included (#480 D2;
+      claiming is an assignment, §4.35). Esc closes layers in
       order: dropdown → menus and dialogs → cancel field
       edit → split. The dispatcher and the Esc stack live in the
       **`useAppKeys` hook** (`src/appKeys.ts`, co-tested):
@@ -2261,9 +2285,14 @@ Existing faces are never deleted or rewritten retroactively.
       a database predating the status seats is refused at the gate until
       `scripts/fix_status_groups.py` has upgraded it.
     - **Seat derivation** (re-evaluated for every seat-holder after each
-      mutation of their faces): ≥ 1 `provisional` face ⇒ `New`; else ⇒
-      `Accepted` (all faces confirmed — or none left). Transitions
-      **only ever rewrite seats** — a user-given group is never touched.
+      mutation of their faces): ≥ 1 `provisional` face ⇒ `New`; else ≥ 1
+      `rejected` face ⇒ `Rejected`; else ⇒ `Accepted` (all faces
+      confirmed — or none left). The rejected case is new (#480, D1): a
+      `RejectedN` bin person's seat is **no longer fixed** — it derives
+      like every other person, so an accepted bin person lands on
+      `Accepted` and the `Rejected` branch holds only persons with
+      rejected links. Transitions **only ever rewrite seats** — a
+      user-given group is never touched.
       **Filing replaces the seat**: gaining any real group (assign with a
       path, *Move to group…*, *Add group…*, D&D) drops the seat, and
       losing the last real group re-derives it — a person renders under
@@ -2295,31 +2324,39 @@ Existing faces are never deleted or rewritten retroactively.
       rejected in the same batch cluster among themselves by the same
       rule; a face matching nothing — including one **with no
       embedding** (legacy) — starts a fresh `RejectedN`. Each
-      person: state `created`, seat row always `Rejected` (the one
-      derivation it never re-evaluates); listed in the tree under the
-      tree filter's `All` and `Rejected`, and only while it holds
-      faces (§4.10). The **names are reserved**
+      person: state `created`, seat **derived by state** like every
+      other person (#480 D1 — provisional ⇒ `New`, rejected ⇒ `Rejected`,
+      else `Accepted`; no longer a fixed `Rejected` seat); listed in the
+      tree under the tree filter's `All` and `Rejected`, and only while
+      it holds faces (§4.10). The **names are reserved**
       in `validate_person_name` as the family `^Rejected\d+$`
       (the `Unknown*` analogue; the exact name `Rejected` stays
       reserved) and are numbered collision-free over the existing
       names, so a swept `RejectedN` number is never reused while its
-      row exists and gaps are harmless. A `RejectedN` is **writer
-      owned**: never renamed, moved, re-grouped, merged (source or
-      target), removed, or D&D-dropped-onto (§4.13 guards its removal;
-      §4.34 guards the drop); it has no primary and no refcrops
-      (every face it owns is rejected, so §4.5/§4.6 eligibility
-      excludes them). A `RejectedN` emptied by **claims** is **swept**
+      row exists and gaps are harmless. A `RejectedN` is
+      **ordinary-editable like an `UnknownN`** (#480): its **Name** is
+      rename-in-place via the assign route (giving a real name — the
+      bin → assign-back route), its **Groups** and **Note** are
+      editable, and its faces are **acceptable** (✓, rule 3) — but a
+      rename may **not write into the family** (`^Rejected\d+$` stays
+      reserved; rename *out* is allowed). It is still **not a merge
+      target** (§4.28) and **cannot be removed** while it holds its
+      `RejectedN` name (§4.13/§4.60) — rename it out of the family to
+      make it an ordinary, removable person. While its faces are
+      rejected they are excluded from primary/refcrop eligibility
+      (§4.5/§4.6); once accepted they behave like any person's faces. A `RejectedN` emptied by **claims** is **swept**
       (§4.27 extends the stale-shell sweep to the family) — the faces
       came back, so the bin goes.
-    - **Claim is the only exit from `rejected`**: an assignment that
-      includes rejected faces un-rejects them (`link_status='confirmed'`)
-      and moves them to its target — plain **Accept never un-rejects**
-      (§4.3). On a rejected-only scope Accept is inert with the info
-      toast “assign a person to bring it back”, and the assignment paths
-      (rule bar *✎*, context menu, Edit dialog committed with a
-      name) are the way back — claiming a rejected face is **always a
-      deliberate assignment** (§4.2), never a bulk accept: plain Accept
-      skips rejected faces under every filter state.
+    - **Exits from `rejected` (#480)**: an assignment that includes
+      rejected faces un-rejects them (`link_status='confirmed'`) and
+      moves them to its target (the claim route); **plain Accept (✓)
+      confirms a bin face** as belonging to its `RejectedN` person —
+      “these faces are this unknown-to-me person” (rule 3, #480 D2), so
+      the bin person re-seats by state (a fully-confirmed bin lands on
+      `Accepted`); and **Revert** (§4.59) returns the face to its
+      provisional person. The old “plain Accept never un-rejects /
+      Accept is inert on a rejected-only scope” rule is retired. Every
+      exit is still a deliberate act on a visible, selectable face.
     - **Data fixes**: `scripts/fix_status_groups.py` upgrades a v1.6
       database **in place** (backup first; verified; refuses anything
       but `1.6`): creates the reject home, moves every rejected face —
@@ -2801,10 +2838,14 @@ Existing faces are never deleted or rewritten retroactively.
      (the §4.30 advance in Review), scoped to **the card itself**
      (§4.14 scope model — the selection is untouched). It renders for every
      face the accept can address: **provisional** accepts; **rejected**
-     yields the existing *assign a person to bring it back* guidance
-     (§4.2/§4.35 — plain accept never un-rejects); a **confirmed** card
-     shows no tick (its status badge already reads ✓) and keeps ✕ for
-     re-reject.
+     (on its `RejectedN` bin person) the ✓ **confirms the link to that
+     bin person** — “these faces are this unknown-to-me person”
+     (§4.35/#480 D2; accept no longer skips rejected faces); a
+     **confirmed** card shows no tick (its status badge already reads ✓)
+     and keeps ✕ for re-reject. The **✕** is offered only on a face of
+     a **known, named person** (§4.2/#480): on an `UnknownN`/`RejectedN`
+     face it is hidden/greyed with copy saying reject applies only to a
+     known-person link.
    - **Cluster header**: every section header carries **✓ and ✕**
      (and **🗑**, §4.58) beside **✎** — the verdict over the
      **whole group** (all its
@@ -3099,7 +3140,7 @@ visual near-twins are a defect — with ONE sanctioned exception
 | `✕` | reject / failure (the bad verdict) | card & cluster verdicts, the bar/dialog **✕**, rejected counters, the toast's *✕ failed* |
 | `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per §4.61; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
 | `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
-| `✎` | edit | the card/cluster/bar edit openers (§4.24), the bin person's *✎ Assign faces…* (#477) — tooltips carry the `Edit…` name |
+| `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
 | `⇄` | rematch pending faces onto known persons | the face card menu, rule bar, cluster header, person row and detail pane (rematch action) |
 | `⊘` | cancel | every dialog's cancel button (§4.61) |
 | `?` | **help only** (the §4.48 shortcuts screen) | the top-bar `?` button. The person pane's no-primary-face avatar placeholder is **`▢`** (an empty image frame) so `?` never means "missing" |
@@ -3535,16 +3576,18 @@ paragraph and above the action row.
       A face already on its provisional person with
       `link_status='provisional'` is a no-op for the whole scope (an
       informed toast, never an error).
-    - **The way back from the bin (§4.35/#477)**: for a rejected face
+    - **The way back from the bin (§4.35/#480)**: for a rejected face
       Revert is the route back when the provisional assignment was right
       after all — the face returns to its provisional person and becomes
-      **New** (pending) again. The three decisions about the provisional
-      link stay distinct: **`UnknownN`** = the face is known but the name
-      is unknown (it can be accepted as itself); **`RejectedN`** = the
-      provisional assignment is known wrong and the correct assignment is
-      **postponed** (the face must be assigned later; plain accept skips
-      rejected faces); **Revert** = the provisional assignment was right
-      after all.
+      **New** (pending) again. The decisions stay distinct:
+      **`UnknownN`** = the face is known but the name is unknown (it can
+      be accepted as itself); **`RejectedN`** = the provisional link to
+      a **known, named person** is wrong and the face is postponed onto
+      the bin (reject is offered only on known-person faces, §4.2/#480) —
+      the bin person is then an ordinary editable person that can be
+      **accepted as-is** (✓, rule 3/#480 D2), **renamed/assigned** to a
+      real person later, or **Reverted**; **Revert** = the provisional
+      assignment was right after all.
     - **Not for discarded faces**: Delete is permanent (§4.58); discarded
       faces are out of view and cannot be selected for Revert.
     - **Rejected faces are revertible**: Revert is an explicit action
