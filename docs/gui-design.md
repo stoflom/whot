@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.5**
+**Version: 32.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -506,7 +506,15 @@ Existing faces are never deleted or rewritten retroactively.
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
   **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
-  *Merge similar* `⧉` — consistent with the glyph vocabulary of §4.49).
+  *Merge similar* `⧉`, *Assign faces…* `✎` — consistent with the glyph
+  vocabulary of §4.49). For the **`RejectedN` bin persons** the
+  person-edit gates stay (not renameable, not group-editable, no
+  remove/merge — §4.35) but the pane is **not a dead end** (#477): the
+  **✎ Assign faces…** action renders in *Update person*'s place — it
+  selects the person's faces and opens the §4.24 Edit dialog over them
+  (Selection scope), the bin → assign-back workflow: the assignment was
+  postponed (§4.35), and the dialog's Accept-with-a-name claims the
+  faces onto the typed person.
 - **Group management & drag-and-drop** (§4.16): real group branches
   (not the status branches) can be **renamed/moved**
   (a path dialog, prefilled; the whole subtree follows the prefix rewrite)
@@ -3091,7 +3099,7 @@ visual near-twins are a defect — with ONE sanctioned exception
 | `✕` | reject / failure (the bad verdict) | card & cluster verdicts, the bar/dialog **✕**, rejected counters, the toast's *✕ failed* |
 | `×` | close / clear / drop a row (dismissal) — the ONE X | dialog & pane close, search clear, the group row's drop, the refcrop row's drop, the split close. `×` (U+00D7, `&times;`) is the close glyph per §4.61; `✕` (U+2715) belongs to reject (the `W×H` dimension separator stays — math, not an icon) |
 | `🗑` | delete / discard (the permanent language) | the card/cluster/bar/dialog verdicts, *🗑 Remove person* (a named action, §4.38) |
-| `✎` | edit | the card/cluster/bar edit openers (§4.24) — tooltips carry the `Edit…` name |
+| `✎` | edit | the card/cluster/bar edit openers (§4.24), the bin person's *✎ Assign faces…* (#477) — tooltips carry the `Edit…` name |
 | `⇄` | rematch pending faces onto known persons | the face card menu, rule bar, cluster header, person row and detail pane (rematch action) |
 | `⊘` | cancel | every dialog's cancel button (§4.61) |
 | `?` | **help only** (the §4.48 shortcuts screen) | the top-bar `?` button. The person pane's no-primary-face avatar placeholder is **`▢`** (an empty image frame) so `?` never means "missing" |
@@ -3527,6 +3535,16 @@ paragraph and above the action row.
       A face already on its provisional person with
       `link_status='provisional'` is a no-op for the whole scope (an
       informed toast, never an error).
+    - **The way back from the bin (§4.35/#477)**: for a rejected face
+      Revert is the route back when the provisional assignment was right
+      after all — the face returns to its provisional person and becomes
+      **New** (pending) again. The three decisions about the provisional
+      link stay distinct: **`UnknownN`** = the face is known but the name
+      is unknown (it can be accepted as itself); **`RejectedN`** = the
+      provisional assignment is known wrong and the correct assignment is
+      **postponed** (the face must be assigned later; plain accept skips
+      rejected faces); **Revert** = the provisional assignment was right
+      after all.
     - **Not for discarded faces**: Delete is permanent (§4.58); discarded
       faces are out of view and cannot be selected for Revert.
     - **Rejected faces are revertible**: Revert is an explicit action
