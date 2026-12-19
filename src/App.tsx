@@ -122,6 +122,7 @@ import { isKnownPersonName } from "./personNames";
 import {
   buildSections,
   reviewStepOrder,
+  reviewSwitchNeeded,
   sectionsForImage as sectionsForImageOf,
   sectionsPersonKey,
 } from "./sections";
@@ -272,6 +273,9 @@ export default function App() {
   // #449 (§4.63) — the Remove confirmation: the image ids whose hard
   // delete is pending confirmation (the counted dialog guards it)
   const [confirmRemoveImages, setConfirmRemoveImages] = useState<number[] | null>(null);
+  // #478 (rule 40, §4.30) — the status filter the user clicked in
+  // Review mode that would empty the grid, pending the switch offer
+  const [reviewSwitchPrompt, setReviewSwitchPrompt] = useState<FaceFilter | null>(null);
   // §4.31 — hover is a ref: the pointer crossing cards must never
   // re-render the app. The highlight is synced imperatively
   // (data-sync-hover on card + overlay rect) by the mousemove/scroll
@@ -1384,8 +1388,16 @@ export default function App() {
   // tree. Identity-stable (the rule)
   const changeFaceFilter = useCallback((next: FaceFilter) => {
     if (!snap || next === snap.settings.face_filter) return;
+    // #478 (rule 40, §4.30): Review is the provisional set by definition
+    // — under Accepted/Rejected the Review grid empties with no route out.
+    // Offer the switch to Person mode instead of silently emptying it;
+    // All keeps the grid New-only (not a dead end) and applies directly.
+    if (reviewSwitchNeeded(modeRef.current, next)) {
+      setReviewSwitchPrompt(next);
+      return;
+    }
     mutate(() => api.setSettings({ ...snap.settings, face_filter: next }));
-  }, [snap, mutate]);
+  }, [snap, mutate, setReviewSwitchPrompt]);
   // *Select in grid* (also the refcrop row's
   // double-click): single-select (a card click), then the lazy grid
   // grows-then-scrolls it into view (the focusFace reveal below).
@@ -3643,6 +3655,7 @@ export default function App() {
         noDb={noDb}
         confirmRemove={confirmRemove}
         confirmRemoveImages={confirmRemoveImages}
+        reviewSwitchPrompt={reviewSwitchPrompt}
         menu={menu}
         sel={sel}
         selRef={selRef}
@@ -3682,6 +3695,7 @@ export default function App() {
         setEnvOpen={setEnvOpen}
         setConfirmRemove={setConfirmRemove}
         setConfirmRemoveImages={setConfirmRemoveImages}
+        setReviewSwitchPrompt={setReviewSwitchPrompt}
         setImgSel={setImgSel}
         setImageId={setImageId}
         setSplitImageId={setSplitImageId}

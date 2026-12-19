@@ -20,6 +20,7 @@ import type {
   Snapshot,
 } from "../api";
 import type { Mode } from "../sections";
+import type { FaceFilter } from "../viewFilters";
 import type { ImageSel } from "../imageSelect";
 import {
   addTokens,
@@ -46,6 +47,7 @@ import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
 import ConfirmRemoveImagesDialog from "./ConfirmRemoveImagesDialog";
+import ReviewSwitchDialog from "./ReviewSwitchDialog";
 import ContextMenu from "./ContextMenu";
 import { ErrorToast, InfoToast } from "./ErrorNotice";
 
@@ -79,6 +81,9 @@ interface Props {
   confirmRemove: number[] | null;
   /** #449 (§4.63): the image ids pending the Remove confirmation */
   confirmRemoveImages: number[] | null;
+  /** #478 (rule 40, §4.30): the status filter the user clicked in
+      Review mode that would empty the grid — pending the switch offer */
+  reviewSwitchPrompt: FaceFilter | null;
   menu: MenuState | null;
   // selection context (the Edit dialog's scopes)
   sel: Set<number>;
@@ -131,6 +136,7 @@ interface Props {
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
   setConfirmRemoveImages: Dispatch<SetStateAction<number[] | null>>;
+  setReviewSwitchPrompt: Dispatch<SetStateAction<FaceFilter | null>>;
   /** #449 (§4.63): the image-selection + full-image-view setters —
       the Remove confirm prunes the selection and closes a view that
       shows a removed image */
@@ -148,7 +154,7 @@ export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
-    confirmRemove, confirmRemoveImages, menu, sel,
+    confirmRemove, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
     selRef, personId, mode, armDrainAdvance, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
@@ -156,7 +162,7 @@ export default function DialogHost(p: Props) {
     commitEdit, doReject, doDelete, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
-    setConfirmRemove, setConfirmRemoveImages, setImgSel, setImageId,
+    setConfirmRemove, setConfirmRemoveImages, setReviewSwitchPrompt, setImgSel, setImageId,
     setSplitImageId, setSelPersons,
     setPersonId, setMode, setInfo, setError,
   } = p;
@@ -371,6 +377,21 @@ export default function DialogHost(p: Props) {
             await refresh();
             setInfo("environment saved — path changes take effect after a restart");
           }}
+        />
+      )}
+      {/* #478 (rule 40, §4.30): the Review-mode switch offer — OK
+          switches to Person mode and applies the chosen filter; cancel
+          leaves Review and the filter untouched */}
+      {reviewSwitchPrompt && (
+        <ReviewSwitchDialog
+          onConfirm={() => {
+            setMode("person");
+            setImageId(null);
+            setSplitImageId(null);
+            if (snap) void mutate(() => api.setSettings({ ...snap.settings, face_filter: reviewSwitchPrompt }));
+            setReviewSwitchPrompt(null);
+          }}
+          onCancel={() => setReviewSwitchPrompt(null)}
         />
       )}
       {confirmRemove && (

@@ -14,11 +14,32 @@
 // face). The Description regroup (§4.24) reads the COMMITTED
 // descriptions only.
 import { describe, expect, it } from "vitest";
-import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
+import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
 import type { Section } from "./components/FaceGrid";
 import type { Face, FaceCluster, ImageRow, Person, Snapshot } from "./api";
+
+describe("reviewSwitchNeeded (#478/rule 40, §4.30)", () => {
+  // Review is the provisional set by definition: clicking Accepted or
+  // Rejected in Review mode empties the grid, so the app offers the
+  // switch to Person mode. All keeps the grid New-only; New is Review's
+  // own set — neither prompts. Outside Review, no prompt ever.
+  it("prompts for Accepted and Rejected in Review mode", () => {
+    expect(reviewSwitchNeeded("review", "confirmed")).toBe(true);
+    expect(reviewSwitchNeeded("review", "rejected")).toBe(true);
+  });
+  it("does not prompt for All or New in Review mode", () => {
+    expect(reviewSwitchNeeded("review", "all")).toBe(false);
+    expect(reviewSwitchNeeded("review", "provisional")).toBe(false);
+  });
+  it("never prompts outside Review mode", () => {
+    for (const next of ["all", "provisional", "confirmed", "rejected"] as const) {
+      expect(reviewSwitchNeeded("person", next)).toBe(false);
+      expect(reviewSwitchNeeded("rolls", next)).toBe(false);
+    }
+  });
+});
 
 let nextId = 100;
 
