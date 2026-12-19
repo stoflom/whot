@@ -1143,6 +1143,20 @@ def person_grid_ready(t, pid, want_ids, timeout=15):
     return False
 
 
+# #478 (rule 40, §4.30): in Review, flipping the status filter to
+# Accepted/Rejected would empty the centre grid, so the app opens the
+# switch offer instead of applying — the filter only lands once the
+# offer is confirmed (OK switches to Person mode AND applies the
+# chosen filter). The helper takes the offer like a user would.
+_REVIEW_SWITCH_JS = """
+  const dlg = [...document.querySelectorAll('.overlay .dialog')]
+    .find(d => (d.querySelector('h3')?.textContent ?? '').trim()
+      === 'Review mode');
+  if (dlg) { dlg.querySelector('button.ok')?.click(); return true; }
+  return false;
+"""
+
+
 def set_show_filter(t, value):
     """flip the status filter (§4.10) to `value`
     and wait for the seg to land on it. The filter prunes the tree's
@@ -1150,7 +1164,11 @@ def set_show_filter(t, value):
     the Rolls pane never prune.
 
     # (§4.40): nothing fires on mode entry to fight the dispatch; the
-    # retry loop only covers the async refetch landing late."""
+    # retry loop only covers the async refetch landing late. #478: in
+    # Review the flip to Accepted/Rejected opens the switch offer —
+    # each poll confirms it, so the seg lands via the Person-mode
+    # switch (the offer is the app-sanctioned route, not a failure).
+    """
     for _ in range(4):
         js(t, f"""
           const b = document.querySelector(
@@ -1158,6 +1176,7 @@ def set_show_filter(t, value):
           if (b && !b.classList.contains('active')) b.click();
         """, value)
         for _ in range(12):
+            js(t, _REVIEW_SWITCH_JS)  # confirm the #478 offer if it is up
             if js(t, "return " + _tree_seg_js()) == value:
                 return
             time.sleep(0.2)
