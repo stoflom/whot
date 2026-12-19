@@ -46,8 +46,8 @@ matching Ch. 0.3's tour.*
   WhoT manages (Ch. 0.2). They carry no menu and are not drop targets; the
   persons inside them are ordinary rows. An `UnknownN` inside `New` (or
   `Accepted`, once its faces are accepted) is a normal person: it can be
-  given a real group or renamed. `Rejected…` bin persons are different:
-  WhoT manages them and they cannot be renamed or filed into a real group.
+  given a real group or renamed. A `Rejected…` bin person is the same — an
+  ordinary person you can rename, regroup or accept; it is not locked.
 - **Ordering** — the `New` branch sits at the top and its `Unknown…`
   clusters are listed most-faces-first; the real groups and the persons
   under them are listed A–Z by name, and the `Accepted`, `Rejected` and
@@ -164,14 +164,15 @@ Appears whenever faces are selected:
 `N selected · [✎] [✓] [✕] [🗑] [⇄] [Revert] [clear]` — the action buttons
 are icon-only, their tooltips naming them. **✎** opens the shared Edit
 dialog on the selection, **✓** accepts the faces (plain accept does not
-rename/move an `UnknownN` and never un-rejects a rejected face), **✕**
-rejects their links and moves the faces to the Rejected bin (recoverable by
-assigning them to a person), **🗑** deletes/discards the faces permanently
-(not worth keeping, no undo), **⇄** rematches the selection's pending faces
-— `Unknown…` or named — onto known persons (Ch. 1.2), **Revert** restores a
-face's import-time provisional link, **clear** empties the selection
-(`Ctrl-U` does the same from the keyboard). In Review, `A` and `Enter`
-accept the selection, `R` rejects it.
+rename or move an `UnknownN`, and it confirms a rejected face as-is), **✕**
+rejects the links of faces on named persons and moves them to the Rejected
+bin (recoverable by accepting, assigning, or reverting them), **🗑**
+deletes/discards the faces permanently (not worth keeping, no undo), **⇄**
+rematches the selection's pending faces — `Unknown…` or named — onto known
+persons (Ch. 1.2), **Revert** sends a rejected face back to its original
+provisional person, pending (New) again — for when the rejection was a
+mistake, **clear** empties the selection (`Ctrl-U` does the same from the
+keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
 
 ## 5.7 Dialogs
 

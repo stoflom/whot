@@ -77,7 +77,8 @@ rule bar (or press `A`). The faces become accepted but stay with the same
 person (often an `UnknownN` cluster). WhoT does not rename that person and
 does not move the faces to someone else. An `UnknownN` is a normal person:
 you can give it a real group, accept some or all of its faces, or rename it
-later. Faces you have already rejected are skipped by plain accept.
+later. Plain accept also confirms a face that sits in the Rejected bin —
+it is not skipped.
 
 **Rematching against people you have named since**: if faces were imported
 before you named someone (a legacy harvest, or a later naming round), their
@@ -95,22 +96,32 @@ really a face, or belongs to another unknown person — stays where it was.
 A face that already sits on the very person and group it matched is left
 untouched rather than re-numbered.
 
-**Rejecting**: select faces and click the **✕** Reject button (or press `R`). Rejected
+**Rejecting**: select faces and click the **✕** Reject button (or press `R`).
+✕ is offered on faces of a named person — it sets that face-person link
+aside (postponed), not deleted. A face on an `UnknownN` cluster is not
+offered for rejection; it is simply left pending (New) by default. Rejected
 faces move to the **Rejected bin**; the tree lists those `Rejected…`
 cluster persons under **All** or the **Rejected** filter, and the `✕` total
-in the top bar counts them. Rejecting means the current face-person link is
-rejected; it does not mean the person is bad and it does not mean the face
-is worthless. Rejecting is safe — it does not delete the face.
+in the top bar counts them. Rejecting does not mean the person is bad and
+it does not mean the face is worthless. Rejecting is safe — it does not
+delete the face.
 
-**The way back from the bin is an assignment.** The `Rejected…` bin persons
-are managed by WhoT and cannot be renamed or filed into a real group. Plain
-accept never un-rejects; set the tree's status filter to **Rejected**,
-select the faces, and use **Edit…** to assign them to a person. That
-assignment moves them out of the bin and confirms them.
+**The way back from the bin.** Set the tree's status filter to **Rejected**
+and select the faces. There are three ways back:
+
+- **✓ Accept** confirms a rejected face as-is — it stays with its current
+  person and becomes accepted. Use it when the link was actually fine.
+- **Assign** moves the faces to a named person — a `Rejected…` bin person
+  is an ordinary person you can rename, or use **Edit…** to assign the
+  faces to someone. The faces move out of the bin to that person.
+- **Revert** undoes the rejection: the face returns to its original
+  provisional person and is pending (New) again, for when the rejection
+  was a mistake.
 
 **Deleting / discarding**: use **🗑** only when a face is not worth keeping.
 Delete is permanent and is different from reject: reject keeps the face in
-the Rejected bin so it can be assigned later.
+the Rejected bin so it can be brought back later (accepted, assigned, or
+reverted).
 
 **Good to know**
 

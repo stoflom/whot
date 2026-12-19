@@ -74,7 +74,10 @@ inside WhoT at any time (Ch. 1.5).
 ## 0.5 Glossary
 
 - **accept** — mark a face as reviewed and correct ("yes, this is Aunt
-  May"). Accepted faces turn their status badge green (✓).
+  May"). Accepted faces turn their status badge green (✓). You can accept
+  an `UnknownN` link as-is when the face is real but its name is not known
+  yet — confirm it now and rename the person later. Plain accept also
+  confirms a face that sits in the Rejected bin; it is not skipped.
 - **assign** — send one or more faces to a person. Assigning a name is the
   same as accepting and naming at once.
 - **description** — the short tag string on a face, e.g. `beard|sunglasses`
@@ -87,10 +90,16 @@ inside WhoT at any time (Ch. 1.5).
 - **primary face** — the one picture that represents a person everywhere
   (star ★).
 - **reject** — mark a face's link as rejected and move that face into the
-  Rejected bin. This is about the link/verdict for that face, not a
-  judgement that the person is worthless and not a judgement that the
-  face can never be useful. Rejecting does not delete the face; you can
-  bring it back by assigning it to a person.
+  Rejected bin. Rejecting is offered on faces of a named person: the link
+  to that person is set aside (postponed), not deleted, and not a
+  judgement that the person is worthless or that the face can never be
+  useful. (A face on an `UnknownN` cluster is not offered for rejection —
+  it is simply left pending.) You can bring a rejected face back by
+  accepting it as-is, assigning it to a person, or reverting it.
+- **revert** — undo a rejection. Revert sends a rejected face back to its
+  original provisional person and makes it pending (New) again — for when
+  the rejection was a mistake and the provisional assignment was right
+  after all. It is neither a delete nor an accept.
 - **delete / discard** — remove a face as not worth keeping. Unlike
   reject, this is permanent and the face leaves the normal working set.
 - **rematch** (`⇄`) — check pending faces again against everyone already
@@ -99,6 +108,7 @@ inside WhoT at any time (Ch. 1.5).
 - **film roll** — a folder of photographs brought into WhoT at one time.
 - **the Rejected bin** — where every rejected face goes. It appears as
   `Rejected…` cluster persons in the list (shown under the **Rejected**
-  filter, or **All**). These bin persons are managed by WhoT: you cannot
-  rename them or file them into a real group. The way out of the bin is to
-  assign the face to a person.
+  filter, or **All**). A `Rejected…` bin person is an ordinary person like
+  any other — you can rename it, give it a real group, or accept its faces.
+  The way out of the bin is to accept the face as-is, assign it to a
+  person, or revert it.
