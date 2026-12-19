@@ -242,6 +242,12 @@ def main():
     settings = json.loads(config.read_text()) if config.exists() else {}
     snap = {"persons": persons, "faces": faces, "images": images,
             "imports": imports, "settings": settings}
+    # the mock's fresh() baseline assumes the 'all' filter; a source DB
+    # that persisted a restrictive face_filter would boot the mock to an
+    # empty grid ("No faces match this filter.") and hang the contract
+    # suite (#482). Normalise to the safe baseline for the mock snapshot.
+    if isinstance(snap.get("settings"), dict):
+        snap["settings"]["face_filter"] = "all"
     if not args.raw:
         sanitize_snap(snap)
     out = pathlib.Path(__file__).resolve().parent / "snap.json"

@@ -746,18 +746,35 @@ def fresh(t):
         time.sleep(0.2)
     if not ready:
         raise RuntimeError("mock never became ready")
+    # Force the baseline filter BEFORE waiting for cards: the dumped
+    # snap may carry a non-'all' face_filter (persisted in the source
+    # DB), which renders "No faces match this filter." with zero cards.
+    # Setting it here makes fresh() deterministic regardless of the
+    # source DB's filter (see #482). set_show_filter retries until the
+    # seg lands, covering the async refetch.
+    try:
+        set_show_filter(t, "all")
+    except Exception:
+        pass
     deadline = time.time() + 30
     while time.time() < deadline:
         n = js(t, "return document.querySelectorAll('.face-card').length")
         if n:
-            # (§4.40): there is no Review entry pin — nothing fires on
-            # mode entry, and fresh's session wipe leaves the tree filter at
-            # its seed default (All). Force the baseline explicitly
-            # anyway: a leaked/persisted filter must never tilt the
-            # next check (set_show_filter's retry covers the refetch).
+            # Re-assert baseline: a late refetch must not leave a
+            # leaked/persisted filter behind.
             set_show_filter(t, "all")
             return n
         time.sleep(0.3)
+    # one last attempt: force filter and give it a moment (covers a
+    # slow mount where the seg wasn't ready on the first try)
+    try:
+        set_show_filter(t, "all")
+        time.sleep(1.0)
+        n = js(t, "return document.querySelectorAll('.face-card').length")
+        if n:
+            return n
+    except Exception:
+        pass
     raise RuntimeError(
         "no cards rendered: "
         + js(t, "return (document.body.innerText||'').slice(0,200)"))
@@ -4484,7 +4501,19 @@ def c40_db_status_totals(t):
 
     # ── phase C: verdicts move the totals (live) ─────────────────────
     prov = js(t, r"""
+      // #480: reject is offered only on known, named persons — pick cards
+      // whose owner is a known, named person (rejectable) so the reject
+      // phase below is valid. (UnknownN / RejectedN-bin owners are not.)
+      const snap = window.__MOCK_SNAP;
+      const isBin = (n) => /^rejected\d*$/i.test(String(n ?? '').trim());
+      const isKnown = (n) => { const s = String(n ?? '').trim(); return !/^unknown/i.test(s) && !isBin(s); };
       return [...document.querySelectorAll('.face-card.status-provisional')]
+        .filter(c => {
+          const fid = Number(c.dataset.faceId);
+          const f = snap.faces.find(x => x.id === fid);
+          const p = f && f.person_id != null ? snap.persons.find(x => x.id === f.person_id) : null;
+          return p && isKnown(p.name);
+        })
         .map(x => Number(x.dataset.faceId)).slice(0, 3);
     """)
     if len(prov) < 3:
@@ -7810,7 +7839,7 @@ def c98_flip_left_right_and_top_bottom(t):
     both = invs()
     both_ok = (both["img"] == "both"
                and both["faces"] == ["both"] * len(both["faces"])
-               and both["tf"] == "scale(-1, -1)")
+               and both["tf"] in ("scale(-1, -1)", "scale(-1)"))
 
     # the context menu's flip entry — tb toggles `both` back to `lr`
     js(t, r"""
