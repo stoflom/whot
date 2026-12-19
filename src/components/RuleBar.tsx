@@ -93,7 +93,7 @@ export default function RuleBar({
             ? // #480 (§4.2): reject applies only to a known-person link —
               // product-language copy saying why, reference-free (§4.43)
               "Reject applies only to a known-person link — the selection's faces sit on unknown clusters or rejected-bin persons (no identity claim to reject); assign them to a person instead (shortcut: R)"
-            : `Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; hidden unless the filter shows them (🗑 discards the faces themselves) (shortcut: R)`
+            : `Reject the ${count} selected face(s) — rejects the link to the person: the faces move onto rejected cluster persons and stay recoverable; the Rejected filter lists them (🗑 discards the faces themselves) (shortcut: R)`
         }
       >
         ✕
@@ -113,7 +113,9 @@ export default function RuleBar({
         title={
           rematchable > 0
             ? `Rematch ${rematchable} pending face(s) onto the known persons — re-scan the confirmed named corpus; unmatched faces stay put`
-            : "Rematch pending faces onto the known persons — only provisional faces of UnknownN clusters are eligible"
+            // #446: eligibility is NOT UnknownN-only — a named
+            // person's pending faces are re-judgeable too (rematch.ts)
+            : "Rematch pending faces onto the known persons — only new (provisional) faces are eligible; named persons qualify too"
         }
       >
         ⇄

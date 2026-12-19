@@ -177,7 +177,9 @@ function FaceCard({
       <label className="face-check">
         <input
           type="checkbox"
-          title="Select — click toggles, Shift-click selects a range"
+          // the checkbox toggles THIS face; the range select is the
+          // CARD's shift-click (the checkbox swallows it — §4.14)
+          title="Select — click toggles this face; Shift-click the card selects a range"
           checked={selected}
           onChange={() => onToggle(face.id)}
         />

@@ -475,7 +475,10 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         title={
           rematchIds.length > 0
             ? `Rematch this person's ${rematchIds.length} pending face(s) onto the known persons — unmatched faces stay put`
-            : "No pending faces to rematch (a usable face embedding is required)"
+            // the gate is eligibility (rematch.ts): a disabled ⇄ means
+            // the person holds NO eligible pending face — the embedding
+            // check is the backend's, not this button's reason
+            : "No pending faces to rematch — only new (provisional) faces qualify"
         }
         onClick={() => onRematchFaces?.(rematchIds)}
       >

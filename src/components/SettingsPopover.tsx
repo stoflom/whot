@@ -59,7 +59,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
             min={0}
             max={1}
             step={0.05}
-            title="0–1: minimum similarity for faces to group under one person, and for rematch onto the known persons (§4.62)"
+            title="0–1: minimum similarity for faces to group under one person, and for rematch onto the known persons"
             value={threshold}
             onChange={(e) => setThreshold(parseFloat(e.target.value) || 0)}
           />
@@ -71,7 +71,7 @@ export default function SettingsPopover({ settings, onSave, onEnv, onClose }: Pr
             min={0}
             max={1}
             step={0.01}
-            title="0–1: the detector's own confidence required before an insightface result counts as a face at import/re-import (#458, default 0.51) — NOT the identity/match similarity above"
+            title="0–1: the detector's own confidence required before an insightface result counts as a face at import/re-import (default 0.51) — NOT the identity/match similarity above"
             value={detThreshold}
             onChange={(e) => setDetThreshold(parseFloat(e.target.value) || 0)}
           />

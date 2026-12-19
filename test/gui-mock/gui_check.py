@@ -6398,6 +6398,16 @@ def c54_no_refs_in_ui_strings(t):
             scan("no-op toast")
         close_overlay()
 
+    # the settings popover — its field tooltips are UI strings too
+    # (#484: two references had drifted in here, unseen because this
+    # check never opened the state)
+    settings_btn = t.find_elements(By.CSS_SELECTOR, ".topbar button[title='Settings']")
+    if settings_btn:
+        settings_btn[0].click()
+        time.sleep(0.6)
+        scan("settings popover")
+        close_overlay()
+
     # the Rolls pane (root label title)
     js(t, "document.querySelectorAll('.topbar nav button')[1]?.click();")
     time.sleep(1.0)
@@ -6405,7 +6415,7 @@ def c54_no_refs_in_ui_strings(t):
 
     ok = not offenders
     record("C54 no §/# references in UI strings (#195, §4.43)", ok,
-           "; ".join(offenders) if offenders else "clean across 9 states")
+           "; ".join(offenders) if offenders else "clean across 10 states")
 
 
 def c55_review_sticky_on_step(t):
