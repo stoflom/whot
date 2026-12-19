@@ -9855,6 +9855,149 @@ def c103_filter_prunes_grid(t):
            f"confirmed={results['confirmed']}, rejected={results['rejected']}")
 
 
+def c104_pane_leave_dialog(t):
+    """(#485): leaving the person pane with a pending delta prompts —
+    draft a note change (draft-only, #461) then click ANOTHER person in
+    the tree: that navigation would close the pane and silently drop the
+    draft, so a 'Pending changes' dialog defers it (Update person /
+    Discard / stay). Cancel keeps the pane (no navigation, no write);
+    Update commits the note then navigates; Discard navigates dropping
+    the draft. Re-selecting the SAME person re-anchors it (nothing lost).
+    The two persons are taken from the MOUNTED tree window, so their rows
+    are reliably clickable (the windowed tree mounts only a slice — a
+    picked-but-unmounted row never clicks). Runs in PERSON mode."""
+    fresh(t)
+    go_person_mode(t)
+    set_show_filter(t, "all")  # the persisted whotrc filter must not tilt the baseline
+    pick = None
+    for _ in range(10):  # the tree window must have mounted two person rows
+        pick = js(t, r"""
+          const ids = [...new Set([...document.querySelectorAll('.tree-person')]
+            .map(el => Number(el.getAttribute('data-person-id')))
+            .filter(id => Number.isFinite(id)))];
+          const a = ids[0];
+          const b = ids.find(id => id !== a);
+          if (a == null || b == null) return null;
+          return {a: a, b: b};
+        """)
+        if pick:
+            break
+        time.sleep(0.3)
+    if not pick:
+        record("C104 leaving the pane with a pending delta prompts (#485)", True,
+               "fewer than two mounted person rows — vacuous")
+        return
+
+    def anchor_id():
+        # the anchor is the tree's selection MODEL, not a mounted row —
+        # select_tree_person narrows the name filter to the clicked
+        # person, so the anchor's own row can be filtered out of the DOM
+        return js(t, """
+          const v = document.querySelector('.tree-scroll')
+            ?.getAttribute('data-selected-person');
+          return v ? Number(v) : null;
+        """)
+
+    def pane_leave_dialog():
+        return js(t, r"""
+          const d = [...document.querySelectorAll('.overlay .dialog')]
+            .find(x => (x.querySelector('h3')?.textContent ?? '').trim()
+              === 'Pending changes');
+          if (!d) return null;
+          return {
+            update: !!d.querySelector('button.ok'),
+            discard: !!d.querySelector('button.bad'),
+            cancel: !!d.querySelector('button.cancel'),
+          };
+        """)
+
+    def note_draft(value):
+        js(t, r"""
+          const el = document.querySelector('.dp-person textarea');
+          const setter = Object.getOwnPropertyDescriptor(
+            window.HTMLTextAreaElement.prototype, 'value').set;
+          setter.call(el, arguments[0]);
+          el.dispatchEvent(new Event('input', {bubbles: true}));
+        """, value)
+
+    def click_dialog(btn):
+        js(t, r"""
+          const d = [...document.querySelectorAll('.overlay .dialog')]
+            .find(x => (x.querySelector('h3')?.textContent ?? '').trim()
+              === 'Pending changes');
+          d?.querySelector(arguments[0])?.click();
+        """, btn)
+
+    def calls(name):
+        return js(t, "return (window.__MOCK_CALLS__ ?? {})[arguments[0]] ?? 0;", name)
+
+    # anchor A and draft a note — draft-only, no write yet (#461)
+    select_tree_person(t, pick["a"])
+    time.sleep(1.0)
+    note_draft("Ck104 note A")
+    time.sleep(0.3)
+    draft_only = js(t, r"""
+      const c = window.__MOCK_CALLS__ ?? {};
+      return !(c.set_person_note || c.assign_person
+        || c.move_persons_between_groups);
+    """)
+
+    # click B — the navigation would close the pane; the dialog defers it
+    select_tree_person(t, pick["b"])
+    dlg = None
+    for _ in range(10):
+        dlg = pane_leave_dialog()
+        if dlg:
+            break
+        time.sleep(0.2)
+    dialog_ok = dlg is not None and dlg["update"] and dlg["discard"] and dlg["cancel"]
+    stayed_on_a = str(anchor_id()) == str(pick["a"])
+
+    # Cancel (stay) — the pane is kept: no navigation, no write
+    click_dialog("button.cancel")
+    time.sleep(0.5)
+    cancel_ok = pane_leave_dialog() is None and str(anchor_id()) == str(pick["a"])
+
+    # click B again — Update commits the note then navigates
+    note_before = calls("set_person_note")
+    select_tree_person(t, pick["b"])
+    time.sleep(0.6)
+    click_dialog("button.ok")
+    updated = False
+    for _ in range(20):
+        if calls("set_person_note") > note_before and str(anchor_id()) == str(pick["b"]):
+            updated = True
+            break
+        time.sleep(0.3)
+
+    # Discard — draft B's note, click A, discard: navigates, drops it
+    time.sleep(0.5)
+    note_draft("Ck104 note B")
+    time.sleep(0.3)
+    note_before2 = calls("set_person_note")
+    select_tree_person(t, pick["a"])
+    dlg2 = None
+    for _ in range(10):
+        dlg2 = pane_leave_dialog()
+        if dlg2:
+            break
+        time.sleep(0.2)
+    click_dialog("button.bad")
+    discarded = False
+    for _ in range(20):
+        if str(anchor_id()) == str(pick["a"]) and calls("set_person_note") == note_before2:
+            discarded = True
+            break
+        time.sleep(0.3)
+
+    ok = (draft_only and dialog_ok and stayed_on_a and cancel_ok
+          and updated and discarded and dlg2 is not None)
+    record("C104 leaving the pane with a pending delta prompts (#485)", ok,
+           f"draft-only={draft_only} dialog={dialog_ok} stay-on-a={stayed_on_a} "
+           f"cancel-stayed={cancel_ok} update-committed+nav={updated} "
+           f"discard-nav+dropped={discarded}")
+
+
 def r3_tree_commit_ms(t):
     """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -11453,7 +11596,7 @@ def main():
       c98_flip_left_right_and_top_bottom,
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
-      c103_filter_prunes_grid, r3_tree_commit_ms):
+      c103_filter_prunes_grid, c104_pane_leave_dialog, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

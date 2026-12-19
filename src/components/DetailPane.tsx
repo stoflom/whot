@@ -16,10 +16,28 @@ import { isRematchEligible } from "../rematch";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 import { personPaneMenuGroups, refcropMenuGroups } from "../menus";
 
+// (#485): the pane's pending-delta handle. App owns the ref and guards
+// the pane-closing navigations with it — when the pane holds pending
+// changes (the pending name/note, the staged group ops, the group
+// list's un-staged add/edit drafts) and a navigation would close the
+// pane, the navigation is deferred behind an update/discard/stay
+// dialog instead of silently dropping the draft.
+export interface PaneGuard {
+  /** true when the pane holds pending changes — flushes the group
+   *  list's un-staged add/edit drafts into the staged ops first */
+  hasDelta(): boolean;
+  /** the Update person action (pending name → note → staged group
+   *  ops); resolves false on failure */
+  commit(): Promise<boolean>;
+}
+
 interface Props {
   person: Person | null;
   refcrops: Refcrop[];
   snapshot: Snapshot | null;
+  /** (#485): the pane registers its pending-delta handle here; App's
+      confirmContext guards the pane-closing navigations with it */
+  paneGuardRef?: { current: PaneGuard | null };
   // the avatar opens the primary face's full image in focus mode
   onOpenPrimary: (faceId: number) => void;
   onRemoveRefcrop: (faceId: number) => void;
@@ -175,7 +193,7 @@ function RefcropThumb({
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, paneGuardRef }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
@@ -290,13 +308,14 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
   const pathOptions = useGroupPathOptions(snapshot?.persons ?? []);
   // the staged result — the committed memberships with the ops applied
   const display = applyGroupOps(person.groups, ops);
-  const commit = (next: GroupOp[]) => {
+  const commit = (next: GroupOp[]): Promise<boolean> => {
     // a successful commit clears the staging — the ops must never
     // replay over the already-committed result (the add/edit drafts
     // live inside GroupListEditor and clear themselves on staging)
-    void (onUpdate?.(person.id, nameDraft, noteDraft, next) ?? Promise.resolve(false)).then(
+    return (onUpdate?.(person.id, nameDraft, noteDraft, next) ?? Promise.resolve(false)).then(
       (ok) => {
         if (ok) setOps([]);
+        return ok;
       }
     );
   };
@@ -304,7 +323,35 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
   // flush the group list's pending drafts, then commit the pending
   // name, note and staged ops in order. Enter in any pane field and
   // the Update person button are the SAME action.
-  const apply = () => commit(groupFlush.current?.() ?? ops);
+  const apply = () => void commit(groupFlush.current?.() ?? ops);
+  // (#485): the pending-delta handle App guards the pane-closing
+  // navigations with. hasDelta() flushes the group list's un-staged
+  // add/edit drafts into the staged ops first, then reports whether any
+  // draft differs from the committed values; commit() is the Update
+  // person action (it re-flushes, so a staged draft is never lost even
+  // when the re-render between the two calls has not landed yet).
+  // Registered on every render so the closures never go stale; cleared
+  // on unmount (the pane is gone — nothing left to guard).
+  useEffect(() => {
+    if (!paneGuardRef) return;
+    paneGuardRef.current = {
+      hasDelta: () => {
+        const next = groupFlush.current?.() ?? ops;
+        return (
+          next.length > 0 ||
+          nameDraft !== person.name ||
+          noteDraft !== (person.note ?? "")
+        );
+      },
+      commit: () => commit(groupFlush.current?.() ?? ops),
+    };
+  });
+  useEffect(
+    () => () => {
+      if (paneGuardRef) paneGuardRef.current = null;
+    },
+    [paneGuardRef]
+  );
   return (
     <div
       className="dp-person"

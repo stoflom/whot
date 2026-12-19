@@ -84,7 +84,8 @@ import {
   type StageScope,
 } from "./stage";
 import { type MenuGroup, type MenuState } from "./components/ContextMenu";
-import DetailPane from "./components/DetailPane";
+import DetailPane, { type PaneGuard } from "./components/DetailPane";
+import PaneLeaveDialog from "./components/PaneLeaveDialog";
 import { useOverlayCount } from "./overlays";
 import FaceGrid, { type Section } from "./components/FaceGrid";
 import FaceOverlay from "./components/FaceOverlay";
@@ -859,11 +860,50 @@ export default function App() {
     [mutate]
   );
 
-  // Every edit is already in the DB, so a context change just runs —
-  // no drop-or-accept guard. The seam stays (13 call sites) so a future
-  // guard has one place to land. (`changeSel` itself is
-  // useSelectionState's.)
-  const confirmContext = useCallback((action: () => void) => action(), []);
+  // (#485): the pane's pending-delta handle — DetailPane registers it
+  // here, and the pane-closing navigations prompt through it.
+  const paneGuardRef = useRef<PaneGuard | null>(null);
+  // the deferred navigation the pane-leave dialog's Update/Discard runs;
+  // Cancel (stay) keeps the pane
+  const [paneLeave, setPaneLeave] = useState<{ action: () => void } | null>(null);
+
+  // (#485): the landed guard. A context change just runs — the edits are
+  // in the DB — UNLESS the action closes the person pane while it holds a
+  // pending delta (the pending name/note, the staged group ops, the group
+  // list's un-staged add/edit drafts): the navigation is then deferred
+  // behind an update/discard/stay dialog instead of silently dropping the
+  // draft. `closesPane` is the caller's hint — actions that keep the pane
+  // open (full-image open/close/step) omit it and run direct.
+  // (`changeSel` itself is useSelectionState's.)
+  const confirmContext = useCallback(
+    (action: () => void, closesPane = false) => {
+      if (closesPane && paneGuardRef.current?.hasDelta()) {
+        setPaneLeave({ action });
+        return;
+      }
+      action();
+    },
+    []
+  );
+
+  // (#485): the pane-leave dialog actions. Update commits the pane's
+  // pending changes then runs the deferred navigation; Discard runs it
+  // dropping the drafts; Cancel (stay) keeps the pane. A failed commit
+  // stays in the pane (the error toast already exists) — never navigate.
+  const paneLeaveUpdate = useCallback(async () => {
+    const deferred = paneLeave;
+    setPaneLeave(null);
+    if (!deferred) return;
+    const guard = paneGuardRef.current;
+    if (guard && !(await guard.commit())) return;
+    deferred.action();
+  }, [paneLeave]);
+  const paneLeaveDiscard = useCallback(() => {
+    const deferred = paneLeave;
+    setPaneLeave(null);
+    deferred?.action();
+  }, [paneLeave]);
+  const paneLeaveCancel = useCallback(() => setPaneLeave(null), []);
 
   // ------------------------------------------------------------ mutations
 
@@ -1155,7 +1195,9 @@ export default function App() {
         }
         setImageId(null);
       }
-    });
+      // (#485): a tree select onto a DIFFERENT person closes the pane —
+      // guarded; re-selecting the same person re-anchors it, nothing lost
+    }, id !== personId);
     // setSelPersons is a stable useState setter
   }, [confirmContext, splitImageId, stepIds, personId, mode, setSelPersons]);
   const doRemovePersons = useCallback((ids: number[]) => {
@@ -1316,13 +1358,18 @@ export default function App() {
     if (rv == null) return;
     const ids = new Set((snapRef.current?.images ?? []).map((i) => i.id));
     const target = validateReturnView(rv, ids);
-    setSplitImageId(target.splitImageId);
-    setImageId(target.imageId);
-    setMode(target.mode);
-    setPersonId(target.personId);
+    // (#485): the back restores a saved view — if it re-anchors the pane
+    // onto a different person, a pending delta would be dropped, so it's
+    // guarded like any pane-closing navigation
+    confirmContext(() => {
+      setSplitImageId(target.splitImageId);
+      setImageId(target.imageId);
+      setMode(target.mode);
+      setPersonId(target.personId);
+    }, target.personId !== personIdRef.current);
     // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
     // the identity stable and the dep list honest
-  }, [snapRef]);
+  }, [snapRef, confirmContext, personIdRef]);
   // the pane's reference-image (refcrop) routes — the
   // centre grid's own handlers, addressed by face (the refcrop row
   // carries only the face_id; the image derives from it)
@@ -1978,10 +2025,12 @@ export default function App() {
       changeSel,
       openEdit,
       openFullImage: (face) =>
+        // (#485): opening a face re-anchors the pane onto its person —
+        // a different person drops a pending delta, so it's guarded
         confirmContext(() => {
           setSplitImageId(face.image_id);
           if (face.person_id != null) setPersonId(face.person_id);
-        }),
+        }, face.person_id != null && face.person_id !== personIdRef.current),
       addFaceGroup: (ids) => setFaceAddGroup({ ids }),
       splitImageId,
     }));
@@ -2096,7 +2145,9 @@ export default function App() {
         setMode("rolls");
         setImageId(null);
         if (splitImageId != null) setSplitImageId(null);
-      }),
+        // (#485): the Rolls route unmounts the pane (rolls browsing) —
+        // always a pane-closing navigation
+      }, true),
     // snapRef is useSnapshotSync's stable mirror ref
     [confirmContext, changeRollRoot, splitImageId, snapRef]
   );
@@ -2888,9 +2939,11 @@ export default function App() {
         // SELECTION is untouched — a step is a pure place change.
         if (mode === "review") setReanchor({ pid: id });
         setImageId(null);
-      });
+        // (#485): a step onto a different person closes the pane —
+        // guarded; onto the same person it stays
+      }, id !== personId);
     },
-    [stepIdx, stepList, splitImageId, confirmContext, mode]
+    [stepIdx, stepList, splitImageId, confirmContext, mode, personId]
   );
   // #431 — the person view's cluster stepper. ‹ › / ← → walk the
   // anchored person's sections (clusters): the counter is the cluster
@@ -3212,6 +3265,7 @@ export default function App() {
         busy={busy}
         statusTotals={statusTotals}
         personId={personId}
+        imageId={imageId}
         confirmContext={confirmContext}
         setMode={setMode}
         setImageId={setImageId}
@@ -3585,6 +3639,9 @@ export default function App() {
                   person={displayPerson}
                   refcrops={refcrops}
                   snapshot={snap}
+                  // (#485): the pane registers its pending-delta handle
+                  // here; the pane-closing navigations guard with it
+                  paneGuardRef={paneGuardRef}
                   // (§4.38/#461): the pane's ONLY commit route — Enter in
                   // any field or the Update person button: pending name
                   // (rename-merge + re-anchor), note, staged group ops,
@@ -3639,6 +3696,15 @@ export default function App() {
           cluster, the Edit dialog, the chrome/guard dialogs, the context
           menu and the toasts; props are the existing values/callbacks,
           relocated; no behaviour change */}
+      {/* (#485): the pane-leave dialog — a pane-closing navigation with
+          a pending delta is deferred here until Update/Discard/Stay */}
+      {paneLeave != null && (
+        <PaneLeaveDialog
+          onUpdate={paneLeaveUpdate}
+          onDiscard={paneLeaveDiscard}
+          onCancel={paneLeaveCancel}
+        />
+      )}
       <DialogHost
         snap={snap}
         mergeOpen={mergeOpen}

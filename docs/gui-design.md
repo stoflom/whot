@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.8**
+**Version: 32.9**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1305,7 +1305,16 @@ Existing faces are never deleted or rewritten retroactively.
       pick never counts as leaving (mousedown keeps focus), and
       click-away still commits a field that owns its commit — today
       only the tree's inline rename (§3); the detail-pane fields are
-      draft-only until apply (#461, §4.38). Free text
+      draft-only until apply (#461, §4.38). Leaving the pane with a
+      pending delta prompts instead of dropping it silently: a navigation
+      that **closes the pane** — a tree select onto another person, a step
+      onto another person, the **Rolls** tab while browsing, opening another
+      person's face, the **←** back button — asks whether to **Update person**
+      (commit the pending name/note and the staged group changes, then
+      navigate), **Discard** (navigate, dropping them) or **stay** in the pane
+      (#485, §4.38); a failed commit keeps the pane. Actions that keep the pane
+      open (full-image open/close/step) never prompt, and re-selecting the same
+      person re-anchors it — nothing is lost. Free text
       stays plain: notes, the tree filter, the alias list, settings
       numbers.
     - **Description typeahead**: the Edit dialog's

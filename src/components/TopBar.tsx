@@ -21,8 +21,12 @@ interface Props {
   busy: boolean;
   statusTotals: StatusTotals;
   personId: number | null;
-  /** the drop-or-accept guard wrapping every tab switch */
-  confirmContext: (fn: () => void) => Promise<unknown> | void;
+  /** (#485): the open full image — the Rolls tab closes the detail pane
+      only when there is no open image (rolls browsing) */
+  imageId: number | null;
+  /** (#485): the pane-aware context guard — `closesPane` marks the
+      actions that close the person pane while it holds a pending delta */
+  confirmContext: (fn: () => void, closesPane?: boolean) => void;
   setMode: (m: Mode) => void;
   setImageId: (id: number | null) => void;
   setSplitImageId: (id: number | null) => void;
@@ -39,6 +43,7 @@ export default function TopBar({
   busy,
   statusTotals,
   personId,
+  imageId,
   confirmContext,
   setMode,
   setImageId,
@@ -71,10 +76,13 @@ export default function TopBar({
         <button
           className={mode === "rolls" ? "active" : ""}
           onClick={() =>
+            // (#485): the Rolls tab closes the detail pane only when
+            // browsing (no open image) — guarded then; with an image open
+            // the pane survives, so it runs direct
             confirmContext(() => {
               setMode("rolls");
               setSplitImageId(null); // (§4.19)
-            })
+            }, imageId == null)
           }
         >
           Rolls
