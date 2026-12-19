@@ -62,8 +62,12 @@ Manual poking: open http://127.0.0.1:8123/ in any browser.
 - `assign_person` emulates §4.1 (rename-in-place / move / create, the
   CLAIM rule — an assignment always confirms what it touches — shell
   deletion, name re-derivation); reject re-homes onto the system
-  person `Rejected`, accept never un-rejects, and every person keeps
-  their group row or status seat (§4.35).
+  person `Rejected` only for a rejectable face (owner is a known,
+  named person — not `UnknownN` / a `RejectedN` bin / personless;
+  those are skipped, mirroring the backend guard), plain accept
+  confirms every face including rejected ones (#480 D2 — "never
+  un-rejects" is retired), and every person keeps their group row or
+  status seat (§4.35).
 - `scan_import_dir` consults the seeded `window.__MOCK_ROLL_DIRS__`
   (`{path: imageCount}`, default 0 — "not a directory");
   `start_import`/`stop_import`/`get_import_status` (§4.36) simulate the

@@ -4208,8 +4208,16 @@ def c38_verdict_icons(t):
         """, ids)
 
     secs = sections()
+    def rejectable_section(s):
+        return js(t, r"""
+          const sec = document.querySelector(`.face-section[data-section-key='${arguments[0]}']`);
+          const b = sec && sec.querySelector('.sec-reject');
+          return !!b && !b.disabled;
+        """, s["key"])
     a = next((s for s in secs if len(s["prov"]) >= 2), None)
-    b = next((s for s in secs if s is not a and len(s["prov"]) >= 1), None)
+    # #480: reject is offered only on known, named persons — pick a section
+    # whose group ✕ is enabled so the reject phase below is valid.
+    b = next((s for s in secs if s is not a and len(s["prov"]) >= 1 and rejectable_section(s)), None)
     if a is None or b is None:
         record("C38 verdict icon shortcuts (#177/§4.42)", True,
                "need two sections holding provisional faces — vacuous")
@@ -10627,7 +10635,10 @@ def c91_card_glyph_scope(t):
 
     ids = js(t, r"""
       for (const s of document.querySelectorAll('.face-section')) {
-        const cards = [...s.querySelectorAll('.face-card')];
+        // #480: reject is offered only on known, named persons — pick cards
+        // whose ✕ is enabled so the reject phase below is valid.
+        const cards = [...s.querySelectorAll('.face-card')]
+          .filter(c => { const b = c.querySelector('button.card-reject'); return b && !b.disabled; });
         if (cards.length >= 2)
           return cards.slice(0, 2).map(c => Number(c.dataset.faceId));
       }
@@ -10732,7 +10743,10 @@ def c92_ctrl_u_clears_selection(t):
 
     ids = js(t, r"""
       for (const s of document.querySelectorAll('.face-section')) {
-        const cards = [...s.querySelectorAll('.face-card')];
+        // #480: reject is offered only on known, named persons — pick cards
+        // whose ✕ is enabled so the reject phase below is valid.
+        const cards = [...s.querySelectorAll('.face-card')]
+          .filter(c => { const b = c.querySelector('button.card-reject'); return b && !b.disabled; });
         if (cards.length >= 2)
           return cards.slice(0, 2).map(c => Number(c.dataset.faceId));
       }

@@ -25,9 +25,14 @@
 //     scope is one person with that name, otherwise move/create; the CLAIM
 //     rule (an assignment always confirms what it touches, incl. rejected
 //     faces); zero-face shells deleted; derived names re-derived.
-//   - #165/§4.35: reject re-homes onto the system person `Rejected`;
-//     accept never un-rejects; every person keeps >= 1 group row (an empty
-//     group input seats by state: provisional ⇒ New, else Accepted).
+//   - #165/#480/§4.2+§4.35: reject re-homes a rejectable face (owner is a
+//     known, named person — not UnknownN, not a RejectedN/legacy Rejected
+//     bin person, not personless) onto the system person `Rejected`;
+//     UnknownN/bin/personless faces are skipped (mirrors the backend's
+//     rejectable_face_ids guard). Plain accept confirms every face,
+//     rejected included (D2 — #480 retires the "never un-rejects" rule).
+//     Every person keeps >= 1 group row (an empty group input seats by
+//     state: provisional ⇒ New, else Accepted).
 //   - rematch_faces (§4.62) emulates the structural rules — eligibility,
 //     the named-confirmed corpus, provisional preservation, the shell
 //     sweep — with a description-equality stand-in kernel (no embedding
@@ -228,15 +233,42 @@
     else if (p.groups.every((g) => SEATS.includes(g))) p.groups = [seatFor(p.id)];
   };
   const reseatAll = () => SNAP.persons.forEach(reseat);
-  const ensureRejected = () => {
-    let p = getPerson("Rejected");
-    if (!p) return makePerson("Rejected", "Rejected");
-    p.groups = ["Rejected"];
-    return p;
+  // #480: rejects land on a RejectedN cluster person (writer-owned family),
+  // not the legacy single `Rejected` system person. Simplified stand-in:
+  // reuse/create one RejectedN bin (no embedding clustering) — enough for
+  // contract checks that only need the guard/semantics.
+  const ensureRejectedBin = () => {
+    let p = SNAP.persons.find((x) => /^Rejected\d+$/i.test(x.name) && x.state !== "deleted");
+    if (p) return p;
+    let maxN = 0;
+    for (const x of SNAP.persons) {
+      const m = /^Rejected(\d+)$/i.exec(x.name || "");
+      if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+    }
+    return makePerson(`Rejected${maxN + 1}`, "Rejected");
   };
   const assertNotSystem = (p) => {
+    // #480: the legacy single `Rejected` system person is retired;
+    // RejectedN bin persons are ordinary-editable (not system-locked).
+    // Keep the guard only for the legacy exact name if it ever appears.
     if (p && p.name === "Rejected")
       throw new Error("'Rejected' is the system person (#165)");
+  };
+
+  const isRejectedBin = (name) => /^rejected\d*$/i.test(String(name ?? "").trim());
+  // #480: reject is a decision about a positive identity claim — only the
+  // faces of a KNOWN, named person are rejectable (mirrors backend
+  // is_known_person_name + rejectable_face_ids). UnknownN carries no
+  // identity claim; a RejectedN/bin face is already postponed; a
+  // personless face carries no claim either.
+  const isKnownPersonName = (name) => {
+    const n = String(name ?? "").trim();
+    return !/^unknown/i.test(n) && !isRejectedBin(n);
+  };
+  const isRejectableFace = (f) => {
+    if (f.person_id == null) return false;
+    const p = SNAP.persons.find((x) => x.id === f.person_id);
+    return p != null && isKnownPersonName(p.name);
   };
 
   const fixPrimaries = () => {
@@ -330,19 +362,30 @@
     get_data_version: () => stampOf(snapText()),
     assign_person: assignPerson,
     accept_faces: ({ faceIds }) => {
-      // #165/§4.3: plain accept never un-rejects; seat-holders re-derive
+      // #480 D2 / §4.3: plain ✓ confirms every face, rejected included.
+      // A rejected face sits on its RejectedN bin person; confirming it
+      // makes the bin person an ordinary accepted person (reseatAll
+      // re-seats by state, §4.35/D1). Discarded rows are lifecycle-gone
+      // and stay out of the visible snapshot; accepting them is a no-op
+      // in practice but we keep the guard explicit.
       const scope = new Set(faceIds);
       for (const f of SNAP.faces)
-        if (scope.has(f.id) && f.link_status !== "rejected")
+        if (scope.has(f.id) && f.state !== "discarded")
           f.link_status = "confirmed";
       recount(); fixPrimaries(); reseatAll();
     },
     reject_faces: ({ faceIds }) => {
-      // #165/§4.2: every reject re-homes onto the system person
-      const rej = ensureRejected();
+      // #480 / §4.2: reject only faces of a known, named person. An
+      // UnknownN link carries no identity claim and a RejectedN/bin face
+      // is already postponed, so those (and personless faces) are
+      // skipped — mirrors backend rejectable_face_ids (defence in depth
+      // for mixed selections). The mock re-homes to a RejectedN bin
+      // person (simplified stand-in; the real backend clusters into
+      // RejectedN per-face by embedding).
+      const rej = ensureRejectedBin();
       const scope = new Set(faceIds);
       for (const f of SNAP.faces)
-        if (scope.has(f.id)) {
+        if (scope.has(f.id) && f.state !== "discarded" && isRejectableFace(f)) {
           f.link_status = "rejected";
           f.person_id = rej.id;
         }
@@ -355,7 +398,9 @@
       // row stays in SNAP (ground truth); snapText() hides it from the
       // snapshot and the counts drop it (recount/rederiveNames skip
       // discarded faces, like the backend's recompute).
-      const rej = ensureRejected();
+      // #480: discard routes through the reject-and-rehome path; the
+      // simplified mock re-homes to a RejectedN bin person.
+      const rej = ensureRejectedBin();
       const scope = new Set(faceIds);
       for (const f of SNAP.faces)
         if (scope.has(f.id)) {
