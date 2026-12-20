@@ -42,6 +42,11 @@ export interface AppKeysInput {
   /** the full-image focus bar's image-roll step — the arrows
       mirror its ‹ › whenever the split is open (rule 46/#486) */
   stepSplitImage: (dir: 1 | -1) => void;
+  /** #488 (rule 22): EVERY face id of an image, unfiltered (§4.10)
+      — the Ctrl-A scope in full-image view, the keyboard twin of the
+      image-area context menu's "Select all faces" (which does not
+      read the status filter, unlike `sectionsForImage`) */
+  imageFaceIds: (imgId: number) => number[];
   /** #449 (§4.63): Rolls browsing mode — no image is open in the
       centre (the branch thumbs own the grid); Ctrl-A/Ctrl-U act on the
       IMAGE selection instead of the (empty) face grid */
@@ -78,18 +83,29 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         sel, splitImageId, imageId,
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
-        stepPerson, stepCluster, stepImage, stepSplitImage,
+        stepPerson, stepCluster, stepImage, stepSplitImage, imageFaceIds,
         rollsBrowse, branchImageIds, changeImgSel,
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
+      // #488: a Ctrl/Cmd chord never conflicts with a focused
+      // button's native Enter/Space activation, so the button bail
+      // below exempts the Ctrl-G/Ctrl-A/Ctrl-U chords — the full
+      // view is full of buttons (bar, face rectangles, cards), and
+      // bailing there let WebKit's select-all take Ctrl-A over.
+      // Inputs / contentEditable / data-owns-keys still own every key.
+      const ctrlChord =
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "g" || e.key === "G" ||
+          e.key === "a" || e.key === "A" ||
+          e.key === "u" || e.key === "U");
       if (
         tgt &&
         (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" ||
           tgt.tagName === "SELECT" || tgt.isContentEditable ||
           // Enter/Space activate a focused button natively — never
           // double them with the shortcuts below
-          tgt.tagName === "BUTTON" ||
+          (tgt.tagName === "BUTTON" && !ctrlChord) ||
           // a focused a11y control (tree node / roll header / pane
           // divider) owns its own keys — never step/accept behind it
           tgt.hasAttribute("data-owns-keys"))
@@ -124,6 +140,19 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       // card (like Ctrl-G); plain letters only, dialogs/menus/inputs above
       if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
+        // #488 (rule 22): in full-image view — the focus split, or
+        // the Rolls image detail — Ctrl-A selects EVERY face of the
+        // open image, unfiltered (§4.10), exactly like the image
+        // context menu's "Select all faces"; the shared `sel` set
+        // keeps the overlay rectangles and the card strip below in
+        // sync. (The filtered `sectionsForImage` below would miss
+        // faces pruned by the status filter.)
+        const fullImageId =
+          splitImageId != null ? splitImageId : mode === "rolls" ? imageId : null;
+        if (fullImageId != null) {
+          changeSel(new Set(imageFaceIds(fullImageId)));
+          return;
+        }
         // #449 (§4.63): while browsing a branch in Rolls the twin
         // selects every thumb the branch's grid lists (the recursive
         // flag is baked into the listing by the caller)

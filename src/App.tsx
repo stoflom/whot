@@ -3096,6 +3096,10 @@ export default function App() {
       stepCluster,
       stepImage,
       stepSplitImage: (d) => stepSplitImageRef.current(d),
+      // #488: every face of the image, unfiltered (§4.10) — the
+      // full-view Ctrl-A scope (the context menu's twin)
+      imageFaceIds: (imgId) =>
+        snap ? snap.faces.filter((f) => f.image_id === imgId).map((f) => f.id) : [],
       // #449 (§4.63): the Rolls image-selection keyboard twin —
       // Ctrl-A selects the branch's grid listing, Ctrl-U clears it
       rollsBrowse,

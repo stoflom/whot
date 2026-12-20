@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.10**
+**Version: 32.11**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1349,7 +1349,12 @@ Existing faces are never deleted or rewritten retroactively.
     hit-test via the section's `data-section-key`) — falling back
     to the hovered/last-selected card's section; **Space** toggles
     the card itself, **Ctrl-A** selects
-    all cards of the current view, **Ctrl-U** clears the selection (the
+    all cards of the current view — in full-image view (the focus
+    split or the Rolls image detail) it selects **every face of the
+    open image, unfiltered** (§4.10), the keyboard twin of the
+    image-area context menu's "Select all faces" (#488; the shared
+    selection keeps the overlay rectangles and the card strip below
+    in sync), **Ctrl-U** clears the selection (the
     keyboard twin of the rule bar's Clear, §4.61 — the **Clear selection**
     context-menu entries carry it as their right-aligned hint, #437),
     **A**/**R** accept/reject the
@@ -1357,7 +1362,10 @@ Existing faces are never deleted or rewritten retroactively.
     browsing Rolls**; with a full image open in any mode they step the
     open image's roll images — rule 46, #486) and
     Esc closes split/dialog/menu (§4.19). Shortcuts are suppressed while
-    typing in any input and while a menu or dialog is open. Context-menu
+    typing in any input and while a menu or dialog is open. The
+    Ctrl-G/Ctrl-A/Ctrl-U chords are exempt from the focused-button bail
+    (a chord never conflicts with a button's native Enter/Space
+    activation; #488). Context-menu
     items display their shortcut as a right-aligned dim hint
     (`MenuItem.hint`); the rule-bar tooltips and the **? shortcuts
     help screen** (§4.48) document the set. No shortcuts for destructive
