@@ -33,7 +33,7 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   stepPerson: vi.fn(),
   stepCluster: vi.fn(),
   stepImage: vi.fn(),
-  stepSplitFace: vi.fn(),
+  stepSplitImage: vi.fn(),
   // #449 (§4.63): the Rolls image-selection twin — off by default
   rollsBrowse: false,
   branchImageIds: [],
@@ -238,24 +238,32 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     expect(input.stepImage).not.toHaveBeenCalled();
   });
 
-  it("arrows mirror the full-image FACE step while a split is open in Person/Review (#275 v11.4)", () => {
+  it("arrows mirror the full-image IMAGE-ROLL step whenever a split is open (#486)", () => {
     const { input } = mount({ input: { splitImageId: 42, mode: "person" } });
     key(document.body, "ArrowLeft");
     key(document.body, "ArrowRight");
-    expect(input.stepSplitFace).toHaveBeenNthCalledWith(1, -1);
-    expect(input.stepSplitFace).toHaveBeenNthCalledWith(2, 1);
+    expect(input.stepSplitImage).toHaveBeenNthCalledWith(1, -1);
+    expect(input.stepSplitImage).toHaveBeenNthCalledWith(2, 1);
     expect(input.stepPerson).not.toHaveBeenCalled(); // the grid step no longer fires
     expect(input.stepImage).not.toHaveBeenCalled();
+    // the focus surface owns the keys in ANY mode — including Rolls
+    cleanup();
+    const rollsSplit = mount({
+      input: { splitImageId: 42, mode: "rolls", imageId: 9 },
+    });
+    key(document.body, "ArrowRight");
+    expect(rollsSplit.input.stepSplitImage).toHaveBeenCalledWith(1);
+    expect(rollsSplit.input.stepImage).not.toHaveBeenCalled();
   });
 
-  it("arrows step the OPEN film-roll image in Rolls; inert while browsing (#235/#163)", () => {
+  it("arrows step the OPEN image in Rolls; inert while browsing (#486/rule 46)", () => {
     const { input } = mount({ input: { mode: "rolls", imageId: 9 } });
     key(document.body, "ArrowRight");
     expect(input.stepImage).toHaveBeenCalledWith(1);
     cleanup();
     const browse = mount({ input: { mode: "rolls", imageId: null } });
     key(document.body, "ArrowRight");
-    expect(browse.input.stepImage).not.toHaveBeenCalled(); // native scroll llives
+    expect(browse.input.stepImage).not.toHaveBeenCalled(); // native scroll lives
     expect(browse.input.stepPerson).not.toHaveBeenCalled();
   });
 });

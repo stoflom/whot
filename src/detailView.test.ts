@@ -8,12 +8,12 @@
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import type { Face, ImageRow, Snapshot } from "./api";
-import type { Section } from "./components/FaceGrid";
 import {
   facesOfImage,
   fullImageOpenFor,
+  imageRollOf,
+  imageRollStepFor,
   imageRowFor,
-  splitStepFor,
   stepIndexIn,
 } from "./detailView";
 
@@ -161,49 +161,57 @@ describe("fullImageOpenFor (rule 46/#275 — one bar above the image)", () => {
   });
 });
 
-// ------------------------------------------------------- splitStepFor
+// ------------------------------------- imageRollOf / imageRollStepFor
 
-describe("splitStepFor (#275 — the focus bar's `‹ n/m faces ›` step)", () => {
-  const mkFace = (id: number, imageId: number): Face => face(id, imageId, "provisional");
-  const faces = [mkFace(10, 1), mkFace(11, 2), mkFace(12, 3), mkFace(13, 2)];
-  const facesById = new Map(faces.map((f) => [f.id, f]));
-  // Person mode: the display order IS the person grid's section order
-  const sections = [
-    { key: "s0", faceIds: [10, 11] },
-    { key: "s1", faceIds: [12, 13] },
-  ] as unknown as Section[];
-  const split2 = img(2);
+describe("imageRollStepFor (#486 — the full-image bar's `‹ n/m images ›` step)", () => {
+  const at = (id: number, primary_path: string): ImageRow => ({
+    ...img(id),
+    primary_path,
+  });
+  const roll = [
+    at(3, "/rolls/2026/B.jpg"),
+    at(7, "/rolls/2026/A.jpg"),
+    at(9, "/rolls/2026/C.jpg"),
+    at(11, "/rolls/2025/A.jpg"), // another branch
+    at(12, "/rolls/2026/sub/D.jpg"), // a descendant, not this branch
+  ];
+  const snap = snapWith(roll, []);
 
-  it("Person mode steps in the section display order; pos = the open image's FIRST face", () => {
-    expect(
-      splitStepFor("person", 1, sections, faces, facesById, split2)
-    ).toEqual({ ids: [10, 11, 12, 13], pos: 1 });
+  it("lists the open image's own branch in filename order", () => {
+    expect(imageRollOf(roll, at(7, "/rolls/2026/A.jpg")).map((x) => x.id)).toEqual(
+      [7, 3, 9]
+    );
   });
 
-  it("Review mode takes the person's PENDING faces in snapshot order", () => {
-    // (§4.30): Review is always the pending set — review's
-    // personFaceList filters by link_status "provisional"; every
-    // fixture face is provisional
-    const step = splitStepFor("review", 1, sections, faces, facesById, split2);
-    expect(step.ids).toEqual([10, 11, 12, 13]);
-    expect(step.pos).toBe(1);
+  it("returns the roll ids and the open image's position (no person/mode/filter input)", () => {
+    expect(imageRollStepFor(snap, at(3, "/rolls/2026/B.jpg"))).toEqual({
+      ids: [7, 3, 9],
+      pos: 1,
+    });
+    expect(imageRollStepFor(snap, at(7, "/rolls/2026/A.jpg")).pos).toBe(0);
+    expect(imageRollStepFor(snap, at(9, "/rolls/2026/C.jpg")).pos).toBe(2);
   });
 
-  it("no list for a NULL person (an unassigned face opened the view)", () => {
-    expect(
-      splitStepFor("person", null, sections, faces, facesById, split2)
-    ).toEqual({ ids: [], pos: -1 });
+  it("a neighbour branch (or a recursive descendant) never joins the roll", () => {
+    expect(imageRollStepFor(snap, at(11, "/rolls/2025/A.jpg"))).toEqual({
+      ids: [11],
+      pos: 0,
+    });
+    expect(imageRollStepFor(snap, at(12, "/rolls/2026/sub/D.jpg"))).toEqual({
+      ids: [12],
+      pos: 0,
+    });
   });
 
-  it("no list with nothing open", () => {
-    expect(
-      splitStepFor("person", 1, sections, faces, facesById, null)
-    ).toEqual({ ids: [], pos: -1 });
+  it("no image row / no snapshot → an empty roll and `–/m`", () => {
+    expect(imageRollStepFor(snap, null)).toEqual({ ids: [], pos: -1 });
+    expect(imageRollStepFor(null, img(7))).toEqual({ ids: [], pos: -1 });
   });
 
-  it("pos -1 = the person holds no face on the open image (both arrows inactive)", () => {
-    expect(
-      splitStepFor("person", 1, sections, faces, facesById, img(99))
-    ).toEqual({ ids: [10, 11, 12, 13], pos: -1 });
+  it("a stale open id with no row in the snapshot has pos -1", () => {
+    expect(imageRollStepFor(snap, at(99, "/rolls/2026/Z.jpg"))).toEqual({
+      ids: [7, 3, 9],
+      pos: -1,
+    });
   });
 });

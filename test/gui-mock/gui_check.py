@@ -2879,8 +2879,8 @@ def c27_center_toolbar_view_matrix(t):
     """ the centre toolbar is view-scoped — browsing
     Rolls renders NO toolbar at all (nav cluster + Description/Similarity
     seg both gone; the grid gets the pane's full height; /rule 46
-    adds the one exception: a FULL image open in Rolls, C63) and ←/→
-    person stepping is inert there (stepPerson always lands in the
+    adds the one exception: a FULL image in ANY mode uses its own bar,
+    C63/C105) and ←/→ person stepping is inert there (stepPerson always lands in the
     person view); Review keeps
     the nav cluster without the seg; the person view keeps both (seg =
     §4.9)."""
@@ -9998,6 +9998,122 @@ def c104_pane_leave_dialog(t):
            f"discard-nav+dropped={discarded}")
 
 
+def c105_full_image_roll_stepping_all_modes(t):
+    """(#486/rule 46): the centre's full-image bar steps the OPEN
+    image's roll on BOTH surfaces. C63 pins the Rolls detail; this pins
+    the card-double-click focus surface in Review (an UnknownN card,
+    All filter) and in Person (a named person): the counter is always
+    `n/m images`, ‹/› and ←/→ open the neighbouring images of that
+    image's own branch, the focus view stays open, and the mode and the
+    right-pane person anchor do not change."""
+    fresh(t)
+    set_show_filter(t, "all")
+    label = "C105 full-image ‹ › steps roll images in every mode (#486, rule 46)"
+
+    pick_js = r"""
+      const named = arguments[0];
+      const snap = window.__MOCK_SNAP;
+      const byId = new Map(snap.faces.map(f => [f.id, f]));
+      const imgById = new Map(snap.images.map(i => [i.id, i]));
+      const dirOf = (p) => { const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); };
+      const base = (p) => { const i = p.lastIndexOf('/'); return i === -1 ? p : p.slice(i + 1); };
+      const cards = [...document.querySelectorAll('.face-card')]
+        .map(c => Number(c.dataset.faceId));
+      for (const cid of cards) {
+        const f = byId.get(cid);
+        if (!f) continue;
+        const name = snap.persons.find(p => p.id === f.person_id)?.name ?? null;
+        // Review phase: an UnknownN card; Person phase: a named person
+        if (!name) continue;
+        if (named ? /^Unknown\d+$/.test(name) : !/^Unknown\d+$/.test(name)) continue;
+        const img = imgById.get(f.image_id);
+        if (!img || !img.primary_path) continue;
+        const branch = dirOf(img.primary_path);
+        const roll = snap.images
+          .filter(i => dirOf(i.primary_path) === branch)
+          .sort((a, b) => base(a.primary_path).localeCompare(base(b.primary_path)));
+        if (roll.length < 3 || roll.length > 6) continue;
+        const idx = roll.findIndex(i => i.id === img.id);
+        if (idx < 0 || idx > roll.length - 3) continue; // room for click + key step
+        return {cardId: cid, idx, m: roll.length,
+                paths: roll.map(i => i.primary_path), name};
+      }
+      return null;
+    """
+
+    def bar_state():
+        return js(t, r"""
+          const bar = document.querySelector('.focus-pane .full-image-bar');
+          const btns = bar ? [...bar.querySelectorAll('button.ghost')] : [];
+          const active = document.querySelector('.topbar nav button.active');
+          return {
+            focus: !!bar,
+            pos: bar?.querySelector('.nav-pos')?.textContent ?? null,
+            prev: btns.length ? !btns[0].disabled : null,
+            next: btns.length > 1 ? !btns[1].disabled : null,
+            meta: bar?.querySelector('.full-image-path')?.textContent ?? null,
+            tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
+            person: document.querySelector('.dp-person input')?.value ?? null,
+          };
+        """)
+
+    def phase(named):
+        pick = js(t, pick_js, named)
+        phase_name = "Person/named" if named else "Review/UnknownN + All"
+        if pick is None:
+            return True, f"{phase_name}: vacuous (no card with a 3–6 image branch)"
+        card = t.find_element(
+            By.CSS_SELECTOR, f".face-card[data-face-id='{pick['cardId']}']")
+        js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+        time.sleep(0.3)
+        card.click()
+        time.sleep(0.5)
+        card = t.find_element(
+            By.CSS_SELECTOR, f".face-card[data-face-id='{pick['cardId']}']")
+        dblclick(t, card)
+        time.sleep(0.9)
+        s1 = bar_state()
+        # the bar's ›
+        js(t, "document.querySelectorAll('.focus-pane .full-image-bar button.ghost')[1]?.click();")
+        time.sleep(0.9)
+        s2 = bar_state()
+        # the arrow key — blur the button first (a focused button keeps
+        # its native key semantics, like C63)
+        js(t, "document.activeElement?.blur();")
+        AC(t.driver).send_keys(Keys.ARROW_RIGHT).perform()
+        time.sleep(0.8)
+        s3 = bar_state()
+        # close the split before the next phase
+        js(t, "document.activeElement?.blur();")
+        AC(t.driver).send_keys(Keys.ESCAPE).perform()
+        time.sleep(0.5)
+
+        i, m = pick["idx"], pick["m"]
+        on = lambda s, p: s["meta"] is not None and p in s["meta"]
+        ok = (
+            s1["focus"] is True and s1["pos"] == f"{i + 1}/{m} images"
+            and "faces" not in s1["pos"]
+            and s1["prev"] == (i > 0) and s1["next"] is True
+            and on(s1, pick["paths"][i])
+            and s2["focus"] is True and s2["pos"] == f"{i + 2}/{m} images"
+            and on(s2, pick["paths"][i + 1]) and "faces" not in s2["pos"]
+            and s2["tab"] == s1["tab"] and s2["person"] == s1["person"]
+            and s3["focus"] is True and s3["pos"] == f"{i + 3}/{m} images"
+            and on(s3, pick["paths"][i + 2]) and "faces" not in s3["pos"]
+            and s3["tab"] == s1["tab"] and s3["person"] == s1["person"]
+        )
+        return ok, (f"{phase_name}: entry {s1['pos']} (prev/next {s1['prev']}/{s1['next']}, "
+                    f"want {i + 1}/{m}, {i > 0}/True), step {s2['pos']} "
+                    f"want {i + 2}/{m}, key→ {s3['pos']} want {i + 3}/{m}; "
+                    f"tab {s1['tab']}→{s3['tab']}, person {s1['person']!r}→{s3['person']!r}")
+
+    review_ok, review_info = phase(False)
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+    time.sleep(1.0)
+    person_ok, person_info = phase(True)
+    record(label, review_ok and person_ok, f"{review_info}; {person_info}")
+
+
 def r3_tree_commit_ms(t):
     """interaction latency on the multi-thousand-person tree —
     the windowed mount keeps commits O(window), not O(n): a tree row
@@ -11596,7 +11712,8 @@ def main():
       c98_flip_left_right_and_top_bottom,
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
-      c103_filter_prunes_grid, c104_pane_leave_dialog, r3_tree_commit_ms):
+      c103_filter_prunes_grid, c104_pane_leave_dialog,
+      c105_full_image_roll_stepping_all_modes, r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

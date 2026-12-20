@@ -14,10 +14,9 @@
 // face). The Description regroup (§4.24) reads the COMMITTED
 // descriptions only.
 import { describe, expect, it } from "vitest";
-import { buildSections, pendingByPerson, pendingPersonIds, personFaceList, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey, splitStepPos } from "./sections";
+import { buildSections, pendingByPerson, pendingPersonIds, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey } from "./sections";
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
-import type { Section } from "./components/FaceGrid";
 import type { Face, FaceCluster, ImageRow, Person, Snapshot } from "./api";
 
 describe("reviewSwitchNeeded (#478/rule 40, §4.30)", () => {
@@ -838,58 +837,6 @@ describe("view branch priority", () => {
   });
 });
 
-describe("#275 (gui-design v11.4) — the full-image bar's FACE step", () => {
-  it("person mode: the person grid's sections in display order", () => {
-    const sections: Section[] = [
-      { key: "pd-7-a", title: "A", faceIds: [1, 2] },
-      { key: "pd-7-b", title: "B", faceIds: [3] },
-    ];
-    expect(personFaceList("person", 7, sections, [])).toEqual([
-      1, 2, 3,
-    ]);
-  });
-
-  it("review: the person's PENDING faces, snapshot order (#389)", () => {
-    const fs = [
-      face({ id: 1, person: 7, status: "provisional" }),
-      face({ id: 2, person: 7, status: "confirmed" }),
-      face({ id: 3, person: 7, status: "provisional" }),
-      face({ id: 4, person: 8, status: "provisional" }),
-    ];
-    expect(personFaceList("review", 7, [], fs)).toEqual([
-      1, 3,
-    ]);
-  });
-
-  it("a NULL person (unassigned face opened the view) has no list", () => {
-    expect(
-      personFaceList(
-        "person",
-        null,
-        [{ key: "k", title: "t", faceIds: [1] }],
-        []
-      )
-    ).toEqual([]);
-    expect(
-      personFaceList("review", null, [], [face({ person: 7 })])
-    ).toEqual([]);
-  });
-
-  it("splitStepPos: the first face on the open image in LIST order, -1 when none", () => {
-    const fs = [
-      face({ id: 1, image: 5 }),
-      face({ id: 2, image: 6 }),
-      face({ id: 3, image: 5 }),
-    ];
-    const byId = new Map(fs.map((f) => [f.id, f]));
-    expect(splitStepPos([1, 2, 3], byId, 6)).toBe(1);
-    // the position is the face's LIST position, not the image's
-    expect(splitStepPos([2, 1, 3], byId, 5)).toBe(1);
-    expect(splitStepPos([1, 2], byId, 99)).toBe(-1);
-    expect(splitStepPos([], byId, 5)).toBe(-1);
-  });
-});
-
 // ---------------------------------------------------------------- #447
 
 describe("pendingPersonIds / pendingByPerson (#447) — the Review step list's set", () => {
@@ -1084,15 +1031,6 @@ describe("#467 (rule 64) — the default within-section card order is detection 
     });
     expect(out.map((x) => x.key)).toEqual(["rejected"]);
     expect(out[0].faceIds).toEqual([15, 14]);
-  });
-
-  it("the full-image bar's Person-mode face list orders by confidence (Review)", () => {
-    const faces = [
-      face({ id: 11, person: 7, status: "provisional", conf: 0.3 }),
-      face({ id: 12, person: 7, status: "provisional", conf: 0.8 }),
-      face({ id: 13, person: 7, status: "confirmed", conf: 0.9 }),
-    ];
-    expect(personFaceList("review", 7, [], faces)).toEqual([12, 11]);
   });
 });
 

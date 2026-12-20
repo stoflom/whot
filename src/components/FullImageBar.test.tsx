@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // the ONE full-image header bar: both
-// full-image surfaces render it (path + Copy, the mode-scoped ‹ n/m ›
-// cluster, the ⟳/⟲ stored rotation + the ↔/↕ stored flip (#452),
-// close/back) instead of their two stacked bars. Pure render — the
-// stepping/rotation/flip/close handlers are
-// the caller's; this pins the shape, the mode-scoped rules (the person
-// surface keeps its off-list fallback, the image surface
-// disables off-list — rule 46) and the dim facts in the path tooltip.
+// full-image surfaces render it (path + Copy, the SAME `‹ n/m images ›`
+// image-roll cluster — rule 46/#486 — the ⟳/⟲ stored rotation + the
+// ↔/↕ stored flip (#452), close/back) instead of their two stacked bars.
+// Pure render — the stepping/rotation/flip/close handlers are the
+// caller's; this pins the shape, the always-images counter and the
+// off-list disabled rule, plus the dim facts in the path tooltip.
 // Run: npm test (vitest run; jsdom pragma).
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,7 +34,6 @@ const mount = (over: {
   canNext?: boolean;
   total?: number;
   pos?: number;
-  stepNoun?: "face" | "image";
   onRotate?: (d: 90 | -90) => void;
   onFlip?: (axis: "lr" | "tb") => void;
   onExport?: () => void;
@@ -55,7 +53,6 @@ const mount = (over: {
       canNext={over.canNext ?? true}
       total={over.total ?? 5}
       pos={over.pos ?? 2}
-      stepNoun={over.stepNoun ?? "face"}
       onRotate={onRotate}
       onFlip={onFlip}
       onExport={onExport}
@@ -73,7 +70,7 @@ const btn = (c: ParentNode, title: string) =>
 
 afterEach(cleanup);
 
-describe("FullImageBar (#275)", () => {
+describe("FullImageBar (#486)", () => {
   it("#298 (rule 51): the ⤓ button fires the caller's export handler", () => {
     const onExport = vi.fn();
     const { container } = mount({ onExport });
@@ -83,15 +80,15 @@ describe("FullImageBar (#275)", () => {
     expect(onExport).toHaveBeenCalledTimes(1);
   });
 
-  it("is ONE bar carrying path, copy, the LABELLED ‹ n/m › cluster, rotation and close", () => {
-    const { container } = mount(); // default: the face surface
+  it("is ONE bar carrying path, copy, the LABELLED ‹ n/m images › cluster, rotation and close", () => {
+    const { container } = mount(); // the focus surface
     const bar = container.querySelector(".full-image-bar")!;
     expect(bar).toBeTruthy();
     expect(bar.textContent).toContain(IMG.primary_path);
     expect(bar.querySelector(".err-copy")).toBeTruthy();
-    expect(bar.querySelector(".nav-pos")!.textContent).toBe("3/5 faces");
-    expect(btn(container, "previous face (←)")).toBeTruthy();
-    expect(btn(container, "next face (→)")).toBeTruthy();
+    expect(bar.querySelector(".nav-pos")!.textContent).toBe("3/5 images");
+    expect(btn(container, "previous image (←)")).toBeTruthy();
+    expect(btn(container, "next image (→)")).toBeTruthy();
     expect(btn(container, "Rotate 90° clockwise (stored)")).toBeTruthy();
     expect(btn(container, "Rotate 90° counter-clockwise (stored)")).toBeTruthy();
     // (rule 51): the export button sits beside the rotations,
@@ -101,15 +98,18 @@ describe("FullImageBar (#275)", () => {
     expect(bar.querySelector('[data-testid="close"]')).toBeTruthy();
     // nothing above it — the bar is the surface's header
     expect(container.firstElementChild).toBe(bar);
-    // the Rolls surface labels its counter in images
-    const rolls = mount({ stepNoun: "image", rtype: "raw" });
-    expect(rolls.container.querySelector(".nav-pos")!.textContent).toBe(
+    // the Rolls detail surface carries the IDENTICAL cluster — only
+    // the dim facts (rtype) differ between the two surfaces
+    const detail = mount({ rtype: "raw" });
+    expect(detail.container.querySelector(".nav-pos")!.textContent).toBe(
       "3/5 images"
     );
+    expect(btn(detail.container, "next image (→)")).toBeTruthy();
+    expect(btn(detail.container, "next face (→)")).toBeFalsy();
   });
 
   it("folds the dim facts into the path tooltip (W×H · state · rotated, type on the detail surface)", () => {
-    const focus = mount({ stepNoun: "face" });
+    const focus = mount();
     expect(
       focus.container
         .querySelector(".full-image-path")!
@@ -117,7 +117,7 @@ describe("FullImageBar (#275)", () => {
     ).toBe(
       `${IMG.primary_path} · 4000×6000 · imported · rotated 90°`
     );
-    const detail = mount({ stepNoun: "image", rtype: "raw" });
+    const detail = mount({ rtype: "raw" });
     expect(
       detail.container
         .querySelector(".full-image-path")!
@@ -127,36 +127,24 @@ describe("FullImageBar (#275)", () => {
     );
   });
 
-  it("steps the mode's list and honours the surface's own arrow rules", () => {
+  it("steps the image roll and lets the caller disable off-list / end arrows", () => {
     const first = mount();
-    fireEvent.click(btn(first.container, "previous face (←)"));
-    fireEvent.click(btn(first.container, "next face (→)"));
+    fireEvent.click(btn(first.container, "previous image (←)"));
+    fireEvent.click(btn(first.container, "next image (→)"));
     expect(first.step).toHaveBeenNthCalledWith(1, -1);
     expect(first.step).toHaveBeenNthCalledWith(2, 1);
-    // person surface: an unanchored item (pos -1) still steps (the
-    // cursor/last-position fallback); canPrev/canNext come from the
-    // caller
-    const off = mount({ pos: -1, canPrev: true, canNext: true });
-    expect(btn(off.container, "previous face (←)").disabled).toBe(false);
+    // an off-list image (pos -1) is the caller's disabled case on
+    // BOTH surfaces — the bar owns no person fallback
+    const off = mount({ pos: -1, canPrev: false, canNext: false });
+    expect(btn(off.container, "previous image (←)").disabled).toBe(true);
+    expect(btn(off.container, "next image (→)").disabled).toBe(true);
     expect(off.container.querySelector(".nav-pos")!.textContent).toBe(
-      "–/5 faces"
+      "–/5 images"
     );
-    // image surface: off-list disables both arrows (rule 46)
-    const img = mount({ stepNoun: "image", pos: -1, canPrev: false, canNext: false });
-    expect(
-      img.container.querySelector<HTMLButtonElement>(
-        'button[title="previous image (←)"]'
-      )!.disabled
-    ).toBe(true);
-    expect(
-      img.container.querySelector<HTMLButtonElement>(
-        'button[title="next image (→)"]'
-      )!.disabled
-    ).toBe(true);
     // empty list: `–`; the callers fold total-0 into their can flags
     const empty = mount({ total: 0, canPrev: false, canNext: false });
     expect(empty.container.querySelector(".nav-pos")!.textContent).toBe("–");
-    expect(btn(empty.container, "previous face (←)").disabled).toBe(true);
+    expect(btn(empty.container, "previous image (←)").disabled).toBe(true);
   });
 
   it("rotates the stored display rotation via the caller (±90)", () => {
