@@ -39,9 +39,9 @@ export interface AppKeysInput {
   /** #431: person view — step prev/next cluster (section) */
   stepCluster: (dir: 1 | -1) => void;
   stepImage: (dir: 1 | -1) => void;
-  /** the full-image focus bar's face step — the arrows
-      mirror its ‹ › while the split is open (Person/Review) */
-  stepSplitFace: (dir: 1 | -1) => void;
+  /** the full-image focus bar's image-roll step — the arrows
+      mirror its ‹ › whenever the split is open (rule 46/#486) */
+  stepSplitImage: (dir: 1 | -1) => void;
   /** #449 (§4.63): Rolls browsing mode — no image is open in the
       centre (the branch thumbs own the grid); Ctrl-A/Ctrl-U act on the
       IMAGE selection instead of the (empty) face grid */
@@ -78,7 +78,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         sel, splitImageId, imageId,
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
-        stepPerson, stepCluster, stepImage, stepSplitFace,
+        stepPerson, stepCluster, stepImage, stepSplitImage,
         rollsBrowse, branchImageIds, changeImgSel,
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
@@ -189,19 +189,17 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           }
         } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           const dir: 1 | -1 = e.key === "ArrowRight" ? 1 : -1;
-          if (mode === "rolls") {
-            // (rule 46): in Rolls the arrows step the OPEN film-
-            // roll image; while browsing (no image open) they stay inert
-            // and keep their native scroll behaviour
+          if (splitImageId != null) {
+            // #486: the focus surface owns the keys whenever it is
+            // open (any mode) — they mirror its ‹ › image-roll step
+            e.preventDefault();
+            stepSplitImage(dir);
+          } else if (mode === "rolls") {
+            // rule 46: the Rolls detail's open image steps its own
+            // roll; browsing (no image open) keeps native scroll
             if (imageId == null) return;
             e.preventDefault();
             stepImage(dir);
-          } else if (splitImageId != null) {
-            // a full image is open in Person/Review — the
-            // arrows mirror the bar's ‹ › FACE step (stays in full view;
-            // a no-op at the first/last face, like the disabled arrows)
-            e.preventDefault();
-            stepSplitFace(dir);
           } else if (mode === "person") {
             // #431 — the person view steps the anchored person's
             // CLUSTERS (sections), not persons (Review keeps persons)

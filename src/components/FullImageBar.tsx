@@ -5,12 +5,10 @@
 // full-image surfaces (the card-double-click focus split and the Rolls
 // image detail) render this component instead of their two stacked
 // bars: the original's full path (truncated, dim facts in the hover
-// tooltip) + Copy, the MODE-SCOPED ‹ n/m › cluster (the caller passes
-// its mode's stepper: persons on the focus surface, the film roll's
-// images on the Rolls detail — rule 46), the ⟳/⟲ stored rotation, and
-// the surface's close/back control. Pure render — the stepping,
-// rotation and close handlers are the caller's (the dialog lives
-// in them).
+// tooltip) + Copy, the ‹ n/m images › cluster (the same image-roll step
+// on both surfaces — rule 46/#486), the ⟳/⟲ stored rotation, and the
+// surface's close/back control. Pure render — the stepping, rotation
+// and close handlers are the caller's (the dialog lives in them).
 import type { ReactNode } from "react";
 import type { ImageRow } from "../api";
 import { inversionNote } from "../rotation";
@@ -21,22 +19,16 @@ export interface FullImageBarProps {
   /** the Rolls detail shows the type (raw/processed); the focus
       surface does not */
   rtype?: string | null;
-  /** the mode's stepping (one command per press; guarded by the
+  /** the shared image-roll step (one command per press; guarded by the
       caller) */
   step: (dir: 1 | -1) => void;
-  /** the surface's own arrow rules — the person stepper keeps its
-      #76/#194 fallback (an unanchored person still steps from the
-      cursor/last position), the image stepper disables off-list */
+  /** the step is clamped at both ends: off-list / first / last */
   canPrev: boolean;
   canNext: boolean;
-  /** the mode's list length — the `m` of `n/m` (0 → `–`) */
+  /** the roll's image count — the `m` of `n/m images` (0 → `–`) */
   total: number;
-  /** the stepped item's position in the mode's list (-1 = not listed
-      → `–/m`) */
+  /** the open image's position in that roll (-1 → `–/m images`) */
   pos: number;
-  /** what the arrows step — the button titles' noun and the counter's
-      label (`1/4 faces`, `345/560 images`) */
-  stepNoun: "face" | "image";
   /** the stored display rotation — the context-menu twin */
   onRotate: (delta: 90 | -90) => void;
   /** the stored display flip (#452, §4.32) — the axis bit toggles
@@ -70,22 +62,22 @@ export function FullImageBar(p: FullImageBarProps) {
         className="ghost"
         onClick={() => p.step(-1)}
         disabled={!p.canPrev}
-        title={`previous ${p.stepNoun} (←)`}
+        title="previous image (←)"
       >
         ‹
       </button>
-      {/* the counter is LABELLED — what it counts is part
-          of the number, not a guess from the mode */}
+      {/* the counter is LABELLED — it always counts IMAGES,
+          whatever mode or person opened the view (#486) */}
       <span className="nav-pos">
         {p.total > 0
-          ? `${p.pos === -1 ? "–" : p.pos + 1}/${p.total} ${p.stepNoun}s`
+          ? `${p.pos === -1 ? "–" : p.pos + 1}/${p.total} images`
           : "–"}
       </span>
       <button
         className="ghost"
         onClick={() => p.step(1)}
         disabled={!p.canNext}
-        title={`next ${p.stepNoun} (→)`}
+        title="next image (→)"
       >
         ›
       </button>

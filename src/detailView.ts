@@ -3,22 +3,23 @@
 
 // Detail-pane derivations (gui-design §4.44 round 2) — PURE
 // data mappings over the snapshot: the open image's row (the §4.24 Rolls
-// detail and the focus split), the branch-thumb step index (rule
-// 46's `n` of `n/m`), the face list of an image (§4.10:
-// EVERY face — no status filter hides one), the full-image-open rule
-// (one bar above the image, no separate centre toolbar) and the
-// focus-bar face step composition (the `‹ 1/4 faces ›` step and
-// the ← → keys share the one rule). App composes them but owns none of
+// detail and the focus split), the browsing branch-thumb step index,
+// the face list of an image (§4.10: EVERY face — no status filter
+// hides one), the full-image-open rule (one bar above the image, no
+// separate centre toolbar) and the shared image-roll step composition
+// (rule 46/#486: the `‹ n/m images ›` step and the ← → keys share one
+// rule on BOTH full-image surfaces). App composes them but owns none of
 // these rules — every behavioural correction is implemented and
 // regression-tested HERE (nothing touches state, DOM or IPC).
 //
 // The identity rule: App keeps only the useMemo bindings (stable
-// identities, no per-render churn); `stepSplitFace` (the
-// state transition behind a step) stays App-owned.
+// identities, no per-render churn); the step state transitions stay
+// App-owned.
 
 import type { Face, ImageRow, Snapshot } from "./api";
-import { personFaceList, splitStepPos, type Mode } from "./sections";
-import type { Section } from "./components/FaceGrid";
+import type { Mode } from "./sections";
+import { byFilename } from "./imageSelect";
+import { branchImagesOf, dirBranch } from "./rollsTree";
 
 /** The image row of the open id in the snapshot (`undefined` = no such
     image, or nothing open). Both full-image surfaces read it: the §4.24
@@ -31,10 +32,11 @@ export function imageRowFor(
   return imageId != null ? snap?.images.find((i) => i.id === imageId) : undefined;
 }
 
-/** The open image's position in a listed image sequence (rule 46 — the
-    selected branch's roll list): 0-based index, or -1 = not in the list
-    (opened from the path filter in another branch) → `–/m`, both
-    buttons disabled. #389 (v26.0 §4.39): every image lists — the status
+/** The Rolls BROWSING toolbar's position in the selected branch's
+    listed images: 0-based index, or -1 = not in that list (a path-filter
+    open in another branch) → `–/m`. The full-image bar no longer uses
+    this — rule 46/#486 steps the open image's OWN roll
+    (imageRollStepFor). #389 (v26.0 §4.39): every image lists — the status
     filter prunes the tree's list and the grid's cards only and never
     removes one from a list (§4.10/#471). */
 export function stepIndexIn(images: ImageRow[], imageId: number | null): number {
@@ -66,22 +68,29 @@ export function fullImageOpenFor(
   return splitRow != null || (mode === "rolls" && imageId != null && imgRow != null);
 }
 
-/** the focus bar's FACE step: the right-pane
-    person's editable faces in the view's display order (person grid
-    sections in Person, the pending faces in Review — #389: Review is
-    always the pending set) and the open image's position in that list
-    — the pure rule is personFaceList/splitStepPos (sections.ts,
-    co-tested). A null person (an unassigned face opened the view) or
-    no open image has no list. */
-export function splitStepFor(
-  mode: Mode,
-  personId: number | null,
-  sections: Section[],
-  faces: Face[],
-  facesById: Map<number, Face>,
-  splitRow: ImageRow | null | undefined,
+/** The roll the open image is filed in (#486, rule 46): every image
+    whose `primary_path` sits in that image's own parent-directory
+    branch, in filename order. Independent of the selected Rolls branch,
+    its recursive toggle, the status filter, the anchored person and
+    the mode — one list for both full-image surfaces. */
+export function imageRollOf(images: ImageRow[], row: ImageRow): ImageRow[] {
+  return [...branchImagesOf(images, dirBranch(row.primary_path), false)].sort(
+    (a, b) => byFilename(a, b),
+  );
+}
+
+/** The full-image bar's IMAGE step composition: ids of that roll and
+    the open image's 0-based position (-1 = no image row in the snapshot
+    → `–/m`). The focus split and the Rolls detail share this one rule;
+    the ← → keys mirror it. */
+export function imageRollStepFor(
+  snap: Snapshot | null,
+  row: ImageRow | null | undefined,
 ): { ids: number[]; pos: number } {
-  if (splitRow == null || personId == null) return { ids: [], pos: -1 };
-  const ids = personFaceList(mode, personId, sections, faces);
-  return { ids, pos: splitStepPos(ids, facesById, splitRow.id) };
+  if (snap == null || row == null) return { ids: [], pos: -1 };
+  const roll = imageRollOf(snap.images, row);
+  return {
+    ids: roll.map((x) => x.id),
+    pos: roll.findIndex((x) => x.id === row.id),
+  };
 }

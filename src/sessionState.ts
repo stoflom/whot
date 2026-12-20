@@ -142,8 +142,9 @@ export function sessionInitial(blob: SessionBlob | null): SessionInitial {
 /** the id validator: the anchor and the two open images checked against
     the FIRST snapshot that lands (re-run on every snapshot — an external
     deletion clears a dangling id the same way a live one would).
-    `imageId` additionally requires its path under `rollBranch` — the
-    rule 46 `–/m` miss is a LIVE state, not a boot state. */
+    `imageId` additionally requires its path under `rollBranch` — a
+    boot-time branch check, not rule 46's image-roll step list (#486),
+    which follows the open image's own branch. */
 export function validateIdsFor(
   snap: {
     persons: Array<{ id: number }>;

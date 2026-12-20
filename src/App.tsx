@@ -136,8 +136,8 @@ import { returnViewLive, validateReturnView, type ReturnView } from "./returnVie
 import {
   facesOfImage,
   fullImageOpenFor,
+  imageRollStepFor,
   imageRowFor,
-  splitStepFor,
   stepIndexIn,
 } from "./detailView";
 // §4.44 stage 2: the pane layout rules + the click-pair
@@ -287,10 +287,10 @@ export default function App() {
   // selection change via callback identity churn
   const imgSelRef = useRef<ImageSel>(emptyImageSel());
   imgSelRef.current = imgSel;
-  // the full-image face step, defined below (it needs
+  // the full-image image-roll step, defined below (it needs
   // splitRow) but read by useAppKeys above — the house latest-value
   // ref pattern (the key listener reads it at event time)
-  const stepSplitFaceRef = useRef<(dir: 1 | -1) => void>(() => {});
+  const stepSplitImageRef = useRef<(dir: 1 | -1) => void>(() => {});
   // sections handed to callbacks defined *before* them (the memoised
   // grid handlers) — same latest-value pattern as selRef/hoverRef
   const sectionsRef = useRef<Section[]>([]);
@@ -2068,6 +2068,24 @@ export default function App() {
       deeper,
     };
   }, [snap, rollBranch, rollRecursive]);
+  // the open image rows feed BOTH full-image bars and the rule-46 roll
+  // step; hoisted here so the step callbacks below share stable values
+  const imgRow: ImageRow | undefined = useMemo(
+    () => imageRowFor(snap, imageId),
+    [snap, imageId],
+  );
+  const splitRow: ImageRow | undefined = useMemo(
+    () => imageRowFor(snap, splitImageId),
+    [snap, splitImageId],
+  );
+  // #486: ONE pure image-roll step composition for both surfaces —
+  // independent of mode, person anchor, status filter and the selected
+  // Rolls branch (rule 46)
+  const rollStep = useMemo(() => imageRollStepFor(snap, imgRow), [snap, imgRow]);
+  const splitRollStep = useMemo(
+    () => imageRollStepFor(snap, splitRow),
+    [snap, splitRow],
+  );
   // thumb clicks — §4.23's anchor pattern over the branch's display
   // order (face selection untouched); the pane drops stale ids itself
   const thumbClick = useCallback(
@@ -2089,19 +2107,15 @@ export default function App() {
       }),
     [confirmContext]
   );
-  // (rule 46) — film-roll image stepping: ‹/› walk the selected
-  // branch's listed images — the right pane's own thumbnails, list and
-  // order (imageStepTarget). A step is a view-context change (the
-  // confirm, like openThumb) and explicit navigation ends focus mode
-  // (§4.15); the new image opens at the top of the centre scroll.
-  // Off-list open image / list end → null: the buttons are disabled.
+  // (rule 46/#486) — the Rolls detail's ‹/› walk the OPEN image's own
+  // roll (imageRollStepFor), not the selected branch's thumbnail list:
+  // the same image step as the focus bar. A step keeps the surface and
+  // the mode, leaves the anchor/selection untouched (§4.15), and opens
+  // the new image at the top of the centre scroll. Off-list / end →
+  // null: the bar's buttons are disabled.
   const stepImage = useCallback(
     (dir: 1 | -1) => {
-      const id = imageStepTarget(
-        branchThumbs.images.map((x) => x.id),
-        imageId,
-        dir,
-      );
+      const id = imageStepTarget(rollStep.ids, imageId, dir);
       if (id == null) return;
       confirmContext(() => {
         if (splitImageId != null) setSplitImageId(null);
@@ -2109,7 +2123,7 @@ export default function App() {
         centerScroll.ref.current?.scrollTo({ top: 0 });
       });
     },
-    [branchThumbs, imageId, splitImageId, confirmContext, centerScroll.ref],
+    [rollStep, imageId, splitImageId, confirmContext, centerScroll.ref],
   );
 
   // full image → Rolls mode with the path tree opened and
@@ -3081,7 +3095,7 @@ export default function App() {
       stepPerson,
       stepCluster,
       stepImage,
-      stepSplitFace: (d) => stepSplitFaceRef.current(d),
+      stepSplitImage: (d) => stepSplitImageRef.current(d),
       // #449 (§4.63): the Rolls image-selection keyboard twin —
       // Ctrl-A selects the branch's grid listing, Ctrl-U clears it
       rollsBrowse,
@@ -3151,32 +3165,11 @@ export default function App() {
     openEdit,
   });
 
-  // the focus/detail image rows and their face lists are
-  // memoised — an inline `snap.faces.filter(...)` per render would hand
-  // FaceOverlay a fresh array every time (and the two image lookups
-  // would be linear scans per render); with stable identities
-  // memo(FaceOverlay) can skip when only unrelated state moved
-  // (§4.44 round 2): the detail derivations are the pure
-  // src/detailView.ts — the open image's row, the branch step index
-  // (rule 46), the Show-filtered face lists (§4.10), the full-image-open
-  // rule and the focus-bar face step composition. App keeps only these
-  // useMemo bindings — same deps, same churn rates (untouched).
-  const imgRow: ImageRow | undefined = useMemo(
-    () => imageRowFor(snap, imageId),
-    [snap, imageId]
-  );
-  // (rule 46) — the open image's position in the branch's listed
-  // roll (the cluster's `n` of `n/m`); -1 = not in the list (opened
-  // from the path filter in another branch, or the Show filter no
-  // longer lists it) → `–/m`, both buttons disabled
-  const imgStepIdx = useMemo(
-    () => stepIndexIn(branchThumbs.images, imageId),
-    [branchThumbs, imageId],
-  );
-  const splitRow: ImageRow | undefined = useMemo(
-    () => imageRowFor(snap, splitImageId),
-    [snap, splitImageId]
-  );
+  // the face lists are memoised — an inline `snap.faces.filter(...)`
+  // per render would hand FaceOverlay a fresh array every time; with
+  // stable identities memo(FaceOverlay) can skip when only unrelated
+  // state moved. The image rows and the rule-46 roll steps are the
+  // hoisted memos above (§4.44 round 2 / detailView.ts, #486).
   const focusFaces = useMemo(
     () => (splitRow ? facesOfImage(snap, splitRow.id) : []),
     [snap, splitRow]
@@ -3185,43 +3178,34 @@ export default function App() {
     () => (imgRow ? facesOfImage(snap, imgRow.id) : []),
     [snap, imgRow]
   );
+  // the Rolls BROWSING toolbar's position in the selected branch's
+  // list — the full-image bars use rollStep/splitRollStep instead
+  const imgStepIdx = useMemo(
+    () => stepIndexIn(branchThumbs.images, imageId),
+    [branchThumbs, imageId],
+  );
   // a full image is up on either surface: the
   // card-double-click split (focus pane) or the Rolls image detail.
   // While it is, the centre's own toolbar does not render: the single
-  // bar above the image carries the mode's nav cluster instead
+  // bar above the image carries the shared image-step cluster
   const fullImageOpen = fullImageOpenFor(splitRow, mode, imageId, imgRow);
-  // the focus bar's FACE step: the right-pane
-  // person's editable faces in the view's display order (person grid
-  // sections in Person, the pending faces in Review) and the
-  // open image's position in that list — the pure rule is splitStepFor
-  // (detailView.ts, co-tested over personFaceList/splitStepPos)
-  const splitStep = useMemo(
-    () =>
-      splitStepFor(
-        mode,
-        personId,
-        sections,
-        snap?.faces ?? [],
-        facesById,
-        splitRow
-      ),
-    [mode, personId, sections, snap, facesById, splitRow]
-  );
-  // one step = open the full image holding the target face; the view
-  // STAYS in full-image mode (the bar is the only grid return). At the
-  // first/last face (or an unlisted image) the step is a no-op — the
-  // arrows and the ← → keys share the rule
-  const stepSplitFace = useCallback(
+  // the focus bar's IMAGE step (rule 46/#486): the open image's own
+  // roll, the same rule as the Rolls detail. One step opens the
+  // neighbouring image; the view STAYS in full-image mode and at the
+  // roll's ends the step is a no-op — arrows and ← → share the rule.
+  const stepSplitImage = useCallback(
     (dir: 1 | -1) => {
-      const idx = splitStep.pos + dir;
-      if (splitStep.pos === -1 || idx < 0 || idx >= splitStep.ids.length) return;
-      const f = facesById.get(splitStep.ids[idx]);
-      if (f == null) return;
-      confirmContext(() => setSplitImageId(f.image_id));
+      const idx = splitRollStep.pos + dir;
+      if (
+        splitRollStep.pos === -1 ||
+        idx < 0 ||
+        idx >= splitRollStep.ids.length
+      ) return;
+      confirmContext(() => setSplitImageId(splitRollStep.ids[idx]));
     },
-    [splitStep, facesById, confirmContext]
+    [splitRollStep, confirmContext]
   );
-  stepSplitFaceRef.current = stepSplitFace;
+  stepSplitImageRef.current = stepSplitImage;
 
   if (noDb) {
     // (§4.36): no usable database — the first-run screen owns the
@@ -3386,19 +3370,18 @@ export default function App() {
               // ends (×/Esc, §4.15 selection move, explicit navigation)
               <div className="focus-pane">
                 {/* the ONE full-image bar (focus surface) — the
-                    person stepper keeps its #76/#194 fallback rules;
-                    the #123 dialog lives in stepPerson/close */}
+                    shared image-roll stepper (rule 46/#486); the #123
+                    dialog lives in stepSplitImage/close */}
                 <FullImageBar
                   img={splitRow}
-                  step={stepSplitFace}
-                  canPrev={splitStep.pos !== -1 && splitStep.pos > 0}
+                  step={stepSplitImage}
+                  canPrev={splitRollStep.pos !== -1 && splitRollStep.pos > 0}
                   canNext={
-                    splitStep.pos !== -1 &&
-                    splitStep.pos < splitStep.ids.length - 1
+                    splitRollStep.pos !== -1 &&
+                    splitRollStep.pos < splitRollStep.ids.length - 1
                   }
-                  total={splitStep.ids.length}
-                  pos={splitStep.pos}
-                  stepNoun="face"
+                  total={splitRollStep.ids.length}
+                  pos={splitRollStep.pos}
                   onRotate={(d) => rotateImg(splitRow.id, d)}
                   onFlip={(axis) => flipImg(splitRow.id, axis)}
                   onExport={() => openExport(splitRow.id)}
@@ -3481,25 +3464,18 @@ export default function App() {
           ) : mode === "rolls" && imageId != null && imgRow ? (
             <div className="image-detail">
               {/* the ONE full-image bar (Rolls detail surface) —
-                  the film-roll image stepper (rule 46); the #123
-                  dialog lives in stepImage */}
+                  the same image-roll stepper as the focus surface
+                  (rule 46/#486); the #123 dialog lives in stepImage */}
               <FullImageBar
                 img={imgRow}
                 rtype={imgRow.rtype}
                 step={stepImage}
-                canPrev={
-                  branchThumbs.images.length > 0 &&
-                  imgStepIdx !== -1 &&
-                  imgStepIdx > 0
-                }
+                canPrev={rollStep.pos !== -1 && rollStep.pos > 0}
                 canNext={
-                  branchThumbs.images.length > 0 &&
-                  imgStepIdx !== -1 &&
-                  imgStepIdx < branchThumbs.images.length - 1
+                  rollStep.pos !== -1 && rollStep.pos < rollStep.ids.length - 1
                 }
-                total={branchThumbs.images.length}
-                pos={imgStepIdx}
-                stepNoun="image"
+                total={rollStep.ids.length}
+                pos={rollStep.pos}
                 onRotate={(d) => rotateImg(imgRow.id, d)}
                 onFlip={(axis) => flipImg(imgRow.id, axis)}
                 onExport={() => openExport(imgRow.id)}
