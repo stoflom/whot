@@ -123,8 +123,11 @@ and shows that person in the right pane.
 One bar above the picture holds everything:
 
 - the picture's **full path**, with a **Copy** button;
-- **`‹ n/m ›`** — step through the pictures of the browsed folder (Rolls)
-  or through a person's faces (Person/Review); `←`/`→` do the same;
+- **`‹ n/m images ›`** — step through the pictures of the folder the
+  open picture belongs to — the same in Rolls, Person and Review, and
+  for every person; `←`/`→` do the same. The centre toolbar's own
+  `‹ n/m ›` still steps persons or clusters while no full-size image is
+  open;
 - **⟲ / ⟳** — turn the picture (its face rectangles turn with it);
 - **↔ / ↕** — mirror the picture left-right / top-bottom (its face
   rectangles mirror with it; one press of each mirrors both ways);
@@ -227,7 +230,7 @@ keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
 | `⇄` | rematch pending faces onto the known persons |
 | `⌃` / `⌄` | roll groups up / down |
 | `⤓` | export the annotated picture |
-| `‹` / `›` | previous / next (person in Review, cluster in Person) |
+| `‹` / `›` | previous / next (image in the full-size view; person in Review, cluster in Person in the centre toolbar) |
 | `←` | back (return to where you were) |
 | `↻` | refresh — re-read the database |
 | `⇩` | open the import pane on this branch |

@@ -244,8 +244,11 @@ to find its card; click a rectangle to select that face. Close with **×**
 or `Esc`.
 
 **Stepping through a roll**: with a full image open, the bar above it
-shows `‹ n/m ›` — the arrows (or the `←`/`→` keys) walk through the
-pictures of the folder you are browsing.
+shows `‹ n/m images ›` — the arrows (or the `←`/`→` keys) walk through
+the pictures of the folder that picture belongs to. It works the same
+way from a face card in Review or Person: the count always describes
+pictures, never faces, and the person you are working on does not
+change which pictures you step through.
 
 **Saving an annotated picture**: click **⤓** (or right-click the image →
 **Export annotated image…**). Choose file type (PNG/JPEG/WebP), size, and

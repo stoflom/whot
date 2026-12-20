@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.9**
+**Version: 32.10**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -325,9 +325,9 @@ Existing faces are never deleted or rewritten retroactively.
   while browsing renders no centre toolbar at all** (§4.38) — the grid
   gets the pane's full height; the one exception is rule 46: a full
   image open carries **no separate centre toolbar at all** — its own
-  single header bar above the image carries the mode's nav cluster
-  (Rolls steps the film roll's images; Person/Review step as the mode
-  steps — see *Full-image views* below). Review and Person grids
+  single header bar above the image carries the **same image-stepping
+  cluster in every mode** (the open image's roll — rule 46; see
+  *Full-image views* below). Review and Person grids
   keep the centre navigation cluster — and the person view opened from
   the right pane's context menu gains a **← back** button first in the
   cluster (rule 54). The
@@ -360,15 +360,19 @@ Existing faces are never deleted or rewritten retroactively.
   bar** directly above the image (no stacked second toolbar): the
   image's **full `primary_path`** (truncated to fit, full text in the
   hover tooltip alongside the W×H · state · rotated dim facts) with a
-  **Copy** button (the §4.26 clipboard rule); the **mode-scoped ‹ n/m ›
-  nav cluster** with a **labelled counter** — Rolls steps the film
-  roll's images (`345/560 images`, rule 46), Person/Review step the
-  **faces of the right-pane person available for editing**
-  (`1/4 faces` — the person's faces in the person grid's
-  display order; in Review, the pending faces): a step **opens the full image containing that face** and
-  the view stays in full-image mode, the arrows are inactive at the
-  first/last face, and the **← → arrow keys mirror the active arrows**;
-  the **⟳/⟲ stored-rotation buttons** and the **↔/↕ stored-flip buttons**
+  **Copy** button (the §4.26 clipboard rule); the **‹ n/m images › nav
+  cluster** with a labelled counter — on **both** surfaces a step walks
+  the **images of the roll the open image is filed in** (the image's own
+  parent-directory branch, filename order — rule 46), never the
+  anchored person's faces and never a mode-, person- or filter-dependent
+  list: `5/21 images` means the open image is number 5 of the 21 images
+  in that roll, and `›`/`‹` open its next/previous image while the view
+  stays in full-image mode. The arrows are inactive at the roll's
+  first/last image, and the **← → arrow keys mirror them**. The counter
+  and the step are identical in Rolls, Person and Review, for Known,
+  UnknownN and RejectedN persons and under every status filter; the
+  film roll below stays the open image's face cards and is not the step
+  list (#486). The **⟳/⟲ stored-rotation buttons** and the **↔/↕ stored-flip buttons**
   (§4.32 — both surfaces), the **⤓ export-annotated button** (rule 51); and
   **close/back**
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
@@ -410,9 +414,9 @@ Existing faces are never deleted or rewritten retroactively.
   **Lifecycle** (§4.15): the mode ends when a person is
   selected by a **tree row**, when a card/rectangle selection moves to
   a different image, when the user navigates explicitly (top-bar tabs,
-  *Review*), or on close/back — the bar's ‹ › **face stepping does not
-  end the mode** (it stays in the full image, moving between that
-  person's face images); the
+  *Review*), or on close/back — the bar's ‹ › **image stepping does not
+  end the mode** (it stays in the full image, moving between images of
+  the open image's roll — #486); the
   face-rectangle menu hides *Open full image* while its image is the one
   already open.
 - **Face vs person tiles**: face crops render as **rounded squares
@@ -463,8 +467,10 @@ Existing faces are never deleted or rewritten retroactively.
   face **selection is untouched** by a step (a pure place change), and the
   left tree follows the anchor (#448). Not in the **browsing** Rolls view: no toolbar is rendered
   there and the shortcuts are inert — stepping can only land in the
-  person view, so ‹/← have no target in Rolls; with a full image open in
-  Rolls, ‹ › and ←/→ step the film roll's images instead (rule 46).
+  person view, so ‹/← have no target in Rolls. With **any full image
+  open** (Rolls, Person or Review) the full-image bar owns ‹/› and the
+  ←/→ keys: they step the open image's roll images instead (rule 46,
+  #486).
   Shortcuts never fire while an input or dialog has focus; the current
   set is listed in the **? shortcuts help screen** (§4.48 — `Esc` closes
   overlays, `Enter` commits fields).
@@ -1113,9 +1119,11 @@ Existing faces are never deleted or rewritten retroactively.
 15. **Split-pane lifecycle** ⇒ the double-click image
     split:
     - a **tree-row select** (plain, ctrl/cmd or shift) and **person
-      stepping** (‹ › / ← →) **always** end it — selecting another
-      person means the attention has shifted to them, whether or not
-      they have a face on the open image;
+      stepping** (‹ › / ← →, the centre toolbar's cluster when no full
+      image is open) **always** end it — selecting another person
+      means the attention has shifted to them, whether or not they have
+      a face on the open image; the full-image bar's ‹ › / ← → instead
+      step roll images and keep the split open (#486, rule 46);
     - a **card/rectangle select** ends it when the new selection's
       `image_id` differs from `splitImageId` and it **stays open** when
       the new selection is a face **on the open image** (focus mode
@@ -1346,8 +1354,8 @@ Existing faces are never deleted or rewritten retroactively.
     context-menu entries carry it as their right-aligned hint, #437),
     **A**/**R** accept/reject the
     selection (the rule-bar buttons' scope), ←/→ step persons (**not in
-    browsing Rolls**; with a full image open in Rolls they step the
-    film roll's images — rule 46) and
+    browsing Rolls**; with a full image open in any mode they step the
+    open image's roll images — rule 46, #486) and
     Esc closes split/dialog/menu (§4.19). Shortcuts are suppressed while
     typing in any input and while a menu or dialog is open. Context-menu
     items display their shortcut as a right-aligned dim hint
@@ -2902,12 +2910,12 @@ Existing faces are never deleted or rewritten retroactively.
   - **Pure derivations** (App keeps only `useMemo`/binding shells,
     churning at the old rates): the section grouping (`sections.ts` —
     `buildSections`/`sectionsForImage`, the entry anchor,
-    `firstCropPerson`, the `personFaceList`/`splitStepPos`
-    step rules); the detail derivations (`detailView.ts` —
+    `firstCropPerson`); the detail derivations (`detailView.ts` —
     `imageRowFor` (the §4.24 detail and the focus split),
-    `stepIndexIn` (rule 46's `n` of `n/m` and its `–/m` miss),
+    `stepIndexIn` (the browsing toolbar's `n` of `n/m`),
     `facesOfImage` (§4.10), `fullImageOpenFor` (one bar above
-    the image), `splitStepFor` (the `‹ 1/4 faces ›` composition));
+    the image), `imageRollStepFor` (rule 46's `‹ n/m images ›`
+    composition over the open image's own branch, #486));
     the pane layout clamp (`paneState.ts`, §4.39) and the
     WebKitGTK click-pair decision (`clickPair.ts`); the menu
     builders (`menus.ts` — face/thumb/branch/image-area/refcrop;
@@ -3003,35 +3011,40 @@ fetch of the previous person can never land after the switch, and a
 failed refcrop fetch surfaces as an error like every other fetch
 instead of rendering an empty strip.
 
-**46. Film-roll image stepping in Rolls.**
+**46. Full-image roll stepping — images, in every mode.**
 
-In Rolls mode, when a full image is open, the centre renders the same
-centre toolbar as the other modes, carrying the shared `‹ n/m ›`
-nav cluster — but its subject is the **film roll**: the selected
-branch's listed images, the exact list and filename order the
-right-pane thumbnails render (§4.39). `n` is the open image's
-1-based position in that list; `m` its length. **›** opens the next
+Whenever a full image is open — focus split or Rolls image detail,
+Person, Review or Rolls — the **one full-image bar** (§4.11) carries
+`‹ n/m images ›` (#486). Its subject is the **roll the open image is
+filed in**: that image's own parent-directory branch, with all images
+of that branch in filename order (§4.39's direct-image listing, never
+the recursive toggle or a status filter). `n` is the open image's
+1-based position in that roll; `m` its length. **›** opens the next
 image in the roll, **‹** the previous one; the buttons disable at the
-list ends (the person-stepping convention, no wrap) and the roll does
-not cross branch boundaries.
+ends (no wrap) and the roll never crosses branch boundaries. The
+counter and the step do not depend on the selected Rolls branch, the
+anchored person (Known, UnknownN or RejectedN) or the Review/All
+filter — the film roll below remains that image's face cards and is
+not the step list.
 
-The cluster works only on the selected branch's list. When the open
-image is not in it — it was opened from the path filter in another
-branch — the position reads
-`–/m` and both buttons are disabled. While **browsing** (no image
-open) the centre renders no toolbar at all.
+Every image in the snapshot is filed in its own branch, so an image
+opened through the path filter still has its roll and can be stepped;
+the `–/m` miss (and the `–` counter) survives only for a stale open id
+with no image row in the snapshot. While **browsing** (no image open)
+there is no full-image bar: the centre toolbar keeps its own mode's
+stepper.
 
-A step is a view-context change — immediate like opening a thumbnail,
-and explicit navigation ends focus mode: a step closes an open focus
-split (§4.15) and opens the neighbouring image. The step keeps the
-mode Rolls (no yank to Person), leaves the right pane's person anchor
-and the thumbnail multi-selection untouched, and returns the centre
-scroll to the top so the new image opens whole.
+A step is a view-context change — immediate like opening a thumbnail
+(§4.39). It keeps the mode and the full-image surface (a focus-split
+step does **not** end focus mode — §4.15/#486), leaves the right
+pane's person anchor, the face selection and the thumbnail
+multi-selection untouched, and returns the centre scroll to the top
+so the new image opens whole.
 
-Keyboard: `←` / `→` step the open image in Rolls mode **only while a
-full image is open**; while browsing they stay inert and keep their
-native scroll behaviour, and outside Rolls they keep the
-person-stepping binding (§4.22).
+Keyboard: `←` / `→` mirror the bar's image step **whenever a full
+image is open**, in every mode; while browsing they keep their
+mode's existing binding (person/cluster stepping in Person/Review,
+native scroll in Rolls — §4.22).
 
 **47. Roll re-import — reworking already-imported images.**
 
@@ -3186,8 +3199,8 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   lands — never on the §4.36 first-run/no-DB path, ids validated
   against that snapshot before any setter runs): the `mode`; the
   person anchor; the Rolls detail's open image (cleared when its path
-  does not sit under the restored branch — the rule 46 `–/m` miss is
-  a live state, not a boot state); the focus split (restoring it
+  does not sit under the restored branch — a boot-time branch check,
+  not rule 46's step list); the focus split (restoring it
   reopens the view); the Rolls root, branch selection, open-set
   and recursive toggles (the §4.39 re-validation rules apply
   unchanged); the import pane's directory; the tree's text filter;
