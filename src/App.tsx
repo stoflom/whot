@@ -1735,7 +1735,8 @@ export default function App() {
     // top-aligned (or bottom-clamped) while the window/measurement
     // churn settles, then releases
     revealHoldRef.current = { key, stable: 0, ticks: 0 };
-  }, [reanchor, mode, win, applyWindow]);
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [reanchor, mode, win, applyWindow, centerScroll.ref]);
   // #459 — the drain advance resolve: armed before the act, this lands
   // on the snapshot the act COMMITTED (the snapAtArm gate — the arm's
   // own render still carries the pre-act snapshot; the inFlight gate
@@ -1848,7 +1849,8 @@ export default function App() {
       };
     }
     setRevealFace(null);
-  }, [revealFace, win, applyWindow]);
+    // centerScroll.ref is a stable ref object — dep for lint only
+  }, [revealFace, win, applyWindow, centerScroll.ref]);
   // the refcrop *Select in grid* scroll — the same
   // grow-then-scroll as above, but it WAITS while the face is absent
   // (the Show-filter switch refetches the grid a beat later) and drops
@@ -1895,8 +1897,9 @@ export default function App() {
       };
     }
     setFocusFace(null);
-  // snapRef is useSnapshotSync's stable mirror ref
-  }, [focusFace, win, personId, snap, snapRef, applyWindow]);
+  // snapRef is useSnapshotSync's stable mirror ref; centerScroll.ref is
+  // a stable ref object — deps for lint only
+  }, [focusFace, win, personId, snap, snapRef, applyWindow, centerScroll.ref]);
   // (§4.9): persons-view cluster grouping — accuracy (default) or one
   // section per description; display-only, the selection is untouched
   const setClusterGroup = (next: ClusterGroup) => {
@@ -2236,7 +2239,9 @@ export default function App() {
     if (!s) return [];
     return branchImagesOf(s.images, absPath, rollRecursiveRef.current.has(absPath))
       .map((x) => x.id);
-  }, []);
+    // snapRef is a stable ref object — listing it keeps the lint rule
+    // quiet without churning the callback's identity
+  }, [snapRef]);
   const eligiblePendingOnImages = useCallback((imageIds: readonly number[]) => {
     const s = snapRef.current;
     if (!s || imageIds.length === 0) return [];
@@ -2249,7 +2254,9 @@ export default function App() {
           isRematchEligible(f, f.person_id == null ? undefined : persons.get(f.person_id)),
       )
       .map((f) => f.id);
-  }, []);
+    // snapRef is a stable ref object — listing it keeps the lint rule
+    // quiet without churning the callback's identity
+  }, [snapRef]);
   // #449 (§4.63): Remove opens the counted confirmation dialog — the
   // command runs only on confirm (the dialog guards the hard delete)
   const openRemoveImages = useCallback((ids: number[]) => {
@@ -2686,7 +2693,7 @@ export default function App() {
       mode,
       sections,
       verdictMutate,
-      facesById,
+      // facesById is read via facesByIdRef (identity rule) — not a dep
       // lastSelRef (useSelectionState's stable member) + setSel
       // (a stable useState setter)
       lastSelRef,
