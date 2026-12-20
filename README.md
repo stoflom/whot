@@ -9,7 +9,7 @@ Whot is intended as a standalone face-management tool in its own right,
 independent from any asset management or contact management tool. The face detection
 [InsightFace](https://github.com/deepinsight/insightface) is not tightly coupled and only used
 via a python script (import_roll.py) on import of a film roll. In principle any other tool could
-be used by changing the import_roll.pyscript. However, the embeddings of the tool is 
+be used by changing the import_roll.pyscript. However, the embeddings of the tool is
 imported in the database for face recognition, and this aspect is therefore dependent
 on the face recognition tool and model. If another tool is used the embeddings will need to be updated.
 
@@ -17,7 +17,7 @@ The output is also not coupled to a specific asset management tool and again the
 the data from the faces database can be exported to any other tool via a script or direct integration.
 
 NOTE:
-This project is still in very early stage. Sharing with other applications
+This project is now very useful, but evolving and stability is not guaranteed. Sharing with other applications
 is available today:
   i) `scripts/write_sidecars.py` writes WhoT's face knowledge — named
      persons, their groups and face rectangles — into the XMP sidecars that
@@ -30,7 +30,7 @@ is available today:
 Recovering person/face knowledge from digiKam, Lightroom and darktable
 sidecars is available today — see [Legacy recovery](#legacy-recovery-harvest--import).
 
-**User manual**: `docs/manual/` — a non-technical manual covering how a
+**User manual**: `docs/manual/` — a non-technical (not always up-to-date) user manual covering how a
 film roll is imported, reviewed, edited and exported (Ch. 1), re-imported
 (Ch. 2), how legacy data is recovered (Ch. 3), how the data is shared with
 darktable, digiKam, Lightroom and Lap (Ch. 4), a reference for every mode,
@@ -38,6 +38,8 @@ pane and dialog (Ch. 5), and installation on Linux (Ch. 6). This README is the
 developer-facing reference; where the two overlap, the manual is the
 user-facing telling and this file keeps the technical detail — each
 section below points to its manual chapter instead of repeating it.
+
+All assistance is welcome.
 
 ## Components
 
