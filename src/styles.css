@@ -581,7 +581,7 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .image-detail { display: flex; flex-direction: column; gap: 0.8rem; }
 /* #275: the ONE full-image header bar — both full-image surfaces
    (the focus split and the Rolls image detail) share it: the original's
-   full path + Copy, the mode-scoped ‹ n/m › cluster, the ⟳/⟲ stored
+   full path + Copy, the ‹ n/m images › roll-step cluster (rule 46/#486), the ⟳/⟲ stored
    rotation, and close/back. No stacked second toolbar; the dim facts
    (W×H · state · rotated · type) ride in the path's hover tooltip */
 .full-image-bar {
