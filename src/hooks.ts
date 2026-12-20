@@ -108,7 +108,14 @@ export function useRotatedImage(
     rotateCanvas(base, rotation).then((u) => {
       // a failed encode resolves null — fall back to the unrotated base
       // and cache nothing (the base URL belongs to the api.ts cache)
-      if (u) rotatedCache.set(key, u);
+      // #487: the cache write rides the SAME `live` guard as setOut.
+      // Without it, an effect superseded mid-encode (the image id or
+      // rotation changed) still writes under the STALE run's key —
+      // and when the id changed, the run briefly held the PREVIOUS
+      // image's base (useCached's setUrl(null) lands a render later),
+      // so the cache permanently served the previous image under the
+      // new id's key while the overlay drew the new image's rects.
+      if (live && u) rotatedCache.set(key, u);
       if (live) setOut(u ?? base);
     });
     return () => {
