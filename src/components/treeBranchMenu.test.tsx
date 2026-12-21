@@ -8,8 +8,9 @@
 // seats (New/Accepted/Rejected) open the same Persons section only —
 // a seat is not a group (§4.35); the Deleted seat (§4.60) and the
 // virtual Unknown/Ungrouped fallback branches stay menu-free. The
-// bulk entries mirror the person menu's gates: the system gate
-// (reject-bin / soft-deleted) and §4.62's coarse rematch gate.
+// bulk entries mirror the person menu's gates: the deleted gate
+// (soft-deleted only) and §4.62's coarse rematch gate; a reject-bin
+// person greys out only Remove (#490).
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -164,22 +165,25 @@ describe("branch context menus (#462, gui-design 32.0)", () => {
     expect(menuItems()).toBeNull();
   });
 
-  it("the system gate greys the bulk entries when the subtree holds a reject-bin person", () => {
+  it("#490: a reject-bin person in the subtree greys out only Remove", () => {
     renderTree([
       person(1, "Alice", ["Work"]),
       person(2, "Rejected2", ["Work"], { counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 } }),
     ]);
     rightClickBranch("Work");
     const m = menuItems()!;
-    expect(item(m.items, "Move 2 persons to group…").disabled).toBe(true);
-    expect(item(m.items, "Add group to 2 persons…").disabled).toBe(true);
-    expect(item(m.items, "Merge 2 persons into…").disabled).toBe(true);
-    expect(item(m.items, "Rename 2 persons to…").disabled).toBe(true);
-    // the person menu's gate covers Remove too
+    expect(item(m.items, "Move 2 persons to group…").disabled).toBe(false);
+    expect(item(m.items, "Add group to 2 persons…").disabled).toBe(false);
+    expect(item(m.items, "Merge 2 persons into…").disabled).toBe(false);
+    expect(item(m.items, "Rename 2 persons to…").disabled).toBe(false);
     expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(true);
     // the Group section is untouched by the person gate
     expect(item(m.items, "Delete group").disabled).toBe(false);
   });
+
+  // (soft-deleted persons render only under the menu-free Deleted
+  // seat, so a real branch's subtree never contains one — the
+  // deleted gate is pinned by the person-row tests below instead)
 
   it("§4.62: rematch greys out when nobody in the subtree holds a pending face", () => {
     renderTree([person(1, "Alice", ["Work"], { counts: { total: 2, provisional: 0, confirmed: 2, rejected: 0 } })]);
@@ -220,5 +224,56 @@ describe("branch context menus (#462, gui-design 32.0)", () => {
     rightClickBranch("Work");
     const m = menuItems()!;
     expect(m.items.some((x) => /^Rename \d+ persons to…$/.test(x.label))).toBe(false);
+  });
+});
+
+describe("person-row context menus (#490)", () => {
+  const rightClickPerson = (id: number) => {
+    const row = document.querySelector(`[data-person-id="${id}"]`);
+    if (!row) throw new Error(`no person row ${id}`);
+    fireEvent.contextMenu(row);
+  };
+
+  it("a face-holding reject-bin: Rename/Move/Add/Merge available, Remove gated", () => {
+    renderTree([
+      person(1, "Alice", ["Work"]),
+      person(2, "Rejected2", ["Work"], { counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 } }),
+    ]);
+    rightClickPerson(2);
+    const m = menuItems()!;
+    expect(item(m.items, "Open person").disabled).toBe(false);
+    expect(item(m.items, "Rename…").disabled).toBe(false);
+    expect(item(m.items, "Move to group…").disabled).toBe(false);
+    expect(item(m.items, "Add group…").disabled).toBe(false);
+    expect(item(m.items, "Merge into…").disabled).toBe(false);
+    expect(item(m.items, "Remove person").disabled).toBe(true);
+    // no provisional faces → pending/rematch legitimately disabled
+    expect(item(m.items, "Select their pending faces").disabled).toBe(true);
+    expect(item(m.items, "Rematch onto known persons").disabled).toBe(true);
+  });
+
+  it("a faceless reject-bin: Rename is gated (the assign route needs faces)", () => {
+    renderTree([
+      person(2, "Rejected9", ["Work"], { counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
+    ]);
+    rightClickPerson(2);
+    const m = menuItems()!;
+    expect(item(m.items, "Rename…").disabled).toBe(true);
+    expect(item(m.items, "Move to group…").disabled).toBe(false);
+    expect(item(m.items, "Remove person").disabled).toBe(true);
+  });
+
+  it("a soft-deleted person: every mutating entry is gated", () => {
+    renderTree([
+      person(2, "Ghost", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
+    ]);
+    rightClickPerson(2);
+    const m = menuItems()!;
+    expect(item(m.items, "Open person").disabled).toBe(false);
+    expect(item(m.items, "Rename…").disabled).toBe(true);
+    expect(item(m.items, "Move to group…").disabled).toBe(true);
+    expect(item(m.items, "Add group…").disabled).toBe(true);
+    expect(item(m.items, "Merge into…").disabled).toBe(true);
+    expect(item(m.items, "Remove person").disabled).toBe(true);
   });
 });

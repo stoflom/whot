@@ -2352,11 +2352,13 @@ Existing faces are never deleted or rewritten retroactively.
       that writes `link_status='rejected'` — the Reject actions and
       `remove_persons` — moves the face onto its **`RejectedN` cluster
       person** in the same transaction (`seq`/`name` re-derived per
-      §4.7, origin person recomputed), so **every rejected face in the
+      §4.7, origin person recomputed), so **every non-discarded
+      rejected face in the
       database lives on a `RejectedN`**, ordinary persons hold only
       `provisional`/`confirmed` faces, and no writer ever produces an
       unowned face (`faces.person_id` stays nullable in the DDL but is
-      never `NULL`).
+      never `NULL` for a non-discarded face; a discarded face whose
+      bin the §4.27 sweep reclaims loses its owner pointer instead).
     - **The `RejectedN` cluster persons**: one per similarity
       cluster of rejected faces — the insightface association that
       created the face's original cluster is preserved in the reject

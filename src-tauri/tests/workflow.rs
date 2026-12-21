@@ -729,6 +729,54 @@ fn writers_sweep_stale_unknown_shells_208() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #489 — the sweep reclaims shells whose faces are ALL discarded:
+/// Delete's reject half re-homes discarded faces onto a `RejectedN`
+/// bin, so a discarded-only bin is a shell even though a face row
+/// still names it. Discarded face rows lose their owner (and
+/// provisional) pointers before the delete; a named person holding
+/// only discarded faces is never swept.
+#[test]
+fn sweep_reclaims_discarded_only_shells_489() {
+    let p = fixture_paths("sweep489");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        for (id, name) in [(99, "Rejected99"), (98, "Unknown99"), (97, "Keeper2")] {
+            con.execute(
+                "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
+                params![id, name, NOW],
+            ).unwrap();
+            con.execute(
+                "INSERT INTO person_groups(person_id, path) VALUES (?, 'Rejected')",
+                params![id],
+            ).unwrap();
+        }
+        add_face(&con, 90, 1, 99, 200, 1, None, "rejected", "discarded", [0.0, 1.0, 0.0, 0.0]);
+        add_face(&con, 91, 1, 98, 240, 1, None, "rejected", "discarded", [0.0, 1.0, 0.0, 0.0]);
+        add_face(&con, 92, 1, 97, 280, 1, None, "rejected", "discarded", [0.0, 1.0, 0.0, 0.0]);
+        con.execute(
+            "UPDATE faces SET provisional_person_id = 99 WHERE id = 90", [],
+        ).unwrap();
+    }
+    db::set_link_status(&p, &[1], "confirmed").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let names: Vec<&str> = s.persons.iter().map(|x| x.name.as_str()).collect();
+    assert!(!names.contains(&"Rejected99"), "discarded-only bin sweeps: {names:?}");
+    assert!(!names.contains(&"Unknown99"), "discarded-only UnknownN sweeps: {names:?}");
+    assert!(names.contains(&"Keeper2"), "a named person is never swept: {names:?}");
+    let con = Connection::open(&p.db).unwrap();
+    for fid in [90, 91] {
+        let (person, prov): (Option<i64>, Option<i64>) = con
+            .query_row("SELECT person_id, provisional_person_id FROM faces WHERE id = ?", params![fid], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((person, prov), (None, None), "discarded face {fid} lost its pointers");
+    }
+    let keeper: i64 = con
+        .query_row("SELECT person_id FROM faces WHERE id = 92", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(keeper, 97, "the named person's discarded face keeps its owner");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// ONE canonical `RejectedN` matcher across validation, sweep
 /// and reject-bin resolution: `Rejected<digits>` in i64 range is
 /// family (an empty shell sweeps — even past u32::MAX, which the old
@@ -920,6 +968,9 @@ fn remove_persons_soft_deletes_400() {
 /// §4.58 — Delete discards permanently: the face is re-homed
 /// onto its `RejectedN` cluster (the §4.35 invariant) with
 /// `state='discarded'`, leaves the snapshot, and never comes back on accept.
+/// #489: once the bin holds only discarded faces the §4.27 sweep
+/// reclaims it in the same write and the discarded faces lose their
+/// owner pointer (they are invisible to every read path).
 #[test]
 fn discard_faces_permanent_and_hidden_397() {
     let p = fixture_paths("discard397");
@@ -931,6 +982,11 @@ fn discard_faces_permanent_and_hidden_397() {
     let s = db::snapshot(&p).unwrap();
     assert!(s.faces.iter().all(|f| f.id != 1 && f.id != 2), "discarded faces leave the view");
     assert!(s.faces.iter().any(|f| f.id == 6), "untouched face stays");
+    assert!(
+        s.persons.iter().all(|x| !x.name.starts_with("Rejected")),
+        "the discarded-only bin was swept (#489): {:?}",
+        s.persons.iter().map(|x| &x.name).collect::<Vec<_>>()
+    );
     {
         let con = db::connect(&p).unwrap();
         for fid in [1, 2] {
@@ -943,17 +999,7 @@ fn discard_faces_permanent_and_hidden_397() {
                 .unwrap();
             assert_eq!(state, "discarded");
             assert_eq!(status, "rejected");
-            let pname: String = con
-                .query_row(
-                    "SELECT name FROM persons WHERE id = ?",
-                    params![person.expect("every face is homed")],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            assert!(
-                pname.trim_start_matches("Rejected").parse::<i64>().is_ok(),
-                "re-homed onto a RejectedN cluster, got {pname}"
-            );
+            assert_eq!(person, None, "discarded face {fid} lost its swept bin (#489)");
         }
     }
     // accept can never resurrect a discarded face
@@ -1787,12 +1833,12 @@ fn status_seats_and_system_person_guards_165() {
 
     // rename stays writer-owned (the way out is the assign route)
     assert!(db::set_person_name(&p, rej.id, "Nope").is_err());
-    // #480 parity: a bin person is groupable through the per-person
-    // editors like any other seat holder — the pane's group ops and the
-    // Edit dialog ride move_persons_between_groups; the bulk tree
-    // "Move to group…" stays guarded (§4.35 — the GUI gates it too)
+    // #480 parity (#490): a bin person is groupable like any other
+    // seat holder — the pane's group ops and the Edit dialog ride
+    // move_persons_between_groups, and the bulk tree "Move to group…"
+    // (move_persons_to_group) carries the same parity now
     assert!(db::set_person_group(&p, rej.id, "x").is_ok());
-    assert!(db::move_persons_to_group(&p, &[rej.id], "x").is_err());
+    assert!(db::move_persons_to_group(&p, &[rej.id], "x").is_ok());
     // the pane's group-op route (#480): a re-home replaces one
     // membership — the seat was already replaced by set_person_group
     assert!(db::move_persons_between_groups(&p, &[rej.id], "x", "y").is_ok());
@@ -2640,9 +2686,12 @@ fn swept_shells_ride_removed_281() {
     db::assign_person(&p, &[4, 5], "Bob", "").unwrap(); // Unknown3 → Bob (#480 known origin)
     db::set_link_status(&p, &[4], "rejected").unwrap(); // homes onto Rejected2
     db::assign_person(&p, &[1, 2, 6], "Carol", "").unwrap(); // Unknown1 → Carol (the claim target)
+    // #489: the first discard's bin (discarded-only) was swept, so the
+    // reject of face 4 created the NEXT free bin — find it by face 4's
+    // owner, not by a hard-coded number
     let rej2: i64 = {
         let con = db::connect(&p).unwrap();
-        con.query_row("SELECT id FROM persons WHERE name = 'Rejected2'", [], |r| r.get(0)).unwrap()
+        con.query_row("SELECT person_id FROM faces WHERE id = 4", [], |r| r.get(0)).unwrap()
     };
     let d2 = db::assign_person(&p, &[4], "Carol", "").unwrap();
     assert!(d2.removed.contains(&rej2),
