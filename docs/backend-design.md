@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 5.1**
+**Version: 5.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -289,7 +289,16 @@ Every mutating command follows the same shape (gui-design §4.8):
    gate), and import completion.
 
 The stale-shell sweep (gui-design §4.27) rides the writers that can
-empty a person — `snapshot()` itself is a pure read.
+empty a person — `snapshot()` itself is a pure read. Its predicate is
+zero **visible** faces (`state != 'discarded'`): a `RejectedN` whose
+only faces are discarded is a shell (Delete's reject half re-homes
+discarded faces onto bins), and deleting it releases the discarded
+faces' `person_id` as well as their `provisional_person_id`. The
+tree's bulk *Move to group…* (`move_persons_to_group`) carries the
+same #480 parity as `move_persons_between_groups`: a `RejectedN` is
+groupable; only *Remove* stays refused for the family (rename out
+first). `scripts/check_consistency.py` (§11, `docs/scripts-design.md`)
+reports and `--fix`es the same shells on demand.
 
 **Read-modify-write atomicity:** the rotation commands
 (`rotate_image`, `rotate_images`, `rotate_face`) read a `rotation` column

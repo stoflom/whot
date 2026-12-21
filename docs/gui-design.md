@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.11**
+**Version: 32.12**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -494,8 +494,17 @@ Existing faces are never deleted or rewritten retroactively.
   (§4.18 — the subtree-scope additional-membership entry), *Merge N
   persons into…*, *Rename N persons to…* (rename-merge) and *remove all
   persons in this branch* (counts shown, confirm dialog required). The
-  bulk entries grey out when ANY person of the subtree is a reject-bin
-  or soft-deleted person (§4.35/§4.60 — the person menu's system gate);
+  bulk entries grey out when ANY person of the scope is a soft-deleted
+  person (§4.60 — the person menu's deleted gate); a reject-bin
+  (`RejectedN`) person greys out **only** *Remove* (and *Rename…* when
+  it holds no visible faces — the rename route is the assign route,
+  which needs faces; §4.35/#480) — *Move*, *Add group*, *Merge into…*
+  (as source) and *Rename N persons to…* stay available for bins, as
+  they are for `UnknownN` clusters; the one-person-only entries
+  (*Open person*, *Rename…*, *Select their pending faces*) have no
+  branch scope. Bin rows are draggable like ordinary rows (a drop
+  re-homes a membership or merges into the target); soft-deleted rows
+  stay read-only (no rename, no drag).
   the one-person-only entries (*Open person*, *Rename…*, *Select their
   pending faces*) have no branch scope. The **status branches**
   (`New`/`Accepted`/`Rejected`) open the same **Persons** section — no
@@ -508,7 +517,10 @@ Existing faces are never deleted or rewritten retroactively.
   name (or moving it) takes it off its `UnknownN` — reject is not
   offered on `UnknownN` faces (§4.2/#480) — so a fully-decided
   `UnknownN` is already a zero-face shell that §4.27's stale-shell
-  sweep deletes on every read. The reference-set
+  sweep deletes at the next write that can empty a person (the read
+  path is pure — `scripts/check_consistency.py`, §11 of
+  `docs/scripts-design.md`, is the user-runnable safety net for
+  leftovers from external writers). The reference-set
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
   **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
@@ -1616,16 +1628,23 @@ Existing faces are never deleted or rewritten retroactively.
     the §4.1 assign/merge and the v2.0
     §4.58 Delete / §4.59 Revert — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
-    (`^Rejected\d+$`) with **zero faces** in its transaction (leftovers
+    (`^Rejected\d+$`) with **zero visible faces** (no face row with
+    `state != 'discarded'`) in its transaction (leftovers
     from pre-v1.9 runs and external writers are swept by the next such
     write; `UnknownN`s emptied when §4.1 assign took their
     last face are swept immediately (reject is not offered on
     `UnknownN` faces, §4.2/#480), and a `RejectedN` fully **claimed** or
     reverted — every face assigned or Reverted away — is swept the same
-    way; §4.35). The read path is pure: `get_snapshot()` never writes.
+    way; §4.35). A `RejectedN` whose only faces are discarded is a
+    shell too: Delete's reject half re-homes discarded faces onto a
+    bin, so the bin must be swept once its faces are all discarded
+    (discarded face rows lose their `person_id` and
+    `provisional_person_id` references before the delete, like the
+    provisional release). The read path is pure: `get_snapshot()` never writes.
     Named persons are never swept: an empty *named* person is a
     legitimate future assignment target. The sweep is one statement, cheap and
-    idempotent.
+    idempotent. `scripts/check_consistency.py` (#491) reports and, with
+    `--fix`, reclaims the same shells on demand.
 28. **Merge Similar Persons** ⇒ a triage workflow for same-name
     duplicates (the importer's deliberate `X 2` generations, §9.4 of
     `docs/scripts-design.md`, plus case variants and misspellings):
