@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.3**
+**Version: 3.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -246,7 +246,7 @@ in the row's existence.
 | ✗ `created`, `imported` | ∅ (no rows) | — | — | **✗ NOT LOGICAL** — group invariant: ≥ 1 `person_groups` row (writer-enforced) |
 | ✗ — | a path on nobody | — | — | **✗ NOT LOGICAL** — orphan group row (FK `person_id → persons`) |
 | ✗ `imported` | seat `Rejected` | — | — | **✗ NOT LOGICAL** — the reject-bin persons are always `'created'`: harvest never mints the reserved family (`taken_cf` guard), restore inserts `'created'` |
-| ✗ `deleted` | seat `Rejected` | `deleted` | — | **✗ NOT LOGICAL** — the `RejectedN` cluster persons are writer-owned and cannot be removed/soft-deleted (`guard_system_person`, §4.35) |
+| `created`, `imported` | seat `Rejected` | `deleted` | — | **Remove person on a bin** — gui-design 32.13: same soft delete as any person; faces stay linked and hidden, and reject clustering never homes a face onto a deleted bin (the `guard_system_person` removal ban is gone) |
 | ✗ (row deleted) | any path | — | — | **✗ NOT LOGICAL** — group rows die with the person (`ON DELETE CASCADE`) |
 
 ### 7.4 Cross-table invariants (asserted by writer guards)

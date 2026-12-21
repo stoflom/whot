@@ -514,9 +514,10 @@ full-refreshes instead).
   `set_person_note(person_id, note)`
 - `add_refcrop(person_id, face_id)` (manual, pinned) /
   `remove_refcrop(person_id, face_id)`
-- `remove_persons(person_ids)` — §4.13/§4.60 (soft delete:
-  `persons.state='deleted'`; faces stay linked; the `RejectedN` family
-  is writer-owned and cannot be removed)
+- `remove_persons(person_ids)` — §4.13/§4.60/32.13 (soft delete:
+  `persons.state='deleted'`; faces stay linked; a `RejectedN` bin is
+  removable like any other person, and reject clustering never homes a
+  face onto a deleted bin)
 - `remove_images(image_ids)` — §4.63 (hard delete: the images leave the
   database "as if never imported" — faces ride the `ON DELETE CASCADE`,
   accepted faces included; the affected persons re-derive and the §4.27
