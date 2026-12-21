@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.7**
+**Version: 7.8**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -722,8 +722,10 @@ The unmodified run is the **read-only dry run**: every check prints
 its count and **all** offending rows (`#id Name — detail`), in id
 order; nothing is written. `-q/--quiet` suppresses only progress/status
 lines — the header, every finding, errors (stderr) and the final
-summary are always printed (§10.5/§10.6). The run closes with the
-SQLite integrity/FK gate above. `--fix` is the only write path.
+summary are always printed (§10.5/§10.6). A dry run closes with the
+SQLite integrity/FK gate above and the reminder *this is a dry run
+only — consider making a backup before rerunning with `--fix`*.
+`--fix` is the only write path.
 
 Recorded run against `data/faces.db` on 2026-12-21 (after the #489
 writer-side sweep landed): **0 FAIL, 69 WARN** — 68
