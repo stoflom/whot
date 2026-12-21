@@ -429,6 +429,7 @@ def main(argv: list[str] | None = None) -> int:
             ui.summary(
                 f"{db}: --fix swept {stats['stale_shells']} stale shell(s) "
                 f"(backup: {stats['backup']}); re-check: {fails} FAIL, {warns} WARN")
+            return 1 if fails else 0  # the --fix summary is the closing line
         else:
             ui.summary(f"{db}: --fix — no stale shells, nothing written "
                        f"({fails} FAIL, {warns} WARN)")

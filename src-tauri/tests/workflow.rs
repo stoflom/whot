@@ -793,6 +793,8 @@ fn sweep_uses_the_canonical_rejected_matcher_319() {
             (91, "Rejected4294967296"),
             (92, "Rejected123abc"),
             (93, "Rejected9223372036854775808"),
+            (94, "rejected94"),       // lowercase family — canonical matcher is case-insensitive
+            (95, "REJECTED123abc"),   // lowercase non-digit tail — ordinary person
         ] {
             con.execute(
                 "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
@@ -820,6 +822,14 @@ fn sweep_uses_the_canonical_rejected_matcher_319() {
     assert!(
         names.contains(&"Rejected9223372036854775808"),
         "an out-of-i64-range number is an ordinary named person, never swept: {names:?}"
+    );
+    assert!(
+        !names.contains(&"rejected94"),
+        "lowercase `rejected94` is family — the pre-filter is case-insensitive: {names:?}"
+    );
+    assert!(
+        names.contains(&"REJECTED123abc"),
+        "a lowercase non-digit tail is an ordinary named person, never swept: {names:?}"
     );
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }

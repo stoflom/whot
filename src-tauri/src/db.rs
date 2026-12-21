@@ -1499,9 +1499,13 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         // starts with `Rejected<digit>` (a non-digit tail, an
         // out-of-i64-range number) stays an ordinary named person and
         // is never swept.
+        // LOWER() for the Rejected pre-filter: the canonical matcher
+        // is case-insensitive (like `Unknown*`'s reserved prefix in
+        // validate_person_name), so a lowercase `rejected99` shell is
+        // family too — the Python sweep mirror's predicate, kept in step
         let mut st = con.prepare(
             "SELECT id, name FROM persons
-              WHERE (name GLOB 'Unknown*' OR name GLOB 'Rejected[0-9]*')
+              WHERE (name GLOB 'Unknown*' OR LOWER(name) GLOB 'rejected[0-9]*')
                 AND NOT EXISTS (SELECT 1 FROM faces f
                                   WHERE f.person_id = persons.id
                                     AND f.state != 'discarded')",
