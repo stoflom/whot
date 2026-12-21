@@ -12,8 +12,7 @@ the safety net. Read-only by default; `--fix` reclaims stale shells
 only (the §4.27 sweep predicate), backup first.
 
 Usage:
-  python3 scripts/check_consistency.py [db] [-q/--quiet]
-                         [--samples N] [--fix]
+  python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
 `dbutil.resolve_env`), falling back to `data/faces.db`.
@@ -22,9 +21,12 @@ Exit codes: 0 = no FAIL found, 1 = a FAIL was found or the schema
 gate refused the database (a WARN alone never fails the run).
 
 Console (scripts-design §10): startup header, status updates and
-the final summary; `-q/--quiet` prints only header + summary. The
-findings themselves are the requested data (§10.6) and are always
-printed. stdlib only (+ `cli_console` and `dbutil`).
+the final summary. `-q/--quiet` hides only status lines: the header,
+every finding row, errors (stderr) and the final summary are always
+printed (§10.5/§10.6). Findings are the requested data (§10.6).
+The unmodified run is the read-only dry run — every offending row is
+printed; `--fix` is the only write path (stale shells, backup first).
+stdlib only (+ `cli_console` and `dbutil`).
 """
 from __future__ import annotations
 
@@ -40,7 +42,6 @@ import cli_console  # noqa: E402  — shared header/status/quiet console (§10)
 import dbutil        # noqa: E402  — shared .env / read-only / schema version
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_SAMPLES = 10
 I64_MAX = 2**63 - 1
 
 
@@ -69,7 +70,8 @@ def is_rejected_cluster(name: str) -> bool:
 def _is_family(name: str) -> bool:
     """The stale-shell family pre-filter + canonical pass, mirroring
     `sweep_stale_shells`: any `Unknown*` name, or a canonical
-    `RejectedN` (the SQL GLOB alone would also match a non-family
+    `RejectedN` (case-insensitive prefix, unlike the case-sensitive
+    `GLOB`; the SQL pre-filter alone would also match a non-family
     `Rejected<digit>…` name)."""
     return name.startswith("Unknown") or is_rejected_cluster(name)
 
@@ -78,16 +80,15 @@ def _is_family(name: str) -> bool:
 
 @dataclass
 class Finding:
-    """One check's result: severity, total count, sample rows."""
+    """One check's result: severity, total count, every row."""
     key: str
     severity: str  # "FAIL" or "WARN"
     count: int
-    samples: list[str] = field(default_factory=list)
+    rows: list[str] = field(default_factory=list)
 
 
-def _finding(key: str, severity: str, rows: list[str], samples: int) -> Finding:
-    return Finding(key=key, severity=severity, count=len(rows),
-                   samples=rows[:samples])
+def _finding(key: str, severity: str, rows: list[str]) -> Finding:
+    return Finding(key=key, severity=severity, count=len(rows), rows=rows)
 
 
 def stale_shell_rows(con: sqlite3.Connection) -> list[tuple[int, str, str, int, int]]:
@@ -103,7 +104,8 @@ def stale_shell_rows(con: sqlite3.Connection) -> list[tuple[int, str, str, int, 
         "  (SELECT COUNT(*) FROM faces f WHERE f.person_id = p.id"
         "     AND f.state != 'discarded')"
         " FROM persons p"
-        " WHERE (p.name GLOB 'Unknown*' OR p.name GLOB 'Rejected[0-9]*')"
+        " WHERE (p.name GLOB 'Unknown*'"
+        "        OR LOWER(p.name) GLOB 'rejected[0-9]*')"
         "   AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id"
         "                    AND f.state != 'discarded')"
         " ORDER BY p.id").fetchall()
@@ -114,8 +116,7 @@ def stale_shell_ids(con: sqlite3.Connection) -> list[int]:
     return [r[0] for r in stale_shell_rows(con)]
 
 
-def collect_checks(con: sqlite3.Connection,
-                   samples: int = DEFAULT_SAMPLES) -> list[Finding]:
+def collect_checks(con: sqlite3.Connection) -> list[Finding]:
     """Run every check over an open (read-only) connection. Pure
     reads; the caller owns the connection."""
     findings: list[Finding] = []
@@ -125,7 +126,7 @@ def collect_checks(con: sqlite3.Connection,
         "stale-shells", "FAIL",
         [f"#{pid} {name} ({state}) — {disc} discarded face(s), 0 visible"
          for pid, name, state, disc, _vis in stale_shell_rows(con)],
-        samples))
+        ))
 
     # §4.35 — the group invariant: every person has >= 1 group row.
     findings.append(_finding(
@@ -135,7 +136,7 @@ def collect_checks(con: sqlite3.Connection,
             " WHERE NOT EXISTS (SELECT 1 FROM person_groups g"
             "                    WHERE g.person_id = p.id)"
             " ORDER BY p.id").fetchall()],
-        samples))
+        ))
 
     # §4.5 — a primary must name an owned, non-discarded, non-rejected
     # face (the `clear_stale_primary` eligibility rule).
@@ -150,7 +151,7 @@ def collect_checks(con: sqlite3.Connection,
             "                      AND f.state != 'discarded'"
             "                      AND f.link_status != 'rejected')"
             " ORDER BY p.id").fetchall()],
-        samples))
+        ))
 
     # §4.6 — a refcrop row's face must be an owned, confirmed,
     # non-discarded face (the `add_refcrop` eligibility rule).
@@ -164,7 +165,7 @@ def collect_checks(con: sqlite3.Connection,
             "                      AND f.state != 'discarded'"
             "                      AND f.link_status = 'confirmed')"
             " ORDER BY r.person_id, r.face_id").fetchall()],
-        samples))
+        ))
 
     # FK invariant — person links naming a missing person. (With
     # foreign_keys=ON a writer cannot produce these; an external
@@ -177,7 +178,7 @@ def collect_checks(con: sqlite3.Connection,
             " WHERE person_id IS NOT NULL"
             "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id)"
             " ORDER BY id").fetchall()],
-        samples))
+        ))
     findings.append(_finding(
         "dangling-provisional-id", "FAIL",
         [f"face #{fid} — provisional_person_id={pid} does not exist"
@@ -187,7 +188,7 @@ def collect_checks(con: sqlite3.Connection,
             "   AND NOT EXISTS (SELECT 1 FROM persons p"
             "                    WHERE p.id = faces.provisional_person_id)"
             " ORDER BY id").fetchall()],
-        samples))
+        ))
 
     # §4.59 — a provisional target that is soft-deleted is handled by
     # Revert (it mints a fresh UnknownN), so this is a warning, not a
@@ -199,7 +200,7 @@ def collect_checks(con: sqlite3.Connection,
             "SELECT f.id, f.provisional_person_id, p.name FROM faces f"
             " JOIN persons p ON p.id = f.provisional_person_id"
             " WHERE p.state = 'deleted' ORDER BY f.id").fetchall()],
-        samples))
+        ))
 
     # §4.35 — every non-discarded rejected face lives on a bin
     # (canonical matcher: a non-family `Rejected<digit>…` name is an
@@ -213,7 +214,7 @@ def collect_checks(con: sqlite3.Connection,
             " WHERE f.link_status = 'rejected' AND f.state != 'discarded'"
             " ORDER BY f.id").fetchall()
          if name != "Rejected" and not is_rejected_cluster(name)],
-        samples))
+        ))
 
     # §4.60 — soft-deleted persons hide their faces: legal, but the
     # snapshot reports their counts as 0, so surface it.
@@ -228,7 +229,7 @@ def collect_checks(con: sqlite3.Connection,
             "   AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id"
             "                AND f.state != 'discarded')"
             " ORDER BY p.id").fetchall()],
-        samples))
+        ))
 
     # Reserved names a writer should never have created: a non-numeric
     # `Unknown*` name, or the legacy exact-name bin (pre-split).
@@ -243,22 +244,35 @@ def collect_checks(con: sqlite3.Connection,
         [f"#{pid} {name} ({state})" for pid, name, state in con.execute(
             "SELECT id, name, state FROM persons ORDER BY id").fetchall()
          if _reserved(name)],
-        samples))
+        ))
+
+    # #491 — duplicate names. Case-fold, as the Merge Similar Persons
+    # triage does (gui-design §4.35); the importer's deliberate `X 2`
+    # generations are distinct names, so only identical folds group.
+    # WARN: duplicates are sometimes legitimate, not an invariant break.
+    by_name: dict[str, list[tuple[int, str]]] = {}
+    for pid, name in con.execute(
+            "SELECT id, name FROM persons ORDER BY id").fetchall():
+        by_name.setdefault(name.casefold(), []).append((pid, name))
+    findings.append(_finding(
+        "duplicate-names", "WARN",
+        [f"{group[0][1]!r} — {len(group)} persons: "
+         + ", ".join(f"#{pid}" for pid, _ in group)
+         for group in by_name.values() if len(group) > 1],
+        ))
 
     return findings
 
 
 def print_findings(findings: list[Finding]) -> None:
-    """The findings are the requested data (§10.6) — always printed,
-    never suppressed by `-q`."""
+    """The findings are the requested data (§10.6) — every row always
+    printed, never suppressed or truncated by `-q`."""
     for f in findings:
         if f.count == 0:
             continue
         print(f"{f.severity}: {f.key} — {f.count}", flush=True)
-        for s in f.samples:
-            print(f"    {s}", flush=True)
-        if f.count > len(f.samples):
-            print(f"    … and {f.count - len(f.samples)} more", flush=True)
+        for row in f.rows:
+            print(f"    {row}", flush=True)
 
 
 def _tally(findings: list[Finding]) -> tuple[int, int]:
@@ -320,7 +334,8 @@ def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
         fk = len(con.execute("PRAGMA foreign_key_check").fetchall())
         if integ != "ok" or fk:
             raise RuntimeError(
-                f"post-fix verification failed: integrity={integ}, fk_violations={fk}")
+                f"post-fix verification failed after commit: integrity={integ}, "
+                f"fk_violations={fk}; backup: {dest.name}")
         return {"stale_shells": len(ids), "backup": dest.name}
     finally:
         con.close()
@@ -331,15 +346,16 @@ def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="check_consistency.py",
-        description="read-only consistency audit of a faces.db (#491); "
+        description="read-only consistency audit of a faces.db (#491) — "
+                    "the default run is a dry run that prints all findings; "
                     "--fix reclaims stale shells only, backup first")
     ap.add_argument("db", nargs="?", type=Path, default=None,
                     help="database to check (default: FACES_DB from .env)")
-    ap.add_argument("--samples", type=int, default=DEFAULT_SAMPLES,
-                    help=f"sample rows per check (default: {DEFAULT_SAMPLES})")
     ap.add_argument("--fix", action="store_true",
                     help="reclaim stale shells (§4.27), backup first")
-    cli_console.add_quiet_arg(ap)
+    ap.add_argument("-q", "--quiet", action="store_true",
+                    help="hide only status lines; header, all findings, "
+                         "errors and final summary are still printed")
     args = ap.parse_args(argv)
     ui = cli_console.Console(quiet=args.quiet)
 
@@ -365,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
             ui.summary(f"{db}: schema gate refused — nothing checked")
             return 1
         ui.status(f"schema v{row[0]} — checking …")
-        findings = collect_checks(con, args.samples)
+        findings = collect_checks(con)
     finally:
         con.close()
 
@@ -376,14 +392,15 @@ def main(argv: list[str] | None = None) -> int:
         try:
             stats = do_fix(db, ui)
         except (sqlite3.Error, RuntimeError, OSError) as exc:
-            ui.error(f"--fix FAILED: {exc} — the database was rolled back or left unchanged")
+            ui.error(f"--fix FAILED: {exc} — pre-commit errors roll back; "
+                     "post-commit verification failures keep the backup")
             ui.summary(f"{db}: --fix failed")
             return 1
         if stats["stale_shells"]:
             ui.status(f"swept {stats['stale_shells']} stale shell(s) — re-checking …")
             con = dbutil.open_ro(db)
             try:
-                findings = collect_checks(con, args.samples)
+                findings = collect_checks(con)
             finally:
                 con.close()
             print_findings(findings)
