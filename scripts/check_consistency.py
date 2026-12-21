@@ -8,9 +8,10 @@ Run from time to time and after updates. The stale-shell sweep
 (gui-design §4.27) rides the writers and the read path is pure, so
 leftovers from external writers (importers, restores, interrupted
 runs) are invisible until the next emptying write — this script is
-the safety net. Read-only by default, closing with SQLite integrity
-and FK checks; `--fix` reclaims stale shells only (the §4.27 sweep
-predicate), backup first, VACUUM before and after.
+the safety net. Read-only by default — it closes with SQLite integrity
+and FK checks plus a dry-run/backup reminder; `--fix` reclaims stale
+shells only (the §4.27 sweep predicate), backup first, VACUUM before
+and after.
 
 Usage:
   python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
@@ -434,9 +435,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if fails:
         ui.summary(f"{db}: {fails} FAIL, {warns} WARN — see findings above")
-        return 1
-    ui.summary(f"{db}: clean ({warns} WARN)" if warns else f"{db}: clean")
-    return 0
+        rc = 1
+    else:
+        ui.summary(f"{db}: clean ({warns} WARN)" if warns else f"{db}: clean")
+        rc = 0
+    if not args.fix:
+        ui.summary(
+            "this is a dry run only — consider making a backup "
+            "before rerunning with --fix")
+    return rc
 
 
 if __name__ == "__main__":
