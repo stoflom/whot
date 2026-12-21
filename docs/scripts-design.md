@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.5**
+**Version: 7.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -46,7 +46,8 @@ Not covered here (see their own documents):
   audit of a `faces.db` against the §4.27/§4.35/§4.5/§4.6/§4.60
   invariants (stale shells, groupless persons, stale primaries,
   ineligible refcrops, dangling provisional links, rejected faces
-  off a bin, soft-deleted persons hiding faces); `--fix` reclaims
+  off a bin, soft-deleted persons hiding faces, duplicate names);
+  prints every finding row, `-q` hides status only; `--fix` reclaims
   stale shells only, backup first (§11).
 - CLI console conventions shared by **all** scripts (startup header,
   status updates, `-q/--quiet`) — §10 below.
@@ -584,10 +585,11 @@ governed by the shell redirect.
   (`add_argument("-q", "--quiet", action="store_true")`, same help text);
   `annotation_snapshot.py`
   accepts it before *and* after the subcommand.
-- With `-q`: **only the header and the final summary are printed**
-  (both on the normal output stream), plus anything that *is* the
-  requested data (`annotation_snapshot export` JSON, `--list-sources`
-  listing) — those are outputs, not status, and are never suppressed.
+- With `-q`: **no status lines** — the header, the final summary and
+  everything that *is* the requested data (`check_consistency` findings
+  in full, `annotation_snapshot export` JSON, `--list-sources` listing)
+  are still printed on the normal output stream; errors remain on
+  stderr (§10.4). Outputs and diagnostics are never suppressed.
 - Default (no flag): full status output as above.
 
 ### 10.6 Data channel vs console channel
@@ -691,7 +693,7 @@ the safety net. Read-only by default; stdlib only (+ `cli_console`
 and `dbutil`, §10.7/§10.8).
 
 ```
-python3 scripts/check_consistency.py [db] [-q/--quiet] [--samples N] [--fix]
+python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
 ```
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
@@ -713,9 +715,21 @@ Checks (FAIL unless noted):
 | rejected faces off a bin | a non-discarded `rejected` face not on a `Rejected`/`RejectedN` person — §4.35 |
 | soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
 | reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
+| duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
 
-Each check prints its count and up to `--samples` (default 10)
-sample rows (`#id Name — detail`), in id order.
+The unmodified run is the **read-only dry run**: every check prints
+its count and **all** offending rows (`#id Name — detail`), in id
+order; nothing is written. `-q/--quiet` suppresses only progress/status
+lines — the header, every finding, errors (stderr) and the final
+summary are always printed (§10.5/§10.6). `--fix` is the only write path.
+
+Recorded run against `data/faces.db` on 2026-12-21 (after the #489
+writer-side sweep landed): **0 FAIL, 69 WARN** — 68
+`provisional-to-deleted` and one `deleted-persons` (`Unknown12544`
+hiding 68 faces). No stale shells remain: the 1,661 discarded-only
+bins described in #491 were reclaimed by the §4.27 sweep, so the
+stale-shell check is now a regression guard, not a live finding in
+that database.
 
 `--fix` reclaims **stale shells only** — exactly the §4.27 sweep
 predicate, including the canonical `RejectedN` matcher and the
@@ -724,6 +738,7 @@ references before the delete. It takes a backup first (sqlite
 backup API, `<db>.pre-consistency-<timestamp>`, like
 `fix_status_groups.py`), runs in one transaction, verifies
 `PRAGMA integrity_check` and `foreign_key_check` afterwards, and
-re-runs the checks. With no stale shells it writes nothing and
-takes no backup. All other findings are report-only: fixing them
-needs a writer, not a sweep.
+re-runs the checks. A post-commit verification failure is reported
+with the backup name; the backup is never deleted. With no stale
+shells it writes nothing and takes no backup. All other findings
+are report-only: fixing them needs a writer, not a sweep.
