@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
+"""check_consistency.py — consistency audit of a `faces.db` (#491).
+
+Run from time to time and after updates. The stale-shell sweep
+(gui-design §4.27) rides the writers and the read path is pure, so
+leftovers from external writers (importers, restores, interrupted
+runs) are invisible until the next emptying write — this script is
+the safety net. Read-only by default; `--fix` reclaims stale shells
+only (the §4.27 sweep predicate), backup first.
+
+Usage:
+  python3 scripts/check_consistency.py [db] [-q/--quiet]
+                         [--samples N] [--fix]
+
+`db` defaults to `FACES_DB` from `.env` (else the user whotrc,
+`dbutil.resolve_env`), falling back to `data/faces.db`.
+
+Exit codes: 0 = no FAIL found, 1 = a FAIL was found or the schema
+gate refused the database (a WARN alone never fails the run).
+
+Console (scripts-design §10): startup header, status updates and
+the final summary; `-q/--quiet` prints only header + summary. The
+findings themselves are the requested data (§10.6) and are always
+printed. stdlib only (+ `cli_console` and `dbutil`).
+"""
+from __future__ import annotations
+
+import argparse
+import sqlite3
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cli_console  # noqa: E402  — shared header/status/quiet console (§10)
+import dbutil        # noqa: E402  — shared .env / read-only / schema version
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SAMPLES = 10
+I64_MAX = 2**63 - 1
+
+
+# ---------------------------------------------------------------- helpers
+
+def default_db() -> Path:
+    """`FACES_DB` from the environment source of record (§10.8)."""
+    env = dbutil.resolve_env(PROJECT_ROOT)   # .env wins, else the user whotrc
+    return PROJECT_ROOT / env.get("FACES_DB", "data/faces.db")
+
+
+def is_rejected_cluster(name: str) -> bool:
+    """The canonical `RejectedN` family matcher (parity with
+    `is_rejected_cluster_name` in src-tauri/src/db.rs and
+    `annotation_snapshot._is_rejected_cluster`): case-insensitive
+    `rejected` prefix + ALL digits, number in i64 range. A non-digit
+    tail or an out-of-range number is an ordinary named person."""
+    if len(name) < 9 or name[:8].lower() != "rejected":
+        return False
+    rest = name[8:]
+    if not (rest.isascii() and rest.isdigit()) or len(rest) > 19:
+        return False
+    return int(rest) <= I64_MAX
+
+
+def _is_family(name: str) -> bool:
+    """The stale-shell family pre-filter + canonical pass, mirroring
+    `sweep_stale_shells`: any `Unknown*` name, or a canonical
+    `RejectedN` (the SQL GLOB alone would also match a non-family
+    `Rejected<digit>…` name)."""
+    return name.startswith("Unknown") or is_rejected_cluster(name)
+
+
+# ---------------------------------------------------------------- findings
+
+@dataclass
+class Finding:
+    """One check's result: severity, total count, sample rows."""
+    key: str
+    severity: str  # "FAIL" or "WARN"
+    count: int
+    samples: list[str] = field(default_factory=list)
+
+
+def _finding(key: str, severity: str, rows: list[str], samples: int) -> Finding:
+    return Finding(key=key, severity=severity, count=len(rows),
+                   samples=rows[:samples])
+
+
+def stale_shell_rows(con: sqlite3.Connection) -> list[tuple[int, str, str, int, int]]:
+    """`(id, name, state, discarded_count, visible_count)` for every
+    family person with zero *visible* faces (`state != 'discarded'`,
+    #489) — the §4.27 sweep predicate. `visible_count` is always 0
+    here; `discarded_count` splits zero-row shells from discarded-only
+    bins."""
+    rows = con.execute(
+        "SELECT p.id, p.name, p.state,"
+        "  (SELECT COUNT(*) FROM faces f WHERE f.person_id = p.id"
+        "     AND f.state = 'discarded'),"
+        "  (SELECT COUNT(*) FROM faces f WHERE f.person_id = p.id"
+        "     AND f.state != 'discarded')"
+        " FROM persons p"
+        " WHERE (p.name GLOB 'Unknown*' OR p.name GLOB 'Rejected[0-9]*')"
+        "   AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id"
+        "                    AND f.state != 'discarded')"
+        " ORDER BY p.id").fetchall()
+    return [(r[0], r[1], r[2], r[3], r[4]) for r in rows if _is_family(r[1])]
+
+
+def stale_shell_ids(con: sqlite3.Connection) -> list[int]:
+    return [r[0] for r in stale_shell_rows(con)]
+
+
+def collect_checks(con: sqlite3.Connection,
+                   samples: int = DEFAULT_SAMPLES) -> list[Finding]:
+    """Run every check over an open (read-only) connection. Pure
+    reads; the caller owns the connection."""
+    findings: list[Finding] = []
+
+    # §4.27 — stale shells: zero visible faces.
+    findings.append(_finding(
+        "stale-shells", "FAIL",
+        [f"#{pid} {name} ({state}) — {disc} discarded face(s), 0 visible"
+         for pid, name, state, disc, _vis in stale_shell_rows(con)],
+        samples))
+
+    # §4.35 — the group invariant: every person has >= 1 group row.
+    findings.append(_finding(
+        "groupless-persons", "FAIL",
+        [f"#{pid} {name} ({state})" for pid, name, state in con.execute(
+            "SELECT p.id, p.name, p.state FROM persons p"
+            " WHERE NOT EXISTS (SELECT 1 FROM person_groups g"
+            "                    WHERE g.person_id = p.id)"
+            " ORDER BY p.id").fetchall()],
+        samples))
+
+    # §4.5 — a primary must name an owned, non-discarded, non-rejected
+    # face (the `clear_stale_primary` eligibility rule).
+    findings.append(_finding(
+        "stale-primaries", "FAIL",
+        [f"#{pid} {name} — primary_face_id={pfid}" for pid, name, pfid in con.execute(
+            "SELECT p.id, p.name, p.primary_face_id FROM persons p"
+            " WHERE p.primary_face_id IS NOT NULL"
+            "   AND NOT EXISTS (SELECT 1 FROM faces f"
+            "                    WHERE f.id = p.primary_face_id"
+            "                      AND f.person_id = p.id"
+            "                      AND f.state != 'discarded'"
+            "                      AND f.link_status != 'rejected')"
+            " ORDER BY p.id").fetchall()],
+        samples))
+
+    # §4.6 — a refcrop row's face must be an owned, confirmed,
+    # non-discarded face (the `add_refcrop` eligibility rule).
+    findings.append(_finding(
+        "ineligible-refcrops", "FAIL",
+        [f"person #{pid} face #{fid} (pinned={pinned})"
+         for pid, fid, pinned in con.execute(
+            "SELECT r.person_id, r.face_id, r.pinned FROM person_refcrops r"
+            " WHERE NOT EXISTS (SELECT 1 FROM faces f"
+            "                    WHERE f.id = r.face_id AND f.person_id = r.person_id"
+            "                      AND f.state != 'discarded'"
+            "                      AND f.link_status = 'confirmed')"
+            " ORDER BY r.person_id, r.face_id").fetchall()],
+        samples))
+
+    # FK invariant — person links naming a missing person. (With
+    # foreign_keys=ON a writer cannot produce these; an external
+    # writer with FKs off can.)
+    findings.append(_finding(
+        "dangling-person-id", "FAIL",
+        [f"face #{fid} — person_id={pid} does not exist"
+         for fid, pid in con.execute(
+            "SELECT id, person_id FROM faces"
+            " WHERE person_id IS NOT NULL"
+            "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id)"
+            " ORDER BY id").fetchall()],
+        samples))
+    findings.append(_finding(
+        "dangling-provisional-id", "FAIL",
+        [f"face #{fid} — provisional_person_id={pid} does not exist"
+         for fid, pid in con.execute(
+            "SELECT id, provisional_person_id FROM faces"
+            " WHERE provisional_person_id IS NOT NULL"
+            "   AND NOT EXISTS (SELECT 1 FROM persons p"
+            "                    WHERE p.id = faces.provisional_person_id)"
+            " ORDER BY id").fetchall()],
+        samples))
+
+    # §4.59 — a provisional target that is soft-deleted is handled by
+    # Revert (it mints a fresh UnknownN), so this is a warning, not a
+    # failure.
+    findings.append(_finding(
+        "provisional-to-deleted", "WARN",
+        [f"face #{fid} — provisional person #{pid} ({name}) is deleted"
+         for fid, pid, name in con.execute(
+            "SELECT f.id, f.provisional_person_id, p.name FROM faces f"
+            " JOIN persons p ON p.id = f.provisional_person_id"
+            " WHERE p.state = 'deleted' ORDER BY f.id").fetchall()],
+        samples))
+
+    # §4.35 — every non-discarded rejected face lives on a bin
+    # (canonical matcher: a non-family `Rejected<digit>…` name is an
+    # ordinary person, so a rejected face on it counts as off-bin).
+    findings.append(_finding(
+        "rejected-off-bin", "FAIL",
+        [f"face #{fid} — rejected on #{pid} {name}"
+         for fid, pid, name in con.execute(
+            "SELECT f.id, f.person_id, p.name FROM faces f"
+            " JOIN persons p ON p.id = f.person_id"
+            " WHERE f.link_status = 'rejected' AND f.state != 'discarded'"
+            " ORDER BY f.id").fetchall()
+         if name != "Rejected" and not is_rejected_cluster(name)],
+        samples))
+
+    # §4.60 — soft-deleted persons hide their faces: legal, but the
+    # snapshot reports their counts as 0, so surface it.
+    findings.append(_finding(
+        "deleted-persons", "WARN",
+        [f"#{pid} {name} — {hidden} hidden face(s)"
+         for pid, name, hidden in con.execute(
+            "SELECT p.id, p.name,"
+            "  (SELECT COUNT(*) FROM faces f WHERE f.person_id = p.id"
+            "     AND f.state != 'discarded')"
+            " FROM persons p WHERE p.state = 'deleted'"
+            "   AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id"
+            "                AND f.state != 'discarded')"
+            " ORDER BY p.id").fetchall()],
+        samples))
+
+    # Reserved names a writer should never have created: a non-numeric
+    # `Unknown*` name, or the legacy exact-name bin (pre-split).
+    def _reserved(name: str) -> bool:
+        if name.lower() == "rejected":
+            return True
+        return (name.lower().startswith("unknown")
+                and not (name.startswith("Unknown")
+                         and name[7:].isdigit()))
+    findings.append(_finding(
+        "reserved-names", "WARN",
+        [f"#{pid} {name} ({state})" for pid, name, state in con.execute(
+            "SELECT id, name, state FROM persons ORDER BY id").fetchall()
+         if _reserved(name)],
+        samples))
+
+    return findings
+
+
+def print_findings(findings: list[Finding]) -> None:
+    """The findings are the requested data (§10.6) — always printed,
+    never suppressed by `-q`."""
+    for f in findings:
+        if f.count == 0:
+            continue
+        print(f"{f.severity}: {f.key} — {f.count}", flush=True)
+        for s in f.samples:
+            print(f"    {s}", flush=True)
+        if f.count > len(f.samples):
+            print(f"    … and {f.count - len(f.samples)} more", flush=True)
+
+
+def _tally(findings: list[Finding]) -> tuple[int, int]:
+    fails = sum(f.count for f in findings if f.severity == "FAIL")
+    warns = sum(f.count for f in findings if f.severity == "WARN")
+    return fails, warns
+
+
+# ---------------------------------------------------------------- --fix
+
+def backup(con: sqlite3.Connection, db: Path,
+           ui: cli_console.Console) -> Path:
+    """Full copy next to the database, taken BEFORE the first write
+    (sqlite backup API — consistent even with a hot -wal)."""
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    dest = db.with_name(f"{db.name}.pre-consistency-{ts}")
+    ui.status(f"backup    → {dest.name}")
+    try:
+        with sqlite3.connect(dest) as dst:
+            con.backup(dst)
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    if not dest.is_file() or dest.stat().st_size == 0:
+        dest.unlink(missing_ok=True)
+        sys.exit(f"backup failed (missing or empty: {dest}) — nothing was changed")
+    return dest
+
+
+def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
+    """Reclaim stale shells only (the §4.27 sweep, #489). Backup
+    first, one transaction, integrity + FK verification after."""
+    con = sqlite3.connect(db, timeout=5.0, isolation_level=None)  # explicit BEGIN only
+    try:
+        con.execute("PRAGMA busy_timeout = 5000")
+        con.execute("PRAGMA foreign_keys = ON")
+        ids = stale_shell_ids(con)
+        if not ids:
+            return {"stale_shells": 0}
+        dest = backup(con, db, ui)
+        marks = ",".join("?" * len(ids))
+        con.execute("BEGIN")
+        try:
+            # NO ACTION FKs — release the references before the delete
+            # (Rust `sweep_stale_shells`, mirrored): provisional targets
+            # of every face, and the owner pointer of discarded faces.
+            con.execute(
+                f"UPDATE faces SET provisional_person_id = NULL"
+                f" WHERE provisional_person_id IN ({marks})", ids)
+            con.execute(
+                f"UPDATE faces SET person_id = NULL"
+                f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
+            con.execute(f"DELETE FROM persons WHERE id IN ({marks})", ids)
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        integ = con.execute("PRAGMA integrity_check").fetchone()[0]
+        fk = len(con.execute("PRAGMA foreign_key_check").fetchall())
+        if integ != "ok" or fk:
+            raise RuntimeError(
+                f"post-fix verification failed: integrity={integ}, fk_violations={fk}")
+        return {"stale_shells": len(ids), "backup": dest.name}
+    finally:
+        con.close()
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="check_consistency.py",
+        description="read-only consistency audit of a faces.db (#491); "
+                    "--fix reclaims stale shells only, backup first")
+    ap.add_argument("db", nargs="?", type=Path, default=None,
+                    help="database to check (default: FACES_DB from .env)")
+    ap.add_argument("--samples", type=int, default=DEFAULT_SAMPLES,
+                    help=f"sample rows per check (default: {DEFAULT_SAMPLES})")
+    ap.add_argument("--fix", action="store_true",
+                    help="reclaim stale shells (§4.27), backup first")
+    cli_console.add_quiet_arg(ap)
+    args = ap.parse_args(argv)
+    ui = cli_console.Console(quiet=args.quiet)
+
+    db = args.db if args.db is not None else default_db()
+    ui.header("check_consistency.py — faces.db consistency audit (#491)",
+              f"database  : {db}",
+              f"mode      : {'--fix (stale shells, backup first)' if args.fix else 'read-only'}")
+    if not db.is_file():
+        ui.error(f"no database at {db}")
+        ui.summary(f"{db}: no database — nothing checked")
+        return 1
+
+    con = dbutil.open_ro(db)
+    try:
+        try:
+            row = con.execute("SELECT version FROM schema_version").fetchone()
+        except sqlite3.Error:
+            row = None
+        if row is None or row[0] != dbutil.SCHEMA_VERSION:
+            got = row[0] if row else "missing"
+            ui.error(f"{db} schema v{got}: expected v{dbutil.SCHEMA_VERSION} "
+                     "— refusing (the app gate, schema-design §5)")
+            ui.summary(f"{db}: schema gate refused — nothing checked")
+            return 1
+        ui.status(f"schema v{row[0]} — checking …")
+        findings = collect_checks(con, args.samples)
+    finally:
+        con.close()
+
+    print_findings(findings)
+    fails, warns = _tally(findings)
+
+    if args.fix:
+        try:
+            stats = do_fix(db, ui)
+        except (sqlite3.Error, RuntimeError, OSError) as exc:
+            ui.error(f"--fix FAILED: {exc} — the database was rolled back or left unchanged")
+            ui.summary(f"{db}: --fix failed")
+            return 1
+        if stats["stale_shells"]:
+            ui.status(f"swept {stats['stale_shells']} stale shell(s) — re-checking …")
+            con = dbutil.open_ro(db)
+            try:
+                findings = collect_checks(con, args.samples)
+            finally:
+                con.close()
+            print_findings(findings)
+            fails, warns = _tally(findings)
+            ui.summary(
+                f"{db}: --fix swept {stats['stale_shells']} stale shell(s) "
+                f"(backup: {stats['backup']}); re-check: {fails} FAIL, {warns} WARN")
+        else:
+            ui.summary(f"{db}: --fix — no stale shells, nothing written "
+                       f"({fails} FAIL, {warns} WARN)")
+
+    if fails:
+        ui.summary(f"{db}: {fails} FAIL, {warns} WARN — see findings above")
+        return 1
+    ui.summary(f"{db}: clean ({warns} WARN)" if warns else f"{db}: clean")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

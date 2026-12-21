@@ -1453,11 +1453,13 @@ fn refresh_person_names(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// §4.27 — the stale-shell sweep: zero-face `UnknownN`
+/// §4.27 — the stale-shell sweep: zero-**visible**-face `UnknownN`
 /// persons are leftovers no other code path revisits (assign/merge
 /// deletes the shells it empties itself; reject-moves empty them here),
-/// and a `RejectedN` fully **claimed** — every face assigned away — is
-/// swept the same way (§4.35). Named persons are never swept — an empty
+/// and a `RejectedN` fully **claimed** — every face assigned away — or
+/// whose only faces are **discarded** is swept the same way (§4.35 —
+/// Delete's reject half re-homes discarded faces onto a bin, so a
+/// discarded-only bin is a shell too). Named persons are never swept — an empty
 /// named person is a legitimate future assignment target — and the
 /// legacy `Rejected` (no number) never matches this GLOB: the split
 /// (split_legacy_rejected_person) handles it, not the sweep. The READ
@@ -1500,7 +1502,9 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         let mut st = con.prepare(
             "SELECT id, name FROM persons
               WHERE (name GLOB 'Unknown*' OR name GLOB 'Rejected[0-9]*')
-                AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)",
+                AND NOT EXISTS (SELECT 1 FROM faces f
+                                  WHERE f.person_id = persons.id
+                                    AND f.state != 'discarded')",
         )?;
         let rows: Vec<(i64, String)> = st
             .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
@@ -1517,9 +1521,19 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         // dependent rows (groups/refcrops) cascade with the FK — the
         // schema declares ON DELETE CASCADE and connections set it ON;
         // faces.provisional_person_id has NO ACTION and must be released
-        // first
+        // first. A discarded-only shell's discarded faces still name it
+        // as their owner (person_id, also NO ACTION) — release those
+        // too: discarded faces are invisible to every read path, so
+        // losing the owner pointer costs nothing.
         release_provisional_refs(con, &ids)?;
         let list = ids_list(&ids);
+        con.execute(
+            &format!(
+                "UPDATE faces SET person_id = NULL
+                  WHERE person_id IN ({list}) AND state = 'discarded'"
+            ),
+            [],
+        )?;
         con.execute(&format!("DELETE FROM persons WHERE id IN ({list})"), [])?;
     }
     Ok(ids)
@@ -3580,23 +3594,19 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch: the guard reads the name from the same
-    // rows, so it needs no extra query.
+    // the per-pid existence check is one IN-cluster fetch. #480
+    // parity (#490): a `RejectedN` bin person is groupable like any
+    // other seat holder — the writer-owned guard is gone (the family
+    // stays unremovable and unrenamable by name; grouping is
+    // neither). This function and move_persons_between_groups now
+    // share that rule.
     let list = ids_list(&id_list);
     let present: Vec<(i64, String)> = {
         let mut st = tx.prepare(&format!("SELECT id, name FROM persons WHERE id IN ({list})"))?;
         st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
-    let mut moved = 0;
-    for (_, pname) in &present {
-        if pname == "Rejected" || is_rejected_cluster_name(pname) {
-            bail!("'{pname}' is writer-owned (the RejectedN cluster family, #266) and cannot be changed");
-        }
-        moved += 1;
-    }
-    if moved == 0 {
+    if present.is_empty() {
         bail!("none of the selected persons exist any more");
     }
     // the common case (a real target path) is TWO set-based

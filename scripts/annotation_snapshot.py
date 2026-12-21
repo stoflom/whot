@@ -534,10 +534,14 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         # is_rejected_cluster_name — 'Rejected' + all digits, i64
         # range), so a non-family `Rejected<digit>…` name stays an
         # ordinary named person and is never swept.
+        # §4.27 (#489): zero VISIBLE faces — a discarded-only bin is a
+        # shell too (Delete's reject half re-homes discarded faces
+        # onto bins); the Rust sweep's predicate, mirrored.
         rows = con.execute(
             "SELECT id, name FROM persons WHERE (name LIKE 'Unknown%' "
             "OR name GLOB 'Rejected[0-9]*') "
-            "AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)"
+            "AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id "
+            "AND f.state != 'discarded')"
         ).fetchall()
         ids = [
             pid for pid, name in rows
@@ -546,10 +550,15 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
         if ids:
             # faces.provisional_person_id is a NO ACTION FK — release
             # the references before the delete (NULL = legal "no Revert
-            # target"; revert treats a vanished provisional as a no-op)
+            # target"; revert treats a vanished provisional as a no-op).
+            # Discarded-only shells' discarded faces also name the person
+            # as owner (person_id, NO ACTION) — release those too.
             con.execute(
                 "UPDATE faces SET provisional_person_id = NULL"
                 " WHERE provisional_person_id IN (%s)" % ",".join("?" * len(ids)), ids)
+            con.execute(
+                "UPDATE faces SET person_id = NULL"
+                " WHERE person_id IN (%s) AND state = 'discarded'" % ",".join("?" * len(ids)), ids)
             cur = con.execute(
                 "DELETE FROM persons WHERE id IN (%s)" % ",".join("?" * len(ids)), ids)
             stats["shells_deleted"] = cur.rowcount
