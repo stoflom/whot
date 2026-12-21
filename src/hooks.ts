@@ -7,22 +7,30 @@ import { LruCache, revokeUrlAfterGrace } from "./lruCache";
 export { imagePreview, facePreview }; // useRotatedImage callers pass their loader
 
 function useCached(loader: (id: number) => Promise<string | null>, id: number | null) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [state, setState] = useState<{ id: number | null; url: string | null }>(
+    { id: null, url: null },
+  );
+  // #492: drop the previous image's url SYNCHRONOUSLY when the id
+  // changes (render-phase adjustment). The old effect-phase
+  // `setUrl(null)` landed a render later, so consumers briefly ran
+  // with the NEW id and the PREVIOUS image's base — and a fast
+  // canvas encode could complete and cache the previous image's
+  // pixels under the new id's key before the live guard's cleanup
+  // ever ran (the #487 guard only helps once the superseding effect
+  // has actually run). Tagging the url with its id makes the stale
+  // base unrepresentable.
+  if (state.id !== id) setState({ id, url: null });
   useEffect(() => {
-    if (id == null) {
-      setUrl(null);
-      return;
-    }
+    if (id == null) return;
     let live = true;
-    setUrl(null);
     loader(id).then((u) => {
-      if (live) setUrl(u);
+      if (live) setState({ id, url: u });
     });
     return () => {
       live = false;
     };
   }, [id, loader]);
-  return url;
+  return state.url;
 }
 
 // id may be null (no primary face yet) — the hook is called unconditionally

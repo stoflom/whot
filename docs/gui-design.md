@@ -2213,6 +2213,17 @@ Existing faces are never deleted or rewritten retroactively.
       90°-rotated photo displays upright with zero user interaction;
       the GUI controls are the manual override. Schema/DDL details in
       `docs/schema-design.md`.
+    - **Preview-cache invariant** (`src/hooks.ts`, #487/#492): the
+      rotated-preview cache is keyed by `(image id, rotation)` and is
+      only ever written from a base that belongs to that id. A base
+      URL is therefore tagged with the id it was loaded for, and a
+      stale base is dropped **synchronously** (render-phase) when the
+      id changes — never in an effect, where a fast canvas encode
+      could complete and cache the previous image's pixels under the
+      new id's key before the superseding cleanup ran. The bar and
+      the face rectangles always come from the snapshot row; only the
+      pixels come from this cache, so a poisoned entry shows the
+      wrong photo under the right name — the signature of #492.
 33. **Dialog action rows above typeahead fields** ⇒ a typeahead's
     suggestion list opens **downward** from its input and covers whatever
     sits below it — so in dialogs containing a typeahead (the §4.24 Edit

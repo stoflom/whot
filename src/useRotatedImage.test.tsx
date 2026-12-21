@@ -12,7 +12,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { useRotatedImage } from "./hooks";
+import { useRotatedImage, rotatedCache } from "./hooks";
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -69,9 +69,11 @@ afterEach(() => {
   FakeImage.instances.length = 0;
   pendingBlobs.length = 0;
   drawnSrc = "";
+  rotatedCache.delete("1:90");
+  rotatedCache.delete("2:90");
 });
 
-describe("useRotatedImage (#487)", () => {
+describe("useRotatedImage (#487/#492)", () => {
   it("a superseded encode from the previous image's base is never cached under the new id", async () => {
     // the base loader: one deferred per id, resolved by the test
     const base1 = deferred<string | null>();
@@ -113,22 +115,22 @@ describe("useRotatedImage (#487)", () => {
     expect(pendingBlobs).toHaveLength(1);
     expect(pendingBlobs[0].src).toBe("url-1");
 
-    // switch to id 2 while the id-1 encode is still in flight. The
-    // rotation effect briefly runs with id 2 + base "url-1" and
-    // starts a second encode (queued behind the first).
+    // switch to id 2 while the id-1 encode is still in flight. #492:
+    // useCached drops the stale base synchronously (render-phase
+    // adjustment), so NO stale-base encode starts at all — the old
+    // effect-phase setUrl(null) let one run, and a fast encode could
+    // cache the previous image's pixels under the new id's key before
+    // the live guard's cleanup ran.
     rerender(<Probe loader={loader} id={2} rotation={90} />);
-    await act(async () => {
-      FakeImage.instances[FakeImage.instances.length - 1].onload?.();
-    });
-    expect(pendingBlobs).toHaveLength(2);
-    expect(pendingBlobs[1].src).toBe("url-1"); // the stale-base run
+    expect(FakeImage.instances).toHaveLength(1);
+    expect(pendingBlobs).toHaveLength(1);
 
-    // the stale run completes — it must be discarded, not cached
+    // the superseded id-1 encode completes — discarded, never cached
     await act(async () => {
       pendingBlobs[0].cb({ __src: "url-1" });
-      pendingBlobs[1].cb({ __src: "url-1" });
       await Promise.resolve();
     });
+    expect(rotatedCache.get("2:90")).toBeUndefined();
 
     // id 2's own base arrives and encodes from ITS pixels
     await act(async () => {
@@ -138,14 +140,16 @@ describe("useRotatedImage (#487)", () => {
     await act(async () => {
       FakeImage.instances[FakeImage.instances.length - 1].onload?.();
     });
-    expect(pendingBlobs).toHaveLength(3);
-    expect(pendingBlobs[2].src).toBe("url-2");
+    expect(pendingBlobs).toHaveLength(2);
+    expect(pendingBlobs[1].src).toBe("url-2");
     await act(async () => {
-      pendingBlobs[2].cb({ __src: "url-2" });
+      pendingBlobs[1].cb({ __src: "url-2" });
       await Promise.resolve();
     });
 
-    // the displayed URL is the rotation of url-2 — never url-1's
+    // the displayed URL is the rotation of url-2 — never url-1's —
+    // and the cache holds url-2's rotation under id 2's key
     expect(out()).toBe("blob:url-2");
+    expect(rotatedCache.get("2:90")).toBe("blob:url-2");
   });
 });
