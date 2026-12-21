@@ -52,7 +52,7 @@ All assistance is welcome.
 | Annotation snapshot | `scripts/annotation_snapshot.py` | export/restore manual annotations across drop & recreate |
 | Rebuild verify | `scripts/compare_rebuild.py` | verify a rebuilt `faces.db` against the pre-rebuild baseline + `ann.json` (counts, annotation diffs, v2.0 invariants; `docs/scripts-design.md`) |
 | Status-group fix | `scripts/fix_status_groups.py` | data fix: upgrades a v1.6 `faces.db` in place to the v1.7 status-group layout (`docs/gui-design.md` §4.35) — it reaches v1.7 only; the current schema is reached via annotation snapshot (export → recreate → restore) |
-| Consistency check | `scripts/check_consistency.py` | read-only audit of a `faces.db` against the §4.27/§4.35/§4.5/§4.6/§4.60 invariants; prints every finding row (`-q` hides status only); `--fix` reclaims stale shells, backup first (`docs/scripts-design.md` §11) |
+| Consistency check | `scripts/check_consistency.py` | read-only audit of a `faces.db` against the §4.27/§4.35/§4.5/§4.6/§4.60 invariants; prints every finding row (`-q` hides status only), final SQLite integrity/FK gate; `--fix` vacuums + reclaims stale shells, backup first (`docs/scripts-design.md` §11) |
 | Staging schema | `database/harvest_schema.sql` | harvest staging DB, created by `harvest_legacy.py` |
 | Sidecar writer | `scripts/write_sidecars.py` | writes accepted face knowledge into darktable/digiKam/Lightroom XMP sidecars (`docs/sidecar-design.md`) |
 | GUI | repo root (Tauri 2 + React + TS, Rust backend in `src-tauri/`) | review/naming/annotation; serves images from DB BLOBs, no Python at runtime |
@@ -603,7 +603,7 @@ whot/
     annotation_snapshot.py         # annotation export/restore across drop&recreate
     compare_rebuild.py             # verify a rebuilt faces.db against the baseline
     fix_status_groups.py           # data fix: v1.6 -> v1.7 status-group layout
-    check_consistency.py           # scripts-design §11: audit (all rows; -q: status only; --fix: stale shells)
+    check_consistency.py           # §11: all rows, integrity/FK gate; --fix: VACUUM + stale shells
     harvest_legacy.py              # scripts-design §8: read-only archival harvester
     import_harvested.py            # scripts-design §9: attach harvested persons (copy-only)
     write_sidecars.py              # sidecar-design: XMP sidecar writer (darktable/digiKam/Lightroom)

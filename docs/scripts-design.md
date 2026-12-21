@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.6**
+**Version: 7.7**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -716,12 +716,14 @@ Checks (FAIL unless noted):
 | soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
 | reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
 | duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
+| SQLite integrity | **FAIL**: the final `PRAGMA integrity_check` (anything but `ok`) and `PRAGMA foreign_key_check` (any row) on every run, including the after-`--fix` recheck |
 
 The unmodified run is the **read-only dry run**: every check prints
 its count and **all** offending rows (`#id Name — detail`), in id
 order; nothing is written. `-q/--quiet` suppresses only progress/status
 lines — the header, every finding, errors (stderr) and the final
-summary are always printed (§10.5/§10.6). `--fix` is the only write path.
+summary are always printed (§10.5/§10.6). The run closes with the
+SQLite integrity/FK gate above. `--fix` is the only write path.
 
 Recorded run against `data/faces.db` on 2026-12-21 (after the #489
 writer-side sweep landed): **0 FAIL, 69 WARN** — 68
@@ -736,9 +738,12 @@ predicate, including the canonical `RejectedN` matcher and the
 release of `provisional_person_id` and discarded-face `person_id`
 references before the delete. It takes a backup first (sqlite
 backup API, `<db>.pre-consistency-<timestamp>`, like
-`fix_status_groups.py`), runs in one transaction, verifies
-`PRAGMA integrity_check` and `foreign_key_check` afterwards, and
+`fix_status_groups.py`). After the backup it `VACUUM`s once before
+the sweep and once after it (both on the writable connection, never
+in the default read-only run), runs the sweep in one transaction,
+verifies `PRAGMA integrity_check` and `foreign_key_check`, and
 re-runs the checks. A post-commit verification failure is reported
 with the backup name; the backup is never deleted. With no stale
-shells it writes nothing and takes no backup. All other findings
-are report-only: fixing them needs a writer, not a sweep.
+shells it writes nothing, takes no backup and does not VACUUM.
+All other findings are report-only: fixing them needs a writer,
+not a sweep.
