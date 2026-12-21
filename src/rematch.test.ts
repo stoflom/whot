@@ -51,10 +51,33 @@ describe("rematch eligibility (§4.62)", () => {
     expect(isRematchEligible(face(1, 7), person(7, { name: "unknown12" }))).toBe(true);
   });
 
-  it("rejects confirmed, rejected and discarded faces", () => {
+  it("rejects confirmed and discarded faces", () => {
     expect(isRematchEligible(face(1, 7, { link_status: "confirmed" }), person(7))).toBe(false);
-    expect(isRematchEligible(face(1, 7, { link_status: "rejected" }), person(7))).toBe(false);
     expect(isRematchEligible(face(1, 7, { state: "discarded" }), person(7))).toBe(false);
+  });
+
+  it("32.13: accepts a rejected face of an active person, including a bin", () => {
+    expect(
+      isRematchEligible(
+        face(1, 7, { link_status: "rejected" }),
+        person(7, { name: "Rejected10" })
+      )
+    ).toBe(true);
+    expect(
+      isRematchEligible(face(1, 7, { link_status: "rejected" }), person(7, { name: "Alice" }))
+    ).toBe(true);
+    expect(
+      isRematchEligible(
+        face(1, 7, { link_status: "rejected", state: "discarded" }),
+        person(7, { name: "Rejected10" })
+      )
+    ).toBe(false);
+    expect(
+      isRematchEligible(
+        face(1, 7, { link_status: "rejected" }),
+        person(7, { state: "deleted", name: "Rejected10" })
+      )
+    ).toBe(false);
   });
 
   it("#446: accepts a provisional face of an active NAMED person too", () => {
@@ -77,15 +100,18 @@ describe("rematch eligibility (§4.62)", () => {
       [2, face(2, 7, { link_status: "confirmed" })],
       [3, face(3, 8)],
       [4, face(4, 9, { state: "discarded" })],
+      [5, face(5, 10, { link_status: "rejected" })],
     ]);
     const persons = new Map<number, Person>([
       [7, person(7)],
       [8, person(8, { name: "Alice" })],
       [9, person(9, { state: "deleted" })],
+      [10, person(10, { name: "Rejected10" })],
     ]);
-    // #446: the named owner (8) is eligible, the confirmed face (2), the
-    // discarded face (4) and the deleted owner (9) are not
-    expect(rematchableFaceIds([1, 2, 3, 4, 99], faces, persons)).toEqual([1, 3]);
+    // #446/32.13: named (8) and rejected-bin (10) owners are eligible;
+    // the confirmed face (2), the discarded face (4) and the deleted
+    // owner (9) are not
+    expect(rematchableFaceIds([1, 2, 3, 4, 5, 99], faces, persons)).toEqual([1, 3, 5]);
   });
 });
 
@@ -100,9 +126,19 @@ describe("the tree menu's gate — rematchOffered (§4.62/#446)", () => {
     expect(rematchOffered([8], map(person(8, { name: "Alice" })))).toBe(true);
   });
 
+  it("32.13: the gate counts rejected faces on an active bin too", () => {
+    const bin = person(10, {
+      name: "Rejected10",
+      counts: { total: 2, provisional: 0, confirmed: 0, rejected: 2 },
+    });
+    expect(rematchOffered([10], map(bin))).toBe(true);
+    expect(rematchOffered([10], map({ ...bin, state: "deleted" }))).toBe(false);
+  });
+
   it("stays off for a person with nothing pending", () => {
     expect(rematchOffered([8], map(idle(8)))).toBe(false);
     expect(rematchOffered([8], map(idle(8, "Unknown8")))).toBe(false);
+    expect(rematchOffered([10], map(idle(10, "Rejected10")))).toBe(false);
   });
 
   it("stays off for deleted owners, unknown ids and an empty selection", () => {
@@ -118,6 +154,12 @@ describe("the tree menu's gate — rematchOffered (§4.62/#446)", () => {
     expect(
       rematchOffered([7, 9], map(idle(7, "Unknown7"), person(9, { name: "Bob" })))
     ).toBe(true);
+    // an idle person plus a rejected-only active bin → offered (32.13)
+    const bin = person(10, {
+      name: "Rejected10",
+      counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 },
+    });
+    expect(rematchOffered([8, 10], map(idle(8), bin))).toBe(true);
     // all idle → off
     expect(rematchOffered([7, 8], map(idle(7, "Unknown7"), idle(8)))).toBe(false);
   });

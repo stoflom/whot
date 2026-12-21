@@ -10,7 +10,7 @@
 // virtual Unknown/Ungrouped fallback branches stay menu-free. The
 // bulk entries mirror the person menu's gates: the deleted gate
 // (soft-deleted only) and §4.62's coarse rematch gate; a reject-bin
-// person greys out only Remove (#490).
+// person keeps every entry, including Remove (gui-design 32.13).
 // Run: npm test (vitest run; jsdom pragma — a mounted component)
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -165,7 +165,7 @@ describe("branch context menus (#462, gui-design 32.0)", () => {
     expect(menuItems()).toBeNull();
   });
 
-  it("#490: a reject-bin person in the subtree greys out only Remove", () => {
+  it("32.13: a reject-bin person in the subtree keeps every bulk entry", () => {
     renderTree([
       person(1, "Alice", ["Work"]),
       person(2, "Rejected2", ["Work"], { counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 } }),
@@ -176,7 +176,10 @@ describe("branch context menus (#462, gui-design 32.0)", () => {
     expect(item(m.items, "Add group to 2 persons…").disabled).toBe(false);
     expect(item(m.items, "Merge 2 persons into…").disabled).toBe(false);
     expect(item(m.items, "Rename 2 persons to…").disabled).toBe(false);
-    expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(true);
+    // a bin is removable (soft-delete) like any other person; its
+    // rejected face also keeps rematch offered (§4.62/32.13)
+    expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(false);
+    expect(item(m.items, "Rematch 2 persons onto known persons").disabled).toBe(false);
     // the Group section is untouched by the person gate
     expect(item(m.items, "Delete group").disabled).toBe(false);
   });
@@ -234,7 +237,7 @@ describe("person-row context menus (#490)", () => {
     fireEvent.contextMenu(row);
   };
 
-  it("a face-holding reject-bin: Rename/Move/Add/Merge available, Remove gated", () => {
+  it("32.13: a face-holding reject-bin offers every entry, including Remove", () => {
     renderTree([
       person(1, "Alice", ["Work"]),
       person(2, "Rejected2", ["Work"], { counts: { total: 1, provisional: 0, confirmed: 0, rejected: 1 } }),
@@ -246,10 +249,12 @@ describe("person-row context menus (#490)", () => {
     expect(item(m.items, "Move to group…").disabled).toBe(false);
     expect(item(m.items, "Add group…").disabled).toBe(false);
     expect(item(m.items, "Merge into…").disabled).toBe(false);
-    expect(item(m.items, "Remove person").disabled).toBe(true);
-    // no provisional faces → pending/rematch legitimately disabled
+    // Remove is the same soft-delete as for any other person
+    expect(item(m.items, "Remove person").disabled).toBe(false);
+    // no provisional faces → pending-select stays off, but the rejected
+    // face is re-judgeable, so rematch is offered (§4.62/32.13)
     expect(item(m.items, "Select their pending faces").disabled).toBe(true);
-    expect(item(m.items, "Rematch onto known persons").disabled).toBe(true);
+    expect(item(m.items, "Rematch onto known persons").disabled).toBe(false);
   });
 
   it("a faceless reject-bin: Rename is gated (the assign route needs faces)", () => {
@@ -260,7 +265,8 @@ describe("person-row context menus (#490)", () => {
     const m = menuItems()!;
     expect(item(m.items, "Rename…").disabled).toBe(true);
     expect(item(m.items, "Move to group…").disabled).toBe(false);
-    expect(item(m.items, "Remove person").disabled).toBe(true);
+    // 32.13: even an empty bin is removable (soft-delete)
+    expect(item(m.items, "Remove person").disabled).toBe(false);
   });
 
   it("a soft-deleted person: every mutating entry is gated", () => {

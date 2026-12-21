@@ -226,11 +226,15 @@ describe("DetailPane Remove person tooltip (#476)", () => {
     expect(btn.title).not.toMatch(/rejected cluster/i);
   });
 
-  it("a rejected-cluster person stays disabled with the cannot-remove tooltip", () => {
+  it("32.13: a rejected-cluster person is removable (soft-delete) like any other", () => {
     const { container } = mount({ ...PERSON, name: "Rejected1" });
     const btn = container.querySelector(".dp-remove") as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-    expect(btn.title).toBe("A rejected cluster person cannot be removed");
+    expect(btn.disabled).toBe(false);
+    expect(btn.title).toBe(
+      "Remove this person from the working list (listed under Deleted) — " +
+        "their faces leave the grids and counts but stay linked; " +
+        "not rejected or moved (no undo)",
+    );
   });
 });
 

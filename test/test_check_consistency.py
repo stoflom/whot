@@ -119,6 +119,8 @@ class CheckConsistencyTest(unittest.TestCase):
         rc, out, err = self.run_main(str(self.db), "-q")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("clean", out)
+        self.assertIn("this is a dry run only", out)
+        self.assertIn("consider making a backup", out)
 
     def test_all_finding_rows_printed_and_quiet_keeps_them(self):
         for i in range(1, 13):
@@ -239,6 +241,7 @@ class CheckConsistencyTest(unittest.TestCase):
         rc, out, err = self.run_main(str(self.db), "--fix", "-q")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("swept 2 stale shell", out)
+        self.assertNotIn("this is a dry run only", out)
         self.assertEqual(
             self.q("SELECT name FROM persons ORDER BY id"),
             [("Alice",), ("Rejected123abc",)])
@@ -249,12 +252,41 @@ class CheckConsistencyTest(unittest.TestCase):
         backups = list(self.dir.glob("*.pre-consistency-*"))
         self.assertEqual(len(backups), 1, "one backup, taken before the write")
 
+    def test_fix_vacuums_before_and_after_sweep(self):
+        self.seed_clean()
+        person(self.con, 2, "Rejected100")
+        face(self.con, 2, 2, "rejected", state="discarded", provisional=2, x=20)
+        self.con.commit()
+        calls: list[str] = []
+        with mock.patch.object(
+                cc, "vacuum", side_effect=lambda con, ui, when: calls.append(when)):
+            rc, out, err = self.run_main(str(self.db), "--fix", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(calls, ["before", "after"])
+        self.assertIn("swept 1 stale shell", out)
+
+    def test_sqlite_integrity_check_fails_on_fk_violation(self):
+        self.con.execute("PRAGMA foreign_keys = OFF")  # an FK-off external writer
+        person(self.con, 1, "Alice")
+        self.con.commit()
+        face(self.con, 1, 1, "confirmed", provisional=999)  # missing person
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertGreaterEqual(findings["sqlite-integrity"].count, 1)
+        self.assertEqual(findings["sqlite-integrity"].severity, "FAIL")
+        rc, out, _err = self.run_main(str(self.db))
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL: sqlite-integrity", out)
+
     def test_fix_with_no_stale_shells_writes_nothing(self):
         self.seed_clean()
-        rc, out, _err = self.run_main(str(self.db), "--fix")
+        with mock.patch.object(cc, "vacuum") as vacuum:
+            rc, out, _err = self.run_main(str(self.db), "--fix")
         self.assertEqual(rc, 0)
         self.assertIn("no stale shells", out)
+        self.assertNotIn("this is a dry run only", out)
         self.assertEqual(list(self.dir.glob("*.pre-consistency-*")), [])
+        vacuum.assert_not_called()
 
     def test_fix_failure_message_is_accurate(self):
         self.seed_clean()
