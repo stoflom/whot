@@ -1095,11 +1095,12 @@ export default function App() {
     [mutate]
   );
   // §4.62: Rematch re-scans the confirmed named corpus for the scope's
-  // eligible pending `UnknownN` faces — each face is scored
-  // independently, so one cluster may split across several known
-  // persons, and the winners move as proposals (link_status stays
-  // provisional; the user still accepts or rejects by name). No
-  // confirmation dialog and no dry run: the quiet info toast reports
+  // eligible provisional or rejected faces of active persons — each
+  // face is scored independently, so one cluster may split across
+  // several known persons, and the winners move as proposals
+  // (link_status becomes provisional, un-rejecting a matched rejected
+  // face; the user still accepts or rejects by name). No confirmation
+  // dialog and no dry run: the quiet info toast reports
   // matched-of-considered and the targets, and the selection is
   // neither cleared nor followed — a bad match stays where the user
   // can act on it. The backend re-checks eligibility (embeddings
@@ -1107,8 +1108,8 @@ export default function App() {
   const doRematch = useCallback(
     (ids: number[]) => {
       // §4.62: an empty eligible scope is never silent — the surfaces
-      // gate on it, but a gate that passed on provisional counts can
-      // meet an empty eligible set at click time; report it
+      // gate on it, but a gate that passed on provisional/rejected
+      // counts can meet an empty eligible set at click time; report it
       if (ids.length === 0) {
         setInfo("Nothing to rematch — no eligible pending faces");
         return Promise.resolve(false);

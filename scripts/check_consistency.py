@@ -8,8 +8,9 @@ Run from time to time and after updates. The stale-shell sweep
 (gui-design §4.27) rides the writers and the read path is pure, so
 leftovers from external writers (importers, restores, interrupted
 runs) are invisible until the next emptying write — this script is
-the safety net. Read-only by default; `--fix` reclaims stale shells
-only (the §4.27 sweep predicate), backup first.
+the safety net. Read-only by default, closing with SQLite integrity
+and FK checks; `--fix` reclaims stale shells only (the §4.27 sweep
+predicate), backup first, VACUUM before and after.
 
 Usage:
   python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
@@ -261,6 +262,15 @@ def collect_checks(con: sqlite3.Connection) -> list[Finding]:
          for group in by_name.values() if len(group) > 1],
         ))
 
+    # #491 — the last word from SQLite itself, on every run. Both pragmas
+    # are read-only; any integrity message other than "ok", or any FK
+    # violation row, is a FAIL and closes the report.
+    integ = [f"integrity: {r[0]}" for r in con.execute(
+        "PRAGMA integrity_check").fetchall() if r[0] != "ok"]
+    fk = [f"fk: {r[0]} rowid={r[1]} parent={r[2]} fkid={r[3]}"
+          for r in con.execute("PRAGMA foreign_key_check").fetchall()]
+    findings.append(_finding("sqlite-integrity", "FAIL", integ + fk))
+
     return findings
 
 
@@ -302,9 +312,17 @@ def backup(con: sqlite3.Connection, db: Path,
     return dest
 
 
+def vacuum(con: sqlite3.Connection, ui: cli_console.Console, when: str) -> None:
+    """VACUUM outside any transaction — `--fix` only, so the default
+    read-only audit never rewrites the file."""
+    ui.status(f"vacuum     → {when} sweep")
+    con.execute("VACUUM")
+
+
 def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
     """Reclaim stale shells only (the §4.27 sweep, #489). Backup
-    first, one transaction, integrity + FK verification after."""
+    first, VACUUM before and after, one transaction, integrity + FK
+    verification after."""
     con = sqlite3.connect(db, timeout=5.0, isolation_level=None)  # explicit BEGIN only
     try:
         con.execute("PRAGMA busy_timeout = 5000")
@@ -313,6 +331,7 @@ def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
         if not ids:
             return {"stale_shells": 0}
         dest = backup(con, db, ui)
+        vacuum(con, ui, "before")
         marks = ",".join("?" * len(ids))
         con.execute("BEGIN")
         try:
@@ -330,6 +349,7 @@ def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
         except BaseException:
             con.execute("ROLLBACK")
             raise
+        vacuum(con, ui, "after")
         integ = con.execute("PRAGMA integrity_check").fetchone()[0]
         fk = len(con.execute("PRAGMA foreign_key_check").fetchall())
         if integ != "ok" or fk:

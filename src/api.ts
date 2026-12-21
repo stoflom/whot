@@ -204,8 +204,9 @@ export const discardFaces = (faceIds: number[]) =>
 /** Revert to the provisional/import-time link (§4.59). */
 export const revertFaces = (faceIds: number[]) =>
   invoke<Delta>("revert_faces", { faceIds });
-/** Rematch provisional UnknownN faces onto the confirmed named corpus
-    (§4.62); the delta rides beside the toast counts. */
+/** Rematch provisional or rejected faces of active persons (UnknownN,
+    named or RejectedN) onto the confirmed named corpus (§4.62, 32.13);
+    the delta rides beside the toast counts. */
 export const rematchFaces = (faceIds: number[]) =>
   invoke<RematchResult>("rematch_faces", { faceIds });
 /** rotate the full image ±90° (server state) */
