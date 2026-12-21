@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.11**
+**Version: 32.13**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -494,8 +494,18 @@ Existing faces are never deleted or rewritten retroactively.
   (§4.18 — the subtree-scope additional-membership entry), *Merge N
   persons into…*, *Rename N persons to…* (rename-merge) and *remove all
   persons in this branch* (counts shown, confirm dialog required). The
-  bulk entries grey out when ANY person of the subtree is a reject-bin
-  or soft-deleted person (§4.35/§4.60 — the person menu's system gate);
+  bulk entries grey out when ANY person of the scope is a soft-deleted
+  person (§4.60 — the person menu's deleted gate); a reject-bin
+  (`RejectedN`) person greys out **only** *Rename…* when it holds no
+  visible faces (the rename route is the assign route, which needs
+  faces; §4.35/#480) — *Move*, *Add group*, *Merge into…* (as
+  source), *Rename N persons to…*, *Rematch* (§4.62) and *Remove*
+  (§4.13/§4.60 — a soft-delete, faces stay linked and hidden) stay
+  available for bins, as they are for `UnknownN` clusters; the one-person-only entries
+  (*Open person*, *Rename…*, *Select their pending faces*) have no
+  branch scope. Bin rows are draggable like ordinary rows (a drop
+  re-homes a membership or merges into the target); soft-deleted rows
+  stay read-only (no rename, no drag).
   the one-person-only entries (*Open person*, *Rename…*, *Select their
   pending faces*) have no branch scope. The **status branches**
   (`New`/`Accepted`/`Rejected`) open the same **Persons** section — no
@@ -508,7 +518,10 @@ Existing faces are never deleted or rewritten retroactively.
   name (or moving it) takes it off its `UnknownN` — reject is not
   offered on `UnknownN` faces (§4.2/#480) — so a fully-decided
   `UnknownN` is already a zero-face shell that §4.27's stale-shell
-  sweep deletes on every read. The reference-set
+  sweep deletes at the next write that can empty a person (the read
+  path is pure — `scripts/check_consistency.py`, §11 of
+  `docs/scripts-design.md`, is the user-runnable safety net for
+  leftovers from external writers). The reference-set
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
   **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
@@ -520,9 +533,9 @@ Existing faces are never deleted or rewritten retroactively.
   bin → assign-back route is ordinary rename-in-place, so the #477
   **✎ Assign faces…** special action is retired. The §4.35 person-edit
   gates are lifted for editing; a bin person is still **not a merge
-  target** (§4.28) and **cannot be removed** while it holds its
-  `RejectedN` name (§4.13/§4.60) — rename it out of the family first to
-  make it an ordinary, removable person.
+  target** (§4.28). *Remove* is available: it soft-deletes the bin
+  (§4.13/§4.60), its rejected faces stay linked and hidden, and
+  reject clustering never homes a face onto a soft-deleted bin.
 - **Group management & drag-and-drop** (§4.16): real group branches
   (not the status branches) can be **renamed/moved**
   (a path dialog, prefilled; the whole subtree follows the prefix rewrite)
@@ -1081,8 +1094,10 @@ Existing faces are never deleted or rewritten retroactively.
     seat (§4.60) — never under their real groups — where they stay
     listed even though their faces are hidden. **Undelete / hard Remove**
     are a planned follow-up context menu (§4.60), not part of this
-    pass. The `RejectedN` cluster persons **cannot be removed**
-    (§4.35). Available from the person-tile context menu (also for a
+    pass. The `RejectedN` cluster persons **can be removed** like any
+    other person — the removal is the same soft-delete, and reject
+    clustering never homes a face onto a soft-deleted bin (§4.35).
+    Available from the person-tile context menu (also for a
     multi-selection), the reference-set pane and — batched — from tree
     branch menus (§3). There is no removal path that discards faces —
     faces are only ever rejected/claimed through the face actions
@@ -1616,16 +1631,23 @@ Existing faces are never deleted or rewritten retroactively.
     the §4.1 assign/merge and the v2.0
     §4.58 Delete / §4.59 Revert — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
-    (`^Rejected\d+$`) with **zero faces** in its transaction (leftovers
+    (`^Rejected\d+$`) with **zero visible faces** (no face row with
+    `state != 'discarded'`) in its transaction (leftovers
     from pre-v1.9 runs and external writers are swept by the next such
     write; `UnknownN`s emptied when §4.1 assign took their
     last face are swept immediately (reject is not offered on
     `UnknownN` faces, §4.2/#480), and a `RejectedN` fully **claimed** or
     reverted — every face assigned or Reverted away — is swept the same
-    way; §4.35). The read path is pure: `get_snapshot()` never writes.
+    way; §4.35). A `RejectedN` whose only faces are discarded is a
+    shell too: Delete's reject half re-homes discarded faces onto a
+    bin, so the bin must be swept once its faces are all discarded
+    (discarded face rows lose their `person_id` and
+    `provisional_person_id` references before the delete, like the
+    provisional release). The read path is pure: `get_snapshot()` never writes.
     Named persons are never swept: an empty *named* person is a
     legitimate future assignment target. The sweep is one statement, cheap and
-    idempotent.
+    idempotent. `scripts/check_consistency.py` (#491) reports and, with
+    `--fix`, reclaims the same shells on demand.
 28. **Merge Similar Persons** ⇒ a triage workflow for same-name
     duplicates (the importer's deliberate `X 2` generations, §9.4 of
     `docs/scripts-design.md`, plus case variants and misspellings):
@@ -2333,11 +2355,13 @@ Existing faces are never deleted or rewritten retroactively.
       that writes `link_status='rejected'` — the Reject actions and
       `remove_persons` — moves the face onto its **`RejectedN` cluster
       person** in the same transaction (`seq`/`name` re-derived per
-      §4.7, origin person recomputed), so **every rejected face in the
+      §4.7, origin person recomputed), so **every non-discarded
+      rejected face in the
       database lives on a `RejectedN`**, ordinary persons hold only
       `provisional`/`confirmed` faces, and no writer ever produces an
       unowned face (`faces.person_id` stays nullable in the DDL but is
-      never `NULL`).
+      never `NULL` for a non-discarded face; a discarded face whose
+      bin the §4.27 sweep reclaims loses its owner pointer instead).
     - **The `RejectedN` cluster persons**: one per similarity
       cluster of rejected faces — the insightface association that
       created the face's original cluster is preserved in the reject
@@ -2365,9 +2389,9 @@ Existing faces are never deleted or rewritten retroactively.
       editable, and its faces are **acceptable** (✓, rule 3) — but a
       rename may **not write into the family** (`^Rejected\d+$` stays
       reserved; rename *out* is allowed). It is still **not a merge
-      target** (§4.28) and **cannot be removed** while it holds its
-      `RejectedN` name (§4.13/§4.60) — rename it out of the family to
-      make it an ordinary, removable person. While its faces are
+      target** (§4.28); *Remove* soft-deletes it like any other person
+      (§4.13/§4.60 — faces stay linked and hidden, and reject
+      clustering never homes a face onto a soft-deleted bin). While its faces are
       rejected they are excluded from primary/refcrop eligibility
       (§4.5/§4.6); once accepted they behave like any person's faces. A `RejectedN` emptied by **claims** is **swept**
       (§4.27 extends the stale-shell sweep to the family) — the faces
@@ -3651,8 +3675,7 @@ paragraph and above the action row.
     - **Deliberate resurrection**: an explicit assignment/rename to the
       name of a deleted person (`assign_person`, the rename-merge helper)
       flips it back to `created` and merges — reusing the reserved name
-      is a deliberate user act, like the claim rule. A `RejectedN`
-      system person still cannot be removed.
+      is a deliberate user act, like the claim rule.
     - **Follow-up (not this pass)**: a `Deleted`-person context menu with
       **Undelete** (`state='created'`, groups and faces return) and
       **Remove** (the old hard delete: reject-and-rehome every face to
@@ -3712,25 +3735,31 @@ paragraph and above the action row.
 62. **Rematch pending faces onto the known persons** ⇒ the `⇄` action
     re-runs the importer's association for a **face scope** against the
     **confirmed corpus of named persons** — the "the reference set grew
-    after a legacy harvest" path. Every **provisional** face is in scope,
-    `UnknownN` or named (#446): the corpus may have grown since the roll
-    was imported, so a face already on a named person is re-judgeable too.
-    It re-scans; it decides nothing.
+    after a legacy harvest" path. Every **provisional or rejected**
+    face is in scope, `UnknownN`, named or `RejectedN` (#446, and
+    rejected faces since 32.13): the corpus may have grown since the
+    roll was imported, so a face already on a named person — or already
+    rejected onto a bin — is re-judgeable too. A matched rejected face
+    moves onto its target as a **provisional proposal** (un-rejecting
+    it); an unmatched rejected face stays rejected on its bin. It
+    re-scans; it decides nothing.
 
     - **The unit is the face.** Each face is scored independently, so
       one `UnknownN` cluster may split across several known persons.
       Rematching a suspicious few without dragging their neighbours
       along is the point of the action.
-    - **Eligible faces** (#446): provisional, not discarded, owned by an
-      **active** person — `UnknownN` **or named** — and carrying a usable
+    - **Eligible faces** (#446, rejected since 32.13): provisional **or
+      rejected**, not discarded, owned by an **active** person —
+      `UnknownN`, named **or `RejectedN`** — and carrying a usable
       embedding. The reference corpus may have grown since the roll was
-      imported, so a face already sitting on a named person is exactly the
-      case worth re-judging; the reserved-prefix test is **not** part of
-      eligibility (it stays a naming rule, §4.35). Ineligible faces in
-      a mixed scope are skipped and never touched; a scope with no
-      eligible face disables the entry (it is not an error). An invoke
-      that still computes an empty eligible scope — the tree gate
-      counts provisional faces, eligibility is judged at click time —
+      imported, so a face already sitting on a named person (or already
+      rejected) is exactly the case worth re-judging; the
+      reserved-prefix test is **not** part of eligibility (it stays a
+      naming rule, §4.35). Ineligible faces in a mixed scope are
+      skipped and never touched; a scope with no eligible face disables
+      the entry (it is not an error). An invoke that still computes an
+      empty eligible scope — the tree gate counts provisional **and**
+      rejected faces, eligibility is judged at click time —
       reports the quiet info toast (*nothing to rematch*) instead of
       doing nothing silently.
     - **Corpus**: the confirmed, not-discarded faces of active named
@@ -3760,8 +3789,11 @@ paragraph and above the action row.
       rejects by name. They take the **winning group's description**
       (§4.12 inheritance: a face rematched to `Chris+baby` is prefilled
       `baby`) and the §4.7 gap-proof `seq` in that description group on
-      the target. Only provisional faces are eligible, so an accepted
-      (confirmed) face's description is never overwritten.
+      the target. Only provisional or rejected faces are eligible, so
+      an accepted (confirmed) face's description is never overwritten.
+      A moved rejected face is **un-rejected** by the move
+      (`link_status` becomes `provisional`); a bin emptied of its last
+      rejected face is swept (§4.27).
       Unmatched faces stay where they are; an emptied `UnknownN` is
       swept (§4.27) — the sweep only reclaims `UnknownN`/`RejectedN`
       shells, so a **named** person emptied of its provisional faces is

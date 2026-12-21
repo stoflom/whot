@@ -1453,11 +1453,13 @@ fn refresh_person_names(con: &Connection, person_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// §4.27 — the stale-shell sweep: zero-face `UnknownN`
+/// §4.27 — the stale-shell sweep: zero-**visible**-face `UnknownN`
 /// persons are leftovers no other code path revisits (assign/merge
 /// deletes the shells it empties itself; reject-moves empty them here),
-/// and a `RejectedN` fully **claimed** — every face assigned away — is
-/// swept the same way (§4.35). Named persons are never swept — an empty
+/// and a `RejectedN` fully **claimed** — every face assigned away — or
+/// whose only faces are **discarded** is swept the same way (§4.35 —
+/// Delete's reject half re-homes discarded faces onto a bin, so a
+/// discarded-only bin is a shell too). Named persons are never swept — an empty
 /// named person is a legitimate future assignment target — and the
 /// legacy `Rejected` (no number) never matches this GLOB: the split
 /// (split_legacy_rejected_person) handles it, not the sweep. The READ
@@ -1497,10 +1499,16 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         // starts with `Rejected<digit>` (a non-digit tail, an
         // out-of-i64-range number) stays an ordinary named person and
         // is never swept.
+        // LOWER() for the Rejected pre-filter: the canonical matcher
+        // is case-insensitive (like `Unknown*`'s reserved prefix in
+        // validate_person_name), so a lowercase `rejected99` shell is
+        // family too — the Python sweep mirror's predicate, kept in step
         let mut st = con.prepare(
             "SELECT id, name FROM persons
-              WHERE (name GLOB 'Unknown*' OR name GLOB 'Rejected[0-9]*')
-                AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)",
+              WHERE (name GLOB 'Unknown*' OR LOWER(name) GLOB 'rejected[0-9]*')
+                AND NOT EXISTS (SELECT 1 FROM faces f
+                                  WHERE f.person_id = persons.id
+                                    AND f.state != 'discarded')",
         )?;
         let rows: Vec<(i64, String)> = st
             .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
@@ -1517,9 +1525,19 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         // dependent rows (groups/refcrops) cascade with the FK — the
         // schema declares ON DELETE CASCADE and connections set it ON;
         // faces.provisional_person_id has NO ACTION and must be released
-        // first
+        // first. A discarded-only shell's discarded faces still name it
+        // as their owner (person_id, also NO ACTION) — release those
+        // too: discarded faces are invisible to every read path, so
+        // losing the owner pointer costs nothing.
         release_provisional_refs(con, &ids)?;
         let list = ids_list(&ids);
+        con.execute(
+            &format!(
+                "UPDATE faces SET person_id = NULL
+                  WHERE person_id IN ({list}) AND state = 'discarded'"
+            ),
+            [],
+        )?;
         con.execute(&format!("DELETE FROM persons WHERE id IN ({list})"), [])?;
     }
     Ok(ids)
@@ -1984,7 +2002,8 @@ fn resolve_rejected_clusters(
             "SELECT f.person_id, p.name, e.vector FROM face_embeddings e
               JOIN faces f ON f.id = e.face_id
               JOIN persons p ON p.id = f.person_id
-              WHERE e.model = ? AND p.name GLOB 'Rejected[0-9]*'",
+              WHERE e.model = ? AND p.name GLOB 'Rejected[0-9]*'
+                AND p.state != 'deleted'",
         )?;
         let rows: Vec<(i64, String, Vec<u8>)> = st
             .query_map(params![MODEL_TAG], |r| {
@@ -2126,8 +2145,14 @@ struct SplitLegacy {
 }
 
 fn split_legacy_rejected_person(tx: &Connection, threshold: f64) -> Result<SplitLegacy> {
+    // a soft-deleted legacy bin stays hidden — splitting it would
+    // resurrect its faces onto bins; only an active legacy person splits
     let legacy: Option<i64> = tx
-        .query_row("SELECT id FROM persons WHERE name = 'Rejected'", [], |r| r.get(0))
+        .query_row(
+            "SELECT id FROM persons WHERE name = 'Rejected' AND state != 'deleted'",
+            [],
+            |r| r.get(0),
+        )
         .optional()?;
     let Some(legacy) = legacy else {
         return Ok(SplitLegacy { removed: Vec::new(), targets: Vec::new(), faces: Vec::new() });
@@ -2159,7 +2184,8 @@ fn split_legacy_rejected_person(tx: &Connection, threshold: f64) -> Result<Split
 // #480: the writer-owned rename/group guards (`is_system_person`,
 // `guard_system_person`) are gone — a `RejectedN` bin person is now
 // editable like an `UnknownN` (renamed out of the family via the assign
-// route, grouped, noted). Removal stays gated in `remove_persons`, and
+// route, grouped, noted). Removal is a soft-delete like any other
+// person (gui-design 32.13), and
 // renaming INTO the family stays reserved in `validate_person_name`.
 
 /// §4.2/§4.35 — the reject move: `link_status='rejected'`
@@ -2789,8 +2815,9 @@ pub struct RematchResult {
 /// scored independently, so one `UnknownN` cluster may split across
 /// several known persons.
 ///
-/// Eligible faces (#446) are provisional, not discarded and owned by an
-/// **active** person — `UnknownN` **or named** — and (for a move) carry a
+/// Eligible faces (#446, rejected since gui-design 32.13) are provisional
+/// or rejected, not discarded and owned by an
+/// **active** person — `UnknownN`, named **or `RejectedN`** — and (for a move) carry a
 /// usable embedding. The corpus may have grown since the roll was
 /// imported, so a face already sitting on a named person is exactly the
 /// case worth re-judging. Ineligible faces in a mixed scope are skipped
@@ -2821,19 +2848,22 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
     let threshold = settings.cluster_threshold;
     let tx = con.transaction()?;
 
-    // Eligible sources (#446): provisional, not discarded, owner an
-    // ACTIVE person — `UnknownN` or named. The owner's canonical
-    // `description_key` rides along so the scorer can recognise a
-    // no-op (best match = the face's own person AND group). Missing ids
-    // are simply not eligible — a stale scope is skipped like any other
-    // ineligible face, never an error.
+    // Eligible sources (#446, rejected since gui-design 32.13):
+    // provisional OR rejected, not discarded, owner an ACTIVE person —
+    // `UnknownN`, named or `RejectedN`. A matched rejected face moves
+    // as a provisional proposal (un-rejected); an unmatched one stays
+    // rejected on its bin. The owner's canonical `description_key`
+    // rides along so the scorer can recognise a no-op (best match =
+    // the face's own person AND group). Missing ids are simply not
+    // eligible — a stale scope is skipped like any other ineligible
+    // face, never an error.
     let sources: Vec<(i64, i64, String)> = {
         let list = ids_list(&ids);
         let mut st = tx.prepare(&format!(
             "SELECT f.id, f.person_id, COALESCE(f.description_key, '')
                FROM faces f JOIN persons p ON p.id = f.person_id
               WHERE f.id IN ({list})
-                AND f.link_status = 'provisional'
+                AND f.link_status IN ('provisional', 'rejected')
                 AND f.state != 'discarded'
                 AND p.state != 'deleted'
               ORDER BY f.id"
@@ -2958,8 +2988,9 @@ pub fn rematch_faces(paths: &Paths, face_ids: &[i64]) -> Result<RematchResult> {
 
     // Move set-based per (target, winning description_key), keeping the
     // provisional status (a proposal) and taking the winning group's
-    // description (#441, §4.12 — only provisional faces are eligible, so
-    // an accepted face's description is never overwritten);
+    // description (#441, §4.12 — only provisional or rejected faces
+    // are eligible, so an accepted face's description is never
+    // overwritten; a moved rejected face is un-rejected by this);
     // §4.7 gap-proof base + ROW_NUMBER, like assign_person/revert.
     for ((target, key), fids) in &by_target {
         tx.execute(
@@ -3580,23 +3611,19 @@ pub fn move_persons_to_group(paths: &Paths, person_ids: &[i64], group: &str) -> 
     let v1 = data_version(paths)?;
     let mut con = connect(paths)?;
     let tx = con.transaction()?;
-    // the per-pid existence COUNT + system-person guard is one
-    // IN-cluster fetch: the guard reads the name from the same
-    // rows, so it needs no extra query.
+    // the per-pid existence check is one IN-cluster fetch. #480
+    // parity (#490): a `RejectedN` bin person is groupable like any
+    // other seat holder — the writer-owned guard is gone (the family
+    // stays unremovable and unrenamable by name; grouping is
+    // neither). This function and move_persons_between_groups now
+    // share that rule.
     let list = ids_list(&id_list);
     let present: Vec<(i64, String)> = {
         let mut st = tx.prepare(&format!("SELECT id, name FROM persons WHERE id IN ({list})"))?;
         st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
-    let mut moved = 0;
-    for (_, pname) in &present {
-        if pname == "Rejected" || is_rejected_cluster_name(pname) {
-            bail!("'{pname}' is writer-owned (the RejectedN cluster family, #266) and cannot be changed");
-        }
-        moved += 1;
-    }
-    if moved == 0 {
+    if present.is_empty() {
         bail!("none of the selected persons exist any more");
     }
     // the common case (a real target path) is TWO set-based
@@ -3761,9 +3788,11 @@ pub fn set_person_note(paths: &Paths, person_id: i64, note: &str) -> Result<Delt
 /// each row becomes `persons.state='deleted'`; its faces stay linked (not
 /// re-homed, rejected or discarded) and its `person_groups`/`person_refcrops`
 /// rows survive for an undelete. The snapshot hides the person's faces and
-/// the tree lists the person under the derived `Deleted` seat. Writer-owned
-/// persons (`Rejected`/`RejectedN`) can never be removed. One transaction
-/// for the whole batch. (The hard Remove / Undelete menu is a follow-up.)
+/// the tree lists the person under the derived `Deleted` seat. A
+/// `RejectedN` bin is removable like any other person (gui-design 32.13):
+/// its rejected faces stay linked and hidden, and reject clustering
+/// never homes a face onto a soft-deleted bin. One transaction for
+/// the whole batch. (The hard Remove / Undelete menu is a follow-up.)
 pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     let ids: HashSet<i64> = person_ids.iter().copied().collect();
     if ids.is_empty() {
@@ -3780,11 +3809,6 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
         st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
-    for (_, pname) in &present {
-        if pname == "Rejected" || is_rejected_cluster_name(pname) {
-            bail!("'{pname}' is writer-owned (the RejectedN cluster family, #266) and cannot be removed");
-        }
-    }
     if present.is_empty() {
         bail!("none of the selected persons exist any more");
     }

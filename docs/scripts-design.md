@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.4**
+**Version: 7.8**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -42,6 +42,13 @@ Not covered here (see their own documents):
   gui-design §4.35, gate: schema-design §5). It lands at v1.7 only —
   the current schema is reached via annotation_snapshot
   export → recreate → restore.
+- `scripts/check_consistency.py` — consistency check: read-only
+  audit of a `faces.db` against the §4.27/§4.35/§4.5/§4.6/§4.60
+  invariants (stale shells, groupless persons, stale primaries,
+  ineligible refcrops, dangling provisional links, rejected faces
+  off a bin, soft-deleted persons hiding faces, duplicate names);
+  prints every finding row, `-q` hides status only; `--fix` reclaims
+  stale shells only, backup first (§11).
 - CLI console conventions shared by **all** scripts (startup header,
   status updates, `-q/--quiet`) — §10 below.
 
@@ -574,13 +581,15 @@ governed by the shell redirect.
 
 - Accepted by **every script with the §10 console contract** —
   `harvest_legacy`, `import_harvested`, `import_roll`,
-  `annotation_snapshot`, `fix_status_groups` (`add_argument("-q", "--quiet",
-  action="store_true")`, same help text); `annotation_snapshot.py`
+  `annotation_snapshot`, `fix_status_groups`, `check_consistency`
+  (`add_argument("-q", "--quiet", action="store_true")`, same help text);
+  `annotation_snapshot.py`
   accepts it before *and* after the subcommand.
-- With `-q`: **only the header and the final summary are printed**
-  (both on the normal output stream), plus anything that *is* the
-  requested data (`annotation_snapshot export` JSON, `--list-sources`
-  listing) — those are outputs, not status, and are never suppressed.
+- With `-q`: **no status lines** — the header, the final summary and
+  everything that *is* the requested data (`check_consistency` findings
+  in full, `annotation_snapshot export` JSON, `--list-sources` listing)
+  are still printed on the normal output stream; errors remain on
+  stderr (§10.4). Outputs and diagnostics are never suppressed.
 - Default (no flag): full status output as above.
 
 ### 10.6 Data channel vs console channel
@@ -670,3 +679,73 @@ not snowball (`X 2` → `X 3`, …). Three rules:
 A second identical run therefore reports `faces_moved=0`,
 `persons_created=0`, `already-there=<previous moves>` and changes
 nothing.
+
+---
+
+## 11. Consistency check — `scripts/check_consistency.py`
+
+A user-runnable audit of a `faces.db` against the writer-owned
+invariants, run from time to time and after updates. The sweep
+(gui-design §4.27) rides the writers and the read path is pure, so
+leftovers from external writers (importers, restores, interrupted
+runs) are invisible until the next emptying write — this script is
+the safety net. Read-only by default; stdlib only (+ `cli_console`
+and `dbutil`, §10.7/§10.8).
+
+```
+python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
+```
+
+`db` defaults to `FACES_DB` from `.env` (else the user whotrc,
+`dbutil.resolve_env`), falling back to `data/faces.db`. The
+`schema_version` gate refuses a missing/mismatched marker (the app
+gate, schema-design §5) with exit 1. Exit **0** when no FAIL is
+found, **1** when any FAIL is found or the gate refuses — a WARN
+alone never fails the run, so the script can gate an update.
+
+Checks (FAIL unless noted):
+
+| Check | Rule |
+| --- | --- |
+| stale shells | `Unknown*` / canonical `RejectedN` with zero **visible** (`state != 'discarded'`) faces — §4.27. The report splits zero-row shells from discarded-only bins. |
+| groupless persons | a person with no `person_groups` row — the §4.35 group invariant |
+| stale primaries | `primary_face_id` naming a missing face, a face of another person, or a discarded/rejected face — §4.5 |
+| ineligible refcrops | a `person_refcrops` row whose face is missing, belongs to another person, is discarded, or is not `confirmed` — §4.6 |
+| dangling person links | `faces.person_id` / `provisional_person_id` naming a missing person — FK invariant; a `provisional_person_id` naming a soft-deleted person is a **WARN** (Revert handles it by minting a fresh `UnknownN`, §4.59) |
+| rejected faces off a bin | a non-discarded `rejected` face not on a `Rejected`/`RejectedN` person — §4.35 |
+| soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
+| reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
+| duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
+| SQLite integrity | **FAIL**: the final `PRAGMA integrity_check` (anything but `ok`) and `PRAGMA foreign_key_check` (any row) on every run, including the after-`--fix` recheck |
+
+The unmodified run is the **read-only dry run**: every check prints
+its count and **all** offending rows (`#id Name — detail`), in id
+order; nothing is written. `-q/--quiet` suppresses only progress/status
+lines — the header, every finding, errors (stderr) and the final
+summary are always printed (§10.5/§10.6). A dry run closes with the
+SQLite integrity/FK gate above and the reminder *this is a dry run
+only — consider making a backup before rerunning with `--fix`*.
+`--fix` is the only write path.
+
+Recorded run against `data/faces.db` on 2026-12-21 (after the #489
+writer-side sweep landed): **0 FAIL, 69 WARN** — 68
+`provisional-to-deleted` and one `deleted-persons` (`Unknown12544`
+hiding 68 faces). No stale shells remain: the 1,661 discarded-only
+bins described in #491 were reclaimed by the §4.27 sweep, so the
+stale-shell check is now a regression guard, not a live finding in
+that database.
+
+`--fix` reclaims **stale shells only** — exactly the §4.27 sweep
+predicate, including the canonical `RejectedN` matcher and the
+release of `provisional_person_id` and discarded-face `person_id`
+references before the delete. It takes a backup first (sqlite
+backup API, `<db>.pre-consistency-<timestamp>`, like
+`fix_status_groups.py`). After the backup it `VACUUM`s once before
+the sweep and once after it (both on the writable connection, never
+in the default read-only run), runs the sweep in one transaction,
+verifies `PRAGMA integrity_check` and `foreign_key_check`, and
+re-runs the checks. A post-commit verification failure is reported
+with the backup name; the backup is never deleted. With no stale
+shells it writes nothing, takes no backup and does not VACUUM.
+All other findings are report-only: fixing them needs a writer,
+not a sweep.

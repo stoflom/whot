@@ -635,15 +635,13 @@
       // state='deleted'; its faces stay linked (not re-homed, not
       // rejected, not discarded) and its person_groups rows survive for
       // an undelete. The snapshot hides the faces (visibleFaces) and
-      // recount zeroes the person's counts. The writer-owned RejectedN
-      // family can never be removed (§4.35/#266).
+      // recount zeroes the person's counts. gui-design 32.13: a
+      // RejectedN bin is removable like any other person — ensureRejectedBin
+      // already skips deleted bins, so reject clustering never homes a
+      // face onto one (parity with the backend's remove_persons).
       for (const pid of personIds) {
         const p = SNAP.persons.find((x) => x.id === pid);
         if (!p) continue;
-        if (/^rejected\d*$/i.test(p.name.trim()))
-          throw new Error(
-            `'${p.name}' is writer-owned (the RejectedN cluster family) and cannot be removed`,
-          );
         p.state = "deleted";
       }
       recount(); // deleted persons now count zero (§4.60)

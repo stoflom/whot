@@ -13,15 +13,18 @@ import type { Face, Person, RematchTarget } from "./api";
 // #446 took it out of eligibility, so the frontend has no predicate for it
 // any more — the helper that used to live here is gone rather than left dead.
 
-/** provisional, not discarded, owned by an ACTIVE person — `UnknownN` or
-    named (#446). The reference corpus may have grown since the roll was
-    imported, so a face already sitting on a named person is exactly the case
-    worth re-judging. The backend re-checks eligibility and stays the
-    authority; it also skips a face whose best match is the person AND
-    appearance group it already has (a no-op, §4.47). */
+/** provisional OR rejected (since gui-design 32.13), not discarded,
+    owned by an ACTIVE person — `UnknownN`, named or `RejectedN` (#446).
+    The reference corpus may have grown since the roll was imported,
+    so a face already sitting on a named person — or already rejected
+    onto a bin — is exactly the case worth re-judging; a matched
+    rejected face moves as a provisional proposal (un-rejecting it).
+    The backend re-checks eligibility and stays the authority; it also
+    skips a face whose best match is the person AND appearance group it
+    already has (a no-op, §4.47). */
 export function isRematchEligible(face: Face, person: Person | undefined): boolean {
   return (
-    face.link_status === "provisional" &&
+    (face.link_status === "provisional" || face.link_status === "rejected") &&
     face.state !== "discarded" &&
     person != null &&
     person.state !== "deleted"
@@ -29,17 +32,18 @@ export function isRematchEligible(face: Face, person: Person | undefined): boole
 }
 
 /** the tree menu's COARSE gate: offered when ANY targeted person is active
-    and holds pending faces (§4.62 — the eligible subset is judged at click
-    time, so a mixed multi-selection is not wholly greyed out). #446: the
-    owner's NAME is not part of it — a named person's pending faces are
-    re-judgeable too. */
+    and holds provisional or rejected faces (§4.62 — the eligible subset
+    is judged at click time, so a mixed multi-selection is not wholly
+    greyed out). #446: the owner's NAME is not part of it — a named
+    person's pending faces are re-judgeable too; since 32.13 a bin's
+    rejected faces are too. */
 export function rematchOffered(
   personIds: readonly number[],
   personsById: ReadonlyMap<number, Person>
 ): boolean {
   return personIds.some((id) => {
     const p = personsById.get(id);
-    return p != null && p.state !== "deleted" && p.counts.provisional > 0;
+    return p != null && p.state !== "deleted" && p.counts.provisional + p.counts.rejected > 0;
   });
 }
 

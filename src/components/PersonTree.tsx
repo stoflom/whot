@@ -207,10 +207,14 @@ function PersonRow({
   onDrop: (id: number, e: React.DragEvent) => void;
 }) {
   const img = useFaceImage(person.primary_face_id);
-  // §4.60: a soft-deleted person's row is read-only too (no
+  // §4.60: a soft-deleted person's row is read-only (no
   // rename/drag) — the derived `Deleted` seat is their only placement.
+  // #490/32.13: a reject-bin person is NOT read-only — rename (via
+  // the assign route, which needs visible faces), drag and Remove
+  // (a soft-delete) work like for any other person.
   const deleted = person.state === "deleted";
-  const system = isRejectedBin(person.name) || deleted; // §4.35 family +
+  const renameable =
+    !deleted && !(isRejectedBin(person.name) && person.counts.total === 0);
   const [name, setName] = useState(person.name);
   useEffect(() => setName(person.name), [person.name, renaming]);
   const commit = () => {
@@ -224,7 +228,7 @@ function PersonRow({
   // language, reference-free (§4.43) — #480: rename it out of the
   // family, accept it as-is (D2), or Revert its faces
   const title = isRejectedBin(person.name)
-    ? `${person.name} — a rejected cluster person; open it to rename it out of the family, accept it as-is, or Revert its faces`
+    ? `${person.name} — a rejected cluster person; open it to rename it out of the family, accept it as-is, Revert its faces, or Remove it (soft-deleted)`
     : deleted
       ? `${person.name} — soft-deleted; its faces stay linked but hidden`
       : `${person.groups.join(", ") || "(no group)"} — double-click to rename`;
@@ -309,9 +313,9 @@ function PersonRow({
       onClick={(e) => onSelect(person.id, e)}
       onFocus={() => onFocus(rowKey)}
       onKeyDown={(e) => onKeyDown(person.id, rowKey, e)}
-      onDoubleClick={() => !system && onStartRename(person.id)}
+      onDoubleClick={() => renameable && onStartRename(person.id)}
       onContextMenu={(e) => onContextMenu(person.id, e)}
-      draggable={!renaming && !system}
+      draggable={!renaming && !deleted}
       onDragStart={(e) => onDragStart(person.id, groupPath, e)}
       onDragEnd={onDragEnd}
       // (§4.60): a soft-deleted row is read-only — it is not a
@@ -721,32 +725,33 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       : [menu.id]
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
-  // #462: the branch scope's gates mirror the person menu's — the bulk
-  // entries grey out when ANY subtree person is a reject-bin or
-  // soft-deleted person (§4.35/§4.60); an empty branch (a cleared
-  // status seat) offers nothing; rematch keeps §4.62's coarse gate over
-  // the whole subtree
+  // #462/#490/32.13: the branch scope's gates mirror the person menu's —
+  // the bulk entries grey out when ANY subtree person is soft-deleted
+  // (§4.60); a reject-bin person keeps every entry (it is removable);
+  // an empty branch (a cleared status seat) offers nothing; rematch
+  // keeps §4.62's coarse gate over the whole subtree
   const branchEmpty = branchIds.length === 0;
-  const systemInBranch = branchIds.some((id) => {
-    const p = byId.get(id);
-    return isRejectedBin(p?.name ?? "") || p?.state === "deleted";
-  });
+  const deletedInBranch = branchIds.some((id) => byId.get(id)?.state === "deleted");
   const rematchInBranch = rematchOffered(branchIds, byId);
   // #462: the branch-scope labels count the subtree — singular for a
   // one-person branch (the person menu's N-labels mirrored)
   const branchN = branchIds.length === 1 ? "1 person" : `${branchIds.length} persons`;
-  // §4.35/ reject-bin persons offer no rename/move/file/
-  // merge/remove — and §4.60: neither does a soft-deleted person
-  const systemInMenu = menuTargets.some((id) => {
-    const p = byId.get(id);
-    return isRejectedBin(p?.name ?? "") || p?.state === "deleted";
-  });
+  // #490/32.13: a soft-deleted person greys every mutating entry
+  // (§4.60); a reject-bin person keeps every entry, including Remove
+  // (now a soft-delete), except that a single bin with no visible
+  // faces greys Rename… (the assign route needs faces).
+  const deletedInMenu = menuTargets.some((id) => byId.get(id)?.state === "deleted");
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
-  // §4.62/#446: rematch is offered when ANY targeted person is an active
-  // person — UnknownN or named — holding at least one pending face (the
-  // predicate lives in rematch.ts so it is unit-pinned). A mixed
-  // multi-selection is not wholly greyed out; the action rematches the
+  const singleTarget = menuTargets.length === 1 ? byId.get(menuTargets[0]) : undefined;
+  const renameDisabled =
+    deletedInMenu ||
+    manyInMenu ||
+    (singleTarget != null && isRejectedBin(singleTarget.name) && singleTarget.counts.total === 0);
+  // §4.62/#446/32.13: rematch is offered when ANY targeted person is
+  // active — UnknownN, named or RejectedN — holding a provisional or
+  // rejected face (the predicate lives in rematch.ts, unit-pinned).
+  // A mixed multi-selection is not wholly greyed out; the action rematches the
   // eligible subset (an empty eligible set at click time reports the quiet
   // toast)
   const rematchInMenu = rematchOffered(menuTargets, byId);
@@ -852,9 +857,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       },
       // drag the person — or the whole selection when part of one
       onDragStart: (id: number, groupPath: string, e: React.DragEvent) => {
-        // §4.35/ a reject-bin person never drags (a merge/move
-        // source)
-        if (isRejectedBin(byIdRef.current.get(id)?.name ?? "")) return;
+        // §4.60: a soft-deleted person never drags. #490: a reject-bin
+        // person drags like any other person (drop = membership
+        // re-home or merge-as-source, both bin-capable now)
+        if (byIdRef.current.get(id)?.state === "deleted") return;
         const sel = selectedIdsRef.current;
         const ids = sel.has(id) && sel.size > 1 ? [...sel] : [id];
         // the dragged placement's branch path rides along —
@@ -1224,8 +1230,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     label: "Rename…",
                     onClick: () => setRenamingId(menu.id),
                     // inline rename is single-person — the
-                    // multi-scope has 'Rename N persons to…' below
-                    disabled: systemInMenu || manyInMenu,
+                    // multi-scope has 'Rename N persons to…' below;
+                    // #490: a face-holding reject-bin renames via the
+                    // assign route, a faceless bin cannot (renameDisabled)
+                    disabled: renameDisabled,
                   },
                   {
                     label: "Select their pending faces",
@@ -1235,10 +1243,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                       manyInMenu,
                   },
                   {
-                    // §4.62/#446: re-scan the confirmed named corpus for the
-                    // selected persons' pending faces, UnknownN or named —
-                    // offered when any target holds pending faces (the
-                    // eligible subset is what the action rematches)
+                    // §4.62/#446/32.13: re-scan the confirmed named corpus
+                    // for the selected persons' provisional or rejected
+                    // faces — offered when any active target holds one
+                    // (the eligible subset is what the action rematches)
                     label: "Rematch onto known persons",
                     onClick: () => onRematchPersons?.(menuTargets),
                     disabled: !rematchInMenu,
@@ -1254,7 +1262,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         ? `Move ${menuTargets.length} persons to group…`
                         : "Move to group…",
                     onClick: () => setGroupDialog({ kind: "move-persons", ids: menuTargets }),
-                    disabled: systemInMenu,
+                    disabled: deletedInMenu, // #490: bins are groupable
                   },
                   {
                     // (§4.18): an ADDITIONAL membership — Move
@@ -1265,7 +1273,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         ? `Add group to ${menuTargets.length} persons…`
                         : "Add group…",
                     onClick: () => setGroupDialog({ kind: "add-group", ids: menuTargets }),
-                    disabled: systemInMenu,
+                    disabled: deletedInMenu, // #490: bins are groupable
                   },
                   {
                     // (§4.28): shared confirmation dialog, target via
@@ -1276,7 +1284,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         ? `Merge ${menuTargets.length} persons into…`
                         : "Merge into…",
                     onClick: () => onMergeInto(menuTargets),
-                    disabled: systemInMenu,
+                    disabled: deletedInMenu, // #490: bins merge as source
                   },
                   // (§4.28): rename-merge over all their faces (§4.1);
                   // a single person already has inline rename (double-click)
@@ -1285,7 +1293,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         {
                           label: `Rename ${menuTargets.length} persons to…`,
                           onClick: () => onRenameSelection(menuTargets),
-                          disabled: systemInMenu,
+                          disabled: deletedInMenu, // #490: bins rename via their faces
                         },
                       ]
                     : []),
@@ -1295,7 +1303,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         ? `Remove ${menuTargets.length} persons`
                         : "Remove person",
                     onClick: () => onRemovePersons(menuTargets),
-                    disabled: systemInMenu,
+                    // 32.13: bins are removable (soft-delete); only
+                    // already-deleted persons keep it gated
+                    disabled: deletedInMenu,
                     danger: true,
                   },
                 ],
@@ -1338,11 +1348,12 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                       ],
                     },
                   ]),
-              // (#462): the person menu's multi-scope actions over
-              // EVERY person in the subtree — the gates mirror the
-              // person menu (system/rematch), one-person-only entries
-              // (Open person, Rename…, Select their pending faces)
-              // have no branch scope
+              // (#462/#490): the person menu's multi-scope actions
+              // over EVERY person in the subtree — the gates mirror
+              // the person menu (deleted/rematch; bins grey out only
+              // Remove), one-person-only entries (Open person,
+              // Rename…, Select their pending faces) have no
+              // branch scope
               {
                 title: "Persons",
                 items: [
@@ -1354,19 +1365,19 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                   {
                     label: `Move ${branchN} to group…`,
                     onClick: () => setGroupDialog({ kind: "move-persons", ids: branchIds }),
-                    disabled: systemInBranch || branchEmpty,
+                    disabled: deletedInBranch || branchEmpty, // #490: bins are groupable
                   },
                   {
                     // (§4.18): the subtree-scope ADDITIONAL membership
                     // — Move replaces every group, this keeps them all
                     label: `Add group to ${branchN}…`,
                     onClick: () => setGroupDialog({ kind: "add-group", ids: branchIds }),
-                    disabled: systemInBranch || branchEmpty,
+                    disabled: deletedInBranch || branchEmpty, // #490: bins are groupable
                   },
                   {
                     label: `Merge ${branchN} into…`,
                     onClick: () => onMergeInto(branchIds),
-                    disabled: systemInBranch || branchEmpty,
+                    disabled: deletedInBranch || branchEmpty, // #490: bins merge as source
                   },
                   // (§4.28): rename-merge over all their faces — the
                   // single-person inline rename has no branch scope
@@ -1375,17 +1386,16 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         {
                           label: `Rename ${branchN} to…`,
                           onClick: () => onRenameSelection(branchIds),
-                          disabled: systemInBranch || branchEmpty,
+                          disabled: deletedInBranch || branchEmpty, // #490: bins rename via their faces
                         },
                       ]
                     : []),
                   {
-                    // the person menu's system gate covers Remove as
-                    // well — a reject-bin/soft-deleted person is not
-                    // removable, so the bulk entry greys out for them
+                    // 32.13: bins are removable (soft-delete); only
+                    // already-deleted persons and an empty branch gate it
                     label: `Remove all persons in this branch (${branchIds.length})`,
                     onClick: () => onRemovePersons(branchIds),
-                    disabled: systemInBranch || branchEmpty,
+                    disabled: deletedInBranch || branchEmpty,
                     danger: true,
                   },
                 ],

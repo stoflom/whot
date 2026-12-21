@@ -2131,21 +2131,22 @@ def c14_drag_sources(t):
       if (!row?.draggable) bad.push('tree-person not draggable');
       return bad;
     """)
-    # §4.35 + → the reject-bin rows (the
-    # writer-owned `RejectedN` cluster family) are listed under All and
-    # Rejected, and are never drag sources
+    # §4.35/#490: the reject-bin rows (the `RejectedN` cluster
+    # family) are listed under All and Rejected, and ARE drag sources
+    # like ordinary rows (a drop re-homes a membership or merges as
+    # source); only soft-deleted rows stay inert
     set_show_filter(t, "rejected")
     bad += js(t, r"""
       return [...document.querySelectorAll('.tree-person')]
         .filter(r => /^Rejected\d*$/.test((r.querySelector('.tree-name')
           ?.textContent ?? '').trim()))
-        .filter(r => r.draggable)
-        .map(() => 'reject-bin row draggable');
+        .filter(r => !r.draggable)
+        .map(() => 'reject-bin row not draggable');
     """)
     set_show_filter(t, "all")
     record("C14 drag sources (v3.33 WebKit fixes)", not bad,
            "; ".join(bad) if bad
-           else "face crops + avatars inert; cards + rows are the sources")
+           else "face crops + avatars inert; cards + rows (reject-bins too) are the sources")
 
 
 def c13_face_drag_copies_description(t):
