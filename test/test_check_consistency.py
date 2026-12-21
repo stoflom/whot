@@ -18,6 +18,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -99,6 +100,18 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertFalse(cc.is_rejected_cluster("Rejected9223372036854775808"))
         self.assertFalse(cc.is_rejected_cluster("Rejected"))
 
+    def test_help_documents_dry_run_and_full_output(self):
+        out, err = io.StringIO(), io.StringIO()
+        with self.assertRaises(SystemExit) as cm, \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            cc.main(["-h"])
+        self.assertEqual(cm.exception.code, 0)
+        text = " ".join(out.getvalue().split())
+        self.assertIn("dry run", text)
+        self.assertIn("prints all findings", text)
+        self.assertIn("hide only status lines", text)
+        self.assertNotIn("--samples", text)
+
     # ------------------------------------------------------------ clean
 
     def test_clean_db_passes(self):
@@ -106,6 +119,21 @@ class CheckConsistencyTest(unittest.TestCase):
         rc, out, err = self.run_main(str(self.db), "-q")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("clean", out)
+
+    def test_all_finding_rows_printed_and_quiet_keeps_them(self):
+        for i in range(1, 13):
+            person(self.con, i, f"Ghost{i}")
+            self.con.execute("DELETE FROM person_groups WHERE person_id = ?", (i,))
+        self.con.commit()
+        rc, out, _err = self.run_main(str(self.db), "-q")
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL: groupless-persons — 12", out)
+        for i in range(1, 13):
+            self.assertIn(f"#{i} Ghost{i}", out)
+        self.assertNotIn("… and", out)
+        self.assertIn("check_consistency.py — faces.db consistency audit", out)
+        self.assertNotIn("schema v2.0 — checking", out)
+        self.assertIn("FAIL,", out)
 
     def test_schema_gate_refuses_wrong_version(self):
         self.seed_clean()
@@ -130,6 +158,17 @@ class CheckConsistencyTest(unittest.TestCase):
         rc, out, _err = self.run_main(str(self.db), "-q")
         self.assertEqual(rc, 1)
         self.assertIn("stale-shells", out)
+
+    def test_lowercase_rejected_shell_is_found_and_swept(self):
+        person(self.con, 2, "rejected100")   # canonical prefix, lowercase
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["stale-shells"].count, 1)
+        rc, out, err = self.run_main(str(self.db), "--fix", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("swept 1 stale shell", out)
+        self.assertEqual(self.q("SELECT name FROM persons"), [])
+        self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
 
     def test_groupless_stale_primary_bad_refcrop(self):
         person(self.con, 1, "Alice")
@@ -175,6 +214,19 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertIn("WARN: deleted-persons", out)
         self.assertIn("WARN: reserved-names", out)
 
+    def test_duplicate_names_warn(self):
+        person(self.con, 1, "Alice")
+        person(self.con, 2, "alice")     # case-fold duplicate
+        person(self.con, 3, "Bob")
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["duplicate-names"].count, 1)
+        self.assertEqual(findings["duplicate-names"].severity, "WARN")
+        rc, out, _err = self.run_main(str(self.db))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("WARN: duplicate-names — 1", out)
+        self.assertIn("#1, #2", out)
+
     # ------------------------------------------------------------ --fix
 
     def test_fix_sweeps_only_stale_shells_with_backup(self):
@@ -203,6 +255,15 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("no stale shells", out)
         self.assertEqual(list(self.dir.glob("*.pre-consistency-*")), [])
+
+    def test_fix_failure_message_is_accurate(self):
+        self.seed_clean()
+        with mock.patch.object(cc, "do_fix", side_effect=RuntimeError("boom")):
+            rc, out, err = self.run_main(str(self.db), "--fix")
+        self.assertEqual(rc, 1)
+        self.assertIn("--fix FAILED: boom", err)
+        self.assertIn("pre-commit errors roll back", err)
+        self.assertNotIn("rolled back or left unchanged", err)
 
 
 if __name__ == "__main__":
