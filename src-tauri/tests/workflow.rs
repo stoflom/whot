@@ -1845,7 +1845,9 @@ fn status_seats_and_system_person_guards_165() {
     let s = db::snapshot(&p).unwrap();
     let rej2 = s.persons.iter().find(|x| x.id == rej.id).unwrap();
     assert_eq!(rej2.groups, vec!["y".to_string()], "re-home replaces one membership");
-    assert!(db::remove_persons(&p, &[rej.id]).is_err());
+    // gui-design 32.13: a bin is removable like any other person —
+    // pinned in remove_reject_bin_soft_deletes_490 below, where removing
+    // it mid-pass would hide this pass's remaining faces from the snapshot
 
     // #480 D2: plain accept confirms a bin face; the assignment is the
     // other exit — here it claims the face onto Clara
@@ -3362,5 +3364,35 @@ fn remove_images_seat_flips_when_faces_remain_449() {
     assert_eq!(u1.counts.provisional, 0, "image 1 took every provisional face");
     assert_eq!(u1.counts.confirmed, 1, "the confirmed face survived");
     assert!(u1.groups.contains(&"Accepted".to_string()), "no provisional faces left ⇒ the New seat re-derives to Accepted: {:?}", u1.groups);
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// gui-design 32.13 / #490 — a `RejectedN` bin is removable like any
+/// other person (the same soft-delete), and reject clustering never
+/// homes a face onto a deleted bin.
+#[test]
+fn remove_reject_bin_soft_deletes_and_is_not_reused_490() {
+    let p = fixture_paths("removebin490");
+    // reject is only offered on a known, named person (#480)
+    db::set_person_name(&p, 1, "Clara").unwrap();
+    db::set_link_status(&p, &[1], "rejected").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let bin_id = s.persons.iter().find(|x| x.name == "Rejected1").expect("cluster person").id;
+
+    db::remove_persons(&p, &[bin_id]).expect("a bin is removable since 32.13");
+    let s = db::snapshot(&p).unwrap();
+    let deleted = s.persons.iter().find(|x| x.id == bin_id).expect("deleted persons stay listed");
+    assert_eq!(deleted.state, "deleted", "the bin is soft-deleted");
+    assert!(!s.faces.iter().any(|x| x.id == 1), "its face stays linked but hidden");
+
+    // a later reject starts a FRESH bin — never homes onto the deleted one
+    db::set_link_status(&p, &[2], "rejected").unwrap();
+    let s = db::snapshot(&p).unwrap();
+    let owner_id = s.faces.iter().find(|f| f.id == 2).expect("face 2 stays visible")
+        .person_id.expect("a bin owner");
+    let owner = s.persons.iter().find(|x| x.id == owner_id).expect("owner listed");
+    assert!(owner.name.starts_with("Rejected"), "a fresh bin, not Clara");
+    assert_eq!(owner.state, "created", "the fresh bin is active");
+    assert_ne!(owner_id, bin_id, "clustering skips the soft-deleted bin");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
