@@ -9,10 +9,10 @@
 // #480 — a `RejectedN` is ordinary-editable like an `UnknownN`: its
 // name is rename-in-place out of the family via the assign route, its
 // groups and note are editable, and its faces are acceptable as-is
-// (D2). It is still NOT a merge target (§4.28) and cannot be removed
-// while it holds its `RejectedN` name — rename it out of the family
-// first. The family is listed under All and Rejected while
-// it holds faces (§4.10).
+// (D2). It is still NOT a merge target (§4.28). Since gui-design 32.13
+// a bin is removable like any other person (a normal soft-delete), and
+// reject clustering then skips the deleted bin. The family is listed
+// under All and Rejected while it holds faces (§4.10).
 // Pure.
 
 /** does this name belong to the reject-bin family

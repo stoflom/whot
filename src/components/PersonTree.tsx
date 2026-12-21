@@ -209,9 +209,9 @@ function PersonRow({
   const img = useFaceImage(person.primary_face_id);
   // §4.60: a soft-deleted person's row is read-only (no
   // rename/drag) — the derived `Deleted` seat is their only placement.
-  // #490: a reject-bin person is NOT read-only — rename (via the
-  // assign route, which needs visible faces) and drag work like
-  // for any other person; only Remove stays gated (§4.35).
+  // #490/32.13: a reject-bin person is NOT read-only — rename (via
+  // the assign route, which needs visible faces), drag and Remove
+  // (a soft-delete) work like for any other person.
   const deleted = person.state === "deleted";
   const renameable =
     !deleted && !(isRejectedBin(person.name) && person.counts.total === 0);
@@ -228,7 +228,7 @@ function PersonRow({
   // language, reference-free (§4.43) — #480: rename it out of the
   // family, accept it as-is (D2), or Revert its faces
   const title = isRejectedBin(person.name)
-    ? `${person.name} — a rejected cluster person; open it to rename it out of the family, accept it as-is, or Revert its faces`
+    ? `${person.name} — a rejected cluster person; open it to rename it out of the family, accept it as-is, Revert its faces, or Remove it (soft-deleted)`
     : deleted
       ? `${person.name} — soft-deleted; its faces stay linked but hidden`
       : `${person.groups.join(", ") || "(no group)"} — double-click to rename`;
@@ -725,25 +725,22 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       : [menu.id]
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
-  // #462/#490: the branch scope's gates mirror the person menu's —
+  // #462/#490/32.13: the branch scope's gates mirror the person menu's —
   // the bulk entries grey out when ANY subtree person is soft-deleted
-  // (§4.60); a reject-bin person greys out only Remove (§4.35); an
-  // empty branch (a cleared status seat) offers nothing; rematch
+  // (§4.60); a reject-bin person keeps every entry (it is removable);
+  // an empty branch (a cleared status seat) offers nothing; rematch
   // keeps §4.62's coarse gate over the whole subtree
   const branchEmpty = branchIds.length === 0;
   const deletedInBranch = branchIds.some((id) => byId.get(id)?.state === "deleted");
-  const binInBranch = branchIds.some((id) => isRejectedBin(byId.get(id)?.name ?? ""));
   const rematchInBranch = rematchOffered(branchIds, byId);
   // #462: the branch-scope labels count the subtree — singular for a
   // one-person branch (the person menu's N-labels mirrored)
   const branchN = branchIds.length === 1 ? "1 person" : `${branchIds.length} persons`;
-  // #490: two gates, not one system flag — a soft-deleted person
-  // greys every mutating entry (§4.60); a reject-bin person greys
-  // only Remove (rename out of the family first, §4.35) and, for a
-  // single target with no visible faces, Rename… (the assign route
-  // needs faces). Move/Add group/Merge/Rename N work for bins.
+  // #490/32.13: a soft-deleted person greys every mutating entry
+  // (§4.60); a reject-bin person keeps every entry, including Remove
+  // (now a soft-delete), except that a single bin with no visible
+  // faces greys Rename… (the assign route needs faces).
   const deletedInMenu = menuTargets.some((id) => byId.get(id)?.state === "deleted");
-  const binInMenu = menuTargets.some((id) => isRejectedBin(byId.get(id)?.name ?? ""));
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
   const singleTarget = menuTargets.length === 1 ? byId.get(menuTargets[0]) : undefined;
@@ -751,10 +748,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
     deletedInMenu ||
     manyInMenu ||
     (singleTarget != null && isRejectedBin(singleTarget.name) && singleTarget.counts.total === 0);
-  // §4.62/#446: rematch is offered when ANY targeted person is an active
-  // person — UnknownN or named — holding at least one pending face (the
-  // predicate lives in rematch.ts so it is unit-pinned). A mixed
-  // multi-selection is not wholly greyed out; the action rematches the
+  // §4.62/#446/32.13: rematch is offered when ANY targeted person is
+  // active — UnknownN, named or RejectedN — holding a provisional or
+  // rejected face (the predicate lives in rematch.ts, unit-pinned).
+  // A mixed multi-selection is not wholly greyed out; the action rematches the
   // eligible subset (an empty eligible set at click time reports the quiet
   // toast)
   const rematchInMenu = rematchOffered(menuTargets, byId);
@@ -1246,10 +1243,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                       manyInMenu,
                   },
                   {
-                    // §4.62/#446: re-scan the confirmed named corpus for the
-                    // selected persons' pending faces, UnknownN or named —
-                    // offered when any target holds pending faces (the
-                    // eligible subset is what the action rematches)
+                    // §4.62/#446/32.13: re-scan the confirmed named corpus
+                    // for the selected persons' provisional or rejected
+                    // faces — offered when any active target holds one
+                    // (the eligible subset is what the action rematches)
                     label: "Rematch onto known persons",
                     onClick: () => onRematchPersons?.(menuTargets),
                     disabled: !rematchInMenu,
@@ -1306,9 +1303,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                         ? `Remove ${menuTargets.length} persons`
                         : "Remove person",
                     onClick: () => onRemovePersons(menuTargets),
-                    // #490: Remove stays gated for bins (rename out of
-                    // the family first) and for soft-deleted persons
-                    disabled: deletedInMenu || binInMenu,
+                    // 32.13: bins are removable (soft-delete); only
+                    // already-deleted persons keep it gated
+                    disabled: deletedInMenu,
                     danger: true,
                   },
                 ],
@@ -1394,12 +1391,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                       ]
                     : []),
                   {
-                    // #490: Remove stays gated for reject-bin and
-                    // soft-deleted persons — a bin must be renamed out
-                    // of the family first
+                    // 32.13: bins are removable (soft-delete); only
+                    // already-deleted persons and an empty branch gate it
                     label: `Remove all persons in this branch (${branchIds.length})`,
                     onClick: () => onRemovePersons(branchIds),
-                    disabled: deletedInBranch || binInBranch || branchEmpty,
+                    disabled: deletedInBranch || branchEmpty,
                     danger: true,
                   },
                 ],
