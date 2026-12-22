@@ -519,12 +519,14 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         ⧉ Merge similar
       </button>
       {/* §4.62/#446: rematch this person's pending faces onto the known
-          persons — icon-only per §4.61, disabled when none are eligible.
-          Any active person qualifies (UnknownN or named): the reference
-          corpus may have grown since the roll was imported. The backend
-          filters faces without a usable embedding. Appended after Merge
-          similar: the pane's action stack keeps its adjacency contracts —
-          Update person directly above Remove person (§4.38, C33) and Merge
+          persons — icon + text like every other pane action button
+          (#496 grid; the icon-only rule is for the table/rule-bar
+          actions, §4.61), disabled when none are eligible. Any active
+          person qualifies (UnknownN or named): the reference corpus may
+          have grown since the roll was imported. The backend filters
+          faces without a usable embedding. Appended after Merge similar:
+          the pane's action stack keeps its adjacency contracts — Update
+          person directly above Remove person (§4.38, C33) and Merge
           similar directly after Remove (§4.28, C65). */}
       <button
         type="button"
@@ -541,7 +543,7 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         }
         onClick={() => onRematchFaces?.(rematchIds)}
       >
-        ⇄
+        ⇄ Rematch
       </button>
       {/* #495 (§4.59): Restore — every visible face of this person
           back to its import-time provisional person (the general

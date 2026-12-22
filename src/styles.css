@@ -1059,7 +1059,6 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
    full-width stacked rows; DOM order is unchanged */
 .dp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.5rem; margin: 0.5rem 0 0; }
 .dp-actions .dp-update { grid-column: 1 / -1; }
-.dp-actions .dp-rematch { justify-self: center; }
 .dp-remove { margin: 0; }
 
 /* #177 (§4.42): verdict icons — the card tick, the cluster-header ✓/✕ */
