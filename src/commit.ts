@@ -197,6 +197,43 @@ export function ownersForGroupOps(
   ];
 }
 
+/** #499 — where the right pane's anchor goes after a faces-grid
+    (Edit dialog) commit. The pane must keep showing the person the
+    edited faces now belong to: an assign that moves the anchored
+    person's faces to a known person, a fresh person, or an
+    in-place rename keeps the anchor only when the owner did not
+    change (an in-place rename / group / note / description commit
+    updates the pane through the delta alone). Returns the new
+    anchor id when an edited face that the anchored person owned
+    pre-commit now belongs to a DIFFERENT person (the post-commit
+    owner, read from the commit deltas — latest delta wins), else
+    null (keep the anchor). The first anchored face in stage order
+    decides — one assign stage has one target, so anchored faces
+    never split across owners. Review gates the caller (its
+    drain-advance owns the anchor there, §4.30). */
+export function paneFollowAfterEdit(
+  anchorId: number | null,
+  stages: Stage[],
+  deltas: Delta[],
+  facesById: Map<number, Face>,
+): number | null {
+  if (anchorId == null) return null;
+  for (const st of stages) {
+    for (const id of st.faceIds) {
+      if (facesById.get(id)?.person_id !== anchorId) continue;
+      for (let i = deltas.length - 1; i >= 0; i--) {
+        const f = deltas[i].faces?.find((x) => x.id === id);
+        if (!f) continue;
+        return f.person_id != null && f.person_id !== anchorId ? f.person_id : null;
+      }
+      // no delta row for this face — the commit left its owner
+      // untouched (group/note-only deltas carry no faces)
+      return null;
+    }
+  }
+  return null;
+}
+
 /** §4.30 + §4.40 — where an ACCEPT leaves the
     context. `plain`: outside Review there is no any-view widening — the
     verdict applies with focus following (#189) and no advance; `review`:

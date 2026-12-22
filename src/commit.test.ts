@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { Face, Person } from "./api";
 import {
   ownersForGroupOps,
+  paneFollowAfterEdit,
   planEditCommit,
   planNoteOps,
   planStageOps,
@@ -177,6 +178,48 @@ describe("ownersForGroupOps (#259) — the #181 owners", () => {
   it("dedups to one owner per distinct person (one call per op over ALL owners, #209)", () => {
     const fs = faces([face(1, 7), face(2, 7), face(3, 9)]);
     expect(ownersForGroupOps([1, 2, 3], [], fs)).toEqual([7, 9]);
+  });
+});
+
+describe("paneFollowAfterEdit (#499) — the right pane follows faces-grid edits", () => {
+  const moved = (id: number, owner: number | null) => ({ faces: [{ id, person_id: owner }] });
+
+  it("assign to a known person moves the anchor to that person", () => {
+    const fs = faces([face(1, 7), face(2, 7)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1, 2], name: "Alice" }], [moved(1, 9), moved(2, 9)] as never, fs)).toBe(9);
+  });
+
+  it("a fresh person (multi-owner scope) moves the anchor to the new person", () => {
+    const fs = faces([face(1, 7), face(2, 8)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1, 2], name: "New" }], [moved(1, 42), moved(2, 42)] as never, fs)).toBe(42);
+  });
+
+  it("an in-place rename keeps the anchor (owner unchanged — the delta updates the pane)", () => {
+    const fs = faces([face(1, 7)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], name: "Alice" }], [moved(1, 7)] as never, fs)).toBeNull();
+  });
+
+  it("group/note/description-only commits keep the anchor (no face row or same owner)", () => {
+    const fs = faces([face(1, 7)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], group: "family|smiths" }], [] as never, fs)).toBeNull();
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], note: "hi" }], [{ persons: [{ id: 7 }] }] as never, fs)).toBeNull();
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], desc: "beard" }], [moved(1, 7)] as never, fs)).toBeNull();
+  });
+
+  it("edits to other persons' faces keep the anchor; no anchor keeps nothing", () => {
+    const fs = faces([face(1, 7), face(2, 8)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [2], name: "Bob" }], [moved(2, 9)] as never, fs)).toBeNull();
+    expect(paneFollowAfterEdit(null, [{ faceIds: [1], name: "Alice" }], [moved(1, 9)] as never, fs)).toBeNull();
+  });
+
+  it("the latest delta wins when a face moves twice in one commit", () => {
+    const fs = faces([face(1, 7)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], name: "Alice" }], [moved(1, 9), moved(1, 13)] as never, fs)).toBe(13);
+  });
+
+  it("an unowned post-commit face keeps the anchor (defensive)", () => {
+    const fs = faces([face(1, 7)]);
+    expect(paneFollowAfterEdit(7, [{ faceIds: [1], name: "Alice" }], [moved(1, null)] as never, fs)).toBeNull();
   });
 });
 

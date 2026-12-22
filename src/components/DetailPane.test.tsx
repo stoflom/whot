@@ -197,6 +197,43 @@ describe("DetailPane bin person parity (#480)", () => {
   });
 });
 
+// #499: when the snapshot updates the anchored person in place
+// (a faces-grid edit that renames/groups it without changing its id),
+// the pane's fields must resync from the new person prop — the
+// Name/Note drafts and the group list follow the delta, not the
+// first-render values. (The id-CHANGING case is App-side:
+// commitEdit re-anchors personId, co-tested in commit.test.ts.)
+describe("DetailPane in-place person update (#499)", () => {
+  function renderWith(person: Person) {
+    return render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+  }
+  it("resyncs Name, Note and Groups when the person prop changes", () => {
+    const unknown: Person = { ...PERSON, id: 3, name: "Unknown3", note: null, groups: [] };
+    const { container, rerender } = renderWith(unknown);
+    expect(container.querySelector<HTMLInputElement>(".dp-field input")?.value).toBe("Unknown3");
+    rerender(
+      <DetailPane
+        person={{ ...unknown, name: "Alice", note: "hello", groups: ["family|smiths"] }}
+        refcrops={[]}
+        snapshot={null}
+        onOpenPrimary={() => {}}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+    expect(container.querySelector<HTMLInputElement>(".dp-field input")?.value).toBe("Alice");
+    expect(container.querySelector<HTMLElement>("textarea")?.textContent ?? container.querySelector("textarea")?.value).toBe("hello");
+    expect(container.querySelector(".dp-groups")?.textContent).toContain("family|smiths");
+  });
+});
+
 // #476: the "Remove person" tooltip must describe the actual
 // soft-delete behaviour (person listed under Deleted; faces stay
 // linked, hidden from grids/counts, never rejected or re-homed) —

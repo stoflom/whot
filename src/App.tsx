@@ -34,6 +34,7 @@ import { personDataSig } from "./personSig";
 import { useFaceDrag } from "./useFaceDrag";
 import {
   ownersForGroupOps,
+  paneFollowAfterEdit,
   planEditCommit,
   planNoteOps,
   planStageOps,
@@ -2869,6 +2870,18 @@ export default function App() {
       // delta lands through acceptAndNext's mutate. A drifted delta falls
       // back to one full refresh.
       await flush();
+      // #499: the faces-grid commit can move the anchored person's
+      // faces to another person (assign to a known/new person, merge)
+      // — the right pane follows the edited faces to their new owner,
+      // like the pane's own rename-merge re-anchors. In Review the
+      // drain-advance owns the anchor (§4.30), so it is left alone.
+      // `facesById` is still the pre-commit map here (the flush's
+      // setSnap has not re-rendered yet) — exactly what the follow
+      // decision needs to tell pre-commit from post-commit owners.
+      if (modeRef.current !== "review") {
+        const follow = paneFollowAfterEdit(personIdRef.current, stages, deltas, facesById);
+        if (follow != null) setPersonId(follow);
+      }
       // a committed description REGROUPS
       // the Description grid on the fresh snapshot — the scroll place is
       // stale post-regroup (the face lands in its new section), so the

@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.18**
+**Version: 32.19**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -788,7 +788,14 @@ Existing faces are never deleted or rewritten retroactively.
      possible. A **detail-pane rename-merge**
      re-anchors the right pane on the surviving person — the merge
      target when the name was taken (§4.38: the pane must keep
-     showing the person the faces now belong to).
+     showing the person the faces now belong to). The same
+     re-anchoring applies to a **faces-grid Edit commit** (§4.24): when
+     the commit moves the anchored person's faces to a different
+     person (assign to a known/new person, merge), the right pane
+     follows the edited faces to their new owner — an in-place
+     rename/group/note commit updates the pane through the delta
+     alone (same id), and in Review the drain-advance owns the anchor
+     (§4.30) instead.
    - After any assignment the person enters the importer's *known corpus*
      automatically (name not `Unknown*` + confirmed faces); corpus entries
      are per `(person, description)` — see §4.12.
