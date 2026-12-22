@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import type { Mode } from "./sections";
+import type { StageScope } from "./stage";
 import type { Section } from "./components/FaceGrid";
 import { emptyImageSel, type ImageSel } from "./imageSelect";
 
@@ -35,6 +36,19 @@ export interface AppKeysInput {
   changeSel: (next: Set<number>) => void;
   acceptAndNext: (ids: number[], claimed?: boolean) => unknown;
   doReject: (ids: number[]) => void;
+  /** #498 — D deletes the face scope (§4.58) */
+  doDelete: (ids: number[]) => void;
+  /** #498 — E opens the Edit dialog over the scope */
+  openEdit: (scope: StageScope, target?: { card?: number }) => void;
+  /** #498 — Alt-R restores the face scope (§4.59/#495) */
+  doRevert: (ids: number[]) => void;
+  /** #498 — Alt-F opens the face's full image (focus mode) */
+  openFullImageFace: (faceId: number) => void;
+  /** #498 — the open person (detail pane), for D / Shift-D */
+  openPersonId: number | null;
+  /** #498 — D soft-deletes the open person; Shift-D hard-deletes it */
+  removeOpenPerson: () => void;
+  hardDeleteOpenPerson: () => void;
   stepPerson: (dir: 1 | -1) => void;
   /** #431: person view — step prev/next cluster (section) */
   stepCluster: (dir: 1 | -1) => void;
@@ -81,6 +95,8 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         sel, splitImageId, imageId,
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
+        doDelete, openEdit, doRevert, openFullImageFace,
+        openPersonId, removeOpenPerson, hardDeleteOpenPerson,
         stepPerson, stepCluster, stepImage, stepSplitImage,
         rollsBrowse, branchImageIds, changeImgSel,
       } = inputRef.current;
@@ -91,12 +107,14 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       // below exempts the Ctrl-G/Ctrl-A/Ctrl-U chords — the full
       // view is full of buttons (bar, face rectangles, cards), and
       // bailing there let WebKit's select-all take Ctrl-A over.
+      // #498: the Alt-R/Alt-F chords ride the same exemption.
       // Inputs / contentEditable / data-owns-keys still own every key.
       const ctrlChord =
-        (e.ctrlKey || e.metaKey) &&
-        (e.key === "g" || e.key === "G" ||
-          e.key === "a" || e.key === "A" ||
-          e.key === "u" || e.key === "U");
+        ((e.ctrlKey || e.metaKey) &&
+          (e.key === "g" || e.key === "G" ||
+            e.key === "a" || e.key === "A" ||
+            e.key === "u" || e.key === "U")) ||
+        (e.altKey && (e.key === "r" || e.key === "R" || e.key === "f" || e.key === "F"));
       if (
         tgt &&
         (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" ||
@@ -177,6 +195,25 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         changeSel(new Set());
         return;
       }
+      // #498: Alt-R restores the face scope (selection, else the
+      // hovered / last-selected card — like A/R) and Alt-F opens that
+      // card's full image; both ride the overlay/input bails above
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const targetId = hoverRef.current ?? lastSelRef.current;
+        if (e.key === "r" || e.key === "R") {
+          const ids = sel.size > 0 ? [...sel] : targetId != null ? [targetId] : [];
+          if (ids.length > 0) {
+            e.preventDefault();
+            doRevert(ids);
+          }
+        } else if (e.key === "f" || e.key === "F") {
+          if (targetId != null) {
+            e.preventDefault();
+            openFullImageFace(targetId);
+          }
+        }
+        return;
+      }
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === " ") {
           const targetId = hoverRef.current ?? lastSelRef.current;
@@ -211,6 +248,40 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           if (ids.length > 0) {
             e.preventDefault();
             doReject(ids);
+          }
+        } else if (e.key === "e" || e.key === "E") {
+          // #498: E opens the Edit dialog over the selection (else
+          // the hovered / last-selected card, like A/R)
+          const targetId = hoverRef.current ?? lastSelRef.current;
+          if (sel.size > 0) {
+            e.preventDefault();
+            openEdit("selection");
+          } else if (targetId != null) {
+            e.preventDefault();
+            openEdit("card", { card: targetId });
+          }
+        } else if (e.key.toLowerCase() === "d") {
+          // #498: D deletes the face scope (selection, else the
+          // hovered / last-selected card — §4.58, like the RuleBar
+          // 🗑). With NO face scope at all, D soft-deletes the open
+          // person; Shift-D always hard-deletes the open person
+          // (#494). The confirmation dialogs guard both person
+          // actions; a face delete never asks (the §4.30 rule).
+          if (e.shiftKey) {
+            if (openPersonId != null) {
+              e.preventDefault();
+              hardDeleteOpenPerson();
+            }
+          } else {
+            const ids =
+              sel.size > 0 ? [...sel] : hoverRef.current != null ? [hoverRef.current] : [];
+            if (ids.length > 0) {
+              e.preventDefault();
+              doDelete(ids);
+            } else if (openPersonId != null) {
+              e.preventDefault();
+              removeOpenPerson();
+            }
           }
         } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           const dir: 1 | -1 = e.key === "ArrowRight" ? 1 : -1;

@@ -30,6 +30,14 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   changeSel: vi.fn(),
   acceptAndNext: vi.fn(),
   doReject: vi.fn(),
+  // #498: the E/D/Alt-R/Alt-F chords
+  doDelete: vi.fn(),
+  openEdit: vi.fn(),
+  doRevert: vi.fn(),
+  openFullImageFace: vi.fn(),
+  openPersonId: null,
+  removeOpenPerson: vi.fn(),
+  hardDeleteOpenPerson: vi.fn(),
   stepPerson: vi.fn(),
   stepCluster: vi.fn(),
   stepImage: vi.fn(),
@@ -337,5 +345,78 @@ describe("useAppKeys (#258) — the Esc stack (Q8)", () => {
     });
     key(document.body, "Escape");
     expect(closeSplit).not.toHaveBeenCalled();
+  });
+});
+
+describe("useAppKeys (#498) — E/D/Alt-R/Alt-F", () => {
+  afterEach(cleanup);
+
+  it("E opens Edit over the selection, else the hovered card", () => {
+    const { input } = mount();
+    key(document.body, "e");
+    expect(input.openEdit).toHaveBeenCalledWith("selection");
+    const { input: input2 } = mount({
+      input: { sel: new Set() },
+      internals: { hoverRef: { current: 7 } },
+    });
+    key(document.body, "E");
+    expect(input2.openEdit).toHaveBeenCalledWith("card", { card: 7 });
+  });
+
+  it("D deletes the face scope (selection, else hovered card)", () => {
+    const { input } = mount();
+    key(document.body, "d");
+    expect(input.doDelete).toHaveBeenCalledWith([5]);
+    expect(input.removeOpenPerson).not.toHaveBeenCalled();
+    const { input: input2 } = mount({
+      input: { sel: new Set(), openPersonId: 9 },
+      internals: { hoverRef: { current: 42 } },
+    });
+    key(document.body, "d");
+    expect(input2.doDelete).toHaveBeenCalledWith([42]);
+  });
+
+  it("D with no face scope soft-deletes the open person", () => {
+    const { input } = mount({
+      input: { sel: new Set(), openPersonId: 9 },
+      internals: { hoverRef: { current: null }, lastSelRef: { current: null } },
+    });
+    key(document.body, "d");
+    expect(input.doDelete).not.toHaveBeenCalled();
+    expect(input.removeOpenPerson).toHaveBeenCalledTimes(1);
+  });
+
+  it("Shift-D hard-deletes the open person only", () => {
+    const { input } = mount({ input: { openPersonId: 9 } });
+    key(document.body, "D", { shiftKey: true });
+    expect(input.hardDeleteOpenPerson).toHaveBeenCalledTimes(1);
+    expect(input.doDelete).not.toHaveBeenCalled();
+    const { input: input2 } = mount(); // no open person
+    key(document.body, "D", { shiftKey: true });
+    expect(input2.hardDeleteOpenPerson).not.toHaveBeenCalled();
+  });
+
+  it("Alt-R reverts the face scope; Alt-F opens the hovered card's image", () => {
+    const { input } = mount();
+    key(document.body, "r", { altKey: true });
+    expect(input.doRevert).toHaveBeenCalledWith([5]);
+    const { input: input2 } = mount({
+      input: { sel: new Set() },
+      internals: { hoverRef: { current: 7 } },
+    });
+    key(document.body, "f", { altKey: true });
+    expect(input2.openFullImageFace).toHaveBeenCalledWith(7);
+  });
+
+  it("the new chords bail behind overlays and in inputs", () => {
+    const { input } = mount({ input: { overlayCount: 1 } });
+    key(document.body, "d");
+    key(document.body, "r", { altKey: true });
+    expect(input.doDelete).not.toHaveBeenCalled();
+    expect(input.doRevert).not.toHaveBeenCalled();
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    key(field, "d");
+    expect(input.doDelete).not.toHaveBeenCalled();
   });
 });

@@ -36,6 +36,11 @@ export default function HelpDialog({ onClose }: Props) {
             <li><b>Ctrl-A</b> — select all faces of the open image in full view, otherwise all cards in the current view</li>
             <li><b>Ctrl-U</b> — clear the selection</li>
             <li><b>A</b> / <b>R</b> — accept / reject the selection (the hovered card if nothing is selected)</li>
+            <li><b>E</b> — edit the selection (the hovered card if nothing is selected)</li>
+            <li><b>D</b> — delete the selection's faces (the hovered card if nothing is selected); with no face scope, soft-delete the open person</li>
+            <li><b>Shift-D</b> — hard delete the open person (deleted persons only)</li>
+            <li><b>Alt-R</b> — restore the selection to its import-time persons (the hovered card if nothing is selected)</li>
+            <li><b>Alt-F</b> — open the hovered card's full image</li>
             <li><b>click</b> — select a single card (drops the range anchor)</li>
             <li><b>Shift-click</b> — select everything from the anchor to the clicked card</li>
             <li><b>Ctrl-click</b> — toggle a face card in the selection</li>

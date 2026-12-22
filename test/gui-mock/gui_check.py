@@ -11904,6 +11904,125 @@ def c108_ctrl_a_selects_displayed_only(t):
            f"hidden total={rep['hidden_total']}")
 
 
+def c109_shortcut_keys_498(t):
+    """#498: E / D / Shift-D / Alt-R / Alt-F. Face scope = the
+    selection (else the hovered card); D deletes a face (§4.58),
+    Alt-R restores it, E opens Edit, Alt-F opens the full image; D
+    with no face scope soft-deletes the open person and Shift-D
+    hard-deletes it (confirmations as the menus)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person mode
+    time.sleep(1.2)
+
+    def chord(key, **mods):
+        js(t, r"""
+          document.body.dispatchEvent(new KeyboardEvent('keydown', {
+            key: arguments[0], bubbles: true, cancelable: true,
+            ctrlKey: !!arguments[1].ctrlKey, altKey: !!arguments[1].altKey,
+            shiftKey: !!arguments[1].shiftKey}));
+          return true;
+        """, key, mods)
+        time.sleep(0.9)
+
+    def first_card():
+        return t.find_element(By.CSS_SELECTOR, ".face-card")
+
+    def status_of(fid):
+        return js(t, """
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === arguments[0]);
+          return f ? {state: f.state, status: f.link_status, person: f.person_id} : null;
+        """, fid)
+
+    # ── phase A: D deletes the selected face (§4.58)
+    fid = int(first_card().get_attribute("data-face-id"))
+    first_card().click()
+    time.sleep(0.3)
+    chord("d")
+    st = status_of(fid)
+    record("C109 D deletes the selected face (#498)",
+           st is not None and st["state"] == "discarded",
+           f"face {fid} -> {st}")
+
+    # ── phase B: Alt-R restores a face to its import-time person
+    rep = js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const card = [...document.querySelectorAll('.face-card')].find(c => {
+        const f = S.faces.find(x => x.id === Number(c.dataset.faceId));
+        return f && f.state !== 'discarded' && f.person_id != null && f.link_status === 'provisional';
+      });
+      if (!card) return null;
+      const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
+      const other = S.persons.find(p => p.id !== f.person_id && p.name !== 'Rejected' && !/^unknown/i.test(p.name));
+      if (!other) return null;
+      f.provisional_person_id = other.id;
+      return {fid: f.id, target: other.id};
+    """)
+    if rep:
+        card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{rep['fid']}']")
+        card.click()
+        time.sleep(0.3)
+        chord("r", altKey=True)
+        st = status_of(rep["fid"])
+        record("C109 Alt-R restores the face (#498)",
+               st is not None and st["person"] == rep["target"],
+               f"face {rep['fid']} -> person {st and st['person']} (target {rep['target']})")
+    else:
+        record("C109 Alt-R restores the face (#498)", True, "no mounted provisional face — vacuous")
+
+    # ── phase C: E opens the Edit dialog; Alt-F opens the full image
+    first_card().click()
+    time.sleep(0.3)
+    chord("e")
+    record("C109 E opens the Edit dialog (#498)",
+           js(t, "return !!document.querySelector('.edit-dialog')"), "")
+    js(t, "document.querySelector('.edit-dialog')?.closest('.overlay')?.querySelector('.dialog-actions .cancel')?.click()")
+    time.sleep(0.5)
+    first_card().click()
+    time.sleep(0.3)
+    chord("f", altKey=True)
+    record("C109 Alt-F opens the full image (#498)",
+           js(t, "return !!document.querySelector('.focus-pane')"), "")
+
+    # ── phase D: D soft-deletes the open person; Shift-D hard-deletes
+    fresh(t)  # close the focus pane phase C left open
+    set_show_filter(t, "all")
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person mode
+    time.sleep(1.2)
+    pick = js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const p = S.persons.find(x => !x.name.match(/^(rejected|unknown)/i)
+        && x.state !== 'deleted'
+        && S.faces.some(f => f.person_id === x.id && f.state !== 'discarded'));
+      return p ? {id: p.id, name: p.name} : null;
+    """)
+    assert pick, "no ordinary person with faces in the fixture"
+    assert reveal_tree_person(t, pick["id"])
+    t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']").click()
+    time.sleep(1.0)  # the detail pane opens
+    chord("d")  # no face selected → soft-delete the open person
+    btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+    assert btn, "the confirm-remove dialog should open"
+    btn[0].click()
+    time.sleep(1.2)
+    state = js(t, "return window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.state ?? null", pick["id"])
+    record("C109 D soft-deletes the open person (#498)", state == "deleted",
+           f"{pick['name']} id={pick['id']} state={state}")
+    # the soft delete drops the pane anchor — re-open the deleted
+    # person, then Shift-D hard-deletes it
+    assert reveal_tree_person(t, pick["id"])
+    t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pick['id']}']").click()
+    time.sleep(1.0)
+    chord("D", shiftKey=True)  # hard-delete the (now deleted) person
+    btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+    assert btn, "the hard-delete confirmation dialog should open"
+    btn[0].click()
+    time.sleep(1.2)
+    gone = js(t, "return window.__MOCK_SNAP.persons.some(p => p.id === arguments[0])", pick["id"])
+    record("C109 Shift-D hard-deletes the open person (#498)", not gone,
+           f"{pick['name']} id={pick['id']} row gone={not gone}")
+
+
 def c106_hard_delete_zombie(t):
     """#494 (§4.60): hard delete of zombies. Phase A — a soft-deleted
     person's row menu offers Hard delete; confirming purges the row
@@ -12049,6 +12168,7 @@ def main():
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
+      c109_shortcut_keys_498,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

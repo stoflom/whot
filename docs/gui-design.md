@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.17**
+**Version: 32.18**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1403,7 +1403,14 @@ Existing faces are never deleted or rewritten retroactively.
     keyboard twin of the rule bar's Clear, §4.61 — the **Clear selection**
     context-menu entries carry it as their right-aligned hint, #437),
     **A**/**R** accept/reject the
-    selection (the rule-bar buttons' scope), ←/→ step persons (**not in
+    selection (the rule-bar buttons' scope); **E** opens Edit over the
+    same scope; **D** deletes the face scope (§4.58, like the RuleBar
+    🗑 — no confirmation, the §4.30 rule) and, with no face scope at
+    all, soft-deletes the open person; **Shift-D** hard-deletes the
+    open person (#494 — deleted persons only, confirmation as the
+    menu); **Alt-R** restores the face scope (§4.59/#495, including
+    its Accepted-count confirmation); **Alt-F** opens the hovered /
+    last-selected card's full image; ←/→ step persons (**not in
     browsing Rolls**; with a full image open in any mode they step the
     open image's roll images — rule 46, #486) and
     Esc closes split/dialog/menu (§4.19). Shortcuts are suppressed while

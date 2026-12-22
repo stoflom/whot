@@ -3144,6 +3144,30 @@ export default function App() {
       changeSel,
       acceptAndNext,
       doReject,
+      // #498: the E/D/Alt-R/Alt-F chords — the face scope is the
+      // selection (else the hovered / last-selected card); D with no
+      // face scope soft-deletes the open person, Shift-D hard-deletes
+      // it (only a deleted person purges — the guard lives here)
+      doDelete,
+      openEdit,
+      doRevert,
+      openFullImageFace: (faceId) => {
+        const f = facesByIdRef.current.get(faceId);
+        if (!f) return;
+        confirmContext(() => {
+          setSplitImageId(f.image_id);
+          if (f.person_id != null) setPersonId(f.person_id);
+        }, f.person_id != null && f.person_id !== personIdRef.current);
+      },
+      openPersonId: personId,
+      removeOpenPerson: () => {
+        if (personId != null) doRemovePersons([personId]);
+      },
+      hardDeleteOpenPerson: () => {
+        if (personId == null) return;
+        if (personsById.get(personId)?.state === "deleted") doHardDeletePersons([personId]);
+        else setInfo("Hard delete only applies to deleted persons");
+      },
       stepPerson,
       stepCluster,
       stepImage,
