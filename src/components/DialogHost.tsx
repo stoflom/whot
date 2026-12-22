@@ -481,7 +481,7 @@ export default function DialogHost(p: Props) {
         <ConfirmDialog
           title="Faces cannot be restored"
           body={`${restoreError} face${restoreError === 1 ? "" : "s"} cannot be restored — ` +
-            "their import-time link is not populated in the database."}
+            "their import-time link is not populated in the database — please re-import."}
           confirmLabel="ok"
           onlyConfirm
           danger
