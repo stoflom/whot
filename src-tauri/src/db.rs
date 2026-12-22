@@ -3832,6 +3832,64 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     Ok(delta)
 }
 
+/// #494 (gui-design §4.60) — hard delete of zombies: purge the
+/// `state='deleted'` person rows. Only deleted persons are eligible;
+/// a selection naming none is refused. The faces they hid stay in
+/// the database, unowned: `person_id` and `provisional_person_id`
+/// are released before the delete (both NO ACTION FKs) and the
+/// `person_groups`/`person_refcrops` dependents go explicitly,
+/// mirroring the other delete paths — the script's
+/// `--purge-deleted` (`scripts-design` §11, #493) is the same
+/// transaction off-line.
+pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
+    let ids: HashSet<i64> = person_ids.iter().copied().collect();
+    if ids.is_empty() {
+        bail!("no persons selected");
+    }
+    // the stamp before the write, for drift detection.
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let tx = con.transaction()?;
+    let id_list: Vec<i64> = ids.into_iter().collect();
+    let p_list = ids_list(&id_list);
+    let zombies: Vec<i64> = {
+        let mut st = tx.prepare(&format!(
+            "SELECT id FROM persons WHERE id IN ({p_list}) AND state = 'deleted' ORDER BY id"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    if zombies.is_empty() {
+        bail!("none of the selected persons are deleted");
+    }
+    let z_list = ids_list(&zombies);
+    // the faces whose owner pointer is about to be released — they
+    // stay, unowned, so their refreshed rows ride the delta
+    let unlinked_faces: Vec<i64> = {
+        let mut st = tx.prepare(&format!(
+            "SELECT id FROM faces WHERE person_id IN ({z_list}) ORDER BY id"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    release_provisional_refs(&tx, &zombies)?;
+    tx.execute(
+        &format!("UPDATE faces SET person_id = NULL WHERE person_id IN ({z_list})"),
+        [],
+    )?;
+    tx.execute(
+        &format!("DELETE FROM person_groups WHERE person_id IN ({z_list})"),
+        [],
+    )?;
+    tx.execute(
+        &format!("DELETE FROM person_refcrops WHERE person_id IN ({z_list})"),
+        [],
+    )?;
+    tx.execute(&format!("DELETE FROM persons WHERE id IN ({z_list})"), [])?;
+    tx.commit()?;
+    delta_after(paths, &con, v1, &[], &[], &unlinked_faces, &[], zombies)
+}
+
 /// #449 (gui-design §4.63) — the hard delete: Remove takes the targeted
 /// images "as if never imported". The `images` rows go in one transaction;
 /// `faces`, `image_paths` and `face_embeddings` ride the schema's

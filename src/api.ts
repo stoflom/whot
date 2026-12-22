@@ -262,6 +262,10 @@ export const deleteGroup = (path: string) => invoke<Delta>("delete_group", { pat
     cluster persons, delete the person(s); no undo */
 export const removePersons = (personIds: number[]) =>
   invoke<Delta>("remove_persons", { personIds });
+/** #494 (§4.60) — hard delete of zombies: purge `state='deleted'`
+    person rows; their faces stay, unowned. Irreversible. */
+export const hardDeletePersons = (personIds: number[]) =>
+  invoke<Delta>("hard_delete_persons", { personIds });
 /** #449 (§4.63) — the hard delete behind Remove: the images leave the
     database "as if never imported", their faces riding the cascade;
     no undo */

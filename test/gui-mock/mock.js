@@ -646,6 +646,24 @@
       }
       recount(); // deleted persons now count zero (§4.60)
     },
+    hard_delete_persons: ({ personIds }) => {
+      // #494 (§4.60): hard delete of zombies — the `state='deleted'`
+      // person rows go for good; their faces stay, unowned
+      // (person_id and provisional_person_id released, like the Rust
+      // delete). Only deleted persons are eligible.
+      const gone = new Set(
+        SNAP.persons
+          .filter((p) => p.state === "deleted" && personIds.includes(p.id))
+          .map((p) => p.id),
+      );
+      if (gone.size === 0) throw new Error("none of the selected persons are deleted");
+      SNAP.persons = SNAP.persons.filter((p) => !gone.has(p.id));
+      for (const f of SNAP.faces) {
+        if (gone.has(f.person_id)) f.person_id = null;
+        if (gone.has(f.provisional_person_id)) f.provisional_person_id = null;
+      }
+      recount();
+    },
     // v14.0 (#288): the pane's reference faces — the §4.6 machine rule
     // derived live (the mock has no person_refcrops table): per
     // description group of the person's confirmed faces, the top
@@ -885,7 +903,7 @@
     "set_face_descriptions", "set_primary_face", "set_person_name",
     "set_person_group", "set_person_note", "move_persons_to_group",
     "move_persons_between_groups", "rename_group", "delete_group",
-    "remove_persons", "discard_faces", "revert_faces", "rematch_faces",
+    "remove_persons", "hard_delete_persons", "discard_faces", "revert_faces", "rematch_faces",
     "add_refcrop", "remove_refcrop",
     "rotate_image", "rotate_images", "rotate_face",
     "flip_image", "flip_images",
@@ -917,9 +935,18 @@
         name === "discard_faces" || name === "revert_faces" || name === "rematch_faces"
           ? new Set(SNAP.persons.filter(isFamilyPerson).map((p) => p.id))
           : null;
+      // #494: hard-deleted zombie rows ride `removed` so the GUI drops
+      // them (the handler itself deletes the rows)
+      const preDeleted =
+        name === "hard_delete_persons"
+          ? new Set(SNAP.persons.filter((p) => p.state === "deleted").map((p) => p.id))
+          : null;
       const res = orig(args);
       if (preFam)
         for (const id of preFam)
+          if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
+      if (preDeleted)
+        for (const id of preDeleted)
           if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
       const d = delta(removed, base, removedFaces);
       // §4.62 (#422): RematchResult carries the toast counts beside the

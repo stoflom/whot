@@ -975,6 +975,50 @@ fn remove_persons_soft_deletes_400() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #494 (§4.60) — hard_delete_persons purges zombie rows: the
+/// `state='deleted'` person is gone, its groups/refcrops go with it,
+/// and its faces stay in the database unowned (person_id and
+/// provisional_person_id released). Only deleted persons purge — a
+/// live person is refused.
+#[test]
+fn hard_delete_persons_purges_zombies_494() {
+    let p = fixture_paths("hard-delete");
+    db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // person 1
+    db::add_refcrop(&p, 1, 2).unwrap();
+    db::remove_persons(&p, &[1]).unwrap(); // soft-delete first
+    // a live person is refused, an empty selection is refused
+    assert!(db::hard_delete_persons(&p, &[3]).is_err());
+    assert!(db::hard_delete_persons(&p, &[]).is_err());
+    let d = db::hard_delete_persons(&p, &[1]).unwrap();
+    assert_eq!(d.removed, vec![1], "the purged row rides the delta");
+    let mut unlinked: Vec<i64> = d.faces.as_ref().map(|fs| fs.iter().map(|f| f.id).collect()).unwrap_or_default();
+    unlinked.sort_unstable();
+    assert_eq!(unlinked, vec![1, 2, 6], "unlinked faces ride the delta");
+    let s = db::snapshot(&p).unwrap();
+    assert!(!s.persons.iter().any(|x| x.id == 1), "zombie row gone");
+    assert!(s.persons.iter().any(|x| x.id == 3), "other persons untouched");
+    let con = db::connect(&p).unwrap();
+    assert_eq!(
+        con.query_row("SELECT COUNT(*) FROM person_groups WHERE person_id = 1", [], |r| r.get::<_, i64>(0)).unwrap(),
+        0, "groups go with the row");
+    assert_eq!(
+        con.query_row("SELECT COUNT(*) FROM person_refcrops WHERE person_id = 1", [], |r| r.get::<_, i64>(0)).unwrap(),
+        0, "refcrops go with the row");
+    let links: Vec<(Option<i64>, Option<i64>)> = con
+        .prepare("SELECT person_id, provisional_person_id FROM faces WHERE id IN (1, 2, 6) ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(links, vec![(None, None); 3], "owner + provisional released");
+    drop(con); // the pooled DbConn holds the pool lock — release it
+               // before the next connect-based call
+    // a second purge of the same id finds nothing deleted
+    assert!(db::hard_delete_persons(&p, &[1]).is_err());
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// §4.58 — Delete discards permanently: the face is re-homed
 /// onto its `RejectedN` cluster (the §4.35 invariant) with
 /// `state='discarded'`, leaves the snapshot, and never comes back on accept.

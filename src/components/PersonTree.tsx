@@ -91,6 +91,9 @@ interface Props {
   onRematchPersons?: (ids: number[]) => void;
   /** remove persons — row menu + branch bulk menus (§4.13) */
   onRemovePersons: (ids: number[]) => void;
+  /** #494 (§4.60) — hard delete zombies: purge `state='deleted'`
+      persons; offered only where the target is already deleted */
+  onHardDeletePersons?: (ids: number[]) => void;
   /** §4.16 — rename/move a whole branch (prefix rewrite) */
   onRenameGroup: (oldPath: string, newPath: string) => void;
   /** §4.16 — delete a branch; its persons fall to their status
@@ -338,7 +341,7 @@ function PersonRow({
 // own values moved
 const MemoPersonRow = memo(PersonRow);
 
-function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
+function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onHardDeletePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
   // a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
@@ -725,6 +728,10 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
       : [menu.id]
     : [];
   const branchIds = branchMenu ? collectSubtreeIds(branchMenu.node) : [];
+  // #494: the Deleted seat and deleted-person leaves — the only
+  // targets of a hard delete (a mixed scope purges its deleted part)
+  const deletedMenuIds = menuTargets.filter((id) => byId.get(id)?.state === "deleted");
+  const deletedBranchIds = branchIds.filter((id) => byId.get(id)?.state === "deleted");
   // #462/#490/32.13: the branch scope's gates mirror the person menu's —
   // the bulk entries grey out when ANY subtree person is soft-deleted
   // (§4.60); a reject-bin person keeps every entry (it is removable);
@@ -982,10 +989,11 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
           e.preventDefault();
           e.stopPropagation();
           // virtual branches are fail-visible fallbacks — no menu;
-          // the Deleted seat is read-only furniture (§4.60) — no menu;
           // status seats (New/Accepted/Rejected) open the persons bulk
-          // section only (#462)
-          if (row.virtual || (row.system && node.name === "Deleted")) return;
+          // section only (#462); the Deleted seat (§4.60) opens it too
+          // — #494: its bulk section carries only the Hard delete entry
+          // (every other entry is gated by the deleted gate)
+          if (row.virtual) return;
           setBranchMenu({
             x: e.clientX,
             y: e.clientY,
@@ -1308,6 +1316,21 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInMenu,
                     danger: true,
                   },
+                  // #494 (§4.60): the zombie purge — offered only
+                  // when the scope holds a deleted person; a mixed
+                  // scope purges its deleted part only
+                  ...(onHardDeletePersons && deletedMenuIds.length > 0
+                    ? [
+                        {
+                          label:
+                            deletedMenuIds.length > 1
+                              ? `Hard delete ${deletedMenuIds.length} deleted persons`
+                              : "Hard delete deleted person",
+                          onClick: () => onHardDeletePersons(deletedMenuIds),
+                          danger: true,
+                        },
+                      ]
+                    : []),
                 ],
               },
             ],
@@ -1398,6 +1421,21 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInBranch || branchEmpty,
                     danger: true,
                   },
+                  // #494 (§4.60): the Deleted seat purges every
+                  // deleted person in the subtree; other branches
+                  // offer it only when they hold a deleted person
+                  ...(onHardDeletePersons && deletedBranchIds.length > 0
+                    ? [
+                        {
+                          label:
+                            deletedBranchIds.length > 1
+                              ? `Hard delete ${deletedBranchIds.length} deleted persons in this branch`
+                              : "Hard delete deleted person in this branch",
+                          onClick: () => onHardDeletePersons(deletedBranchIds),
+                          danger: true,
+                        },
+                      ]
+                    : []),
                 ],
               },
             ],

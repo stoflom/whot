@@ -271,6 +271,9 @@ export default function App() {
   // pane OPEN (sessionInitial.importDir), the flag always starts false
   const [importPaneHidden, setImportPaneHidden] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number[] | null>(null);
+  // #494 (§4.60) — the hard-delete confirmation: the deleted-person
+  // ids whose zombie purge is pending confirmation
+  const [confirmHardDelete, setConfirmHardDelete] = useState<number[] | null>(null);
   // #449 (§4.63) — the Remove confirmation: the image ids whose hard
   // delete is pending confirmation (the counted dialog guards it)
   const [confirmRemoveImages, setConfirmRemoveImages] = useState<number[] | null>(null);
@@ -1203,6 +1206,11 @@ export default function App() {
   }, [confirmContext, splitImageId, stepIds, personId, mode, setSelPersons]);
   const doRemovePersons = useCallback((ids: number[]) => {
     if (ids.length > 0) setConfirmRemove(ids);
+  }, []);
+  // #494 (§4.60) — hard delete of zombies: the tree's Deleted-seat /
+  // deleted-person menu asks; the confirmation lives in DialogHost
+  const doHardDeletePersons = useCallback((ids: number[]) => {
+    if (ids.length > 0) setConfirmHardDelete(ids);
   }, []);
 
   // renameGroup — the rule now lives in
@@ -3289,6 +3297,7 @@ export default function App() {
             onSelect={handleTreeSelect}
             selectedIds={selPersons}
             onRemovePersons={doRemovePersons}
+            onHardDeletePersons={doHardDeletePersons}
             onRename={renameOrMerge}
             // §4.16 — group management: membership only, faces untouched
             onRenameGroup={renameGroupCmd}
@@ -3708,6 +3717,7 @@ export default function App() {
         envOpen={envOpen}
         noDb={noDb}
         confirmRemove={confirmRemove}
+        confirmHardDelete={confirmHardDelete}
         confirmRemoveImages={confirmRemoveImages}
         reviewSwitchPrompt={reviewSwitchPrompt}
         menu={menu}
@@ -3748,6 +3758,7 @@ export default function App() {
         setSettingsOpen={setSettingsOpen}
         setEnvOpen={setEnvOpen}
         setConfirmRemove={setConfirmRemove}
+        setConfirmHardDelete={setConfirmHardDelete}
         setConfirmRemoveImages={setConfirmRemoveImages}
         setReviewSwitchPrompt={setReviewSwitchPrompt}
         setImgSel={setImgSel}

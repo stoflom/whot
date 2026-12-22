@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.13**
+**Version: 32.14**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -510,11 +510,17 @@ Existing faces are never deleted or rewritten retroactively.
   pending faces*) have no branch scope. The **status branches**
   (`New`/`Accepted`/`Rejected`) open the same **Persons** section — no
   Group section, a status seat is not a group — so a whole seat can be
-  re-matched or cleared in one go (#462); the **`Deleted`** seat and the
+  re-matched or cleared in one go (#462); the **`Deleted`** seat
+  opens it too (#494): its bulk section carries only **Hard delete**
+  (every other entry is gated by the deleted gate) — the purge is
+  confirmed, takes the deleted person rows out for good and leaves
+  their faces in the database, unowned (`hard_delete_persons`;
+  off-line parity: `check_consistency.py --purge-deleted`); the
   virtual `Unknown`/`Ungrouped` fallback branches stay menu-free
-  (§4.60: deleted persons are read-only; the virtual branches are a
-  fail-visible fallback), and the root's empty-space menu goes with its
-  only item. Unknown cleanup needs **no button**: assigning a face's
+  (fail-visible fallback), and the root's empty-space menu goes with
+  its only item. A deleted person's **row menu** offers the same
+  Hard delete entry (its only mutating entry) — a mixed scope
+  purges its deleted part only. Unknown cleanup needs **no button**: assigning a face's
   name (or moving it) takes it off its `UnknownN` — reject is not
   offered on `UnknownN` faces (§4.2/#480) — so a fully-decided
   `UnknownN` is already a zero-face shell that §4.27's stale-shell

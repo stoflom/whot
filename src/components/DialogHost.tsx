@@ -46,6 +46,7 @@ import AboutDialog from "./AboutDialog";
 import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
+import ConfirmHardDeleteDialog from "./ConfirmHardDeleteDialog";
 import ConfirmRemoveImagesDialog from "./ConfirmRemoveImagesDialog";
 import ReviewSwitchDialog from "./ReviewSwitchDialog";
 import ContextMenu from "./ContextMenu";
@@ -79,6 +80,8 @@ interface Props {
   error: string | null;
   info: string | null;
   confirmRemove: number[] | null;
+  /** #494 (§4.60): the deleted-person ids pending the hard-delete confirmation */
+  confirmHardDelete: number[] | null;
   /** #449 (§4.63): the image ids pending the Remove confirmation */
   confirmRemoveImages: number[] | null;
   /** #478 (rule 40, §4.30): the status filter the user clicked in
@@ -135,6 +138,7 @@ interface Props {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
+  setConfirmHardDelete: Dispatch<SetStateAction<number[] | null>>;
   setConfirmRemoveImages: Dispatch<SetStateAction<number[] | null>>;
   setReviewSwitchPrompt: Dispatch<SetStateAction<FaceFilter | null>>;
   /** #449 (§4.63): the image-selection + full-image-view setters —
@@ -154,7 +158,7 @@ export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
-    confirmRemove, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
+    confirmRemove, confirmHardDelete, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
     selRef, personId, mode, armDrainAdvance, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
@@ -162,7 +166,7 @@ export default function DialogHost(p: Props) {
     commitEdit, doReject, doDelete, mutate, refresh,
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
-    setConfirmRemove, setConfirmRemoveImages, setReviewSwitchPrompt, setImgSel, setImageId,
+    setConfirmRemove, setConfirmHardDelete, setConfirmRemoveImages, setReviewSwitchPrompt, setImgSel, setImageId,
     setSplitImageId, setSelPersons,
     setPersonId, setMode, setInfo, setError,
   } = p;
@@ -420,6 +424,25 @@ export default function DialogHost(p: Props) {
             mutate(() => api.removePersons(ids), true);
           }}
           onCancel={() => setConfirmRemove(null)}
+        />
+      )}
+      {confirmHardDelete && (
+        // #494 (§4.60): the hard delete runs only on confirm; the
+        // purged persons leave the person selection and the anchor
+        // drops when it was one of them (they are gone for good)
+        <ConfirmHardDeleteDialog
+          ids={confirmHardDelete}
+          onConfirm={(ids) => {
+            setConfirmHardDelete(null);
+            setSelPersons((prev) => {
+              const n = new Set(prev);
+              for (const id of ids) n.delete(id);
+              return n;
+            });
+            if (personId != null && ids.includes(personId)) setPersonId(null);
+            mutate(() => api.hardDeletePersons(ids), true);
+          }}
+          onCancel={() => setConfirmHardDelete(null)}
         />
       )}
       {confirmRemoveImages && (

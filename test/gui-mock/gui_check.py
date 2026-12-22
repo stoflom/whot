@@ -11688,6 +11688,107 @@ def c96_branch_badge_right_aligns(t):
            f"badge flush to the row's right edge, gap<=12px)")
 
 
+def c106_hard_delete_zombie(t):
+    """#494 (§4.60): hard delete of zombies. Phase A — a soft-deleted
+    person's row menu offers Hard delete; confirming purges the row
+    while its faces stay, unowned. Phase B — the Deleted seat's branch
+    menu purges every deleted person in the subtree."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def state_of(pid_):
+        return js(t, """
+          return window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.state ?? null;
+        """, pid_)
+
+    def pick_person(exclude=()):
+        return js(t, """
+          const sys = (n) => /^(rejected|unknown)/i.test(String(n).trim());
+          const del = new Set(window.__MOCK_SNAP.persons
+            .filter(p => p.state === 'deleted').map(p => p.id));
+          const vis = window.__MOCK_SNAP.faces
+            .filter(f => f.state !== 'discarded' && f.person_id != null
+              && !del.has(f.person_id));
+          const counts = {};
+          for (const f of vis) counts[f.person_id] = (counts[f.person_id] || 0) + 1;
+          let best = null;
+          for (const p of window.__MOCK_SNAP.persons) {
+            if (sys(p.name) || p.state === 'deleted' || arguments[0].includes(p.id)) continue;
+            const k = counts[p.id] || 0;
+            if (k > 0 && (!best || k < best.k)) best = {id: p.id, name: p.name, k: k};
+          }
+          if (!best) return null;
+          best.fids = vis.filter(f => f.person_id === best.id).map(f => f.id);
+          return best;
+        """, list(exclude))
+
+    def soft_delete(pid_):
+        assert reveal_tree_person(t, pid_), "the person row should mount before the delete"
+        row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid_}']")
+        ctxclick(t, row)
+        time.sleep(0.5)
+        rem = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+               if b.text.strip().startswith("Remove person")]
+        assert rem, "the person menu should offer Remove person"
+        rem[0].click()
+        time.sleep(0.6)
+        btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+        assert btn, "the confirm-remove dialog should open"
+        btn[0].click()
+        time.sleep(1.2)
+        assert state_of(pid_) == "deleted", "the person should be soft-deleted"
+
+    def confirm_hard_delete():
+        time.sleep(0.6)
+        btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+        assert btn, "the hard-delete confirmation dialog should open"
+        btn[0].click()
+        time.sleep(1.2)
+
+    # ── phase A: the person-row Hard delete entry
+    pick = pick_person()
+    assert pick, "no non-system person with visible faces in the fixture"
+    pid, pname, fids = pick["id"], pick["name"], pick["fids"]
+    soft_delete(pid)
+    assert reveal_tree_person(t, pid), "the deleted row should mount under Deleted"
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
+    ctxclick(t, row)
+    time.sleep(0.5)
+    hd = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+          if b.text.strip() == "Hard delete deleted person"]
+    assert hd and not hd[0].get_attribute("disabled"), \
+        "a deleted person's menu should offer an enabled Hard delete entry"
+    hd[0].click()
+    confirm_hard_delete()
+    gone = state_of(pid) is None
+    unowned = js(t, """
+      return arguments[0].every(id => {
+        const f = window.__MOCK_SNAP.faces.find(x => x.id === id);
+        return f && f.person_id == null;
+      });
+    """, fids)
+    record("C106 hard delete via person menu purges the zombie, faces stay unowned (#494)",
+           gone and unowned,
+           f"{pname} id={pid} row gone={gone} faces {fids} unowned={unowned}")
+
+    # ── phase B: the Deleted seat's branch menu purges the subtree
+    pick2 = pick_person(exclude=(pid,))
+    assert pick2, "no second non-system person with visible faces in the fixture"
+    soft_delete(pick2["id"])
+    seat = t.find_element(By.CSS_SELECTOR, ".tree-node[data-group-path='Deleted']")
+    ctxclick(t, seat)
+    time.sleep(0.5)
+    hd2 = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+           if b.text.strip() == "Hard delete deleted person in this branch"]
+    assert hd2 and not hd2[0].get_attribute("disabled"), \
+        "the Deleted seat menu should offer the branch Hard delete entry"
+    hd2[0].click()
+    confirm_hard_delete()
+    record("C106b hard delete via the Deleted seat purges the branch (#494)",
+           state_of(pick2["id"]) is None,
+           f"{pick2['name']} id={pick2['id']} row gone={state_of(pick2['id']) is None}")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
@@ -11714,7 +11815,8 @@ def main():
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
       c103_filter_prunes_grid, c104_pane_leave_dialog,
-      c105_full_image_roll_stepping_all_modes, r3_tree_commit_ms):
+      c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
+      r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
     proc = getattr(holder["t"], "_proc", None)

@@ -6,8 +6,9 @@
 // (rename/move + delete group, §4.16) and gains the person menu's
 // multi-scope actions over EVERY person in the subtree; the status
 // seats (New/Accepted/Rejected) open the same Persons section only —
-// a seat is not a group (§4.35); the Deleted seat (§4.60) and the
-// virtual Unknown/Ungrouped fallback branches stay menu-free. The
+// a seat is not a group (§4.35); the Deleted seat (§4.60) opens it
+// too (#494: its bulk section carries only the Hard delete entry) and
+// the virtual Unknown/Ungrouped fallback branches stay menu-free. The
 // bulk entries mirror the person menu's gates: the deleted gate
 // (soft-deleted only) and §4.62's coarse rematch gate; a reject-bin
 // person keeps every entry, including Remove (gui-design 32.13).
@@ -62,6 +63,7 @@ const renderTree = (persons: Person[], over: Record<string, unknown> = {}) =>
       selectedIds={new Set()}
       onRename={() => {}}
       onRemovePersons={() => {}}
+      onHardDeletePersons={() => {}}
       onRenameGroup={() => {}}
       onDeleteGroup={() => {}}
       onMovePersons={() => {}}
@@ -153,10 +155,12 @@ describe("branch context menus (#462, gui-design 32.0)", () => {
     expect(item(m.items, "Rematch 1 person onto known persons").disabled).toBe(false);
   });
 
-  it("the Deleted seat stays menu-free (§4.60 — read-only furniture)", () => {
+  it("#494: the Deleted seat opens a Persons-only menu with Hard delete", () => {
     renderTree([person(1, "Alice", ["Work"], { state: "deleted" })]);
     rightClickBranch("Deleted");
-    expect(menuItems()).toBeNull();
+    const m = menuItems()!;
+    expect(m.titles).toEqual(["Persons"]);
+    expect(item(m.items, "Hard delete deleted person in this branch").disabled).toBe(false);
   });
 
   it("the virtual Unknown fallback branch stays menu-free", () => {
@@ -269,7 +273,7 @@ describe("person-row context menus (#490)", () => {
     expect(item(m.items, "Remove person").disabled).toBe(false);
   });
 
-  it("a soft-deleted person: every mutating entry is gated", () => {
+  it("a soft-deleted person: every mutating entry is gated except Hard delete", () => {
     renderTree([
       person(2, "Ghost", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
     ]);
@@ -281,5 +285,37 @@ describe("person-row context menus (#490)", () => {
     expect(item(m.items, "Add group…").disabled).toBe(true);
     expect(item(m.items, "Merge into…").disabled).toBe(true);
     expect(item(m.items, "Remove person").disabled).toBe(true);
+    // #494: the zombie purge is the one entry a deleted person offers
+    expect(item(m.items, "Hard delete deleted person").disabled).toBe(false);
+  });
+
+  it("a live person offers no Hard delete entry", () => {
+    renderTree([person(1, "Alice", ["Work"])]);
+    rightClickPerson(1);
+    const m = menuItems()!;
+    expect(m.items.map((x) => x.label)).not.toContain("Hard delete deleted person");
+  });
+
+  it("#494: the Deleted seat's menu carries only the Hard delete bulk entry", () => {
+    const onHardDeletePersons = vi.fn();
+    renderTree(
+      [
+        person(1, "Ghost", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
+        person(2, "Wraith", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
+        person(3, "Alice", ["Work"]),
+      ],
+      { onHardDeletePersons },
+    );
+    rightClickBranch("Deleted");
+    const m = menuItems()!;
+    expect(m.titles).toEqual(["Persons"]);
+    expect(item(m.items, "Hard delete 2 deleted persons in this branch").disabled).toBe(false);
+    expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(true);
+    fireEvent.click(
+      Array.from(document.querySelectorAll(".ctx-item")).find(
+        (b) => (b as HTMLButtonElement).textContent === "Hard delete 2 deleted persons in this branch",
+      )!,
+    );
+    expect(onHardDeletePersons).toHaveBeenCalledWith([1, 2]);
   });
 });
