@@ -34,9 +34,8 @@ const makeInput = (over: Partial<AppKeysInput> = {}): AppKeysInput => ({
   stepCluster: vi.fn(),
   stepImage: vi.fn(),
   stepSplitImage: vi.fn(),
-  // #488: every face of an image, unfiltered — distinct from the
-  // (filtered) sectionsForImage default below
-  imageFaceIds: vi.fn(() => [1, 2, 3, 4]),
+  // (#497): Ctrl-A in full-image view reads sectionsForImage
+  // (filter-pruned) — there is no unfiltered imageFaceIds input
   // #449 (§4.63): the Rolls image-selection twin — off by default
   rollsBrowse: false,
   branchImageIds: [],
@@ -150,22 +149,22 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
     expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
   });
 
-  // #488: full-image view — Ctrl-A selects EVERY face of the open
-  // image, unfiltered (the context menu's scope), not the
-  // status-filtered sectionsForImage result
-  it("Ctrl-A in the split selects every face of the image, unfiltered (#488)", () => {
+  // #497: full-image view — Ctrl-A selects only the DISPLAYED
+  // faces: the filter-pruned sectionsForImage scope, never faces
+  // hidden by the status filter (the unfiltered scope lives on the
+  // image-area context menu only, #488)
+  it("Ctrl-A in the split selects the displayed faces of the image (#497)", () => {
     const { input } = mount({ input: { splitImageId: 3 } });
     key(document.body, "a", { ctrlKey: true });
-    expect(input.imageFaceIds).toHaveBeenCalledWith(3);
-    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3, 4]));
-    expect(input.sectionsForImage).not.toHaveBeenCalled();
+    expect(input.sectionsForImage).toHaveBeenCalledWith(3);
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
   });
 
-  it("Ctrl-A in the Rolls detail selects every face of the open image (#488)", () => {
+  it("Ctrl-A in the Rolls detail selects the displayed faces of the open image (#497)", () => {
     const { input } = mount({ input: { mode: "rolls", imageId: 7 } });
     key(document.body, "a", { ctrlKey: true });
-    expect(input.imageFaceIds).toHaveBeenCalledWith(7);
-    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3, 4]));
+    expect(input.sectionsForImage).toHaveBeenCalledWith(7);
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
   });
 
   // #488: the full view is full of buttons — a Ctrl chord must not
@@ -173,7 +172,7 @@ describe("useAppKeys (#258) — the shortcuts (#68/#53/#96/#95/#235)", () => {
   it("Ctrl-A works when a button has focus in full view (#488)", () => {
     const { input } = mount({ input: { splitImageId: 3 } });
     key(document.querySelector("[data-testid=btn]")!, "a", { ctrlKey: true });
-    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3, 4]));
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
   });
 
   it("Ctrl-A still bails in an INPUT (fields own their keys, #488)", () => {

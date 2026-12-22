@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.15**
+**Version: 32.17**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1395,11 +1395,11 @@ Existing faces are never deleted or rewritten retroactively.
     to the hovered/last-selected card's section; **Space** toggles
     the card itself, **Ctrl-A** selects
     all cards of the current view — in full-image view (the focus
-    split or the Rolls image detail) it selects **every face of the
-    open image, unfiltered** (§4.10), the keyboard twin of the
-    image-area context menu's "Select all faces" (#488; the shared
-    selection keeps the overlay rectangles and the card strip below
-    in sync), **Ctrl-U** clears the selection (the
+    split or the Rolls image detail) that is the status-filter-pruned
+    `sectionsForImage` scope of the open image (§4.10) — never faces
+    hidden by the New/Accepted/Rejected filter; the image-area context
+    menu's "Select all faces" keeps its unfiltered scope (#488, the
+    rectangles draw every face), **Ctrl-U** clears the selection (the
     keyboard twin of the rule bar's Clear, §4.61 — the **Clear selection**
     context-menu entries carry it as their right-aligned hint, #437),
     **A**/**R** accept/reject the

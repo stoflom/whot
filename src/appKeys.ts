@@ -42,11 +42,9 @@ export interface AppKeysInput {
   /** the full-image focus bar's image-roll step — the arrows
       mirror its ‹ › whenever the split is open (rule 46/#486) */
   stepSplitImage: (dir: 1 | -1) => void;
-  /** #488 (rule 22): EVERY face id of an image, unfiltered (§4.10)
-      — the Ctrl-A scope in full-image view, the keyboard twin of the
-      image-area context menu's "Select all faces" (which does not
-      read the status filter, unlike `sectionsForImage`) */
-  imageFaceIds: (imgId: number) => number[];
+  // (#497): Ctrl-A in full-image view reads the filter-pruned
+  // `sectionsForImage` scope (displayed faces only) — the unfiltered
+  // "Select all faces" scope lives on the image-area context menu only
   /** #449 (§4.63): Rolls browsing mode — no image is open in the
       centre (the branch thumbs own the grid); Ctrl-A/Ctrl-U act on the
       IMAGE selection instead of the (empty) face grid */
@@ -83,7 +81,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
         sel, splitImageId, imageId,
         mode,
         toggle, toggleMany, changeSel, acceptAndNext, doReject,
-        stepPerson, stepCluster, stepImage, stepSplitImage, imageFaceIds,
+        stepPerson, stepCluster, stepImage, stepSplitImage,
         rollsBrowse, branchImageIds, changeImgSel,
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
@@ -140,17 +138,17 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       // card (like Ctrl-G); plain letters only, dialogs/menus/inputs above
       if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
-        // #488 (rule 22): in full-image view — the focus split, or
-        // the Rolls image detail — Ctrl-A selects EVERY face of the
-        // open image, unfiltered (§4.10), exactly like the image
-        // context menu's "Select all faces"; the shared `sel` set
-        // keeps the overlay rectangles and the card strip below in
-        // sync. (The filtered `sectionsForImage` below would miss
-        // faces pruned by the status filter.)
+        // #497 (rule 22): Ctrl-A selects only ACTIVELY DISPLAYED
+        // faces — in full-image view (the focus split, or the Rolls
+        // image detail) that is the filter-pruned `sectionsForImage`
+        // scope of the open image, the same scope as the main grid.
+        // Faces hidden by the status filter are never selected (the
+        // unfiltered "Select all faces" scope lives on the image-area
+        // context menu only, #488).
         const fullImageId =
           splitImageId != null ? splitImageId : mode === "rolls" ? imageId : null;
         if (fullImageId != null) {
-          changeSel(new Set(imageFaceIds(fullImageId)));
+          changeSel(new Set(sectionsForImage(fullImageId).flatMap((s) => s.faceIds)));
           return;
         }
         // #449 (§4.63): while browsing a branch in Rolls the twin
@@ -163,9 +161,7 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
           });
           return;
         }
-        const rendered =
-          splitImageId != null ? sectionsForImage(splitImageId) : sections;
-        changeSel(new Set(rendered.flatMap((s) => s.faceIds)));
+        changeSel(new Set(sections.flatMap((s) => s.faceIds)));
         return;
       }
       // §4.22 (#427): Ctrl-U clears the selection — the keyboard twin

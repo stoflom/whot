@@ -11856,6 +11856,54 @@ def c107_restore_confirmation_and_person_scope(t):
            f"face {fid} heading={heading!r} body={body_c!r}")
 
 
+def c108_ctrl_a_selects_displayed_only(t):
+    """#497 (rule 22): Ctrl-A selects only ACTIVELY DISPLAYED faces.
+    In full-image view under a non-`all` status filter the selection
+    must be exactly the filter-pruned (displayed) faces of the open
+    image — never the faces the filter hides."""
+    fresh(t)
+    set_show_filter(t, "all")
+    first = js(t, r"""
+      const card = document.querySelector('.face-card');
+      if (!card) return null;
+      const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(card.dataset.faceId));
+      return f ? {fid: f.id, image_id: f.image_id} : null;
+    """)
+    assert first, "no mounted face in the fixture"
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{first['fid']}']")
+    dblclick(t, card)  # full-image (focus split)
+    time.sleep(1.2)
+    set_show_filter(t, "provisional")
+    time.sleep(0.6)
+    # DOM-dispatch the chord (the suite's X11 accommodation, C92)
+    js(t, r"""
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'a', ctrlKey: true, bubbles: true, cancelable: true}));
+      return true;
+    """)
+    time.sleep(0.8)
+    rep = js(t, r"""
+      const img = arguments[0];
+      const sel = new Set([...document.querySelectorAll('.face-card.selected')]
+        .map(c => Number(c.dataset.faceId)));
+      const faces = window.__MOCK_SNAP.faces.filter(f => f.image_id === img);
+      const displayed = faces.filter(f => f.link_status === 'provisional' && f.state !== 'discarded').map(f => f.id);
+      const hidden = faces.filter(f => f.link_status !== 'provisional' && f.state !== 'discarded').map(f => f.id);
+      return {
+        sel: [...sel].sort((a, b) => a - b),
+        displayed: displayed.sort((a, b) => a - b),
+        hidden_leaked: hidden.filter(id => sel.has(id)),
+        hidden_total: hidden.length,
+      };
+    """, first["image_id"])
+    ok = (rep["sel"] == rep["displayed"] and not rep["hidden_leaked"]
+          and rep["displayed"] and rep["hidden_total"] > 0)
+    record("C108 Ctrl-A selects only displayed faces under a status filter (#497)", ok,
+           f"image {first['image_id']}: selected={rep['sel'][:8]}… ({len(rep['sel'])}) "
+           f"displayed={len(rep['displayed'])} hidden leaked={rep['hidden_leaked']} "
+           f"hidden total={rep['hidden_total']}")
+
+
 def c106_hard_delete_zombie(t):
     """#494 (§4.60): hard delete of zombies. Phase A — a soft-deleted
     person's row menu offers Hard delete; confirming purges the row
@@ -12000,7 +12048,7 @@ def main():
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
-      c107_restore_confirmation_and_person_scope,
+      c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
