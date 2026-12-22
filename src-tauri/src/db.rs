@@ -2643,12 +2643,28 @@ pub fn discard_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
 /// `link_status`, `provisional_person_id` and `description_key`.
 type RevertRow = (i64, Option<i64>, String, Option<i64>, String);
 
+/// §4.59 (#495) — the revert result: the usual `Delta` flattened
+/// beside the counts the frontend reports. `restored` counts the
+/// faces actually moved or re-stated onto their provisional person;
+/// `unrestorable` counts the faces skipped for want of an import-time
+/// link (NULL `provisional_person_id` — the restore prerequisite).
+/// A NULL is no longer a silent no-op: the frontend raises an error
+/// dialog for it. A provisional person that vanished or is
+/// soft-deleted still mints a fresh `UnknownN` (restorable).
+#[derive(Serialize, Clone, Debug)]
+pub struct RevertResult {
+    #[serde(flatten)]
+    pub delta: Delta,
+    /// faces moved or re-stated onto their provisional person
+    pub restored: i64,
+    /// faces skipped: no import-time provisional link in the db
+    pub unrestorable: i64,
+}
+
 /// gui-design §4.59 — Revert: restore
 /// `person_id = provisional_person_id` and `link_status = 'provisional'`.
-/// Single-level; `provisional_person_id` is never rewritten. A NULL
-/// provisional is an informed no-op; a provisional person that vanished
-/// or is soft-deleted is replaced by a fresh `UnknownN`.
-pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
+/// Single-level; `provisional_person_id` is never rewritten.
+pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<RevertResult> {
     if face_ids.is_empty() {
         bail!("no faces selected");
     }
@@ -2689,9 +2705,11 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     let mut moves: BTreeMap<(i64, String), Vec<i64>> = BTreeMap::new();
     // one fresh UnknownN per vanished/deleted provisional person
     let mut replacements: HashMap<i64, i64> = HashMap::new();
+    let mut unrestorable: i64 = 0;
     for (fid, cur, status, prov, key) in selected {
         let Some(prov) = prov else {
-            continue; // never provisionally assigned — informed no-op
+            unrestorable += 1; // no import-time link — unrestorable (#495)
+            continue;
         };
         let pstate: Option<String> = tx
             .query_row("SELECT state FROM persons WHERE id = ?", params![prov], |r| r.get(0))
@@ -2774,7 +2792,7 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
     tx.commit()?;
     let affected_vec: Vec<i64> = affected.into_iter().collect();
     let targets_vec: Vec<i64> = targets.into_iter().collect();
-    delta_after(
+    let delta = delta_after(
         paths,
         &con,
         v1,
@@ -2783,7 +2801,12 @@ pub fn revert_faces(paths: &Paths, face_ids: &[i64]) -> Result<Delta> {
         &changed,
         &[],
         swept,
-    )
+    )?;
+    Ok(RevertResult {
+        restored: changed.len() as i64,
+        unrestorable,
+        delta,
+    })
 }
 
 // ------------------------------------------------------------ rematch (§4.62)

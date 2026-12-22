@@ -1097,11 +1097,15 @@ fn revert_restores_provisional_link_399() {
     let f1 = s.faces.iter().find(|f| f.id == 1).unwrap();
     assert_eq!(f1.person_id, Some(1), "back on the import-time person");
     assert_eq!(f1.link_status, "provisional");
-    assert!(d.faces.as_ref().is_some_and(|f| f.iter().any(|x| x.id == 1)));
-    // NULL provisional → informed no-op (stamp unchanged, no faces)
+    assert!(d.delta.faces.as_ref().is_some_and(|f| f.iter().any(|x| x.id == 1)));
+    assert_eq!(d.restored, 1);
+    assert_eq!(d.unrestorable, 0);
+    // NULL provisional → unrestorable (#495), stamp unchanged, no faces
     let d = db::revert_faces(&p, &[2]).unwrap();
-    assert_eq!(d.version, d.base, "a no-op keeps the stamp");
-    assert!(d.faces.is_none());
+    assert_eq!(d.delta.version, d.delta.base, "a no-op keeps the stamp");
+    assert!(d.delta.faces.is_none());
+    assert_eq!(d.restored, 0);
+    assert_eq!(d.unrestorable, 1);
     // deleted provisional person → a fresh UnknownN
     {
         let con = db::connect(&p).unwrap();
@@ -1116,6 +1120,30 @@ fn revert_restores_provisional_link_399() {
     let newp = s.persons.iter().find(|x| x.id == target).unwrap();
     assert!(newp.name.starts_with("Unknown"), "minted UnknownN, got {}", newp.name);
     assert_eq!(f3.link_status, "provisional");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #495 — a mixed revert: the restorable face moves while the
+/// NULL-provisional face is counted unrestorable, never silently
+/// skipped; both counts ride the result.
+#[test]
+fn revert_reports_restored_and_unrestorable_495() {
+    let p = fixture_paths("revert495");
+    {
+        let con = db::connect(&p).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = 1 WHERE id = 1", []).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = NULL WHERE id = 2", []).unwrap();
+    }
+    db::assign_person(&p, &[1], "Alice", "").unwrap(); // face 1 confirmed, off its provisional
+    db::set_link_status(&p, &[2], "confirmed").unwrap();
+    let d = db::revert_faces(&p, &[1, 2]).unwrap();
+    assert_eq!(d.restored, 1);
+    assert_eq!(d.unrestorable, 1);
+    let s = db::snapshot(&p).unwrap();
+    let f1 = s.faces.iter().find(|f| f.id == 1).unwrap();
+    assert_eq!((f1.person_id, f1.link_status.as_str()), (Some(1), "provisional"));
+    let f2 = s.faces.iter().find(|f| f.id == 2).unwrap();
+    assert_eq!(f2.link_status, "confirmed", "the unrestorable face is untouched");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
@@ -1643,10 +1671,12 @@ fn delete_revert_ride_the_sweep_407() {
         .unwrap();
     }
     let d = db::revert_faces(&p, &[4, 5]).unwrap();
+    assert_eq!(d.restored, 2);
+    assert_eq!(d.unrestorable, 0);
     assert!(
-        d.removed.contains(&3),
+        d.delta.removed.contains(&3),
         "the emptied shell rides the delta: {:?}",
-        d.removed
+        d.delta.removed
     );
     let s = db::snapshot(&p).unwrap();
     assert!(

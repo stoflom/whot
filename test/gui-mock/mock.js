@@ -417,13 +417,18 @@
       // §4.59 (#399): Revert restores the import-time link —
       // person_id → provisional_person_id, link_status → 'provisional',
       // single-level (the seed is never overwritten by a move). A NULL
-      // provisional person is an informed no-op; a vanished/soft-deleted
+      // provisional person is unrestorable (#495: the frontend raises
+      // an error dialog for the count); a vanished/soft-deleted
       // provisional person mints a fresh UnknownN (max-based numbering,
       // backend create_unknown_person parity); a face already on its
       // provisional person with link_status='provisional' is skipped.
       // Both owners re-derive (names/seq/counts/primaries/seats) —
       // rederiveNames() reassigns the contiguous seqs, like a move.
+      // Returns the #495 restored/unrestorable counts (merged onto the
+      // delta by the wrapper, like RematchResult).
       const scope = new Set(faceIds);
+      let restored = 0;
+      let unrestorable = 0;
       const replacements = new Map(); // vanished prov → minted UnknownN
       const makeUnknown = () => {
         let maxN = 0;
@@ -436,7 +441,7 @@
       for (const f of SNAP.faces) {
         if (!scope.has(f.id) || f.state === "discarded") continue;
         const prov = f.provisional_person_id;
-        if (prov == null) continue; // never provisionally assigned — no-op
+        if (prov == null) { unrestorable++; continue; } // no import-time link
         let target = prov;
         const p = SNAP.persons.find((x) => x.id === prov);
         if (!p || p.state === "deleted") {
@@ -450,9 +455,11 @@
           continue; // already there — no-op
         f.person_id = target;
         f.link_status = "provisional";
+        restored++;
       }
       rederiveNames(); recount(); fixPrimaries(); reseatAll();
       sweepShells(); // #407: reverting a shell's last face away sweeps it
+      return { restored, unrestorable };
     },
     // §4.62 (#422): Rematch re-scans the confirmed NAMED corpus for the
     // scope's eligible provisional UnknownN faces — the face is the unit

@@ -407,9 +407,10 @@ async fn discard_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result
 }
 
 /// Revert: `person_id = provisional_person_id`,
-/// `link_status = 'provisional'`.
+/// `link_status = 'provisional'` — the delta rides beside the
+/// #495 restored/unrestorable counts.
 #[tauri::command]
-async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<Delta, String> {
+async fn revert_faces(state: State<'_, AppState>, face_ids: Vec<i64>) -> Result<db::RevertResult, String> {
     let paths = state.paths()?.clone();
     run_blocking(move || db::revert_faces(&paths, &face_ids).map_err(|e| e.to_string())).await
 }

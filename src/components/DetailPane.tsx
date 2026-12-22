@@ -71,6 +71,9 @@ interface Props {
   facesOpen?: boolean;
   /** §4.62 — rematch this person's eligible pending faces */
   onRematchFaces?: (ids: number[]) => void;
+  /** #495 (§4.59) — Restore this person's faces to their import-time
+      provisional persons (the scope is the person's visible faces) */
+  onRestorePerson?: (id: number) => void;
 }
 
 function Editable({
@@ -193,7 +196,7 @@ function RefcropThumb({
   );
 }
 
-function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, paneGuardRef }: PersonViewProps) {
+function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, onRestorePerson, paneGuardRef }: PersonViewProps) {
   const primaryImg = useFaceImage(person.primary_face_id);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
@@ -205,6 +208,15 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
     () =>
       (snapshot?.faces ?? [])
         .filter((f) => f.person_id === person.id && isRematchEligible(f, person))
+        .map((f) => f.id),
+    [snapshot, person]
+  );
+  // #495 (§4.59): Restore's scope — every visible face of this person
+  // (the person-level entry merely selects these faces)
+  const restoreIds = useMemo(
+    () =>
+      (snapshot?.faces ?? [])
+        .filter((f) => f.person_id === person.id && f.state !== "discarded")
         .map((f) => f.id),
     [snapshot, person]
   );
@@ -524,6 +536,25 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         onClick={() => onRematchFaces?.(rematchIds)}
       >
         ⇄
+      </button>
+      {/* #495 (§4.59): Restore — every visible face of this person
+          back to its import-time provisional person (the general
+          undo). The button ALWAYS renders; with no faces it is greyed
+          out with a why-tooltip, like Merge similar. App owns the
+          single Accepted-face confirmation. */}
+      <button
+        type="button"
+        className="dp-restore"
+        onMouseDown={(e) => e.preventDefault()}
+        disabled={restoreIds.length === 0}
+        title={
+          restoreIds.length > 0
+            ? `Restore this person's ${restoreIds.length} face(s) to their import-time provisional persons — undoes reassignments`
+            : "No faces to restore — this person holds no faces"
+        }
+        onClick={() => onRestorePerson?.(person.id)}
+      >
+        ⇄ Restore
       </button>
       <h3>
         Reference faces ({refcrops.length})

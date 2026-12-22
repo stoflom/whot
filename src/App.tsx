@@ -90,6 +90,7 @@ import { useOverlayCount } from "./overlays";
 import FaceGrid, { type Section } from "./components/FaceGrid";
 import FaceOverlay from "./components/FaceOverlay";
 import PersonTree from "./components/PersonTree";
+import { acceptedInScope, personRestoreFaceIds } from "./restore";
 // (): the tree is built ONCE per treePersons change and shared
 // with the pane; the step list walks the shared tree
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
@@ -274,6 +275,12 @@ export default function App() {
   // #494 (§4.60) — the hard-delete confirmation: the deleted-person
   // ids whose zombie purge is pending confirmation
   const [confirmHardDelete, setConfirmHardDelete] = useState<number[] | null>(null);
+  // #495 (§4.59): the single Restore confirmation — the scope and its
+  // Accepted-face count pending the "must they also be restored?" ask
+  const [confirmRestore, setConfirmRestore] = useState<{ ids: number[]; accepted: number } | null>(null);
+  // #495: faces the last Restore could not restore for want of an
+  // import-time link — the error dialog's count
+  const [restoreError, setRestoreError] = useState<number | null>(null);
   // #449 (§4.63) — the Remove confirmation: the image ids whose hard
   // delete is pending confirmation (the counted dialog guards it)
   const [confirmRemoveImages, setConfirmRemoveImages] = useState<number[] | null>(null);
@@ -1081,21 +1088,57 @@ export default function App() {
     },
     [mutate, armDrainAdvance]
   );
-  // §4.59: Revert is the DB-based undo — one command restores the
-  // selection's import-time link
-  // (person_id → provisional_person_id, link_status → provisional, one
-  // transaction; both the old owner and the target re-derive). No
-  // confirmation dialog (§4.30). The selection is KEPT — unlike Delete's
-  // permanent discard the faces stay (provisional), so there is nothing
-  // to clear. A scope already on its provisional link is an informed
-  // no-op (the empty delta applies cleanly — never an error).
-  // `mutate` is stable, so doRevert's identity never churns.
-  const doRevert = useCallback(
-    (ids: number[]) =>
-      ids.length > 0
-        ? mutate(() => api.revertFaces(ids), false)
-        : Promise.resolve(false),
-    [mutate]
+  // §4.59/#495: Restore (Revert) is the general undo — one command
+  // restores the scope's import-time link (person_id →
+  // provisional_person_id, link_status → provisional, one transaction;
+  // both the old owner and the target re-derive). The selection is
+  // KEPT — unlike Delete's permanent discard the faces stay
+  // (provisional), so there is nothing to clear. #495 changes the old
+  // "no confirmation" contract: a scope holding Accepted faces asks
+  // ONCE (the count), declining restores the non-accepted subset; a
+  // scope with no import-time link at all surfaces an error dialog
+  // (backend `unrestorable`), never a silent no-op; a scope already on
+  // its provisional link reports the no-op as an info toast.
+  // `mutate` is stable, so these identities never churn.
+  const runRestore = useCallback(
+    async (ids: number[]): Promise<boolean> => {
+      if (ids.length === 0) return false;
+      let result: api.RevertResult | undefined;
+      const ok = await mutate(async () => {
+        result = await api.revertFaces(ids);
+        return result;
+      });
+      if (!ok || !result) return false;
+      if (result.unrestorable > 0) setRestoreError(result.unrestorable);
+      else if (result.restored === 0)
+        setInfo("Nothing to restore — the selected faces are already on their import-time person");
+      return true;
+    },
+    [mutate, setInfo]
+  );
+  const requestRestore = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0) return;
+      const accepted = acceptedInScope(ids, facesByIdRef.current);
+      if (accepted > 0) setConfirmRestore({ ids, accepted });
+      else void runRestore(ids);
+    },
+    [runRestore]
+  );
+  // the face-menu / RuleBar entry — the selection is the scope
+  const doRevert = useCallback((ids: number[]) => requestRestore(ids), [requestRestore]);
+  // #495: a person selection merely selects the faces associated with
+  // the persons — the Restore then acts on that face scope
+  const doRestorePersons = useCallback(
+    (personIds: number[]) => {
+      const faceIds = personRestoreFaceIds(snap?.faces ?? [], personIds);
+      if (faceIds.length === 0) {
+        setInfo("Nothing to restore — the selected persons hold no faces");
+        return;
+      }
+      requestRestore(faceIds);
+    },
+    [snap, requestRestore, setInfo]
   );
   // §4.62: Rematch re-scans the confirmed named corpus for the scope's
   // eligible provisional or rejected faces of active persons — each
@@ -3298,6 +3341,7 @@ export default function App() {
             selectedIds={selPersons}
             onRemovePersons={doRemovePersons}
             onHardDeletePersons={doHardDeletePersons}
+            onRestorePersons={doRestorePersons}
             onRename={renameOrMerge}
             // §4.16 — group management: membership only, faces untouched
             onRenameGroup={renameGroupCmd}
@@ -3668,6 +3712,9 @@ export default function App() {
                   // §4.62 — the pane's ⇄ acts on this person's eligible
                   // pending faces (the pane computes the scope)
                   onRematchFaces={doRematch}
+                  // #495 — the pane's Restore acts on this person's
+                  // faces (the pane computes the scope)
+                  onRestorePerson={(id) => doRestorePersons([id])}
                 />
               )}
             </>
@@ -3718,6 +3765,8 @@ export default function App() {
         noDb={noDb}
         confirmRemove={confirmRemove}
         confirmHardDelete={confirmHardDelete}
+        confirmRestore={confirmRestore}
+        restoreError={restoreError}
         confirmRemoveImages={confirmRemoveImages}
         reviewSwitchPrompt={reviewSwitchPrompt}
         menu={menu}
@@ -3759,6 +3808,9 @@ export default function App() {
         setEnvOpen={setEnvOpen}
         setConfirmRemove={setConfirmRemove}
         setConfirmHardDelete={setConfirmHardDelete}
+        setConfirmRestore={setConfirmRestore}
+        setRestoreError={setRestoreError}
+        runRestore={runRestore}
         setConfirmRemoveImages={setConfirmRemoveImages}
         setReviewSwitchPrompt={setReviewSwitchPrompt}
         setImgSel={setImgSel}

@@ -178,6 +178,14 @@ export interface RematchTarget {
   count: number;
 }
 /** §4.62 — the delta flattened beside the toast counts */
+export interface RevertResult extends Delta {
+  /** faces moved or re-stated onto their provisional person */
+  restored: number;
+  /** faces skipped: no import-time provisional link in the db
+      (#495 — the frontend raises an error dialog for these) */
+  unrestorable: number;
+}
+
 export interface RematchResult extends Delta {
   /** eligible faces in the scope (status/owner), embedding or not */
   considered: number;
@@ -201,9 +209,10 @@ export const rejectFaces = (faceIds: number[]) =>
 /** Delete: discard + reject, permanent (§4.58). */
 export const discardFaces = (faceIds: number[]) =>
   invoke<Delta>("discard_faces", { faceIds });
-/** Revert to the provisional/import-time link (§4.59). */
+/** Revert to the provisional/import-time link (§4.59). The delta
+    rides beside the #495 restored/unrestorable counts. */
 export const revertFaces = (faceIds: number[]) =>
-  invoke<Delta>("revert_faces", { faceIds });
+  invoke<RevertResult>("revert_faces", { faceIds });
 /** Rematch provisional or rejected faces of active persons (UnknownN,
     named or RejectedN) onto the confirmed named corpus (§4.62, 32.13);
     the delta rides beside the toast counts. */

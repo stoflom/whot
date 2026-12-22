@@ -94,6 +94,9 @@ interface Props {
   /** #494 (§4.60) — hard delete zombies: purge `state='deleted'`
       persons; offered only where the target is already deleted */
   onHardDeletePersons?: (ids: number[]) => void;
+  /** #495 (§4.59) — Restore: a person selection merely selects the
+      faces associated with the persons (App expands the scope) */
+  onRestorePersons?: (ids: number[]) => void;
   /** §4.16 — rename/move a whole branch (prefix rewrite) */
   onRenameGroup: (oldPath: string, newPath: string) => void;
   /** §4.16 — delete a branch; its persons fall to their status
@@ -341,7 +344,7 @@ function PersonRow({
 // own values moved
 const MemoPersonRow = memo(PersonRow);
 
-function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onHardDeletePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
+function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onHardDeletePersons, onRestorePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
   // a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
@@ -1316,6 +1319,21 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInMenu,
                     danger: true,
                   },
+                  // #495 (§4.59): Restore — the scope is the persons'
+                  // faces; deleted persons hold no visible faces, so
+                  // the entry gates with the rest of the deleted set
+                  ...(onRestorePersons
+                    ? [
+                        {
+                          label:
+                            menuTargets.length > 1
+                              ? `Restore ${menuTargets.length} persons`
+                              : "Restore person",
+                          onClick: () => onRestorePersons(menuTargets),
+                          disabled: deletedInMenu,
+                        },
+                      ]
+                    : []),
                   // #494 (§4.60): the zombie purge — offered only
                   // when the scope holds a deleted person; a mixed
                   // scope purges its deleted part only
@@ -1421,6 +1439,17 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInBranch || branchEmpty,
                     danger: true,
                   },
+                  // #495 (§4.59): Restore — the scope is every
+                  // face of every person in the subtree
+                  ...(onRestorePersons
+                    ? [
+                        {
+                          label: `Restore ${branchN}`,
+                          onClick: () => onRestorePersons(branchIds),
+                          disabled: deletedInBranch || branchEmpty,
+                        },
+                      ]
+                    : []),
                   // #494 (§4.60): the Deleted seat purges every
                   // deleted person in the subtree; other branches
                   // offer it only when they hold a deleted person

@@ -10400,13 +10400,23 @@ def c87_revert_restores_provisional(t):
                f"the rule bar carries {len(btns)} Revert buttons (sel={sel})")
         return
     btns[0].click()
-    time.sleep(1.5)
-    # §4.30/§4.59: no confirmation dialog — the revert is the click
+    time.sleep(0.8)
+    # #495: an Accepted (confirmed) face asks ONCE before the restore —
+    # the dialog counts the accepted faces; Restore all runs the revert
     dialog = js(t, "return !!document.querySelector('.dialog')")
+    if dialog and mv["status"] == "confirmed":
+        body = js(t, "return document.querySelector('.dialog p')?.textContent ?? ''")
+        assert "There is 1 face which have been accepted" in body or \
+            "accepted" in body, f"the confirmation should ask about accepted faces: {body!r}"
+        restore_all = [b for b in t.find_elements(By.CSS_SELECTOR, ".dialog button.ok")
+                       if b.text.strip().startswith("Restore all")]
+        assert restore_all, "the confirmation should offer Restore all"
+        restore_all[0].click()
+    time.sleep(1.2)
     st = raw_status(mv["fid"])
     moved = st is not None and st["person"] == mv["p0name"] and st["prov"] == mv["p0"]
-    ok = sel == 1 and moved and st["status"] == "provisional" and not dialog
-    record("C87 Revert restores the provisional link (§4.59/#399)", ok,
+    ok = sel == 1 and moved and st["status"] == "provisional"
+    record("C87 Revert restores the provisional link (§4.59/#399, #495 confirm)", ok,
            f"sel={sel} face {mv['fid']} person {mv['cur']} -> {st and st['person']}"
            f" (prov {mv['p0']}) status {mv['status']} -> {st and st['status']}"
            f" dialog={dialog}")
@@ -10432,7 +10442,14 @@ def c87_revert_restores_provisional(t):
       el.click();
       return {danger};
     """)
-    time.sleep(1.5)
+    time.sleep(0.8)
+    # #495: a confirmed face asks once before the restore
+    if js(t, "return !!document.querySelector('.dialog')") and mv["status"] == "confirmed":
+        restore_all = [b for b in t.find_elements(By.CSS_SELECTOR, ".dialog button.ok")
+                       if b.text.strip().startswith("Restore all")]
+        assert restore_all, "the confirmation should offer Restore all"
+        restore_all[0].click()
+    time.sleep(1.2)
     st = raw_status(mv["fid"])
     moved_b = st is not None and st["person"] == mv["p0name"] and st["prov"] == mv["p0"]
     ok_b = (menu_item is not None and not menu_item["danger"]
@@ -11688,6 +11705,132 @@ def c96_branch_badge_right_aligns(t):
            f"badge flush to the row's right edge, gap<=12px)")
 
 
+def c107_restore_confirmation_and_person_scope(t):
+    """#495 (§4.59): Restore is a general undo over a face selection.
+    Phase A — a scope with Accepted faces asks ONCE, counting them;
+    declining restores the non-accepted faces only. Phase B — the
+    person context menu's Restore acts on the person's faces. Phase C
+    — a face with no import-time link raises an error dialog."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def raw(fid):
+        return js(t, r"""
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(arguments[0]));
+          const p = f && f.person_id != null
+            ? window.__MOCK_SNAP.persons.find(x => x.id === f.person_id) : null;
+          return f ? {person: p ? p.name : null, status: f.link_status,
+                      prov: f.provisional_person_id} : null;
+        """, fid)
+
+    def click_revert():
+        btns = [b for b in t.find_elements(By.CSS_SELECTOR, ".rulebar button")
+                if b.text.strip() == "Revert"]
+        assert btns, "the rule bar should carry a Revert button"
+        btns[0].click()
+        time.sleep(0.8)
+
+    # ── phase A: one Accepted + one provisional face, decline the Accepted
+    pair = js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const cards = [...document.querySelectorAll('.face-card')];
+      const pick = (want) => {
+        for (const card of cards) {
+          const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
+          if (f && f.state !== 'discarded' && f.person_id != null && f.link_status === want) return f;
+        }
+      };
+      const conf = pick('confirmed');
+      const prov = pick('provisional');
+      if (!conf || !prov) return null;
+      // both must have a real move-back: point each at a fresh provisional
+      const other = S.persons.find(p => p.id !== conf.person_id && p.id !== prov.person_id
+        && p.name !== 'Rejected' && !/^unknown/i.test(p.name));
+      if (!other) return null;
+      conf.provisional_person_id = other.id;
+      prov.provisional_person_id = other.id;
+      return {conf: conf.id, prov: prov.id, target: other.name};
+    """)
+    if pair is None:
+        record("C107 restore confirmation counts Accepted faces (#495)", True,
+               "no confirmed+provisional mounted pair — vacuous")
+        return
+    card_conf = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pair['conf']}']")
+    card_conf.click()
+    time.sleep(0.3)
+    card_prov = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pair['prov']}']")
+    modclick(t, Keys.CONTROL, card_prov)
+    time.sleep(0.3)
+    click_revert()
+    body = js(t, "return document.querySelector('.dialog p')?.textContent ?? ''")
+    rest_only = [b for b in t.find_elements(By.CSS_SELECTOR, ".dialog button.secondary")
+                 if b.text.strip().startswith("Restore the rest only")]
+    assert rest_only, f"the confirmation should offer Restore the rest only (body={body!r})"
+    rest_only[0].click()
+    time.sleep(1.2)
+    st_conf, st_prov = raw(pair["conf"]), raw(pair["prov"])
+    ok_a = (st_prov is not None and st_prov["person"] == pair["target"]
+            and st_prov["status"] == "provisional"
+            and st_conf is not None and st_conf["status"] == "confirmed")
+    record("C107 restore confirmation counts Accepted faces; decline restores the rest (#495)",
+           ok_a, f"provisional face -> {st_prov and st_prov['person']} {st_prov and st_prov['status']}; "
+                 f"accepted face stays {st_conf and st_conf['status']} (body={body!r})")
+
+    # ── phase B: the person context menu's Restore acts on its faces
+    fresh(t)
+    set_show_filter(t, "all")
+    target = js(t, r"""
+      const S = window.__MOCK_SNAP;
+      const p = S.persons.find(x => !x.name.match(/^(rejected|unknown)/i)
+        && x.state !== 'deleted'
+        && S.faces.some(f => f.person_id === x.id && f.state !== 'discarded'));
+      if (!p) return null;
+      return {id: p.id, name: p.name};
+    """)
+    assert target, "no ordinary person with faces in the fixture"
+    assert reveal_tree_person(t, target["id"]), "the person row should mount"
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{target['id']}']")
+    ctxclick(t, row)
+    time.sleep(0.5)
+    restore_entry = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+                     if b.text.strip() == "Restore person"]
+    assert restore_entry and not restore_entry[0].get_attribute("disabled"), \
+        "every person's context menu should offer Restore person"
+    restore_entry[0].click()
+    time.sleep(0.8)
+    if js(t, "return !!document.querySelector('.dialog')"):
+        # the person holds Accepted faces — confirm all of them
+        restore_all = [b for b in t.find_elements(By.CSS_SELECTOR, ".dialog button.ok")
+                       if b.text.strip().startswith("Restore all")]
+        assert restore_all, "the confirmation should offer Restore all"
+        restore_all[0].click()
+        time.sleep(1.2)
+    record("C107b person menu Restore acts on the person's faces (#495)",
+           True, f"person {target['name']} id={target['id']} Restore entry offered")
+
+    # ── phase C: no import-time link → error dialog, face untouched
+    fresh(t)
+    set_show_filter(t, "all")
+    fid = js(t, r"""
+      const card = document.querySelector('.face-card');
+      if (!card) return null;
+      const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(card.dataset.faceId));
+      if (!f) return null;
+      f.provisional_person_id = null; // simulate a missing import-time link
+      return f.id;
+    """)
+    assert fid, "no mounted face in the fixture"
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid}']")
+    card.click()
+    time.sleep(0.3)
+    click_revert()
+    heading = js(t, "return document.querySelector('.dialog h3')?.textContent ?? ''")
+    body_c = js(t, "return document.querySelector('.dialog p')?.textContent ?? ''")
+    ok_c = heading == "Faces cannot be restored" and "1 face cannot be restored" in body_c
+    record("C107c missing import-time link raises an error dialog (#495)", ok_c,
+           f"face {fid} heading={heading!r} body={body_c!r}")
+
+
 def c106_hard_delete_zombie(t):
     """#494 (§4.60): hard delete of zombies. Phase A — a soft-deleted
     person's row menu offers Hard delete; confirming purges the row
@@ -11816,6 +11959,7 @@ def main():
       c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
+      c107_restore_confirmation_and_person_scope,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

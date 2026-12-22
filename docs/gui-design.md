@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.14**
+**Version: 32.15**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -818,6 +818,26 @@ Existing faces are never deleted or rewritten retroactively.
    faces are this unknown-to-me person" (rule 3, #480 D2); and **Revert**
    (§4.59) returns it to its provisional person. A rejected face is
    visible (and selectable) everywhere; every exit is a deliberate act.
+
+   **Restore is the general undo (#495).** It is an action on a
+   **selection of faces** — every face in scope goes back to its
+   import-time provisional person (`person_id →
+   provisional_person_id`, `link_status → 'provisional'`, one
+   transaction). On a **selection of persons** (every person's context
+   menu, branch bulk menus and the person detail pane's Restore
+   button) the impact is merely to **select the faces associated with
+   the persons**; the Restore then acts on that face scope. A scope
+   holding **Accepted** faces asks **once**, counting them ("There are
+   15 faces which have been accepted, must they also be restored?") —
+   declining restores the non-accepted subset only; never a stack of
+   dialogs. The backend reports the outcome: a face with **no
+   import-time link** (NULL `provisional_person_id` — the restore
+   prerequisite; the import run reference `detected_in_import_id` is
+   not consulted by Revert) raises an **error dialog** ("Faces
+   cannot be restored") instead of the old silent no-op, and a scope
+   already on its provisional link reports the no-op as an info
+   toast. A vanished or soft-deleted provisional person still mints a
+   fresh `UnknownN`.
 3. **Accept (without rename)** ⇒ selected faces `link_status='confirmed'`
    (stay with their current person; confirm an `UnknownN` or a
    `RejectedN` bin person **as-is** — "I accept that this person is

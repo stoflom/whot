@@ -44,8 +44,9 @@ export interface FaceMenuInput {
   /** §4.58: the permanent discard — one command over the scope,
       no confirmation dialog (§4.30: the bar/menus act on the selection) */
   doDelete: (ids: number[]) => void;
-  /** §4.59: the DB-based undo — restore the scope's import-time
-      provisional link; no confirmation dialog, a no-op scope is informed */
+  /** §4.59/#495: the DB-based undo — restore the scope's import-time
+      provisional link; App gates Accepted faces behind one
+      confirmation and reports unrestorable/no-op scopes */
   doRevert: (ids: number[]) => void;
   /** §4.62: rematch the scope's eligible pending faces onto the known
       persons — the eligible subset is resolved by the caller */

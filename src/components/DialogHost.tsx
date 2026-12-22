@@ -47,6 +47,9 @@ import SettingsPopover from "./SettingsPopover";
 import EnvDialog from "./EnvDialog";
 import ConfirmRemoveDialog from "./ConfirmRemoveDialog";
 import ConfirmHardDeleteDialog from "./ConfirmHardDeleteDialog";
+import ConfirmRestoreDialog from "./ConfirmRestoreDialog";
+import ConfirmDialog from "./ConfirmDialog";
+import { withoutAccepted } from "../restore";
 import ConfirmRemoveImagesDialog from "./ConfirmRemoveImagesDialog";
 import ReviewSwitchDialog from "./ReviewSwitchDialog";
 import ContextMenu from "./ContextMenu";
@@ -82,6 +85,10 @@ interface Props {
   confirmRemove: number[] | null;
   /** #494 (§4.60): the deleted-person ids pending the hard-delete confirmation */
   confirmHardDelete: number[] | null;
+  /** #495 (§4.59): the Restore scope pending the single Accepted-count confirmation */
+  confirmRestore: { ids: number[]; accepted: number } | null;
+  /** #495: faces the last Restore could not restore (no import-time link) */
+  restoreError: number | null;
   /** #449 (§4.63): the image ids pending the Remove confirmation */
   confirmRemoveImages: number[] | null;
   /** #478 (rule 40, §4.30): the status filter the user clicked in
@@ -139,6 +146,10 @@ interface Props {
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
   setConfirmHardDelete: Dispatch<SetStateAction<number[] | null>>;
+  setConfirmRestore: Dispatch<SetStateAction<{ ids: number[]; accepted: number } | null>>;
+  setRestoreError: Dispatch<SetStateAction<number | null>>;
+  /** #495: run a Restore scope (already confirmation-cleared) */
+  runRestore: (ids: number[]) => Promise<boolean>;
   setConfirmRemoveImages: Dispatch<SetStateAction<number[] | null>>;
   setReviewSwitchPrompt: Dispatch<SetStateAction<FaceFilter | null>>;
   /** #449 (§4.63): the image-selection + full-image-view setters —
@@ -158,7 +169,7 @@ export default function DialogHost(p: Props) {
   const {
     snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
-    confirmRemove, confirmHardDelete, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
+    confirmRemove, confirmHardDelete, confirmRestore, restoreError, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
     selRef, personId, mode, armDrainAdvance, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
     openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
@@ -167,6 +178,7 @@ export default function DialogHost(p: Props) {
     closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
     setConfirmRemove, setConfirmHardDelete, setConfirmRemoveImages, setReviewSwitchPrompt, setImgSel, setImageId,
+    setConfirmRestore, setRestoreError, runRestore,
     setSplitImageId, setSelPersons,
     setPersonId, setMode, setInfo, setError,
   } = p;
@@ -443,6 +455,38 @@ export default function DialogHost(p: Props) {
             mutate(() => api.hardDeletePersons(ids), true);
           }}
           onCancel={() => setConfirmHardDelete(null)}
+        />
+      )}
+      {confirmRestore && (
+        // #495 (§4.59): ONE confirmation for the whole scope — the
+        // Accepted count asks whether they are restored too; declining
+        // restores the non-accepted subset only
+        <ConfirmRestoreDialog
+          accepted={confirmRestore.accepted}
+          total={confirmRestore.ids.length}
+          onRestoreAll={() => {
+            setConfirmRestore(null);
+            void runRestore(confirmRestore.ids);
+          }}
+          onRestoreRest={() => {
+            setConfirmRestore(null);
+            void runRestore(withoutAccepted(confirmRestore.ids, facesById));
+          }}
+          onCancel={() => setConfirmRestore(null)}
+        />
+      )}
+      {restoreError != null && (
+        // #495: no silent no-op — faces without an import-time link
+        // cannot be restored (the backend counted them)
+        <ConfirmDialog
+          title="Faces cannot be restored"
+          body={`${restoreError} face${restoreError === 1 ? "" : "s"} cannot be restored — ` +
+            "their import-time link is not populated in the database."}
+          confirmLabel="ok"
+          onlyConfirm
+          danger
+          onConfirm={() => setRestoreError(null)}
+          onCancel={() => setRestoreError(null)}
         />
       )}
       {confirmRemoveImages && (
