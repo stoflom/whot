@@ -342,3 +342,21 @@ describe("DetailPane draft-only fields (#461)", () => {
     expect(onUpdate).toHaveBeenCalledWith(42, "Bob", "old note", []);
   });
 });
+
+describe("DetailPane action grid (#496)", () => {
+  it("pairs the action buttons in a grid, DOM order unchanged", () => {
+    const { container } = renderPane(7, () => {});
+    const actions = container.querySelector(".dp-actions");
+    expect(actions).not.toBeNull();
+    const order = [...actions!.children].map((el) => el.className);
+    // C33: Update directly above Remove; C65: Merge similar directly
+    // after Remove — the grid keeps the DOM order, only the layout changes
+    expect(order).toEqual([
+      "dp-update",
+      "bad dp-remove",
+      "dp-merge-similar",
+      "rematch dp-rematch",
+      "dp-restore",
+    ]);
+  });
+});

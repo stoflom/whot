@@ -531,7 +531,11 @@ Existing faces are never deleted or rewritten retroactively.
   pane exposes **Remove person** as a button, and **Update person**
   directly above it (§4.38); the pane's action buttons render
   **icon + text** (*Update person* `✓`, *Remove person* `🗑`,
-  *Merge similar* `⧉` — consistent with the glyph vocabulary of §4.49).
+  *Merge similar* `⧉`, *Restore* `↩` — consistent with the glyph
+  vocabulary of §4.49) and pair up in a **2-column grid** (#496:
+  Update person spans both columns as the primary commit, the rest
+  pair up; the DOM order is unchanged — Update above Remove, Merge
+  similar after Remove — so the adjacency contracts hold).
   For the **`RejectedN` bin persons** the pane carries the **same
   person-editing affordances as an `UnknownN`** (#480): editable
   **Name** (rename-in-place via the assign route, giving a real name),

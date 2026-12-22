@@ -463,6 +463,12 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
           group ops, in that order — the same action as Enter in any
           pane field (#461). mousedown must NOT blur the focused field:
           the click leaves the field focused with its draft intact */}
+      {/* #496: the action buttons live in a 2-column grid (Update
+          spans both rows' width as the primary commit; the rest pair
+          up) instead of full-width stacked rows. The DOM order is
+          unchanged — Update directly above Remove, Merge similar
+          directly after Remove (C33/C65 adjacency contracts). */}
+      <div className="dp-actions">
       <button
         type="button"
         className="dp-update"
@@ -554,8 +560,9 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         }
         onClick={() => onRestorePerson?.(person.id)}
       >
-        ⇄ Restore
+        ↩ Restore
       </button>
+      </div>
       <h3>
         Reference faces ({refcrops.length})
       </h3>

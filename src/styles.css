@@ -1054,7 +1054,13 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 .tree-person.multi-selected:not(.selected) {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.dp-remove { margin: 0.5rem 0 0; }
+/* #496: the pane's action buttons pair up in a 2-column grid (Update
+   person spans both columns as the primary commit) instead of
+   full-width stacked rows; DOM order is unchanged */
+.dp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.5rem; margin: 0.5rem 0 0; }
+.dp-actions .dp-update { grid-column: 1 / -1; }
+.dp-actions .dp-rematch { justify-self: center; }
+.dp-remove { margin: 0; }
 
 /* #177 (§4.42): verdict icons — the card tick, the cluster-header ✓/✕ */
 .card-accept { color: var(--ok); }
@@ -1071,11 +1077,11 @@ input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent);
 button.in-flight { opacity: 0.45; cursor: progress; }
 
 /* #172/#173 (§4.38) — the person pane's staged group list + Update person */
-.dp-update { margin: 0.5rem 0 0; }
+.dp-update { margin: 0; }
 /* v13.0 (#287) — the anchored Merge Similar route: a plain (non-danger)
    secondary action that opens the triage dialog */
-.dp-merge-similar { margin: 0.5rem 0 0; }
-.dp-restore { margin: 0.5rem 0 0; }
+.dp-merge-similar { margin: 0; }
+.dp-restore { margin: 0; }
 .dp-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .dp-group-row { display: flex; align-items: center; gap: 4px; }
 .dp-group-row.staged .dp-group-path { color: var(--accent); }
