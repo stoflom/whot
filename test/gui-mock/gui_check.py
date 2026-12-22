@@ -11731,36 +11731,61 @@ def c107_restore_confirmation_and_person_scope(t):
         time.sleep(0.8)
 
     # ── phase A: one Accepted + one provisional face, decline the Accepted
+    # the initial mount shows provisional (New) cards only, and Review
+    # mode's Accept advances the anchor — so build the pair in Person
+    # mode: Accept the first card, re-select it, Ctrl-select a second
+    # provisional one, and point both import-time links at a third
+    # person (a past reassignment)
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person mode
+    time.sleep(1.2)
+    first = js(t, r"""
+      const card = [...document.querySelectorAll('.face-card')]
+        .find(c => {
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(c.dataset.faceId));
+          return f && f.state !== 'discarded' && f.person_id != null
+            && f.link_status === 'provisional';
+        });
+      return card ? Number(card.dataset.faceId) : null;
+    """)
+    if first is None:
+        record("C107 restore confirmation counts Accepted faces (#495)", True,
+               "no mounted provisional face — vacuous")
+        return
+    card = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{first}']")
+    card.click()
+    time.sleep(0.4)
+    t.find_element(By.CSS_SELECTOR, ".rulebar button.ok").click()  # Accept → confirmed
+    time.sleep(1.0)
+    second = js(t, r"""
+      const card = [...document.querySelectorAll('.face-card')]
+        .find(c => {
+          const f = window.__MOCK_SNAP.faces.find(x => x.id === Number(c.dataset.faceId));
+          return f && f.id !== arguments[0] && f.state !== 'discarded'
+            && f.person_id != null && f.link_status === 'provisional';
+        });
+      return card ? Number(card.dataset.faceId) : null;
+    """, first)
+    if second is None:
+        record("C107 restore confirmation counts Accepted faces (#495)", True,
+               "no second mounted provisional face — vacuous")
+        return
+    t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{first}']").click()
+    time.sleep(0.3)
+    card2 = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{second}']")
+    modclick(t, Keys.CONTROL, card2)
+    time.sleep(0.4)
     pair = js(t, r"""
       const S = window.__MOCK_SNAP;
-      const cards = [...document.querySelectorAll('.face-card')];
-      const pick = (want) => {
-        for (const card of cards) {
-          const f = S.faces.find(x => x.id === Number(card.dataset.faceId));
-          if (f && f.state !== 'discarded' && f.person_id != null && f.link_status === want) return f;
-        }
-      };
-      const conf = pick('confirmed');
-      const prov = pick('provisional');
-      if (!conf || !prov) return null;
-      // both must have a real move-back: point each at a fresh provisional
+      const conf = S.faces.find(f => f.id === arguments[0]);
+      const prov = S.faces.find(f => f.id === arguments[1]);
       const other = S.persons.find(p => p.id !== conf.person_id && p.id !== prov.person_id
         && p.name !== 'Rejected' && !/^unknown/i.test(p.name));
       if (!other) return null;
       conf.provisional_person_id = other.id;
       prov.provisional_person_id = other.id;
       return {conf: conf.id, prov: prov.id, target: other.name};
-    """)
-    if pair is None:
-        record("C107 restore confirmation counts Accepted faces (#495)", True,
-               "no confirmed+provisional mounted pair — vacuous")
-        return
-    card_conf = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pair['conf']}']")
-    card_conf.click()
-    time.sleep(0.3)
-    card_prov = t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{pair['prov']}']")
-    modclick(t, Keys.CONTROL, card_prov)
-    time.sleep(0.3)
+    """, first, second)
+    assert pair, "no third person to point the import-time links at"
     click_revert()
     body = js(t, "return document.querySelector('.dialog p')?.textContent ?? ''")
     rest_only = [b for b in t.find_elements(By.CSS_SELECTOR, ".dialog button.secondary")
@@ -11918,18 +11943,34 @@ def c106_hard_delete_zombie(t):
     pick2 = pick_person(exclude=(pid,))
     assert pick2, "no second non-system person with visible faces in the fixture"
     soft_delete(pick2["id"])
-    seat = t.find_element(By.CSS_SELECTOR, ".tree-node[data-group-path='Deleted']")
-    ctxclick(t, seat)
+    assert reveal_tree_person(t, pick2["id"]), "the deleted row should mount under Deleted"
+    # the seat's name span (unambiguous: the branch node, not a person
+    # row); the windowed tree re-renders on reveal — retry a stale node
+    for _attempt in range(3):
+        try:
+            seat = t.find_element(By.CSS_SELECTOR,
+                                  ".tree-node[data-group-path='Deleted'] > .tree-node-name")
+            ctxclick(t, seat)
+            break
+        except Exception:
+            if _attempt == 2:
+                raise
+            time.sleep(0.5)
     time.sleep(0.5)
+    # the fixture already holds a deleted person, so the label counts
+    # the whole seat — match any "Hard delete … in this branch" entry
     hd2 = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
-           if b.text.strip() == "Hard delete deleted person in this branch"]
+           if b.text.strip().startswith("Hard delete")
+           and b.text.strip().endswith("in this branch")]
     assert hd2 and not hd2[0].get_attribute("disabled"), \
         "the Deleted seat menu should offer the branch Hard delete entry"
+    seat_entry = hd2[0].text.strip()
     hd2[0].click()
     confirm_hard_delete()
     record("C106b hard delete via the Deleted seat purges the branch (#494)",
            state_of(pick2["id"]) is None,
-           f"{pick2['name']} id={pick2['id']} row gone={state_of(pick2['id']) is None}")
+           f"{pick2['name']} id={pick2['id']} row gone={state_of(pick2['id']) is None} "
+           f"(seat entry: {seat_entry!r})")
 
 
 def main():
