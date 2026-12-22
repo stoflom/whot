@@ -288,12 +288,70 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(list(self.dir.glob("*.pre-consistency-*")), [])
         vacuum.assert_not_called()
 
+    # ---------------------------------------------------- --purge-deleted
+
+    def test_purge_deleted_hard_deletes_zombies_releasing_refs(self):
+        # a zombie hiding a visible face + a provisional pointer to it
+        person(self.con, 1, "Ghost", state="deleted")
+        face(self.con, 1, 1, "provisional", provisional=1)
+        person(self.con, 2, "Alice")
+        face(self.con, 2, 2, "confirmed", provisional=1)  # provisional = zombie
+        person(self.con, 3, "Bob")
+        self.con.execute("INSERT INTO person_refcrops VALUES (1, 1, '', 0, 1)")
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--purge-deleted", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("purged 1 deleted person", out)
+        self.assertEqual(
+            self.q("SELECT id, name, state FROM persons ORDER BY id"),
+            [(2, "Alice", "created"), (3, "Bob", "created")])
+        # the zombie's face stays, unowned; Alice's face lost only the
+        # provisional pointer (its owner is untouched)
+        self.assertEqual(
+            self.q("SELECT person_id, provisional_person_id FROM faces ORDER BY id"),
+            [(None, None), (2, None)])
+        self.assertEqual(self.q("SELECT * FROM person_groups WHERE person_id = 1"), [])
+        self.assertEqual(self.q("SELECT * FROM person_refcrops"), [])
+        self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
+        # the re-check no longer reports the zombie
+        self.assertIn("re-check: 0 FAIL, 0 WARN", out)
+
+    def test_purge_deleted_with_no_zombies_writes_nothing(self):
+        self.seed_clean()
+        with mock.patch.object(cc, "vacuum") as vacuum:
+            rc, out, _err = self.run_main(str(self.db), "--purge-deleted")
+        self.assertEqual(rc, 0)
+        self.assertIn("no deleted persons", out)
+        self.assertIn("nothing to write", out)
+        self.assertEqual(list(self.dir.glob("*.pre-consistency-*")) , [])
+        vacuum.assert_not_called()
+
+    def test_fix_and_purge_together(self):
+        person(self.con, 1, "Ghost", state="deleted")
+        face(self.con, 1, 1, "provisional", provisional=1)
+        person(self.con, 2, "Unknown9")  # zero-face stale shell
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--fix", "--purge-deleted", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("swept 1 stale shell", out)
+        self.assertIn("purged 1 deleted person", out)
+        self.assertEqual(self.q("SELECT id FROM persons"), [])
+        self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
+
+    def test_purge_failure_message_is_accurate(self):
+        self.seed_clean()
+        with mock.patch.object(cc, "do_fix", side_effect=RuntimeError("boom")):
+            rc, out, err = self.run_main(str(self.db), "--purge-deleted")
+        self.assertEqual(rc, 1)
+        self.assertIn("write path FAILED: boom", err)
+        self.assertIn("write path failed", out)
+
     def test_fix_failure_message_is_accurate(self):
         self.seed_clean()
         with mock.patch.object(cc, "do_fix", side_effect=RuntimeError("boom")):
             rc, out, err = self.run_main(str(self.db), "--fix")
         self.assertEqual(rc, 1)
-        self.assertIn("--fix FAILED: boom", err)
+        self.assertIn("write path FAILED: boom", err)
         self.assertIn("pre-commit errors roll back", err)
         self.assertNotIn("rolled back or left unchanged", err)
 

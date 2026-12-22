@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.8**
+**Version: 7.9**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -693,7 +693,7 @@ the safety net. Read-only by default; stdlib only (+ `cli_console`
 and `dbutil`, §10.7/§10.8).
 
 ```
-python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
+python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix] [--purge-deleted]
 ```
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
@@ -725,7 +725,7 @@ lines — the header, every finding, errors (stderr) and the final
 summary are always printed (§10.5/§10.6). A dry run closes with the
 SQLite integrity/FK gate above and the reminder *this is a dry run
 only — consider making a backup before rerunning with `--fix`*.
-`--fix` is the only write path.
+`--fix` and `--purge-deleted` are the only write paths.
 
 Recorded run against `data/faces.db` on 2026-12-21 (after the #489
 writer-side sweep landed): **0 FAIL, 69 WARN** — 68
@@ -738,14 +738,15 @@ that database.
 `--fix` reclaims **stale shells only** — exactly the §4.27 sweep
 predicate, including the canonical `RejectedN` matcher and the
 release of `provisional_person_id` and discarded-face `person_id`
-references before the delete. It takes a backup first (sqlite
-backup API, `<db>.pre-consistency-<timestamp>`, like
-`fix_status_groups.py`). After the backup it `VACUUM`s once before
-the sweep and once after it (both on the writable connection, never
-in the default read-only run), runs the sweep in one transaction,
-verifies `PRAGMA integrity_check` and `foreign_key_check`, and
-re-runs the checks. A post-commit verification failure is reported
-with the backup name; the backup is never deleted. With no stale
-shells it writes nothing, takes no backup and does not VACUUM.
-All other findings are report-only: fixing them needs a writer,
-not a sweep.
+references before the delete. `--purge-deleted` (#493) hard-deletes
+**zombies**: every person with `state = 'deleted'` (§4.60). The
+faces they hide stay in the database, unowned — `person_id` and
+`provisional_person_id` are NULLed before the delete, and the
+`person_groups`/`person_refcrops` dependents are removed explicitly
+(mirroring the Rust delete paths; the FK cascade alone is not
+trusted). The two flags are combinable and run as one pass: one
+backup, one VACUUM before and one after, one transaction, one
+post-write verification and re-check. A write pass with no stale
+shells and no zombies writes nothing, takes no backup and does not
+VACUUM. All other findings are report-only: fixing them needs a
+writer, not a sweep.

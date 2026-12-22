@@ -11,10 +11,12 @@ runs) are invisible until the next emptying write — this script is
 the safety net. Read-only by default — it closes with SQLite integrity
 and FK checks plus a dry-run/backup reminder; `--fix` reclaims stale
 shells only (the §4.27 sweep predicate), backup first, VACUUM before
-and after.
+and after; `--purge-deleted` hard-deletes the soft-deleted persons
+(state='deleted', the §4.60 zombies), backup first, VACUUM before
+and after, combinable with `--fix` in one pass.
 
 Usage:
-  python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix]
+  python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix] [--purge-deleted]
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
 `dbutil.resolve_env`), falling back to `data/faces.db`.
@@ -27,7 +29,8 @@ the final summary. `-q/--quiet` hides only status lines: the header,
 every finding row, errors (stderr) and the final summary are always
 printed (§10.5/§10.6). Findings are the requested data (§10.6).
 The unmodified run is the read-only dry run — every offending row is
-printed; `--fix` is the only write path (stale shells, backup first).
+printed; `--fix` and `--purge-deleted` are the only write paths
+(stale shells / zombies, backup first).
 stdlib only (+ `cli_console` and `dbutil`).
 """
 from __future__ import annotations
@@ -116,6 +119,38 @@ def stale_shell_rows(con: sqlite3.Connection) -> list[tuple[int, str, str, int, 
 
 def stale_shell_ids(con: sqlite3.Connection) -> list[int]:
     return [r[0] for r in stale_shell_rows(con)]
+
+
+def deleted_person_ids(con: sqlite3.Connection) -> list[int]:
+    """Ids of every soft-deleted person (`state = 'deleted'`, §4.60) —
+    the `--purge-deleted` target set. A hard delete: the row, its
+    person_groups/person_refcrops and its face links go; the faces
+    themselves stay, unowned."""
+    return [r[0] for r in con.execute(
+        "SELECT id FROM persons WHERE state = 'deleted' ORDER BY id")]
+
+
+def _release_refs(con: sqlite3.Connection, ids: list[int],
+                  owners: bool | str) -> None:
+    """Release the NO ACTION FK edges into the given persons before the
+    delete (Rust `release_provisional_refs`, mirrored): every face's
+    `provisional_person_id`. `owners` also unlinks `faces.person_id`:
+    `'all'` for a zombie purge (every face it owned), `'discarded'` for
+    the stale-shell sweep (visible shells have no faces by definition;
+    a discarded-only bin's faces still name it as owner), `False` for
+    neither."""
+    marks = ",".join("?" * len(ids))
+    con.execute(
+        f"UPDATE faces SET provisional_person_id = NULL"
+        f" WHERE provisional_person_id IN ({marks})", ids)
+    if owners == "all":
+        con.execute(
+            f"UPDATE faces SET person_id = NULL"
+            f" WHERE person_id IN ({marks})", ids)
+    elif owners == "discarded":
+        con.execute(
+            f"UPDATE faces SET person_id = NULL"
+            f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
 
 
 def collect_checks(con: sqlite3.Connection) -> list[Finding]:
@@ -320,32 +355,36 @@ def vacuum(con: sqlite3.Connection, ui: cli_console.Console, when: str) -> None:
     con.execute("VACUUM")
 
 
-def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
-    """Reclaim stale shells only (the §4.27 sweep, #489). Backup
-    first, VACUUM before and after, one transaction, integrity + FK
-    verification after."""
+def do_fix(db: Path, ui: cli_console.Console,
+           fix: bool = False, purge_deleted: bool = False) -> dict[str, object]:
+    """Write path: reclaim stale shells (`--fix`, the §4.27 sweep,
+    #489) and/or hard-delete zombies (`--purge-deleted`, §4.60).
+    Backup first, VACUUM before and after, one transaction, integrity
+    + FK verification after. With neither target present, writes
+    nothing."""
     con = sqlite3.connect(db, timeout=5.0, isolation_level=None)  # explicit BEGIN only
     try:
         con.execute("PRAGMA busy_timeout = 5000")
         con.execute("PRAGMA foreign_keys = ON")
-        ids = stale_shell_ids(con)
-        if not ids:
-            return {"stale_shells": 0}
+        shells = stale_shell_ids(con) if fix else []
+        zombies = deleted_person_ids(con) if purge_deleted else []
+        if not shells and not zombies:
+            return {"stale_shells": 0, "purged": 0}
         dest = backup(con, db, ui)
         vacuum(con, ui, "before")
-        marks = ",".join("?" * len(ids))
         con.execute("BEGIN")
         try:
-            # NO ACTION FKs — release the references before the delete
-            # (Rust `sweep_stale_shells`, mirrored): provisional targets
-            # of every face, and the owner pointer of discarded faces.
-            con.execute(
-                f"UPDATE faces SET provisional_person_id = NULL"
-                f" WHERE provisional_person_id IN ({marks})", ids)
-            con.execute(
-                f"UPDATE faces SET person_id = NULL"
-                f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
-            con.execute(f"DELETE FROM persons WHERE id IN ({marks})", ids)
+            for ids, owners in ((shells, "discarded"), (zombies, "all")):
+                if not ids:
+                    continue
+                _release_refs(con, ids, owners)
+                marks = ",".join("?" * len(ids))
+                # dependents explicitly, not only via the FK cascade —
+                # a connection without foreign_keys=ON would orphan
+                # these rows (Rust delete paths, mirrored)
+                con.execute(f"DELETE FROM person_groups WHERE person_id IN ({marks})", ids)
+                con.execute(f"DELETE FROM person_refcrops WHERE person_id IN ({marks})", ids)
+                con.execute(f"DELETE FROM persons WHERE id IN ({marks})", ids)
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
@@ -357,7 +396,8 @@ def do_fix(db: Path, ui: cli_console.Console) -> dict[str, object]:
             raise RuntimeError(
                 f"post-fix verification failed after commit: integrity={integ}, "
                 f"fk_violations={fk}; backup: {dest.name}")
-        return {"stale_shells": len(ids), "backup": dest.name}
+        return {"stale_shells": len(shells), "purged": len(zombies),
+                "backup": dest.name}
     finally:
         con.close()
 
@@ -369,11 +409,15 @@ def main(argv: list[str] | None = None) -> int:
         prog="check_consistency.py",
         description="read-only consistency audit of a faces.db (#491) — "
                     "the default run is a dry run that prints all findings; "
-                    "--fix reclaims stale shells only, backup first")
+                    "--fix reclaims stale shells, --purge-deleted hard-deletes "
+                    "zombies (soft-deleted persons), both backup first")
     ap.add_argument("db", nargs="?", type=Path, default=None,
                     help="database to check (default: FACES_DB from .env)")
     ap.add_argument("--fix", action="store_true",
                     help="reclaim stale shells (§4.27), backup first")
+    ap.add_argument("--purge-deleted", action="store_true",
+                    help="hard delete zombies — persons with state='deleted' "
+                         "(§4.60), backup first; combinable with --fix")
     ap.add_argument("-q", "--quiet", action="store_true",
                     help="hide only status lines; header, all findings, "
                          "errors and final summary are still printed")
@@ -383,7 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     db = args.db if args.db is not None else default_db()
     ui.header("check_consistency.py — faces.db consistency audit (#491)",
               f"database  : {db}",
-              f"mode      : {'--fix (stale shells, backup first)' if args.fix else 'read-only'}")
+              f"mode      : " + (" ".join(
+                  flag for flag, on in (
+                      ("--fix (stale shells, backup first)", args.fix),
+                      ("--purge-deleted (zombies, backup first)", args.purge_deleted))
+                      if on) or "read-only"))
     if not db.is_file():
         ui.error(f"no database at {db}")
         ui.summary(f"{db}: no database — nothing checked")
@@ -409,16 +457,22 @@ def main(argv: list[str] | None = None) -> int:
     print_findings(findings)
     fails, warns = _tally(findings)
 
-    if args.fix:
+    write_path = args.fix or args.purge_deleted
+    if write_path:
         try:
-            stats = do_fix(db, ui)
+            stats = do_fix(db, ui, fix=args.fix, purge_deleted=args.purge_deleted)
         except (sqlite3.Error, RuntimeError, OSError) as exc:
-            ui.error(f"--fix FAILED: {exc} — pre-commit errors roll back; "
+            ui.error(f"write path FAILED: {exc} — pre-commit errors roll back; "
                      "post-commit verification failures keep the backup")
-            ui.summary(f"{db}: --fix failed")
+            ui.summary(f"{db}: write path failed")
             return 1
-        if stats["stale_shells"]:
-            ui.status(f"swept {stats['stale_shells']} stale shell(s) — re-checking …")
+        if stats["stale_shells"] or stats["purged"]:
+            parts = []
+            if stats["stale_shells"]:
+                parts.append(f"swept {stats['stale_shells']} stale shell(s)")
+            if stats["purged"]:
+                parts.append(f"purged {stats['purged']} deleted person(s)")
+            ui.status(", ".join(parts) + " — re-checking …")
             con = dbutil.open_ro(db)
             try:
                 findings = collect_checks(con)
@@ -427,11 +481,16 @@ def main(argv: list[str] | None = None) -> int:
             print_findings(findings)
             fails, warns = _tally(findings)
             ui.summary(
-                f"{db}: --fix swept {stats['stale_shells']} stale shell(s) "
-                f"(backup: {stats['backup']}); re-check: {fails} FAIL, {warns} WARN")
-            return 1 if fails else 0  # the --fix summary is the closing line
+                f"{db}: " + ", ".join(parts) +
+                f" (backup: {stats['backup']}); re-check: {fails} FAIL, {warns} WARN")
+            return 1 if fails else 0  # the write-path summary is the closing line
         else:
-            ui.summary(f"{db}: --fix — no stale shells, nothing written "
+            nothing = []
+            if args.fix:
+                nothing.append("no stale shells")
+            if args.purge_deleted:
+                nothing.append("no deleted persons")
+            ui.summary(f"{db}: nothing to write ({', '.join(nothing)}) "
                        f"({fails} FAIL, {warns} WARN)")
 
     if fails:
@@ -440,10 +499,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         ui.summary(f"{db}: clean ({warns} WARN)" if warns else f"{db}: clean")
         rc = 0
-    if not args.fix:
+    if not write_path:
         ui.summary(
             "this is a dry run only — consider making a backup "
-            "before rerunning with --fix")
+            "before rerunning with --fix / --purge-deleted")
     return rc
 
 
