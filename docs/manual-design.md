@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.9**
+**Version: 2.10**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -86,6 +86,11 @@ Each chapter file opens with a one-line status note
 8. **Honesty about danger.** Anything that cannot be undone (merging
    persons, deleting a group) is marked as such in the step itself, not in
    fine print.
+9. **Chapter navigation.** Every chapter ends with a horizontal rule and
+   one navigation line: a link to the previous chapter (except Ch. 0), a
+   link to the front page's contents table (`[Contents](README.md)`), and a
+   link to the next chapter (except Ch. 6) — in that order, joined by
+   ` · `, e.g. `[← Previous: Ch. 0 — Concepts and first look](00-introduction.md) · [Contents](README.md) · [Next: Ch. 2 — Re-importing a film roll](02-reimport.md)`. Chapter link text follows the front page's contents table.
 
 ## 4. Terminology (fixed across the manual)
 

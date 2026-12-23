@@ -115,3 +115,7 @@ written to.
   practice set: WhoT ships a hand-picked sample folder with real legacy
   data for exactly this (ask the person who set up your copy, or see the
   project README's *archive fixture*).
+
+---
+
+[← Previous: Ch. 2 — Re-importing a film roll](02-reimport.md) · [Contents](README.md) · [Next: Ch. 4 — Sharing your data](04-sharing.md)

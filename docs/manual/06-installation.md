@@ -186,3 +186,7 @@ environment dialog (installed route).
 - A roll import can use the computer's graphics card (`--gpu` in the
   import pane), but the safe default is the processor — leave it as is
   unless you have a reason to change it (Ch. 1.1).
+
+---
+
+[← Previous: Ch. 5 — Reference](05-reference.md) · [Contents](README.md)

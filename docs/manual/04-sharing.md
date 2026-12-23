@@ -162,3 +162,7 @@ file — instead it makes a **dated copy** of Lap's library (e.g.
   have run once (that is what populates its content list).
 
 <!-- screenshot: pointing Lap at the shared dated copy — tracked by #419 -->
+
+---
+
+[← Previous: Ch. 3 — Recovering legacy data](03-legacy-recovery.md) · [Contents](README.md) · [Next: Ch. 5 — Reference](05-reference.md)

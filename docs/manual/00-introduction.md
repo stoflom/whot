@@ -112,3 +112,7 @@ inside WhoT at any time (Ch. 1.5).
   any other — you can rename it, give it a real group, or accept its faces.
   The way out of the bin is to accept the face as-is, assign it to a
   person, or revert it.
+
+---
+
+[Contents](README.md) · [Next: Ch. 1 — A film roll: import, review, edit, export](01-film-roll.md)

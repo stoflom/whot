@@ -273,3 +273,7 @@ What you have built also travels outward — to darktable, digiKam or Lap —
 without touching your photographs. That is Chapter 4.
 
 ![The Export annotated image dialog with "number the rectangles and add a name legend at the bottom" ticked, over the annotated full-size view](images/01-export-numbered-legend.png)
+
+---
+
+[← Previous: Ch. 0 — Concepts and first look](00-introduction.md) · [Contents](README.md) · [Next: Ch. 2 — Re-importing a film roll](02-reimport.md)

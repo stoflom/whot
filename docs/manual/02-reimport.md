@@ -67,3 +67,7 @@ here too — a rehearsal that writes nothing.
 3. Anything unexpected? Your accepted faces were never in the re-import's
    way — check the summary counts for unmatched faces, and re-run at will;
    repeat runs change nothing beyond the report.
+
+---
+
+[← Previous: Ch. 1 — A film roll: import, review, edit, export](01-film-roll.md) · [Contents](README.md) · [Next: Ch. 3 — Recovering legacy data](03-legacy-recovery.md)

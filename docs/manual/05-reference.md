@@ -242,3 +242,7 @@ keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
 | `⇩` | open the import pane on this branch |
 | `☐` / `☑` | include sub-branch pictures off / on |
 | `?` | help |
+
+---
+
+[← Previous: Ch. 4 — Sharing your data](04-sharing.md) · [Contents](README.md) · [Next: Ch. 6 — Installation](06-installation.md)
