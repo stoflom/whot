@@ -11,7 +11,12 @@
 //
 // Fidelity notes:
 //   - Image commands return small SVG placeholders (no BLOB reads): layout
-//     and interaction checks only, never pixel checks.
+//     and interaction checks only, never pixel checks. EXCEPTION —
+//     capture mode (docs/screencapture-design.md §2.2): when the server
+//     serves /snap_images.json (dump_snap.py --with-images) AND the page
+//     URL carries ?images=1 (the capture script's navigations), the real
+//     blob per (kind, id) is returned instead; contract runs never see
+//     the sidecar, so the placeholder path is byte-identical to before.
 //   - person_face_clusters (#457) returns ONE entry per description
 //     group of the person's non-rejected faces (confirmed +
 //     provisional, sim/mean 0.9) — no real embedding math: each face
@@ -49,6 +54,10 @@
   if (new URLSearchParams(location.search).get("no_db") === "1")
     window.__MOCK_NO_DB__ = true;
   let SNAP = null;
+  // capture mode (screencapture-design §2.2): real image blobs keyed
+  // {kind: {id: base64}} from /snap_images.json; null = contract mode
+  // (the placeholder JPEG below stands in for every blob)
+  let IMG_BLOBS = null;
   // v14.0 (#288): manual × removals (personId:faceId) — the
   // mock's only durable refcrop state (rows are otherwise derived)
   const refcropRemoved = new Set();
@@ -126,6 +135,14 @@
     atob("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAAQAA0DASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD55oooroMj/9k="),
     (c) => c.charCodeAt(0),
   );
+
+  // capture mode (screencapture-design §2.2): the real blob for
+  // (kind, id) from the sidecar, or the placeholder when absent
+  const blobFor = (kind, id) => {
+    const b64 = IMG_BLOBS && IMG_BLOBS[kind] && IMG_BLOBS[kind][String(id)];
+    if (!b64) return JPEG_BYTES;
+    return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  };
 
   // #212: mirror of db::encode_image_batch / src/imageBatch.ts — the
   // WHOTIMG frame: magic | u32 count | {i64 id, u32 off, u32 len} × | blobs
@@ -819,9 +836,13 @@
     }),
     // #212: binary image delivery — ONE framed batch per call (the
     // WHOTIMG container of db::encode_image_batch / src/imageBatch.ts);
-    // a real tiny JPEG stands in for the DB blobs (never pixel-checked)
-    get_image_batch: ({ ids }) =>
-      encodeImageBatch(ids.map((id) => [id, JPEG_BYTES])),
+    // a real tiny JPEG stands in for the DB blobs (never pixel-checked).
+    // Capture mode (screencapture-design §2.2): with the sidecar loaded,
+    // the real blob per (kind, id) is returned; kinds mirror the backend
+    // (face → faces.preview, thumb → images.thumbnail, preview →
+    // images.preview); ids without a blob fall back to the placeholder
+    get_image_batch: ({ kind, ids }) =>
+      encodeImageBatch(ids.map((id) => [id, blobFor(kind, id)])),
     // #167: the import runner — scan_import_dir consults the seeded
     // window.__MOCK_ROLL_DIRS__ ({path: imageCount}) and answers the
     // #169 recursive boolean (≥ 1 anywhere ⇒ true); start_import
@@ -853,6 +874,9 @@
       imp.running = true; imp.killed = false; imp.exit = null;
       imp.lines = []; imp.since = 0; imp.started = Date.now();
       imp.opts = options;
+      // capture knob (screencapture-design §2.3): __MOCK_IMPORT_LINE_MS__
+      // slows the scripted stream so a capture can photograph a run still
+      // in progress (Stop available); the contract suite keeps 120 ms
       lines.forEach((l, i) => {
         imp.timers.push(setTimeout(() => {
           if (!imp.running) return;
@@ -861,7 +885,7 @@
             imp.running = false; imp.exit = 0;
             window.__MOCK_IMPORT__ = imp;
           }
-        }, 120 * (i + 1)));
+        }, (window.__MOCK_IMPORT_LINE_MS__ ?? 120) * (i + 1)));
       });
       window.__MOCK_IMPORT__ = imp;
       return imp_status(0);
@@ -1005,6 +1029,21 @@
           f.provisional_person_id = f.person_id;
       nextPersonId = Math.max(0, ...SNAP.persons.map((p) => p.id)) + 1;
       window.__MOCK_SNAP = SNAP;
+      // capture mode (screencapture-design §2.1/§2.2): the blob sidecar
+      // is loaded ONLY when the page URL carries ?images=1 (the capture
+      // script's navigations); contract runs never request it, so the
+      // placeholder path stands byte-for-byte. A 404 also leaves
+      // IMG_BLOBS null — the mock is ready either way
+      const wantImages =
+        new URLSearchParams(location.search).get("images") === "1";
+      return wantImages
+        ? fetch("/snap_images.json")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((b) => { IMG_BLOBS = b; })
+            .catch(() => { IMG_BLOBS = null; })
+        : null;
+    })
+    .then(() => {
       window.__MOCK_READY__ = true;
     })
     .catch((e) => {

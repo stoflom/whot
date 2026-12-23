@@ -74,6 +74,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._send(404, "text/plain",
                                   b"run python3 dump_snap.py first")
             return self._send(200, "application/json", f.read_bytes())
+        if path == "/snap_images.json":
+            # capture mode (screencapture-design §2.1/§2.2): the blob
+            # sidecar is optional — 404 keeps the mock in contract mode
+            f = HERE / "snap_images.json"
+            if not f.exists():
+                return self._send(404, "text/plain",
+                                  b"no blob sidecar (contract mode)")
+            return self._send(200, "application/json", f.read_bytes())
         if path == "/mock.js":
             return self._send(200, "application/javascript",
                               (HERE / "mock.js").read_bytes())

@@ -25,6 +25,12 @@ document disagree, the other document is right.
   directories aada, harri, kirsi, leena, olavi, samu). The private
   database `data/faces.db` is NEVER opened for a capture, and no capture
   may show a real person's face or name.
+- `sample/` is a **gitignored local input directory** (`.gitignore`):
+  CC0 1.0 photos from kuutti-ry/kumpa-app-demo-photos, never tracked in
+  git. Only the final screendumps (`docs/manual/images/`) and the
+  manual's source credit are committed. The capture script requires
+  `sample/faces.db` to be present and exits with a clear error when the
+  directory is missing (a fresh clone has no `sample/`).
 - If a slot cannot be produced from the sample corpus, the gap is noted on
   #419 describing what content is needed — never worked around with
   private data.
@@ -74,8 +80,10 @@ dump" rule exists for the private corpus; it does not apply to
 13×16 placeholder JPEG (#212 — "layout checks only, never pixel checks").
 In capture mode the mock loads the sidecar (served by `server.py`
 alongside `snap.json`) and returns the real blob per id/kind; ids without
-a blob fall back to the placeholder. Without the sidecar the behaviour is
-unchanged — the contract suite is untouched.
+a blob fall back to the placeholder. The sidecar is loaded **only when the
+page URL carries `?images=1`** — the capture script's navigations carry it,
+contract runs never do — so the contract suite keeps seeing the placeholder
+path byte-for-byte even with a sidecar present on disk.
 
 ### 2.3 A slower import stream (capture knob)
 
@@ -130,7 +138,9 @@ driving the app.
 | 10 | `05-reference-window.png` | Whole window as slot 1; decide at capture time whether one annotated capture serves both slots |
 
 Captions/alt text use the exact UI wording the interface shows (per
-`docs/manual-design.md` §4).
+`docs/manual-design.md` §4). The manual credits the photo source (CC0,
+kuutti-ry/kumpa-app-demo-photos) wherever the captures ship — the source
+credit is committed even though `sample/` itself is not.
 
 ## 5. Gaps and out-of-scope slots
 

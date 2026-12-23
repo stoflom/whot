@@ -7,9 +7,11 @@
 Read-only: the database is opened with mode=ro and never written to.
 
 Usage:
-    python3 dump_snap.py [--db PATH] [--raw]
+    python3 dump_snap.py [--db PATH] [--raw] [--with-images]
 
-Writes snap.json next to this script (gitignored).
+Writes snap.json next to this script (gitignored). With --with-images
+(capture mode, docs/screencapture-design.md §2.1) the image blobs also
+go to snap_images.json (gitignored), keyed by kind and id.
 
 The output is SANITIZED by default: no personal names, surnames,
 notes or user-home paths survive — the documented contract lives in the
@@ -18,6 +20,7 @@ snapshot unsanitized for local debugging fidelity; never commit or
 share a --raw dump.
 """
 import argparse
+import base64
 import json
 import pathlib
 import re
@@ -187,6 +190,9 @@ def main():
                     help="path to faces.db (default: <repo>/data/faces.db)")
     ap.add_argument("--raw", action="store_true",
                     help="dump unsanitized (debugging fidelity; never commit or share)")
+    ap.add_argument("--with-images", action="store_true",
+                    help="capture mode: also write the image blobs to "
+                         "snap_images.json (screencapture-design §2.1)")
     args = ap.parse_args()
 
     db = pathlib.Path(args.db)
@@ -254,6 +260,30 @@ def main():
     out.write_text(json.dumps(snap))
     mode = "raw" if args.raw else "sanitized"
     print(f"wrote {out} ({mode}): faces={len(faces)} persons={len(persons)} images={len(images)}")
+
+    if args.with_images:
+        # capture mode (screencapture-design §2.1): the blobs the mock's
+        # get_image_batch serves per kind — face → faces.preview,
+        # thumb → images.thumbnail, preview → images.preview (the same
+        # kinds db::image_batch_bytes reads). Base64 in a gitignored
+        # sidecar; snap.json itself stays blob-free.
+        blobs = {"face": {}, "thumb": {}, "preview": {}}
+        for f in con.execute("select id, preview from faces order by id"):
+            if f["preview"] is not None:
+                blobs["face"][str(f["id"])] = \
+                    base64.b64encode(f["preview"]).decode("ascii")
+        for i in con.execute(
+                "select id, thumbnail, preview from images order by id"):
+            if i["thumbnail"] is not None:
+                blobs["thumb"][str(i["id"])] = \
+                    base64.b64encode(i["thumbnail"]).decode("ascii")
+            if i["preview"] is not None:
+                blobs["preview"][str(i["id"])] = \
+                    base64.b64encode(i["preview"]).decode("ascii")
+        img_out = pathlib.Path(__file__).resolve().parent / "snap_images.json"
+        img_out.write_text(json.dumps(blobs))
+        counts = ", ".join(f"{k}={len(v)}" for k, v in blobs.items())
+        print(f"wrote {img_out} (blobs): {counts}")
 
 
 if __name__ == "__main__":
