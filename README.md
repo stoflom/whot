@@ -518,6 +518,10 @@ full-refreshes instead).
   `persons.state='deleted'`; faces stay linked; a `RejectedN` bin is
   removable like any other person, and reject clustering never homes a
   face onto a deleted bin)
+- `hard_delete_persons(person_ids)` — §4.60/#494 (hard delete of
+  zombies: purge person rows that are already `state='deleted'`; their
+  faces stay, unowned; irreversible; the Deleted-branch / deleted-person
+  bulk and row actions)
 - `remove_images(image_ids)` — §4.63 (hard delete: the images leave the
   database "as if never imported" — faces ride the `ON DELETE CASCADE`,
   accepted faces included; the affected persons re-derive and the §4.27

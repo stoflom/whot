@@ -19,7 +19,8 @@ matching Ch. 0.3's tour.*
 - **`↻`** — re-read everything now. Normally WhoT keeps itself up to date
   on its own (including when a window regains focus); use `↻` after a
   change made outside the window.
-- **`?`** — the keyboard and mouse shortcut list.
+- **`?`** — the keyboard and mouse shortcut list (the authoritative list;
+  the notes below only mention a few).
 - **About** — the About dialog: the project's statement (licence, warranty
   disclaimer) and the app version (Ch. 0).
 - **⚙** — the settings popover: the image and directory viewer programs,
@@ -70,7 +71,10 @@ matching Ch. 0.3's tour.*
   Removing a person **cannot be undone** — the person is removed from the
   normal working list and listed under `Deleted`; their faces stay linked
   in the database but are hidden from the normal grids/counts (they are not
-  rejected or moved to the Rejected bin). Note: this is different from
+  rejected or moved to the Rejected bin). A deleted person can be
+  permanently hard-deleted from the `Deleted` branch (or with `Shift-D`
+  when that deleted person is open); hard delete removes the person row but
+  leaves their faces in the database, unowned. Note: this is different from
   deleting a face (`🗑`), which discards the face permanently.
 
 ## 5.3 Centre pane — the three views
@@ -148,8 +152,10 @@ flips, face selection, **Remove…** and **⇄ Rematch onto known persons**.
   list** (each row removable ×, plus an add field; commits with
   **✓ Update person**), note, representative picture (click it to open the
   picture), reference faces, and the **⧉ Merge similar**, **⇄ Rematch
-  pending faces** and **🗑 Remove person** actions. **Right-click**
-  anywhere on it (except a
+  pending faces**, **↩ Restore** and **🗑 Remove person** actions.
+  **Restore** returns this person's faces to their import-time provisional
+  persons (a general undo for reassignments; it asks once before touching
+  accepted faces). **Right-click** anywhere on it (except a
   text field or a reference image, which have their own menus) for
   **Open faces in centre panel**: the person's faces open in the centre's
   Person view, and the toolbar's **← back** button returns you to where

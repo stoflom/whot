@@ -136,13 +136,14 @@ reverted).
   record is written; if a change fails, it is rolled back and an error
   toast appears.
 - Keyboard: `A` accepts and `R` rejects the selection, `Space` ticks the
-  card under the mouse, `Ctrl-A` selects the whole view, `Ctrl-U` clears
-  the selection, `←`/`→` step between persons. The step follows the order
-  of the person list on the left and skips anyone with nothing pending, so
-  it always lands on a group of faces you can act on; the picture list
-  scrolls to that group and the left list follows it, opening a collapsed
-  group if the person sits inside one. The `?` button lists all
-  shortcuts.
+  card under the mouse, `Ctrl-A` selects all cards in the current view
+  (in a full image it selects the faces shown by the current status
+  filter), `Ctrl-U` clears the selection, `←`/`→` step between persons.
+  The step follows the order of the person list on the left and skips
+  anyone with nothing pending, so it always lands on a group of faces you
+  can act on; the picture list scrolls to that group and the left list
+  follows it, opening a collapsed group if the person sits inside one. The
+  `?` button lists all shortcuts.
 
 <!-- screenshot: the Review view with a pending group — tracked by #419 -->
 

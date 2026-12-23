@@ -33,7 +33,7 @@ export default function HelpDialog({ onClose }: Props) {
             <li><b>←</b> / <b>→</b> — previous / next person (tree order; from the person under the cursor if none is selected); in the Rolls view, while a full image is open, the previous / next image of the selected branch</li>
             <li><b>Ctrl-G</b> — select/deselect the group under the cursor (else the hovered or last-selected card's section)</li>
             <li><b>Space</b> — toggle selection of the hovered / last-selected card</li>
-            <li><b>Ctrl-A</b> — select all faces of the open image in full view, otherwise all cards in the current view</li>
+            <li><b>Ctrl-A</b> — select all displayed faces of the open image in full view (the status filter applies), otherwise all cards in the current view</li>
             <li><b>Ctrl-U</b> — clear the selection</li>
             <li><b>A</b> / <b>R</b> — accept / reject the selection (the hovered card if nothing is selected)</li>
             <li><b>E</b> — edit the selection (the hovered card if nothing is selected)</li>
