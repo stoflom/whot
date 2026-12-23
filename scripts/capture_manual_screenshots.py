@@ -296,33 +296,36 @@ def slot_edit_dialog(t, url, out):
 def slot_import_mid(t, url, out):
     """Slot 2: import pane mid-import with Stop available (§2.3, §4).
 
-    Seeds a roll dir, opens the import pane on it, starts a slow import, and
-    captures while the run is still in progress.
+    The fresh-dir route: seed a not-yet-imported directory for the mock's
+    scan_import_dir, then commit it in the Rolls path filter — the pane
+    opens on that directory, start is pressed, and the slow line stream
+    (§2.3) keeps the run in progress (Stop visible) for the shot.
     """
     fresh(t, url)
-    # seed a roll dir the mock's scan_import_dir recognises, and slow the
-    # scripted stream so the run is still going when the shot is taken
     t.execute_script(
-        "window.__MOCK_ROLL_DIRS__ = {'/sample/aino': 14};"
-        "window.__MOCK_IMPORT_LINE_MS__ = 4000;")
-    # open the import pane: Rolls mode → the branch ⇩ trigger
+        "window.__MOCK_ROLL_DIRS__ = {'newroll': 14};"
+        "window.__MOCK_IMPORT_LINE_MS__ = 2000;")
     _open_rolls(t)
-    _click_import_trigger(t)
-    time.sleep(0.4)
+    _commit_path_filter(t, "newroll")
     _start_import(t)
-    time.sleep(1.0)  # a couple of lines in, run still going
+    # two lines in (header + roll dir), run still going (8 lines × 2 s)
+    time.sleep(4.5)
     t.screenshot(str(out))
     return "import pane, run in progress, Stop visible"
 
 
 def slot_reimport_ticked(t, url, out):
-    """Slot 6: the same import pane with Re-import ticked (§4)."""
+    """Slot 6: the same import pane with Re-import ticked (§4).
+
+    The branch route: root the Rolls tree at the sample corpus (the sample
+    DB's primary_paths are relative, so the tree needs an explicit root),
+    then click a branch's ⇩ — the pane opens on the branch with --reimport
+    pre-checked.
+    """
     fresh(t, url)
-    t.execute_script(
-        "window.__MOCK_ROLL_DIRS__ = {'/sample/aino': 14};"
-        "window.__MOCK_IMPORT_LINE_MS__ = 4000;")
     _open_rolls(t)
-    _click_reimport_trigger(t)  # routes open the pane with Re-import pre-checked
+    _commit_path_filter(t, "sample")
+    _click_reimport_trigger(t)
     time.sleep(0.4)
     t.screenshot(str(out))
     return "import pane, Re-import ticked"
@@ -380,52 +383,46 @@ class _OutOfScope(Exception):
 # --- import/export/dialog interaction helpers (best-effort, §4) -------------
 
 def _open_rolls(t):
-    """Switch the left pane to the Rolls hierarchy view."""
-    try:
-        el = t.find_element(By.CSS_SELECTOR, ".nav button, .topbar button")
-    except Exception:
-        return
-    # the Rolls nav tab — discovered at run time; no-op if absent
-    for b in t.find_elements(By.CSS_SELECTOR, "button"):
-        if (b.text or "").strip().lower() in ("rolls", "film roll", "rolls pane"):
+    """Switch the left pane to the Rolls hierarchy view (topbar tab)."""
+    for b in t.find_elements(By.CSS_SELECTOR, ".topbar button"):
+        if (b.text or "").strip().lower().startswith("roll"):
             b.click()
-            time.sleep(0.4)
-            return
-
-
-def _click_import_trigger(t):
-    """Click the branch ⇩ (or header import) trigger that opens the pane."""
-    for sel in (".roll-row button", "button[title*='import']",
-                ".import-trigger", "button[title*='Import']"):
-        els = t.find_elements(By.CSS_SELECTOR, sel)
-        if els:
-            els[0].click()
-            time.sleep(0.4)
+            time.sleep(0.8)
             return True
     return False
 
 
+def _commit_path_filter(t, path):
+    """Commit `path` in the Rolls path filter (Enter)."""
+    from selenium.webdriver.common.keys import Keys
+    inp = t.find_elements(By.CSS_SELECTOR, ".roll-filter input")
+    if not inp:
+        return False
+    inp[0].click()
+    inp[0].clear()
+    inp[0].send_keys(path)
+    inp[0].send_keys(Keys.ENTER)
+    time.sleep(0.8)
+    return True
+
+
 def _click_reimport_trigger(t):
-    """Click the ⇩ / Re-import… route (opens the pane, Re-import pre-checked)."""
-    for sel in ("button[title*='Re-import']", ".roll-row button",
-                "button[title*='import']"):
-        els = t.find_elements(By.CSS_SELECTOR, sel)
-        if els:
-            els[0].click()
+    """Click the first branch ⇩ — opens the pane, Re-import pre-checked."""
+    for b in t.find_elements(By.CSS_SELECTOR, ".roll-actions button"):
+        if (b.get_attribute("title") or "").startswith("Re-import"):
+            b.click()
             time.sleep(0.4)
             return True
     return False
 
 
 def _start_import(t):
-    """Press the import pane's start button."""
-    for sel in (".import-actions button.ok", ".import-actions button",
-                "button[title*='import' i]"):
-        els = t.find_elements(By.CSS_SELECTOR, sel)
-        if els:
-            els[0].click()
-            time.sleep(0.3)
-            return True
+    """Press the import pane's start button (.import-actions button.ok)."""
+    els = t.find_elements(By.CSS_SELECTOR, ".import-actions button.ok")
+    if els:
+        els[0].click()
+        time.sleep(0.3)
+        return True
     return False
 
 
