@@ -5,6 +5,12 @@ Face database and review GUI for photo rolls. Faces detected at import
 is used to review, name, accept, reject and annotate them. Image files are
 BLAKE3 hashed for identification, file paths are regarded as mutable.
 
+![WhoT window with the five areas numbered: 1 Top bar, 2 Left pane, 3 Centre pane, 4 Right pane, 5 Rule bar](docs/manual/images/00-window-tour.png)
+
+The GUI in Review mode, working through pending `UnknownN` face groups
+(the picture is from the generated demo corpus, CC0 — manual Ch. 0.3
+tours the five areas and Ch. 1.2 covers the review flow).
+
 Whot is intended as a standalone face-management tool in its own right,
 independent from any asset management or contact management tool. The face detection
 [InsightFace](https://github.com/deepinsight/insightface) is not tightly coupled and only used
