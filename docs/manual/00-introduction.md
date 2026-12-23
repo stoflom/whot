@@ -37,7 +37,7 @@ in them, and shares that knowledge with the tools that do (Ch. 4).
 
 ## 0.3 The window at a glance
 
-<!-- screenshot: annotated full-window screenshot with the five areas numbered — tracked by #419 -->
+![WhoT window with the five areas numbered: 1 Top bar, 2 Left pane, 3 Centre pane, 4 Right pane, 5 Rule bar](images/00-window-tour.png)
 
 1. **Top bar** — switch between the three views (**Review**, **Rolls**,
    **Person**), see the database-wide face totals (`★` new, `✓` accepted,

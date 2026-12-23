@@ -48,7 +48,7 @@ folder, finds the faces, and groups the ones that look alike.
   the **New** branch, waiting for review.
 - Import never writes to your picture files.
 
-<!-- screenshot: the import pane mid-import — tracked by #419 -->
+![The import roll pane mid-import, with the log filling in and the stop button available](images/01-import-pane-mid-import.png)
 
 ## 1.2 Reviewing the faces
 
@@ -145,7 +145,7 @@ reverted).
   follows it, opening a collapsed group if the person sits inside one. The
   `?` button lists all shortcuts.
 
-<!-- screenshot: the Review view with a pending group — tracked by #419 -->
+![Review view with a pending Unknown4 group: its select-all box, the face, and the Accept, reject and delete actions](images/01-review-pending-group.png)
 
 ## 1.3 Editing your work
 
@@ -206,7 +206,7 @@ the pending faces of the selection (or of a whole branch, sub-branches
 included when its *Include sub-branch images* is ticked) are checked
 again against everyone you have named since.
 
-<!-- screenshot: the Edit dialog — tracked by #419 -->
+![The Edit dialog with Name, Groups, Face description and Note fields, the Card, Group and Selection scope choices, and the action buttons](images/01-edit-dialog.png)
 
 ## 1.4 Fixing groups
 
@@ -272,4 +272,4 @@ shows its folder in the file manager.
 What you have built also travels outward — to darktable, digiKam or Lap —
 without touching your photographs. That is Chapter 4.
 
-<!-- screenshot: the annotated full-size view and the export dialog with the numbered-legend option — tracked by #419 -->
+![The Export annotated image dialog with "number the rectangles and add a name legend at the bottom" ticked, over the annotated full-size view](images/01-export-numbered-legend.png)

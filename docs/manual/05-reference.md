@@ -6,7 +6,7 @@ Status: current
 each says what it is for and where to read more. Arranged by screen area,
 matching Ch. 0.3's tour.*
 
-<!-- screenshot: the whole window, the areas and controls the entries below describe — tracked by #419 -->
+![The whole WhoT window: Top bar, Left pane, Centre pane, Right pane and Rule bar](images/05-reference-window.png)
 
 ## 5.1 Top bar
 

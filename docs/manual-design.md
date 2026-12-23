@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.8**
+**Version: 2.9**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -63,9 +63,16 @@ Each chapter file opens with a one-line status note
    reader cannot change (reserved characters, what is undone/not undone).
 4. **Steps.** Imperative voice, one action per step, UI labels in the exact
    wording the interface shows (e.g. `Add group…`, `⧉ Merge similar`).
-5. **Screenshots.** Every chapter marks its screenshot slots with a tracked,
-   non-rendering placeholder note until real ones are captured; the captures
-   are tracked by a dedicated issue, so no bare `![TODO]` line ships.
+5. **Screenshots.** Captures live in `docs/manual/images/` with
+   chapter-numbered descriptive names (e.g. `01-import-pane-mid-import.png`),
+   and chapters carry them as plain markdown image links (`![alt text](images/NN-name.png)`)
+   — no bare `![TODO]` line ships. Alt text uses the exact UI wording the
+   interface shows (§3.4). A slot not yet captured keeps a tracked,
+   non-rendering placeholder note (`<!-- screenshot: … — tracked by #419 -->`)
+   until its capture lands; the capture tooling and the sample corpus it
+   runs against are governed by `docs/screencapture-design.md`. The
+   pictures in the screenshots are CC0 demo pictures (kuutti-ry,
+   kumpa-app-demo-photos), credited in the manual's front page.
 6. **Reserved character rule** (stated verbatim wherever descriptions are
    taught or referenced — Ch. 1 and Ch. 5):
 

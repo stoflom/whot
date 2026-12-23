@@ -56,7 +56,7 @@ here too — a rehearsal that writes nothing.
 - If a picture was previously imported *without* faces being found, a
   re-import that now finds some turns it into a normal scanned picture.
 
-<!-- screenshot: the import pane with Re-import ticked — tracked by #419 -->
+![The import roll pane with --reimport ticked, on dir sample/aino](images/02-reimport-ticked.png)
 
 ## 2.4 Checking the result
 

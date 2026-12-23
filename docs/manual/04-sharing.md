@@ -110,7 +110,7 @@ its sidecar naming to the bare stem — if you use that setting, choose
 - The writer needs two small standard tools, `exiv2` and `b3sum`; if one
   is missing it stops before writing anything and says which one.
 
-<!-- screenshot: the sidecar writer's report — tracked by #419 -->
+![Terminal report from write_sidecars.py --check: one "ok" line per picture, then "summary: ok=14"](images/04-sidecar-report.png)
 
 ## 4.3 Sharing with Lap
 *(preliminary — the scripts live in the separate `lap` workspace, and the

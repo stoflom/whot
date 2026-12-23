@@ -41,3 +41,10 @@ do, follow the numbered steps, done.
   closing the window.
 - A few actions cannot be undone; wherever that is the case, the manual
   says so in the step itself.
+
+## Pictures in this manual
+
+The pictures in the screenshots are not real people — they are generated
+demo pictures by kuutti-ry (kumpa-app-demo-photos), released under CC0
+1.0 Universal. The screenshots themselves were captured from WhoT
+running on those pictures.
