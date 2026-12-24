@@ -473,6 +473,15 @@ class ValidateArgsTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ir.validate_args(ap, args)
 
+    def test_threshold_range_refused_510(self):
+        ap = ir.build_parser()
+        for bad in ["-0.1", "1.5", "nan", "inf", "-inf"]:
+            args = ap.parse_args(["/tmp/roll", f"--threshold={bad}"])
+            with self.subTest(bad=bad), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ir.validate_args(ap, args)
+        for good in ["0", "0.4", "1"]:
+            ir.validate_args(ap, ap.parse_args(["/tmp/roll", f"--threshold={good}"]))
+
     def test_det_threshold_range_refused_458(self):
         ap = ir.build_parser()
         for bad in ["-0.1", "1.5", "nan", "inf", "-inf"]:
@@ -1143,6 +1152,32 @@ class ReimportImageTest(unittest.TestCase):
                           ).fetchone()
         self.assertEqual(row, (None, 0),
                          "source person's stale primary recomputed, pinned cleared")
+
+    def test_source_person_reseated_when_it_loses_last_provisional_509(self):
+        """A source person whose last provisional face re-links away
+        re-derives its seat (New -> Accepted), not just destinations."""
+        con = _reimport_db()
+        con.execute("UPDATE person_groups SET path = 'New' WHERE person_id = 2")
+        # Unknown1's other provisional faces (3, 6) and its discarded
+        # one (4, which still counts as provisional for seat derivation)
+        con.execute("DELETE FROM faces WHERE id IN (3, 4, 6)")
+        con.commit()
+        _run_reimport(con)
+        con.commit()
+        seat = con.execute("SELECT path FROM person_groups WHERE person_id = 2"
+                           ).fetchone()[0]
+        self.assertEqual(seat, "Accepted")
+
+    def test_repair_stale_primaries_ignores_none_owner_509(self):
+        """One unowned moved face (None owner) must not suppress
+        stale-primary repair for the real source persons."""
+        con = _reimport_db()
+        con.execute("UPDATE faces SET person_id = 1 WHERE id = 5")  # person 3's primary goes stale
+        con.commit()
+        ir.repair_stale_primaries(con, {None, 3})
+        row = con.execute("SELECT primary_face_id, primary_pinned FROM persons WHERE id = 3"
+                          ).fetchone()
+        self.assertEqual(row, (None, 0))
 
     def test_dry_run_writes_nothing(self):
         con = _reimport_db()

@@ -735,9 +735,11 @@ def repair_stale_primaries(con: sqlite3.Connection, person_ids: set[int]) -> Non
     assign_missing_primaries uses; no eligible face → NULL) and clear
     the pinned flag — the user's pick moved with the face (§4.47).
     One statement for the whole person set."""
-    if not person_ids or None in person_ids:
-        return
+    # a None owner (unowned face) must not suppress repair for the
+    # real source persons — filter it out instead of bailing (#509)
     pids = [p for p in person_ids if p is not None]
+    if not pids:
+        return
     marks = ",".join("?" * len(pids))
     con.execute(f"""
         UPDATE persons SET primary_face_id = (
@@ -849,7 +851,9 @@ def reimport_image(con: sqlite3.Connection, image_id: int, detections: list[Dete
             relinked_pids.add(new_pid)
             source_pids.add(f.person_id)
         if relinked_pids:
-            dbutil.reseat_persons(con, relinked_pids)
+            # destinations gain provisional faces, sources lose them —
+            # both sides re-derive their seat (#509)
+            dbutil.reseat_persons(con, relinked_pids | source_pids)
             repair_stale_primaries(con, source_pids)
 
     # 2. unmatched detections → fresh-detection path (new face rows)
@@ -946,6 +950,8 @@ def validate_args(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None
         ap.error("--create-db cannot be combined with --dry-run (creation is a write)")
     if args.roll_dir is None and not args.create_db:
         ap.error("roll_dir is required unless --create-db is given")
+    if not math.isfinite(args.threshold) or not 0.0 <= args.threshold <= 1.0:
+        ap.error("--threshold must be in [0, 1] (#510)")
     if not 0 < args.min_overlap <= 1:
         ap.error("--min-overlap must be in (0, 1]")
     if not math.isfinite(args.det_threshold) or not 0 <= args.det_threshold <= 1:
