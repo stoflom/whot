@@ -471,6 +471,26 @@ fn det_threshold_default_roundtrip_and_clamp() {
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
 
+/// #518 — every numeric setting clamps on read (cluster_threshold
+/// and refcrop_n included), set_settings clamps before writing and
+/// writes atomically (no .tmp left behind).
+#[test]
+fn settings_clamp_all_numeric_and_atomic_write() {
+    let p = fixture_paths("settings-clamp");
+    std::fs::write(&p.config, r#"{ "cluster_threshold": 2.0, "det_threshold": -1.0, "refcrop_n": 0, "merge_name_distance": 99 }"#).unwrap();
+    let s = db::get_settings(&p).unwrap();
+    assert_eq!(s.cluster_threshold, 1.0);
+    assert_eq!(s.det_threshold, 0.0);
+    assert_eq!(s.refcrop_n, 1);
+    assert_eq!(s.merge_name_distance, 3);
+    // set_settings clamps an out-of-range caller-supplied value
+    db::set_settings(&p, Settings { cluster_threshold: 5.0, det_threshold: -2.0, refcrop_n: -3, ..Settings::default() }).unwrap();
+    let s2 = db::get_settings(&p).unwrap();
+    assert_eq!((s2.cluster_threshold, s2.det_threshold, s2.refcrop_n), (1.0, 0.0, 1));
+    assert!(!p.config.with_extension("json.tmp").exists(), "atomic write leaves no temp file");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
 /// §4.28 — Merge Similar Persons settings: legacy whotrc.json
 /// files keep loading with serde defaults; distance clamps to 1..=3.
 #[test]
@@ -1512,6 +1532,12 @@ fn group_paths_normalised_on_write() {
     for bad in ["New", "Accepted", "Rejected", "Ungrouped", "Unknown"] {
         assert!(db::set_person_group(&p, 1, bad).is_err(), "{bad} must be reserved");
         assert!(db::set_person_group(&p, 1, &format!("x|{bad}")).is_err(), "{bad} must be reserved");
+    }
+    // #519: reserved segments are case-insensitive — a lowercase
+    // 'new'/'rejected' must not slip past as a look-alike seat
+    for bad in ["new", "ACCEPTED", "rejected", "ungrouped", "unknown", "deleted", "DELETED"] {
+        assert!(db::set_person_group(&p, 1, bad).is_err(), "{bad} must be reserved");
+        assert!(db::rename_group(&p, "family", &format!("x|{bad}")).is_err(), "{bad} must be reserved");
     }
     // the same normalisation applies through assign_person (new person)
     db::assign_person(&p, &[3], "Gina", " x |  y | ").unwrap();

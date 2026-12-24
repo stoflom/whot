@@ -650,12 +650,15 @@ pub fn get_settings(paths: &Paths) -> Result<Settings> {
     match std::fs::read_to_string(&paths.config) {
         Ok(text) => match serde_json::from_str::<Settings>(&text) {
             Ok(mut s) => {
-                // hand-edited values may sit outside 1..=3
+                // hand-edited values may sit outside their ranges —
+                // clamp every numeric setting on read, so a bad edit can
+                // never silently produce a flag the importer would reject
+                // or a gate that matches everything/nothing (#518)
                 s.merge_name_distance = s.merge_name_distance.clamp(1, 3);
+                s.cluster_threshold = s.cluster_threshold.clamp(0.0, 1.0);
                 // #458 — a hand-edited detection gate still clamps to [0,1]
-                // (the importer refuses out-of-range values; saved settings
-                // must never silently produce a flag the child would reject)
                 s.det_threshold = s.det_threshold.clamp(0.0, 1.0);
+                s.refcrop_n = s.refcrop_n.max(1);
                 Ok(s)
             }
             Err(e) => {
@@ -679,7 +682,22 @@ pub fn set_settings(paths: &Paths, settings: Settings) -> Result<()> {
     if let Some(parent) = paths.config.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&paths.config, serde_json::to_string_pretty(&settings)?)?;
+    // clamp before writing — the same ranges get_settings enforces on
+    // read, so a caller passing out-of-range values (e.g. a hand-built
+    // Settings) can never persist a value the importer would refuse
+    // or a gate that matches everything/nothing (#518)
+    let mut settings = settings;
+    settings.cluster_threshold = settings.cluster_threshold.clamp(0.0, 1.0);
+    settings.det_threshold = settings.det_threshold.clamp(0.0, 1.0);
+    settings.merge_name_distance = settings.merge_name_distance.clamp(1, 3);
+    settings.refcrop_n = settings.refcrop_n.max(1);
+    // atomic write: temp file in the same directory, then rename — a
+    // crash mid-write can no longer truncate whotrc.json and silently
+    // fall back to defaults (#518)
+    let text = serde_json::to_string_pretty(&settings)?;
+    let tmp = paths.config.with_extension("json.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, &paths.config)?;
     Ok(())
 }
 
@@ -830,13 +848,18 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     // the stamp first, then the data (ordering rule above). The
     // read path is pure: the §4.27 sweep rides the writers that can
     // empty a person (sweep_stale_shells), so a snapshot never writes.
+    // All data queries run in ONE read transaction: the importer is a
+    // separate process, so a commit landing between two queries would
+    // otherwise produce a torn snapshot stamped with the old version
+    // (#517; the same single-snapshot rationale as image_batch_bytes).
     let version = data_version(paths)?;
-    let con = connect(paths)?;
+    let mut con = connect(paths)?;
+    let tx = con.transaction()?;
 
     // grouped queries — one pass for all face counts, one for all group paths
     let mut counts: HashMap<i64, PersonCounts> = HashMap::new();
     {
-        let mut st = con.prepare(
+        let mut st = tx.prepare(
             "SELECT person_id, COUNT(*),
                     COALESCE(SUM(link_status = 'provisional'), 0),
                     COALESCE(SUM(link_status = 'confirmed'), 0),
@@ -864,7 +887,7 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     let mut groups: HashMap<i64, Vec<String>> = HashMap::new();
     {
         let mut st =
-            con.prepare("SELECT person_id, path FROM person_groups ORDER BY person_id, path")?;
+            tx.prepare("SELECT person_id, path FROM person_groups ORDER BY person_id, path")?;
         for row in st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
             let (pid, path) = row?;
             groups.entry(pid).or_default().push(path);
@@ -873,7 +896,7 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
 
     let mut persons = Vec::new();
     {
-        let mut st = con.prepare(
+        let mut st = tx.prepare(
             "SELECT p.id, p.name, p.state, p.note, p.primary_face_id, p.primary_pinned,
                     p.created_at
                FROM persons p
@@ -903,7 +926,7 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     }
 
     let faces: Vec<Face> = {
-        let mut st = con.prepare(
+        let mut st = tx.prepare(
             "SELECT id, image_id, person_id, x, y, w, h, name, seq, description,
                     confidence, link_status, state, rotation, inversion,
                     detected_in_import_id, created_at
@@ -938,7 +961,7 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     };
 
     let mut images: Vec<ImageRow> = {
-        let mut st = con.prepare(
+        let mut st = tx.prepare(
             "SELECT id, primary_path, width, height, orientation, rotation, inversion,
                     type, state, first_import_id, last_import_id FROM images ORDER BY id",
         )?;
@@ -965,11 +988,12 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
     }
 
     let imports: Vec<ImportRow> = {
-        let mut st = con.prepare("SELECT id, path, started_at FROM imports ORDER BY id DESC")?;
+        let mut st = tx.prepare("SELECT id, path, started_at FROM imports ORDER BY id DESC")?;
         st.query_map([], |r| Ok(ImportRow { id: r.get(0)?, path: r.get(1)?, started_at: r.get(2)? }))?
             .collect::<std::result::Result<_, _>>()?
     };
 
+    tx.commit()?;
     let settings = get_settings(paths)?;
     Ok(Snapshot { version, persons, faces, images, imports, settings })
 }
@@ -3479,7 +3503,10 @@ fn validate_group_path(path: &str) -> Result<()> {
     // spell it.
     const RESERVED: [&str; 6] =
         ["Ungrouped", "New", "Accepted", "Rejected", "Unknown", "Deleted"];
-    if let Some(seg) = path.split('|').find(|s| RESERVED.contains(s)) {
+    // case-insensitive (#519): a lowercase 'new'/'rejected' would look
+    // like a status seat in the tree but never be recognised as one by
+    // the case-sensitive seat logic — parity with validate_person_name
+    if let Some(seg) = path.split('|').find(|s| RESERVED.iter().any(|r| s.eq_ignore_ascii_case(r))) {
         bail!("'{seg}' is a reserved group name (#165: status seats and retired segments)");
     }
     Ok(())

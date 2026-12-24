@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 5.2**
+**Version: 5.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -162,7 +162,11 @@ directory_viewer}` with defaults
 first write. `det_threshold` is the detector-confidence gate at import
 time (gui-design §4.12): a serde default keeps configs written before
 it exists loading with `0.51`; hand-edited values clamp to `[0,1]` on
-read like the other numeric setting. `image_viewer` / `directory_viewer` override the
+read like the other numeric setting. Every numeric setting is clamped
+on read (`cluster_threshold`/`det_threshold` to `[0,1]`,
+`refcrop_n` to `>= 1`, `merge_name_distance` to `1..=3`) and
+`set_settings` clamps before writing and writes atomically (temp
+file + rename, so a crash cannot truncate `whotrc.json`) (#518). `image_viewer` / `directory_viewer` override the
 opener plugin's system default for the *Open in system viewer* /
 *Open roll path* entries (gui-design §3); empty means "system
 default".
@@ -339,7 +343,10 @@ arbitrary face-id scope (§6).
 ## 5. Reads & blobs
 
 - `snapshot()` is the one big read: persons (+groups, counts), faces,
-  images, imports in a single query pass. The GUI uses it for cold load,
+  images, imports — all data queries in **one read transaction** after
+  the version stamp, so an importer commit cannot land between two
+  queries and produce a torn snapshot stamped with the old version
+  (#517). The GUI uses it for cold load,
   the focus/visibility reload and import completion; mutations carry a
   delta instead (§4). It is **pure**: the stale-shell sweep (gui-design
   §4.27) rides the writers that can empty a person (assign/merge,
