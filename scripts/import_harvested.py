@@ -445,6 +445,11 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
     imported_by_cf_base: dict[str, list[int]] = {}   # casefolded base -> ids
     for r in dbcon.execute("SELECT id, name, state FROM persons ORDER BY id"):
         existing_name_of[r["id"]] = r["name"]
+        # #502: soft-deleted persons are never reuse targets — linking
+        # harvested faces onto one would hide them from every working
+        # view (resurrection is a deliberate act, as in assign_person)
+        if r["state"] == "deleted":
+            continue
         existing_by_cf.setdefault(r["name"].casefold(), []).append(r["id"])
         if r["state"] == "imported":
             m = re.match(r"^(.*) \d+$", r["name"])
@@ -633,8 +638,46 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
 
 # ------------------------------------------------------------------ execution
 
+def _release_person_refs(dbcon: sqlite3.Connection, ids: list[int],
+                         owners: str | bool) -> None:
+    """Release the NO ACTION FK edges into the given persons before
+    deleting them (parity with db.rs `release_provisional_refs` and
+    check_consistency `_release_refs`): every face's
+    `provisional_person_id`, and — when `owners` is "discarded" or
+    "all" — the `person_id` of discarded (or all) faces. NULL is the
+    schema's legal "no Revert target" value."""
+    if not ids:
+        return
+    marks = ",".join("?" * len(ids))
+    dbcon.execute(
+        f"UPDATE faces SET provisional_person_id = NULL"
+        f" WHERE provisional_person_id IN ({marks})", ids)
+    if owners == "all":
+        dbcon.execute(
+            f"UPDATE faces SET person_id = NULL"
+            f" WHERE person_id IN ({marks})", ids)
+    elif owners == "discarded":
+        dbcon.execute(
+            f"UPDATE faces SET person_id = NULL"
+            f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
+
+
 def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
-    """Run the plan against the (copy of the) faces DB, one transaction."""
+    """Run the plan against the (copy of the) faces DB, one explicit
+    transaction (#516): the caller connects with isolation_level=None,
+    so BEGIN/COMMIT/ROLLBACK here are the only transaction boundaries —
+    a mid-plan failure rolls back instead of relying on close()."""
+    dbcon.execute("BEGIN")
+    try:
+        _execute_plan_body(dbcon, plan, rep)
+    except BaseException:
+        dbcon.execute("ROLLBACK")
+        raise
+    dbcon.execute("COMMIT")
+
+
+def _execute_plan_body(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
+    """The plan body inside execute_plan's transaction."""
     now_ts = now()
     person_id_of: dict[tuple, int] = {}
 
@@ -719,12 +762,19 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
         moved_to[mv["db_face"]] = pid
         rep.add("faces_moved")
 
-    # emptied UnknownN shells are deleted (§4.13); the cluster's non-
-    # eligible faces (if any) keep it alive, so only truly empty ones go
+    # emptied UnknownN shells are deleted (§4.13); the §4.27 sweep
+    # predicate is visible-only (state != 'discarded'), so a discarded-
+    # only cluster is a shell too. Release the NO ACTION FK edges
+    # first (#501): moved-away faces still name the cluster as their
+    # provisional (Revert) target, and a discarded-only shell's
+    # discarded faces still name it as owner — deleting without the
+    # release would abort the whole plan on a FK constraint.
     for current in sorted(plan["cluster_deletes"]):
-        left = dbcon.execute("SELECT COUNT(*) FROM faces WHERE person_id=?",
+        left = dbcon.execute("SELECT COUNT(*) FROM faces WHERE person_id=?"
+                             " AND state != 'discarded'",
                              (current,)).fetchone()[0]
         if left == 0:
+            _release_person_refs(dbcon, [current], owners="discarded")
             dbcon.execute("DELETE FROM persons WHERE id=?", (current,))
             rep.add("unknown_deleted")
             rep.add("clusters_merged")
@@ -747,10 +797,15 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
     # (state='imported') that ended up with zero faces — emptied by a
     # later re-run, or left behind by an interrupted one. User persons
     # (state='created') are never touched.
-    cur = dbcon.execute(
-        "DELETE FROM persons WHERE state='imported' AND NOT EXISTS ("
-        "  SELECT 1 FROM faces f WHERE f.person_id = persons.id)")
-    if cur.rowcount:
+    shell_ids = [r[0] for r in dbcon.execute(
+        "SELECT id FROM persons WHERE state='imported' AND NOT EXISTS ("
+        "  SELECT 1 FROM faces f WHERE f.person_id = persons.id)")]
+    if shell_ids:
+        # #501: release provisional references before the delete
+        _release_person_refs(dbcon, shell_ids, owners=False)
+        marks = ",".join("?" * len(shell_ids))
+        cur = dbcon.execute(
+            f"DELETE FROM persons WHERE id IN ({marks})", shell_ids)
         rep.add("importer_shells_deleted", cur.rowcount)
 
     # / gui-design §4.35: the group invariant + seat derivation
@@ -784,7 +839,6 @@ def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
                        WHERE f.person_id = persons.id AND f.state != 'discarded'
                          AND f.link_status != 'rejected')
     """)
-    dbcon.commit()
 
 
 # ---------------------------------------------------------------------- CLI
@@ -876,7 +930,7 @@ def main(argv=None) -> int:
             target = make_target_copy(faces_db)
             ui.stop_beat()
             ui.status(f"target copy: {target}  (J1: the original is untouched)")
-            dbcon = sqlite3.connect(target)
+            dbcon = sqlite3.connect(target, isolation_level=None)
             dbcon.row_factory = sqlite3.Row
             dbcon.execute("PRAGMA foreign_keys = ON")
         try:
@@ -897,6 +951,16 @@ def main(argv=None) -> int:
                 ui.start_beat("executing plan")
                 execute_plan(dbcon, plan, rep)
                 ui.stop_beat()
+        except Exception as e:
+            # #516: execute_plan rolled back; remove the unfinished
+            # copy so it cannot be mistaken for a finished import
+            if target is not None and target.exists():
+                target.unlink()
+            ui.error(f"error: import failed: {e} — the target copy was "
+                     "rolled back and removed; the original faces.db "
+                     "was not touched")
+            ui.summary(f"import_harvested: FAILED ({e})")
+            return 1
         finally:
             ui.stop_beat()
             dbcon.close()

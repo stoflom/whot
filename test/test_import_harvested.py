@@ -142,7 +142,7 @@ class Fixture(unittest.TestCase):
         rep = ih.Report()
         stcon = dbutil.open_ro(self.staging)
         try:
-            dbcon = sqlite3.connect(self.faces_db)
+            dbcon = sqlite3.connect(self.faces_db, isolation_level=None)
             dbcon.row_factory = sqlite3.Row
             try:
                 plan = ih.plan_import(stcon, dbcon, min_overlap, overwrite, rep)
@@ -987,6 +987,107 @@ class IdempotencyTests(Fixture):
                          (img,)).fetchone()[0]
         st.close()
         self.assertIsNone(ch1, "staging DB untouched by the overlay (H1)")
+
+
+# --------------------------------------- #501/#502/#513/#516 fixes
+
+class ReleaseAndDeletedPersonTests(Fixture):
+    """execute_plan must release NO ACTION FK edges before deleting
+    emptied clusters (#501), never reuse soft-deleted persons (#502),
+    and sweep discarded-only clusters on the visible-only predicate
+    (#513)."""
+
+    def _faces_db_write(self, sql, *args):
+        con = sqlite3.connect(self.faces_db)
+        try:
+            con.execute(sql, args)
+            con.commit()
+        finally:
+            con.close()
+
+    def test_cluster_delete_releases_provisional_refs(self):
+        """Faces moved off Unknown7 keep it as provisional_person_id;
+        deleting the emptied cluster must not FK-fail."""
+        self._faces_db_write(
+            "UPDATE faces SET provisional_person_id = 7 WHERE person_id = 7")
+        img = self.s_image(H1)
+        self.s_face(img, "John Smith", 10, 10, 20, 20)
+        self.s_face(img, "John Smith", 50, 50, 20, 20)
+        self.s_face(img, "John Smith", 80, 10, 20, 20)
+        self.con.commit()
+        rep = self.run_plan()
+        self.assertEqual(rep.counters["faces_moved"], 3)
+        self.assertEqual(self.q("SELECT id FROM persons WHERE id = 7"), [])
+        rows = self.q("SELECT id, person_id, provisional_person_id FROM faces"
+                      " WHERE id IN (1, 2, 3) ORDER BY id")
+        self.assertTrue(all(r["provisional_person_id"] is None for r in rows))
+
+    def test_plan_does_not_reuse_deleted_person(self):
+        """A soft-deleted 'John Smith' with matching groups is not a
+        reuse target; a new imported person is created instead."""
+        self._faces_db_write(
+            "INSERT INTO persons(id, name, state, created_at)"
+            " VALUES (11, 'John Smith', 'deleted', ?)", NOW)
+        self._faces_db_write(
+            "INSERT INTO person_groups(person_id, path) VALUES (11, 'Family')")
+        img = self.s_image(H1)
+        self.s_face(img, "John Smith", 10, 10, 20, 20,
+                    groups=("People|Family|John Smith",))
+        self.con.commit()
+        self.run_plan()
+        deleted = self.q("SELECT state, primary_face_id FROM persons WHERE id = 11")[0]
+        self.assertEqual(deleted["state"], "deleted")
+        self.assertEqual(self.q("SELECT id FROM faces WHERE person_id = 11"), [])
+        # the deleted row still owns the exact name (UNIQUE), so the
+        # new person takes the smallest free suffix — but it is new,
+        # not the deleted row
+        john = self.q("SELECT id, state FROM persons"
+                      " WHERE name = 'John Smith 2' AND state = 'imported'")[0]
+        self.assertEqual(self.q("SELECT person_id FROM faces WHERE id = 1")[0]["person_id"],
+                         john["id"])
+
+    def test_discarded_only_cluster_is_swept(self):
+        """Unknown7 left with only a discarded face is a §4.27 shell:
+        visible-only emptiness deletes it and unlinks the discarded face."""
+        self._faces_db_write("UPDATE faces SET state = 'discarded' WHERE id = 2")
+        img = self.s_image(H1)
+        self.s_face(img, "John Smith", 10, 10, 20, 20)
+        self.s_face(img, "John Smith", 80, 10, 20, 20)
+        self.con.commit()
+        self.run_plan()
+        self.assertEqual(self.q("SELECT id FROM persons WHERE id = 7"), [])
+        self.assertIsNone(self.q("SELECT person_id FROM faces WHERE id = 2")[0]["person_id"])
+
+
+class ExecutePlanTransactionTests(Fixture):
+    """#516: execute_plan is one explicit transaction — a failure
+    rolls back, and main() removes the unfinished copy."""
+
+    def test_failed_plan_rolls_back(self):
+        con = sqlite3.connect(self.faces_db, isolation_level=None)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
+        plan = {"new_persons": {1: ("Unknown7", set(), "Unknown7")},
+                "reused": {},
+                "moves": [{"db_face": 1, "person": ("new", 1), "current": 7}],
+                "cluster_deletes": set(), "shell_groups": {}, "rotations": []}
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                ih.execute_plan(con, plan, ih.Report())
+        finally:
+            con.close()
+        self.assertEqual(self.q("SELECT person_id FROM faces WHERE id = 1")[0]["person_id"], 7)
+
+    def test_failed_main_removes_orphan_copy(self):
+        from unittest import mock
+        img = self.s_image(H1)
+        self.s_face(img, "John Smith", 10, 10, 20, 20)
+        self.con.commit()
+        with mock.patch.object(ih, "execute_plan",
+                               side_effect=RuntimeError("boom")):
+            rc = ih.main([str(self.staging), "--faces-db", str(self.faces_db)])
+        self.assertEqual(rc, 1)
+        self.assertEqual(list(self.base.glob("faces-*.db")), [])
 
 
 # --------------------------------------- coverage warning & paths

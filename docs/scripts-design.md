@@ -429,7 +429,9 @@ Per staging person with at least one accepted assignment:
   linked to that person instead of minting an `X N` generation. The
   shell's own groups are kept and the harvested groups are *appended*
   (`INSERT OR IGNORE`, additive — the shell lands under the harvested
-  groups). Precedence among several faceless same-named persons: exact
+  groups). Soft-deleted persons (`state='deleted'`) are never reuse
+  targets — harvested faces must not be hidden behind one (#502).
+  Precedence among several faceless same-named persons: exact
   spelling first, then lowest id (first-source order, the same fixed
   precedence as rule 1). A person whose faces are all *discarded* is
   **not** faceless — discarded faces are recoverable rows, and linking
@@ -465,7 +467,12 @@ over the decisions, keeping the GUI group-assign semantics (§4.1):
   face of the cluster was contested** (§9.3 rule 3) ⇒ the cluster's
   *undecided* faces (no claim anywhere) move along too — as if the user
   had assigned the whole group — then the emptied UnknownN is deleted
-  (stale shell, §4.13).
+  (stale shell, §4.13; emptiness is the §4.27 visible-only predicate,
+  `state != 'discarded'`, and `provisional_person_id` / discarded-face
+  `person_id` references are released before the delete, since both
+  FKs are NO ACTION — #501/#513). `execute_plan` runs as one explicit
+  transaction; a mid-plan failure rolls back and the unfinished
+  `VACUUM INTO` copy is removed (#516).
 - Any **contested** face in the cluster ⇒ no co-move of undecided mates;
   the agreeing faces still moved individually, contested ones stay
   untouched (log, §9.3 rule 3).
