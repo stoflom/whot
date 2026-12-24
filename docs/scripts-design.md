@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.9**
+**Version: 7.10**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -641,12 +641,14 @@ ONE copy each:
   importers store (blake3 is imported lazily so the stdlib-only
   scripts stay importable without it).
 - `seat_for(con, person_id)` / `reseat_person(con, person_id,
-  must_exist=…)` — the §4.35 seat derivation and insert-first
-  re-seating (a reject-bin person's `Rejected` seat is never touched —
-  the `RejectedN` family).
+  must_exist=…)` — the §4.35/#480 seat derivation (provisional ⇒ `New`,
+  else rejected ⇒ `Rejected`, else `Accepted`; parity with
+  `db.rs::derive_seat`) and insert-first re-seating. Seat-only persons
+  re-derive, `RejectedN` bins included (a claimed bin lands on
+  `Accepted`); filed persons are never touched.
 - `reseat_persons(con, person_ids)` — the set form, routed through
   `reseat_person` (the ONE implementation — the insert-first ordering
-  and the reject-bin guard hold for every caller). A missing id is a
+  and the #480 derivation hold for every caller). A missing id is a
   silent no-op.
 
 Scripts do `import dbutil` and call `dbutil.X` (not `from dbutil import

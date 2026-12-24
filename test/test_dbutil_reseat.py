@@ -1,10 +1,10 @@
 # Copyright 2026 C Lombard
 # SPDX-License-Identifier: Apache-2.0
 
-# dbutil's shared §4.35 re-seat — the ONE implementation.
+# dbutil's shared §4.35/#480 re-seat — the ONE implementation.
 # reseat_persons is the ONE §4.35 re-seat implementation; these tests
 # pin the semantics a divergent bulk copy could drift on (insert-first
-# ordering, the reject-bin guard).
+# ordering, the #480 rejected-case derivation, bin re-derivation).
 # Run: python3 -m pytest test/test_dbutil_reseat.py
 import sqlite3
 import sys
@@ -67,20 +67,35 @@ class ReseatPersonsTest(unittest.TestCase):
         dbutil.reseat_persons(con, {1})
         self.assertEqual(seat(con, 1), ["New"])
 
-    def test_filed_and_rejectbin_seats_are_never_touched(self):
-        """A real group is never re-seated; a reject-bin person (the
-         RejectedN family) is never re-seated — even with
-        provisional faces in hand."""
+    def test_filed_person_is_never_touched(self):
+        """A real group is never re-seated, whatever its faces hold."""
         con = db()
         person(con, 1, "Filed")
-        person(con, 2, "RejectBin1")
-        con.executemany("INSERT INTO person_groups VALUES (?,?)",
-                        [(1, "family|x"), (2, "Rejected")])
+        con.execute("INSERT INTO person_groups VALUES (1, 'family|x')")
         face(con, 10, 1, "provisional")
-        face(con, 11, 2, "provisional")
-        dbutil.reseat_persons(con, {1, 2})
+        dbutil.reseat_persons(con, {1})
         self.assertEqual(seat(con, 1), ["family|x"])
-        self.assertEqual(seat(con, 2), ["Rejected"])
+
+    def test_rejected_case_and_bin_rederivation(self):
+        """#480 (parity with db.rs `derive_seat`): no provisional but
+        rejected faces ⇒ `Rejected`; a bin holding only confirmed faces
+        re-seats to `Accepted`; a bin with a provisional face ⇒ `New`."""
+        con = db()
+        person(con, 1, "BinRejected")
+        person(con, 2, "BinClaimed")
+        person(con, 3, "BinProvisional")
+        person(con, 4, "PlainRejected")
+        con.executemany("INSERT INTO person_groups VALUES (?, 'Rejected')",
+                        [(1,), (2,), (3,), (4,)])
+        face(con, 10, 1, "rejected")
+        face(con, 11, 2, "confirmed")
+        face(con, 12, 3, "provisional")
+        face(con, 13, 4, "rejected")
+        dbutil.reseat_persons(con, {1, 2, 3, 4})
+        self.assertEqual(seat(con, 1), ["Rejected"])
+        self.assertEqual(seat(con, 2), ["Accepted"])
+        self.assertEqual(seat(con, 3), ["New"])
+        self.assertEqual(seat(con, 4), ["Rejected"])
 
     def test_missing_id_is_a_silent_noop(self):
         """must_exist=True — a person deleted earlier in the run is

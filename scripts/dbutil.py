@@ -158,30 +158,36 @@ def blake3_hex(path: Path) -> str:
 SEATS = ("New", "Accepted", "Rejected")
 
 def seat_for(con: sqlite3.Connection, person_id: int) -> str:
-    """§4.35 seat derivation: any provisional face ⇒ `New`, else
-    `Accepted`. (Every rejected face is on the system person by the time
-    a caller needs this.)"""
+    """§4.35/#480 seat derivation (parity with db.rs `derive_seat`):
+    any provisional face ⇒ `New`, else any rejected face ⇒ `Rejected`,
+    else `Accepted`."""
     row = con.execute(
         "SELECT EXISTS(SELECT 1 FROM faces WHERE person_id = ?"
         "               AND link_status = 'provisional')",
         (person_id,)).fetchone()
-    return "New" if row[0] else "Accepted"
+    if row[0]:
+        return "New"
+    row = con.execute(
+        "SELECT EXISTS(SELECT 1 FROM faces WHERE person_id = ?"
+        "               AND link_status = 'rejected')",
+        (person_id,)).fetchone()
+    return "Rejected" if row[0] else "Accepted"
 
 def reseat_person(con: sqlite3.Connection, person_id: int,
                   seats: tuple = SEATS, must_exist: bool = False) -> None:
-    """Insert-first seat re-derivation for one person (§4.35): a
-    groupless person gets its seat, a seat-only person re-derives from the
-    faces it now holds; a real group (or a reject-bin person's `Rejected`
-    seat — the `RejectedN` family ) is
-    never touched. `must_exist` skips a person deleted earlier in the run
+    """Insert-first seat re-derivation for one person (§4.35/#480,
+    parity with db.rs `reseat`): a groupless person gets its seat, a
+    seat-only person re-derives from the faces it now holds — a
+    `RejectedN` bin re-derives like any other seat holder (while it
+    holds rejected faces it stays `Rejected`, once claimed it lands
+    on `Accepted`). A filed person (any non-seat row) is never
+    touched. `must_exist` skips a person deleted earlier in the run
     (the importer's shell sweep)."""
     if must_exist and not con.execute(
             "SELECT 1 FROM persons WHERE id=?", (person_id,)).fetchone():
         return
     rows = [r[0] for r in con.execute(
         "SELECT path FROM person_groups WHERE person_id=?", (person_id,))]
-    if rows and "Rejected" in rows:
-        return                             # the system person is never re-seated
     seat = seat_for(con, person_id)
     if not rows:
         con.execute("INSERT INTO person_groups(person_id, path) VALUES (?, ?)",
@@ -195,8 +201,8 @@ def reseat_person(con: sqlite3.Connection, person_id: int,
 
 def reseat_persons(con: sqlite3.Connection, person_ids,
                    seats: tuple = SEATS) -> None:
-    """Re-seat a SET of persons through the ONE §4.35 implementation
-    (`reseat_person`, insert-first, reject-bin-guarded).
+    """Re-seat a SET of persons through the ONE §4.35/#480 implementation
+    (`reseat_person`, insert-first, #480 seat derivation).
     A missing id is skipped (`must_exist=True`) — a silent no-op."""
     for pid in set(person_ids):
         if pid is not None:
