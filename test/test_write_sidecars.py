@@ -245,6 +245,37 @@ class HelperTests(unittest.TestCase):
         # backslash AND quote in one value: both escaped, backslash first
         self.assertEqual(ws._quote('a\\"b'), 'a\\\\\\"b')
 
+    def test_rejected_cluster_matcher_504(self):
+        for name in ["Rejected1", "Rejected12", "rejected99", "REJECTED4294967296"]:
+            self.assertTrue(ws.is_rejected_cluster(name), name)
+        for name in ["Rejected", "RejectedN3", "Rejected123abc", "Rejected9223372036854775808"]:
+            self.assertFalse(ws.is_rejected_cluster(name), name)
+
+    def test_accepted_faces_excludes_rejected_family_504(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript(SCHEMA)
+        con.row_factory = sqlite3.Row
+        con.execute("INSERT INTO images(id, content_hash, width, height,"
+                    " primary_path, state, created_at) VALUES (1, ?, 100, 60,"
+                    " '/a.jpg', 'scanned', '2026-01-01')", ("a" * 64,))
+        fid = 0
+        for pid, name in [(1, "Albie"), (2, "Rejected1"), (3, "Rejected12"),
+                          (4, "rejected"), (5, "RejectedN3")]:
+            con.execute("INSERT INTO persons(id, name, state, created_at)"
+                        " VALUES (?, ?, 'created', '2026-01-01')", (pid, name))
+            con.execute("INSERT INTO person_groups VALUES (?, 'Accepted')", (pid,))
+            fid += 1
+            con.execute("INSERT INTO faces(id, image_id, x, y, w, h, person_id,"
+                        " link_status, state, name, seq, created_at)"
+                        " VALUES (?, 1, ?, 10, 10, 10, ?, 'confirmed',"
+                        " 'detected', ?, 1, '2026-01-01')", (fid, pid * 20, pid, f"{name}-1"))
+        con.commit()
+        names = [r["name"] for r in ws.accepted_faces(con, 1, strict=False)]
+        # Rejected<digits> and lowercase 'rejected' are bins; a literal
+        # 'RejectedN3' person is an ordinary named person and travels
+        self.assertEqual(names, ["Albie", "RejectedN3"])
+        con.close()
+
     def test_split_tag_strips_brace(self):
         self.assertEqual(ws._split_tag("{http://x}Regions"), ("http://x", "Regions"))
         self.assertEqual(ws._split_tag("Description"), ("", "Description"))

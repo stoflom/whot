@@ -1,6 +1,6 @@
 # WhoT Sidecar Design — writing face knowledge to XMP sidecars
 
-**Version: 1.4**
+**Version: 1.5**
 
 Revision history lives in the GitHub issues (tracked by #420; this revision
 by #421); the version above is bumped with every change and referenced in
@@ -150,7 +150,9 @@ all of:
 - `faces.state != 'discarded'`;
 - its person is **not a placeholder**: the `Unknown*` prefix rule (schema
   §4.35) excludes `UnknownN`; the `Rejected` name and the `RejectedN` family
-  are excluded; the person's `state != 'deleted'`.
+  are excluded — matched case-insensitively as `rejected` + all digits
+  (the canonical family matcher, #504; a literal `RejectedN%` SQL pattern
+  would miss `Rejected1`); the person's `state != 'deleted'`.
 
 **Image gate (default):** an image is eligible when it carries at least one
 face passing the face gate; its eligible faces are then written, and the

@@ -271,6 +271,17 @@ def find_image(con, digest: str):
                        " WHERE content_hash = ?", (digest,)).fetchone()
 
 
+def is_rejected_cluster(name: str) -> bool:
+    """The canonical `RejectedN` family matcher (parity with
+    db.rs::is_rejected_cluster_name / check_consistency):
+    case-insensitive `rejected` prefix + ALL digits, number in i64
+    range. `RejectedN%` (literal N) would miss `Rejected1` etc. (#504)."""
+    if len(name) < 9 or name[:8].lower() != "rejected":
+        return False
+    rest = name[8:]
+    return rest.isascii() and rest.isdigit() and int(rest) <= 0x7FFFFFFFFFFFFFFF
+
+
 def accepted_faces(con, image_id: int, strict: bool) -> list:
     """Faces passing the §5.1 gate: confirmed, not discarded, person not a
     placeholder (Unknown*/Rejected families) and not deleted. --strict adds
@@ -281,8 +292,12 @@ def accepted_faces(con, image_id: int, strict: bool) -> list:
         " WHERE f.image_id = ? AND f.link_status = 'confirmed'"
         "   AND f.state != 'discarded' AND p.state != 'deleted'"
         "   AND p.name NOT LIKE 'Unknown%'"
-        "   AND p.name != 'Rejected' AND p.name NOT LIKE 'RejectedN%'"
         " ORDER BY p.name, f.y, f.x", (image_id,)).fetchall()
+    # #504: the Rejected family is filtered in Python — SQL `LIKE
+    # 'RejectedN%'` matched a literal N, not digits
+    rows = [r for r in rows
+            if r["name"].casefold() != "rejected"
+            and not is_rejected_cluster(r["name"])]
     if strict:
         seats: dict[int, str] = {}
         kept = []
