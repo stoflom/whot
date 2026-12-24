@@ -273,6 +273,41 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(stats["unmatched_faces"], 0)
         self.assertEqual(stats["pins"], 1, "the pin round-trips through the upgrade")
 
+    def test_restore_assigns_next_free_seq_511(self):
+        """Restore uses MAX+1 per (person, description_key), not the
+        exported seq — an unmoved face already holding that seq must
+        not collide."""
+        data = ansi.do_export(self.old)
+        con = sqlite3.connect(self.new)
+        con.execute("INSERT INTO persons(id, name, state, created_at)"
+                    " VALUES (50, 'Alice', 'created', ?)", (NOW,))
+        con.execute("INSERT INTO person_groups VALUES (50, 'family|test')")
+        con.execute(
+            "INSERT INTO faces(id, image_id, x, y, w, h, person_id, link_status,"
+            " state, origin, name, seq, confidence, preview,"
+            " detected_in_import_id, created_at, description_key)"
+            " VALUES (9, 1, 900, 900, 20, 20, 50, 'provisional', 'detected',"
+            " 'insightface', 'Alice-beard-1', 1, 0.5, NULL, 1, ?, 'beard')", (NOW,))
+        con.commit(); con.close()
+        ansi.do_restore(data, self.new)
+        con = sqlite3.connect(self.new)
+        rows = con.execute("SELECT seq, name FROM faces WHERE person_id = 50"
+                           " AND description_key = 'beard' ORDER BY seq").fetchall()
+        con.close()
+        self.assertEqual([r[0] for r in rows], [1, 2], "no duplicate seq")
+        self.assertEqual(rows[1][1], "Alice-beard-2")
+
+    def test_export_excludes_deleted_persons_512(self):
+        """Soft-deleted persons are not exported — restoring them would
+        move faces onto a deleted (invisible) person."""
+        con = sqlite3.connect(self.old)
+        con.execute("INSERT INTO persons(id, name, state, created_at)"
+                    " VALUES (3, 'Ghost', 'deleted', ?)", (NOW,))
+        con.execute("INSERT INTO person_groups VALUES (3, 'family|test')")
+        con.commit(); con.close()
+        data = ansi.do_export(self.old)
+        self.assertNotIn("Ghost", [p["name"] for p in data["persons"]])
+
     def test_restore_refuses_wrong_schema(self):
         con = sqlite3.connect(self.new)
         con.execute("UPDATE schema_version SET version = '1.4'")

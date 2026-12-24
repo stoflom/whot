@@ -208,7 +208,7 @@ def do_export(db: Path) -> dict:
     persons = []
     for pid, name, state, note, prim_pinned in con.execute(
         "SELECT id, name, state, note, primary_pinned FROM persons "
-        "WHERE name NOT LIKE 'Unknown%' ORDER BY name"
+        "WHERE name NOT LIKE 'Unknown%' AND state != 'deleted' ORDER BY name"
     ):
         groups = [r[0] for r in con.execute(
             "SELECT path FROM person_groups WHERE person_id = ? ORDER BY path", (pid,))]
@@ -248,14 +248,14 @@ def do_export(db: Path) -> dict:
             "SELECT i.content_hash, f.x, f.y, f.w, f.h, p.name, pr.description "
             "FROM person_refcrops pr JOIN faces f ON f.id = pr.face_id "
             "JOIN images i ON i.id = f.image_id JOIN persons p ON p.id = pr.person_id "
-            "WHERE pr.pinned = 1 AND f.state != 'discarded'").fetchall()  # §4.58
+            "WHERE pr.pinned = 1 AND f.state != 'discarded' AND p.state != 'deleted'").fetchall()  # §4.58
         strip_prefix = False
     else:
         pin_rows = con.execute(
             "SELECT i.content_hash, f.x, f.y, f.w, f.h, p.name, pr.description "
             "FROM person_refcrops pr JOIN faces f ON f.id = pr.face_id "
             "JOIN images i ON i.id = f.image_id JOIN persons p ON p.id = pr.person_id "
-            "WHERE pr.description LIKE 'pin:%' AND f.state != 'discarded'").fetchall()  # §4.58
+            "WHERE pr.description LIKE 'pin:%' AND f.state != 'discarded' AND p.state != 'deleted'").fetchall()  # §4.58
         strip_prefix = True
     for h, x, y, w, hh, pname, group in pin_rows:
         if not is_known(pname):
@@ -428,12 +428,20 @@ def do_restore(data: dict, db: Path, iou_threshold: float = 0.75) -> dict:
                 park_rejected(fid, f.get("description"), owner)
                 stats["moved_faces"] += 1
             elif pname in restored:
+                # #511: next free seq in the target (person, description)
+                # group, not the exported seq — an unmoved re-imported
+                # face may already occupy it, and (person, description_key,
+                # seq) has no UNIQUE to catch the duplicate (§4.7 MAX-based)
+                seq = con.execute(
+                    "SELECT COALESCE(MAX(seq), 0) + 1 FROM faces "
+                    "WHERE person_id = ? AND description_key = ?",
+                    (restored[pname], f["description"] or "")).fetchone()[0]
                 con.execute(
                     "UPDATE faces SET person_id = ?, seq = ?, link_status = ?, "
                     "description = ?, description_key = ?, name = ? WHERE id = ?",
-                    (restored[pname], f["seq"], f["link_status"], f["description"],
+                    (restored[pname], seq, f["link_status"], f["description"],
                      f["description"] or "",   # description_key mirrors description
-                     derive_name(pname, f["description"], f["seq"]), fid))
+                     derive_name(pname, f["description"], seq), fid))
                 stats["moved_faces"] += 1
             else:
                 # stays wherever the re-import put it; keep its current seq/person

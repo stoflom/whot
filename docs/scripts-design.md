@@ -25,7 +25,9 @@ Not covered here (see their own documents):
 - `scripts/annotation_snapshot.py` — annotation export/restore across a
   drop & recreate (export reads pre-1.5–current sources and records
   `source_schema`; restore targets the current schema — refcrop rows
-  are metadata — crops/filenames derive from the face);
+  are metadata — crops/filenames derive from the face; soft-deleted
+  persons are not exported, and restore re-numbers faces MAX+1 per
+  `(person, description_key)` instead of reusing exported seqs #511/#512);
   usage in `README.md`.
 - `scripts/compare_rebuild.py` — rebuild verification: compares
   a rebuilt `faces.db` against the pre-rebuild baseline (counts, image
