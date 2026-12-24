@@ -114,7 +114,8 @@ describe("ImportPane — detection threshold (#458)", () => {
     )!);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     const start = invoke.mock.calls.find((c) => c[0] === "start_import")!;
-    // the saved setting wins over the pane's edited value, like refcrop_n
-    expect(start[1].options.detThreshold).toBe(0.51);
+    // #522: the pane's edited value wins — the input is seeded from
+    // settings on mount, not silently overridden at start
+    expect(start[1].options.detThreshold).toBe(0.62);
   });
 });

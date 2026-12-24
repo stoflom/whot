@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.19**
+**Version: 32.20**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1089,7 +1089,8 @@ Existing faces are never deleted or rewritten retroactively.
     confidence (insightface `det_score`, persisted as
     `faces.confidence`), **not** the identity cosine threshold; both are
     configurable side by side in settings (§4.48) and the import pane
-    (§4.36, `--det-threshold`). `--reimport` re-detects under the same
+    (§4.36, `--det-threshold`; the pane seeds the field from settings
+    and honours the edited value at start, #522). `--reimport` re-detects under the same
     gate (§4.47); rematch scores existing faces and is not re-gated
     (§4.62). Existing faces are never deleted retroactively. High-scoring
     non-human/animal detections are a known limitation — confidence is a

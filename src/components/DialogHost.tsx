@@ -376,7 +376,14 @@ export default function DialogHost(p: Props) {
             setEnvOpen(true);
           }}
           onSave={async (s) => {
-            await api.setSettings(s).catch((e) => setError(String(e)));
+            // #523: only close on success — a failed save keeps the
+            // popover open (like EnvDialog) so the edit is not lost
+            try {
+              await api.setSettings(s);
+            } catch (e) {
+              setError(String(e));
+              return;
+            }
             setSettingsOpen(false);
             await refresh().catch((e) => setError(String(e)));
           }}

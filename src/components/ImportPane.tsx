@@ -91,6 +91,19 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
       .catch((e) => setError(String(e)));
   }, []);
 
+  // #522: seed the det-threshold / refcrop gates from settings once,
+  // then the pane's own values are honoured (start() no longer
+  // overrides them) — a user edit wins over a late settings fetch
+  const detTouchedRef = useRef(false);
+  useEffect(() => {
+    getSettings()
+      .then((s) => {
+        if (!detTouchedRef.current)
+          setOpts((o) => ({ ...o, detThreshold: s.det_threshold, refcropN: s.refcrop_n }));
+      })
+      .catch(() => { /* settings unavailable — pane defaults stand */ });
+  }, []);
+
   // poll while the pane is open: 300 ms only while a run
   // is live (the viewport must feel live), a 2.5 s heartbeat otherwise
   // (a fixed 300 ms interval would wake the renderer's task queue for
@@ -129,7 +142,9 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
           gapAdded = true;
         }
         if (s.lines.length > 0) linesRef.current = [...linesRef.current, ...s.lines];
-        if (gapAdded || s.lines.length > 0) {
+        // #522: re-render while running even with no new lines, so
+        // the elapsed clock advances during quiet phases
+        if (gapAdded || s.lines.length > 0 || s.running) {
           linesRef.current = trimLog(linesRef.current);
           setStatus({ ...s, lines: linesRef.current });
         } else if (s.running !== prevRunning || s.exitCode !== null) {
@@ -185,19 +200,10 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
       sinceRef.current = 0;
       linesRef.current = [];
       followRef.current = true;
-      // #456/#457 + #458: both configured gates ride with every import —
-      // the settings win over the pane's defaults (the backend refuses
-      // an out-of-range threshold or a refcrop_n below 1)
-      let refcropN = opts.refcropN;
-      let detThreshold = opts.detThreshold;
-      try {
-        const settings = await getSettings();
-        refcropN = settings.refcrop_n;
-        detThreshold = settings.det_threshold;
-      } catch {
-        /* no settings read — the pane's defaults stand */
-      }
-      const s = await startImport({ ...opts, refcropN, detThreshold, rollDir: dir });
+      // #522: the pane's gates (seeded from settings on mount) ride
+      // with every import — the backend refuses an out-of-range
+      // threshold or a refcrop_n below 1
+      const s = await startImport({ ...opts, rollDir: dir });
       runningRef.current = s.running;
       setStatus({ ...s, lines: linesRef.current });
     } catch (e) {
@@ -291,9 +297,10 @@ export default function ImportPane({ dir, onClose, onImported, initial }: Props)
             min="0"
             max="1"
             value={opts.detThreshold}
-            onChange={(e) =>
-              setOpts((o) => ({ ...o, detThreshold: Number(e.target.value) || 0 }))
-            }
+            onChange={(e) => {
+              detTouchedRef.current = true;  // #522: user edit beats the settings seed
+              setOpts((o) => ({ ...o, detThreshold: Number(e.target.value) || 0 }));
+            }}
           />
         </label>
       </fieldset>

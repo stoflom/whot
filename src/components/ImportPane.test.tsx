@@ -47,9 +47,19 @@ function program(statuses: ImportStatus[]) {
       const s = statuses[Math.min(i++, statuses.length - 1)];
       return Promise.resolve(s);
     }
-    return Promise.resolve({ dbPath: "/arc/faces.db", dbExists: true });
+    return answerOther(cmd);
   });
 }
+
+const SETTINGS = {
+  env: {}, cluster_threshold: 0.4, det_threshold: 0.62, refcrop_n: 3,
+  face_filter: "all", cluster_group: "accuracy", merge_name_distance: 2,
+  merge_suffix_aliases: [], image_viewer: "", directory_viewer: "",
+};
+const answerOther = (cmd: string) =>
+  cmd === "get_settings"
+    ? Promise.resolve(SETTINGS)
+    : Promise.resolve({ dbPath: "/arc/faces.db", dbExists: true });
 
 const pane = (onImported: () => void) => (
   <ImportPane dir="/arc/roll" onClose={() => {}} onImported={onImported} />
@@ -59,8 +69,7 @@ describe("ImportPane — the failing-poll backoff (#330)", () => {
   const failThen = (after: number, status: ImportStatus) => {
     let i = 0;
     invoke.mockImplementation((cmd: string) => {
-      if (cmd !== "get_import_status")
-        return Promise.resolve({ dbPath: "/arc/faces.db", dbExists: true });
+      if (cmd !== "get_import_status") return answerOther(cmd);
       // Tauri rejects a failing command with the String the backend
       // returned — mirror that shape
       return i++ < after
@@ -154,7 +163,7 @@ describe("ImportPane — the capped-log gap marker (#359)", () => {
         const since = args?.since ?? 0;
         return Promise.resolve(since < 2 ? EARLY : LATE);
       }
-      return Promise.resolve({ dbPath: "/arc/faces.db", dbExists: true });
+      return answerOther(cmd);
     });
     const { container } = render(pane(vi.fn()));
     await act(async () => {});            // tick 1 — early lines, no gap yet
@@ -187,5 +196,31 @@ describe("ImportPane — the capped-log gap marker (#359)", () => {
     expect(log.textContent).toContain("line-5099");
     // 1 marker + 4999 lines = the 5000-line budget, no unbounded growth
     expect(log.textContent!.split("\n").length).toBeLessThanOrEqual(5000);
+  });
+});
+
+describe("ImportPane — gates and elapsed clock (#522)", () => {
+  it("seeds det-threshold from settings and honours the pane value", async () => {
+    program([DONE]);
+    const { container } = render(pane(vi.fn()));
+    await act(async () => {}); // settings seed lands
+    const detInput = container.querySelectorAll('input[type="number"]')[1] as HTMLInputElement;
+    expect(detInput.value).toBe("0.62");
+    // start passes the seeded value, not the pane default 0.51
+    const startBtn = Array.from(container.querySelectorAll("button"))
+      .find((b) => b.textContent === "start")!;
+    await act(async () => { startBtn.click(); });
+    const startCall = invoke.mock.calls.find((c) => c[0] === "start_import");
+    expect(startCall?.[1]?.options.detThreshold).toBe(0.62);
+  });
+
+  it("shows elapsed while the log is quiet (running poll re-renders)", async () => {
+    const QUIET: ImportStatus = { running: true, killed: false, exitCode: null,
+      elapsed: 4, nextSince: 0, dropped: 0, lines: [] };
+    program([QUIET]);
+    const { container } = render(pane(vi.fn()));
+    await act(async () => {});
+    expect(container.textContent).toContain("running");
+    expect(container.textContent).toContain("4s");
   });
 });

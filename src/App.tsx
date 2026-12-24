@@ -457,6 +457,11 @@ export default function App() {
   // auto-goes-away on the next user action (any click or keystroke)
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // #521: mutate is the one IPC seam for non-idempotent commands
+  // (rotate/flip read-modify-write) — a second activation while one
+  // is in flight is ignored, not applied twice. `busy` alone is
+  // display-only (setState is async, so it cannot guard re-entry).
+  const mutatingRef = useRef(false);
   // the tree's text filter (declared early — stepIds needs it)
   const [filter, setFilter] = useState<string>(() => sessionInitial.treeFilter);
   // (rule 50): the tree's collapsed set — lifted out of PersonTree so
@@ -818,6 +823,8 @@ export default function App() {
   // a drifted delta fall back to the full refresh).
   const mutate = useCallback(
     async (fn: () => Promise<unknown>, clearSel = false): Promise<boolean> => {
+      if (mutatingRef.current) return false;  // #521: already in flight
+      mutatingRef.current = true;
       setBusy(true);
       setError(null);
       try {
@@ -837,6 +844,7 @@ export default function App() {
         setError(String(e));
         return false;
       } finally {
+        mutatingRef.current = false;
         setBusy(false);
       }
     },
