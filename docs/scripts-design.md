@@ -732,6 +732,8 @@ Checks (FAIL unless noted):
 | soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
 | reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
 | duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
+| duplicate seq | **FAIL**: two or more faces share one `(person_id, description_key, seq)` — the derived-name invariant the DDL does not enforce (#520) |
+| description_key divergence | **FAIL**: `description_key != COALESCE(description, '')` — the writer-maintained mirror is stale (#520) |
 | SQLite integrity | **FAIL**: the final `PRAGMA integrity_check` (anything but `ok`) and `PRAGMA foreign_key_check` (any row) on every run, including the after-`--fix` recheck |
 
 The unmodified run is the **read-only dry run**: every check prints

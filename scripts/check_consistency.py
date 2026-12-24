@@ -242,15 +242,38 @@ def collect_checks(con: sqlite3.Connection) -> list[Finding]:
     # §4.35 — every non-discarded rejected face lives on a bin
     # (canonical matcher: a non-family `Rejected<digit>…` name is an
     # ordinary person, so a rejected face on it counts as off-bin).
+    # LEFT JOIN (#514): a rejected face with person_id NULL is off-bin
+    # too — an inner join would silently drop it from the audit
     findings.append(_finding(
         "rejected-off-bin", "FAIL",
         [f"face #{fid} — rejected on #{pid} {name}"
+         if pid is not None else f"face #{fid} — rejected with no person"
          for fid, pid, name in con.execute(
             "SELECT f.id, f.person_id, p.name FROM faces f"
-            " JOIN persons p ON p.id = f.person_id"
+            " LEFT JOIN persons p ON p.id = f.person_id"
             " WHERE f.link_status = 'rejected' AND f.state != 'discarded'"
             " ORDER BY f.id").fetchall()
-         if name != "Rejected" and not is_rejected_cluster(name)],
+         if pid is None or (name != "Rejected" and not is_rejected_cluster(name))],
+        ))
+
+    # #520 — derived-state agreement the DDL does not enforce: seq is
+    # per (person, description_key) and description_key must mirror
+    # COALESCE(description, ''). No UNIQUE/trigger by design
+    # (schema-design §4); the audit is where a writer bug shows up.
+    findings.append(_finding(
+        "duplicate-seq", "FAIL",
+        [f"person #{pid} description_key={dk!r} seq={seq} — {n} faces"
+         for pid, dk, seq, n in con.execute(
+            "SELECT person_id, description_key, seq, COUNT(*) FROM faces"
+            " GROUP BY person_id, description_key, seq"
+            " HAVING COUNT(*) > 1 ORDER BY person_id, description_key, seq").fetchall()],
+        ))
+    findings.append(_finding(
+        "description-key-divergence", "FAIL",
+        [f"face #{fid} — description_key={dk!r} but description={desc!r}"
+         for fid, dk, desc in con.execute(
+            "SELECT id, description_key, description FROM faces"
+            " WHERE description_key != COALESCE(description, '') ORDER BY id").fetchall()],
         ))
 
     # §4.60 — soft-deleted persons hide their faces: legal, but the

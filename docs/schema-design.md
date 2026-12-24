@@ -107,7 +107,12 @@ mutating path re-derives them (gui-design §4.4/§4.5/§4.6/§4.7):
   group after any accept/reject/primary/description change; `pinned=1`
   rows are exempt and identical rows are never rewritten.
 
-No stored triggers: derivation lives in one place per writer
+No stored triggers — and no UNIQUE on `(person_id, description_key, seq)`:
+the seq invariant and the `description_key` mirror are writer-maintained
+only, and `check_consistency.py` audits both (`duplicate-seq`,
+`description-key-divergence`) so a writer bug shows up instead of
+silently forking derived names (#520). A UNIQUE constraint would
+require a schema bump and drop & recreate; the audit was chosen first.
 (`src-tauri/src/db.rs` for the GUI, `import_roll.py`/`import_harvested.py`
 for the scripts), so the rules in gui-design §4 stay single-sourced in
 code review. The group invariant (§2) is writer-owned the same way:

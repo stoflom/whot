@@ -188,6 +188,26 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(findings["ineligible-refcrops"].count, 1)
         self.assertEqual(findings["rejected-off-bin"].count, 1)  # face 1 on Alice
 
+    def test_rejected_with_no_person_is_off_bin_514(self):
+        person(self.con, 1, "Rejected")
+        face(self.con, 1, None, "rejected")   # unowned rejected face
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["rejected-off-bin"].count, 1)
+        self.assertIn("no person", findings["rejected-off-bin"].rows[0])
+
+    def test_duplicate_seq_and_description_key_divergence_520(self):
+        person(self.con, 1, "Alice")
+        face(self.con, 1, 1, "confirmed")
+        face(self.con, 2, 1, "confirmed", x=20)
+        self.con.execute("UPDATE faces SET seq = 1 WHERE id = 2")
+        self.con.execute("UPDATE faces SET description = 'glasses'"
+                         " WHERE id = 1")  # description_key still ''
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["duplicate-seq"].count, 1)
+        self.assertEqual(findings["description-key-divergence"].count, 1)
+
     def test_dangling_and_deleted_provisional(self):
         # FK pragma is a no-op inside a transaction — toggle between inserts
         self.con.execute("PRAGMA foreign_keys = OFF")  # an FK-off writer
