@@ -388,10 +388,12 @@ class Staging:
               width: int | None = None, height: int | None = None,
               rotation: int | None = None) -> int:
         """Get-or-create the image row for a source-stated path (or the
-        source's own image id); returns its id. Dimensions, the content
-        hash and the EXIF rotation only ever move from NULL to a value
-        (COALESCE): the first source that states them wins, later sources
-        cannot contradict (H4)."""
+        source's own image id); returns its id. Path, origin, name,
+        size, dimensions, content hash and EXIF rotation only ever
+        move from NULL to a value (COALESCE): the first source that
+        states them wins, later sources cannot contradict (H4) — but a
+        row first seen pathless (e.g. an unresolved digiKam image) does
+        gain its path on a later, resolving run (#505)."""
         row = None
         if path is not None:
             row = self.con.execute(
@@ -403,11 +405,14 @@ class Staging:
         if row is not None:
             iid = row[0]
             self.con.execute(
-                "UPDATE images SET width=COALESCE(width,?),"
-                " height=COALESCE(height,?),"
+                "UPDATE images SET path=COALESCE(path,?),"
+                " path_origin=COALESCE(path_origin,?),"
+                " name=COALESCE(name,?), file_size=COALESCE(file_size,?),"
+                " width=COALESCE(width,?), height=COALESCE(height,?),"
                 " content_hash=COALESCE(content_hash,?),"
                 " rotation=COALESCE(rotation,?) WHERE id=?",
-                (width, height, content_hash, rotation, iid))
+                (path, path_origin, name, file_size, width, height,
+                 content_hash, rotation, iid))
             return iid
         cur = self.con.execute(
             "INSERT INTO images(path, path_origin, content_hash, name,"
@@ -458,16 +463,24 @@ def create_staging(out: Path, faces_db: Path | None = None) -> sqlite3.Connectio
             f"{out} already exists — a staging DB is created fresh per run "
             f"(H2); give a new --out path, move the old file away, or add "
             f"--resume to rerun against it (§8.7)") from None
-    con = sqlite3.connect(out)
+    try:
+        con = sqlite3.connect(out)
+    except BaseException:
+        out.unlink(missing_ok=True)      # never leave an empty debris file
+        raise
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    con.executescript(SCHEMA_PATH.read_text())
-    row = con.execute("SELECT version FROM schema_version").fetchone()
-    if row is None or row[0] != HARVEST_SCHEMA_VERSION:
+    try:
+        con.execute("PRAGMA foreign_keys = ON")
+        con.executescript(SCHEMA_PATH.read_text())
+        row = con.execute("SELECT version FROM schema_version").fetchone()
+        if row is None or row[0] != HARVEST_SCHEMA_VERSION:
+            raise StagingError(
+                f"staging schema version mismatch in {SCHEMA_PATH}: "
+                f"want {HARVEST_SCHEMA_VERSION}, got {row[0] if row else None}")
+    except BaseException:
         con.close()
-        raise StagingError(
-            f"staging schema version mismatch in {SCHEMA_PATH}: "
-            f"want {HARVEST_SCHEMA_VERSION}, got {row[0] if row else None}")
+        out.unlink(missing_ok=True)      # half-built staging DB: remove it
+        raise
     return con
 
 
@@ -712,7 +725,7 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
     known: set[str] = set()
     person_paths: dict[str, set[str]] = {}
     n_files = n_faces = n_paths = 0
-    n_faces_dup = n_unsupported = 0
+    n_faces_dup = n_unsupported = n_missing_area = 0
     # the image row is shared by both sidecar sources; with a narrowed
     # --sources set it belongs to whichever of them is enabled
     img_src = src.get("sidecars-mwgrs") or src.get("sidecars-catsets")
@@ -738,7 +751,10 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
                 # hash keys are the source-stated path STRINGS (resume
                 # seeds by path) — exif_rotation is the only Path consumer
                 ch = hasher.hex(img_path) if Path(img_path).is_file() else None
-                rot = (exif_rotation(Path(img_path)) if ch is not None
+                # #508: rotation is a header read under the same
+                # certain-resolution gate as hashing, not gated on the
+                # hash succeeding (--no-hash must not lose it)
+                rot = (exif_rotation(Path(img_path)) if Path(img_path).is_file()
                        else None)
                 if rot:
                     stats["exif_rotated"] = stats.get("exif_rotated", 0) + 1
@@ -753,6 +769,9 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
                         known.add(name)
                         if unit not in ("normalized", "pixels"):
                             n_unsupported += 1
+                            continue
+                        if None in (x, y, w, h):
+                            n_missing_area += 1   # #506: no geometry, skip
                             continue
                         if st.face(image_id=iid, pid=pid, x=x, y=y, w=w, h=h,
                                    unit=unit, img_w=iw, img_h=ih,
@@ -780,7 +799,8 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
     st.con.commit()
     stats.update({"scanned": n_files, "faces": n_faces,
                   "people_paths": n_paths, "faces_dup": n_faces_dup,
-                  "faces_unsupported_unit": n_unsupported})
+                  "faces_unsupported_unit": n_unsupported,
+                  "faces_missing_area": n_missing_area})
     return known
 
 
@@ -900,7 +920,8 @@ def harvest_digikam_faces(st: Staging, db_path: Path, src_id: int,
                 unresolved.append(f"{name!r} ({fsize} bytes,"
                                   f" digikam-image:{img_id})")
             ch = hasher.hex(path) if path and Path(path).is_file() else None
-            rot = exif_rotation(Path(path)) if ch is not None else None
+            rot = (exif_rotation(Path(path))
+                   if path and Path(path).is_file() else None)  # #508
             if rot:
                 stats["exif_rotated"] = stats.get("exif_rotated", 0) + 1
             iid = st.image(source_id=src_id, path=path,
@@ -1010,9 +1031,13 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
                 n_unmapped += 1
                 unmapped_entries.append((cat_path, fn or ""))
                 continue
-            if not Path(local).exists():
+            # #507: a mapped-but-missing file is still recorded (image
+            # row + face, no hash) so the importer reports it as
+            # hash-missing; only hash/rotation reads are gated on the
+            # file actually being there
+            present = Path(local).is_file()
+            if not present:
                 n_missing += 1
-                continue
             x = round(tlx * W)
             y = round(tly * H)
             w = round((trx - tlx) * W)
@@ -1020,11 +1045,11 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
             if w <= 0 or h <= 0:
                 n_degenerate += 1
                 continue
-            rot = exif_rotation(Path(local))
+            rot = exif_rotation(Path(local)) if present else None
             if rot:
                 stats["exif_rotated"] = stats.get("exif_rotated", 0) + 1
             iid = st.image(source_id=src_id, path=local, path_origin="source",
-                           content_hash=hasher.hex(local),
+                           content_hash=hasher.hex(local) if present else None,
                            width=int(W), height=int(H),
                            source_ref=f"lightroom-image:{fid}",
                            rotation=rot)
@@ -1068,7 +1093,7 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
     """
     known: set[str] = set()
     person_paths: dict[str, set[str]] = {}
-    n_files = n_faces = n_dup = n_paths = n_nocand = 0
+    n_files = n_faces = n_dup = n_paths = n_nocand = n_missing_area = 0
     for images_dir in images_dirs:
         if not images_dir.is_dir():
             log(f"  (images dir not found: {images_dir})")
@@ -1101,7 +1126,9 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
                 # (H3) — and read for its EXIF rotation, the same
                 # certainty gate
                 ch = hasher.hex(cand_path) if len(cands) == 1 else None
-                rot = (exif_rotation(Path(cand_path)) if ch is not None
+                # #508: the candidate file exists — read its rotation
+                # even when multiple candidates keep it unhashed
+                rot = (exif_rotation(Path(cand_path)) if Path(cand_path).is_file()
                        else None)
                 if rot:
                     stats["exif_rotated"] = stats.get("exif_rotated", 0) + 1
@@ -1117,6 +1144,9 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
                     pid = st.person(name)
                     known.add(name)
                     if unit not in ("normalized", "pixels"):
+                        continue
+                    if None in (x, y, w, h):
+                        n_missing_area += 1   # #506: no geometry, skip
                         continue
                     if st.face(image_id=iid, pid=pid, x=x, y=y, w=w, h=h,
                                unit=unit, img_w=iw, img_h=ih,
@@ -1140,7 +1170,8 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
     st.con.commit()
     stats.update({"lrs_scanned": n_files, "lrs_faces": n_faces,
                   "lrs_faces_dup": n_dup, "lrs_paths": n_paths,
-                  "lrs_no_candidate": n_nocand})
+                  "lrs_no_candidate": n_nocand,
+                  "lrs_faces_missing_area": n_missing_area})
     return known
 
 

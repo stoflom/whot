@@ -349,6 +349,34 @@ class StagingLifecycleTests(unittest.TestCase):
         finally:
             con.close()
 
+    def test_image_source_ref_hit_fills_path(self):
+        """#505: a row first seen pathless gains its path (and origin)
+        when a later run resolves it via the same source_ref."""
+        con = hl.create_staging(self.base / "s.db")
+        try:
+            run_id = hl.start_run(con, ["digikam-faces"], {})
+            sid = hl.ensure_sources(con, ["digikam-faces"])["digikam-faces"]
+            st = hl.Staging(con, run_id)
+            iid1 = st.image(source_id=sid, path=None, source_ref="digikam-image:42",
+                            name="x.jpg", file_size=10)
+            iid2 = st.image(source_id=sid, path="/arc/x.jpg", path_origin="source",
+                            source_ref="digikam-image:42", name="x.jpg", file_size=10)
+            self.assertEqual(iid1, iid2)
+            row = con.execute("SELECT path, path_origin FROM images WHERE id=?",
+                              (iid1,)).fetchone()
+            self.assertEqual(tuple(row), ("/arc/x.jpg", "source"))
+        finally:
+            con.close()
+
+    def test_create_staging_cleans_up_on_schema_failure(self):
+        """#515: a broken schema file leaves no debris at --out."""
+        from unittest import mock
+        out = self.base / "broken.db"
+        with mock.patch.object(hl, "SCHEMA_PATH", Path("/nonexistent/schema.sql")):
+            with self.assertRaises(FileNotFoundError):
+                hl.create_staging(out)
+        self.assertFalse(out.exists())
+
     def test_refuses_existing_file(self):
         p = self.base / "s.db"
         p.write_text("precious")
@@ -782,6 +810,74 @@ class ExifRotationTests(HarvestFixture):
         self.assertEqual(row[0]["rotation"], 90)
         self.assertIsNotNone(row[0]["content_hash"])   # certainly resolved
         self.assertEqual(stats.get("exif_rotated"), 1)
+
+    def test_sidecar_missing_area_is_skipped(self):
+        """#506: an MWG-RS face missing stArea:h is skipped (counted),
+        not a NOT NULL crash of the whole harvest."""
+        (self.pics / "bad.jpg").write_bytes(b"x" * 10)
+        (self.pics / "bad.jpg.xmp").write_text(MWG_ELEMENT.replace(
+            "<stArea:h>0.4</stArea:h>", ""))
+        stats = self.run_harvest(sources=("sidecars-mwgrs",))
+        self.assertEqual(stats.get("faces_missing_area"), 1)
+        self.assertGreaterEqual(stats["faces"], 1)   # other sidecars still land
+
+    def test_no_hash_still_reads_rotation(self):
+        """#508: --no-hash skips BLAKE3 but not the EXIF header read."""
+        p = self._jpeg("nh.jpg", 6)
+        (self.pics / "nh.jpg.xmp").write_text(MWG_ELEMENT)
+        con = hl.create_staging(self.out)
+        try:
+            run_id = hl.start_run(con, ["sidecars-mwgrs"], {})
+            st = hl.Staging(con, run_id)
+            hl.harvest_sidecars(st, [self.pics],
+                                hl.ensure_sources(con, ["sidecars-mwgrs"]), {},
+                                {"sidecars-mwgrs"}, hl.Hasher(enabled=False))
+            con.commit()
+        finally:
+            con.close()
+        row = self.q(f"SELECT rotation, content_hash FROM images WHERE path='{p}'")
+        self.assertEqual(len(row), 1)
+        self.assertEqual(row[0]["rotation"], 90)
+        self.assertIsNone(row[0]["content_hash"])
+
+    def test_lr_catalog_missing_file_recorded(self):
+        """#507: a mapped-but-missing catalog file still records its
+        image row + face (unhashed) so the importer reports it."""
+        cat = self.base / "missing.lrcat"
+        con = sqlite3.connect(cat)
+        con.executescript("""
+        CREATE TABLE AgLibraryKeyword (id_local INTEGER PRIMARY KEY,
+            id_global TEXT, name TEXT, parent INTEGER, keywordType TEXT);
+        CREATE TABLE AgLibraryRootFolder (id_local INTEGER PRIMARY KEY, absolutePath TEXT);
+        CREATE TABLE AgLibraryFolder (id_local INTEGER PRIMARY KEY,
+            rootFolder INTEGER, pathFromRoot TEXT);
+        CREATE TABLE AgLibraryFile (id_local INTEGER PRIMARY KEY,
+            folder INTEGER, idx_filename TEXT);
+        CREATE TABLE Adobe_images (id_local INTEGER PRIMARY KEY,
+            fileWidth INTEGER, fileHeight INTEGER, rootFile INTEGER);
+        CREATE TABLE AgLibraryFace (id_local INTEGER PRIMARY KEY, image INTEGER,
+            tl_x REAL, tl_y REAL, tr_x REAL, bl_y REAL);
+        CREATE TABLE AgLibraryKeywordFace (face INTEGER, tag INTEGER, userPick INTEGER);
+        INSERT INTO AgLibraryKeyword VALUES (1, 'KWROOT', 'People', NULL, 'person');
+        INSERT INTO AgLibraryKeyword VALUES (2, 'KW-FAM', 'Family', 1, 'person');
+        INSERT INTO AgLibraryKeyword VALUES (3, 'KW-WIN', 'John Smith', 2, 'person');
+        INSERT INTO AgLibraryRootFolder VALUES (1, 'D:/LIVE/');
+        INSERT INTO AgLibraryFolder VALUES (1, 1, 'PICTURES/PicFiles');
+        INSERT INTO AgLibraryFile VALUES (1, 1, 'gone.jpg');
+        INSERT INTO Adobe_images VALUES (1, 4000, 3000, 1);
+        INSERT INTO AgLibraryFace VALUES (1, 1, 0.1, 0.2, 0.4, 0.6);
+        INSERT INTO AgLibraryKeywordFace VALUES (1, 3, 1);
+        """)
+        con.commit()
+        con.close()
+        stats = self.run_harvest(sources=("lightroom-catalog",),
+                                 lightroom_catalog=cat)
+        self.assertEqual(stats["lr_file_missing"], 1)
+        self.assertEqual(stats["lr_faces"], 1)
+        row = self.q("SELECT path, content_hash FROM images")
+        self.assertEqual(len(row), 1)
+        self.assertTrue(row[0]["path"].endswith("gone.jpg"))
+        self.assertIsNone(row[0]["content_hash"])
 
     def test_rotation_not_read_for_uncertain_resolution(self):
         # an ambiguous (name, size) digiKam resolution is NOT certainly

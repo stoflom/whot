@@ -100,7 +100,9 @@ The three source families (each enabled by canonical name):
   **EXIF Orientation tag** (header metadata only — pixels are still never
   decoded) and stores the display rotation in `images.rotation` (CW,
   0/90/180/270; flip orientations 2/4/5/7 have no rotation expression and
-  are stored as NULL, H4).
+  are stored as NULL, H4). The rotation read is gated on certain
+  resolution (the file exists), not on hash success — `--no-hash`
+  skips only the BLAKE3 read (#508).
 - **H4 — capture, not judgement.** Rows are stored as the source said, with
   provenance: canonical `sources.name`, the source's own reference where it
   has one (`faces.source_ref`, `person_refs.ref`), the source's own user
@@ -270,8 +272,11 @@ earlier run, and reopens it instead of creating a fresh one:
 2. **Convergence.** Everything else is harvested normally. The staging
    writes are get-or-create / `INSERT OR IGNORE`, so an unchanged archive
    adds no rows; new files, previously ambiguous resolutions and fixed
-   path mappings do. Hashes only ever move NULL → a value (`COALESCE`),
-   so a resume can add a hash but never contradict or erase one.
+   path mappings do. Every `images` field moves only NULL → a value
+   (`COALESCE`) — including `path`/`path_origin`/`name`/`file_size` on
+   a `source_ref` hit, so a row first seen pathless gains its path on a
+   resolving resume (#505). A resume can add a hash but never
+   contradict or erase one.
 3. **Provenance.** The resume is its own `harvest_runs` row (H4); rows
    already captured keep the `harvest_run_id` of the run that first saw
    them.
