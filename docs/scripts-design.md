@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.10**
+**Version: 7.11**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -17,6 +17,7 @@ Covered here:
 | --- | --- | --- |
 | `scripts/harvest_legacy.py` | §8 | read-only archival harvester → staging DB |
 | `scripts/import_harvested.py` | §9 | merge a staging DB into a **copy** of `faces.db` |
+| `scripts/seed_test_db.py` | §12 | deterministic test `faces.db` from the DDL — the GUI-suite corpus (#526) |
 
 Not covered here (see their own documents):
 
@@ -768,3 +769,61 @@ post-write verification and re-check. A write pass with no stale
 shells and no zombies writes nothing, takes no backup and does not
 VACUUM. All other findings are report-only: fixing them needs a
 writer, not a sweep.
+
+## 12. Test-database seed — `scripts/seed_test_db.py`
+
+The GUI contract suite (`test/gui-mock/`) and the script tests need a
+`faces.db` whose content is **stable and reproducible** — not the live
+`data/faces.db`, which mutates during testing and experimentation
+(#526). This script generates one **from the normative DDL**
+(`database/schema.sql`, schema-design §1/§5): building the database
+from the DDL exercises it (a broken DDL fails the seed), and a
+deterministic populator writes a fixed fictional corpus on top. The
+DDL and this script are maintained together as the source of the
+test corpus — the DDL stays normative, the seed script stays in step
+with it (any schema change lands in both, and the pytest suite catches
+drift).
+
+```
+python3 scripts/seed_test_db.py [--out PATH] [-q/--quiet]
+```
+
+`--out` defaults to `scratch/test-faces.db` (gitignored; the repo
+gitignores `*.db`). The output is **byte-stable**: fixed ids, fixed
+timestamps, one seeded RNG (`random.Random(526)`), the DDL's
+`datetime('now')` marker overwritten with a fixed `updated_at`, and
+the WAL checkpointed away — two runs produce identical files.
+`data/faces.db` is never read or written.
+
+Corpus (all deterministic; the counts are the defaults the GUI suite
+relies on):
+
+| Piece | Shape |
+| --- | --- |
+| imports | 60 film rolls under `/home/tester/rolls/` |
+| images | 1500 (≈25 per roll): scanned / no-face / imported mix, landscape + portrait, rotations, inversions, raw + processed, tiny deterministic PNG thumbnails/previews |
+| persons | 1000: 150 `UnknownN` clusters (provisional faces, `New` seat), 5 `RejectedN` bins (rejected faces, `Rejected` seat), 12 soft-deleted persons, 833 named — filed persons on the `Accepted` seat (~45% on custom branches, one deep chain, one wide branch), pending persons holding provisional faces (`New` seat) |
+| faces | ≈3000, **every face owned** (no personless debris — the duplicate-seq audit stays clean): provisional / confirmed / rejected per owner, ~5% discarded (their seq continues past the visible range), descriptions on ~40% of filed persons, `name` per the §4 derived formula, deterministic rectangles, L2-normalised dim-512 embeddings |
+
+Writer-owned invariants the corpus satisfies — the §11 audit runs
+clean (**0 FAIL**; only the `deleted-persons` WARN, which is legal
+§4.60): the ≥1-group-row invariant with derived status seats (§4.35),
+eligible primaries (§4.5), eligible confirmed refcrops (§4.6),
+rejected faces only on bins (§4.35), unique
+`(person_id, description_key, seq)`, `description_key` mirroring
+`description`, no dangling links, and no stale shells (every
+`UnknownN` / `RejectedN` holds ≥1 visible face).
+
+The names and paths are **fictional by construction** (generated name
+pools, `/home/tester` paths) — like `sample/faces.db` there is no
+personal data, so a `--raw` dump of the seeded database is shareable;
+the sanitized default still applies unchanged.
+
+Consumers: `run_tests.sh`'s GUI suite seeds → `dump_snap.py --db
+scratch/test-faces.db` → mock server → `gui_check.py`; the pytest
+suite pins schema validity, determinism and the audit-clean corpus
+(`test/test_seed_test_db.py`). The GUI preflight (#524: ≥100 persons /
+≥1000 faces) passes by construction, and the corpus carries the
+structures the discovery-based checks look for (nested + sibling
+memberships, multi-face persons, described faces, two-person images,
+deleted persons, discarded faces, deep/wide branches).

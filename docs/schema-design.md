@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.4**
+**Version: 3.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -145,6 +145,13 @@ invariant.
   confirmation). Any expression derived from it must be NULL-safe
   (`IS NULL` / `COALESCE`), never bare `= (SELECT …)` in a boolean
   context that is later read as an integer.
+- **The DDL is exercised by the test-DB generator** (#526):
+  `scripts/seed_test_db.py` (scripts-design §12) builds a `faces.db`
+  from `schema.sql` and populates a fixed fictional corpus — a broken
+  DDL fails the seed, and the pytest suite pins validity, byte-stable
+  determinism and audit-cleanliness. Generating the test database this
+  way also keeps the test corpus independent of the live
+  `data/faces.db`, which mutates during testing and experimentation.
 
 ## 6. Embeddings & coordinates (storage side)
 
