@@ -802,8 +802,8 @@ relies on):
 | --- | --- |
 | imports | 60 film rolls under `/home/tester/rolls/` |
 | images | 1500 (≈25 per roll): scanned / no-face / imported mix, landscape + portrait, rotations, inversions, raw + processed, tiny deterministic PNG thumbnails/previews |
-| persons | 1000: 150 `UnknownN` clusters (provisional faces, `New` seat), 5 `RejectedN` bins (rejected faces, `Rejected` seat), 12 soft-deleted persons, 833 named — filed persons on the `Accepted` seat (~45% on custom branches, one deep chain, one wide branch), pending persons holding provisional faces (`New` seat) |
-| faces | ≈3000, **every face owned** (no personless debris — the duplicate-seq audit stays clean): provisional / confirmed / rejected per owner, ~5% discarded (their seq continues past the visible range), descriptions on ~40% of filed persons, `name` per the §4 derived formula, deterministic rectangles, L2-normalised dim-512 embeddings |
+| persons | 858: 8 `UnknownN` clusters (provisional faces, `New` seat — only 8: the Review grid mounts 12 sections initially and the New seat renders first, so a large Unknown seat pushes every filed person's section out of the initial window), 5 `RejectedN` bins (rejected faces, `Rejected` seat), 833 named, then 12 soft-deleted persons (ids last — the checks pick the first named person and the live corpus had none). **Filing drops the seat**: a named person on a custom branch carries NO status-seat row; seat-only named persons sit on the derived `New`/`Accepted` seat. Pending/mixed persons (idx ≥ 100) all file under `family`, so their Review sections sit just past the small New seat, inside the initial window |
+| faces | ≈2570, **every face owned** (no personless debris — the duplicate-seq audit stays clean): provisional / confirmed / rejected per owner, ~5% discarded (their seq continues past the visible range), descriptions on ~40% of filed persons (idx ≥ 100), `name` per the §4 derived formula, L2-normalised dim-512 embeddings. Images are assigned in three passes (provisional non-discarded, confirmed non-discarded, then the rest) so every provisional-bearing image also holds a confirmed face; every face starts at inversion `none` (the flip cascade check) |
 
 Writer-owned invariants the corpus satisfies — the §11 audit runs
 clean (**0 FAIL**; only the `deleted-persons` WARN, which is legal
@@ -821,9 +821,12 @@ the sanitized default still applies unchanged.
 
 Consumers: `run_tests.sh`'s GUI suite seeds → `dump_snap.py --db
 scratch/test-faces.db` → mock server → `gui_check.py`; the pytest
-suite pins schema validity, determinism and the audit-clean corpus
-(`test/test_seed_test_db.py`). The GUI preflight (#524: ≥100 persons /
-≥1000 faces) passes by construction, and the corpus carries the
-structures the discovery-based checks look for (nested + sibling
-memberships, multi-face persons, described faces, two-person images,
-deleted persons, discarded faces, deep/wide branches).
+suite pins schema validity, determinism, the audit-clean corpus and
+the pick-shallowing invariants the discovery-based checks rely on
+(no seat + real group, deleted persons last, provisional filed faces
+at idx ≥ 100, the image-mix pass, `test/test_seed_test_db.py`). The
+GUI preflight (#524: ≥100 persons / ≥1000 faces) passes by
+construction, and the corpus carries the structures the checks look
+for (nested + sibling memberships, multi-face persons, described
+faces, two-person images, deleted persons, discarded faces, deep/wide
+branches).

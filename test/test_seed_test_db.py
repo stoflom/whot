@@ -106,7 +106,7 @@ class SeededCorpusTest(unittest.TestCase):
 
     def test_corpus_structures(self):
         con = self.open_ro()
-        q = lambda sql: con.execute(sql).fetchone()[0]  # noqa: E731
+        q = lambda sql, params=(): con.execute(sql, params).fetchone()[0]  # noqa: E731
 
         # C23 shape: a person whose memberships hold a nested pair plus a
         # sibling branch to file onto
@@ -137,6 +137,42 @@ class SeededCorpusTest(unittest.TestCase):
             SELECT COUNT(*) FROM faces f JOIN persons p ON p.id = f.person_id
             WHERE f.link_status = 'rejected'
               AND (p.name = 'Rejected' OR lower(p.name) LIKE 'rejected%')"""), 1)
+        # filing drops the seat: no person carries both a status-seat row
+        # and a real group (the GUI checks read committed groups and
+        # their keep-all assertions do not model a dropped seat)
+        self.assertEqual(q("""
+            SELECT COUNT(*) FROM persons p WHERE p.state != 'deleted'
+              AND EXISTS(SELECT 1 FROM person_groups g
+                         WHERE g.person_id = p.id AND g.path IN ('New', 'Accepted', 'Rejected'))
+              AND EXISTS(SELECT 1 FROM person_groups g2
+                         WHERE g2.person_id = p.id
+                         AND g2.path NOT IN ('New', 'Accepted', 'Rejected'))"""), 0)
+        # the first named person is live (soft-deleted persons come
+        # last, so first-named picks land on a visible person)
+        self.assertEqual(q("""
+            SELECT COUNT(*) FROM persons WHERE state = 'deleted'
+              AND id <= ?""", [seed.N_UNKNOWN + seed.N_BINS + seed.N_NAMED]), 0,
+                         "deleted persons must come after every named person")
+        # every image holding a provisional (non-discarded) face also
+        # holds a confirmed (non-discarded) one — C108's Ctrl-A
+        # pruning needs a hidden face on the first card's image
+        self.assertEqual(q("""
+            SELECT COUNT(*) FROM (SELECT image_id FROM faces
+                                 WHERE link_status = 'provisional'
+                                   AND state != 'discarded' GROUP BY image_id) pi
+             WHERE NOT EXISTS(SELECT 1 FROM faces f
+                              WHERE f.image_id = pi.image_id
+                                AND f.link_status = 'confirmed'
+                                AND f.state != 'discarded')"""), 0)
+        # no early named person (idx < 100) is pending/mixed — provisional
+        # filed faces belong to idx >= 100, inside the Review grid's
+        # initial window (the New seat renders first, GRID_MOUNT_INITIAL)
+        self.assertEqual(q("""
+            SELECT COUNT(*) FROM faces f JOIN persons p ON p.id = f.person_id
+            WHERE p.state = 'created' AND p.id > ? AND p.id <= ?
+              AND f.link_status = 'provisional'""",
+            [seed.N_UNKNOWN + seed.N_BINS,
+             seed.N_UNKNOWN + seed.N_BINS + 100]), 0)
         # every face is owned — no personless debris (the duplicate-seq
         # audit groups personless faces into one bucket and fails)
         self.assertEqual(q("SELECT COUNT(*) FROM faces WHERE person_id IS NULL"), 0)

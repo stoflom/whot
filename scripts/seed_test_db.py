@@ -61,15 +61,21 @@ RNG_SEED = 526                      # the issue number — the seed is the corpu
 EMBED_MODEL = "insightface:buffalo_l"
 EMBED_DIM = 512                     # schema-design §6 storage side
 
-# Corpus shape (scripts-design §12).
+# Corpus shape (scripts-design §12). Id order matters: checks pick the
+# FIRST named person, so the named block precedes the soft-deleted one
+# (the live corpus had no deleted persons at all).
 N_ROLLS = 60
 IMAGES_PER_ROLL = 25
 N_IMAGES = N_ROLLS * IMAGES_PER_ROLL            # 1500
-N_UNKNOWN = 150                                 # Unknown1..150, ids 1..150
-N_BINS = 5                                      # Rejected1..5, ids 151..155
-N_DELETED = 12                                  # ids 156..167
-N_NAMED = 833                                   # ids 168..1000
-N_PERSONS = N_UNKNOWN + N_BINS + N_DELETED + N_NAMED   # 1000
+# Only 8 Unknown clusters: the Review grid's initial window mounts
+# just 12 sections (gridMount GRID_MOUNT_INITIAL) and the New seat
+# renders first — with a large Unknown seat, a filed person's section
+# is never in the initial window and the face-card picks time out.
+N_UNKNOWN = 8                                    # Unknown1..8, ids 1..8
+N_BINS = 5                                      # Rejected1..5, ids 9..13
+N_NAMED = 833                                   # ids 14..846
+N_DELETED = 12                                  # ids 847..858 (last)
+N_PERSONS = N_UNKNOWN + N_BINS + N_NAMED + N_DELETED   # 858
 
 # Fictional name pools — generated combinations, no personal data.
 FIRST_NAMES = [
@@ -150,11 +156,19 @@ def image_state(img_id: int) -> str:
     return "scanned"
 
 
+def named_idx(pid: int) -> int:
+    """0-based index of a named person (ids N_UNKNOWN+N_BINS+1..)."""
+    return pid - (N_UNKNOWN + N_BINS) - 1
+
+
 def named_kind(pid: int) -> str:
     """Filed (all confirmed) / pending (first face provisional) / mixed
-    (first two provisional) — the review-flow varieties."""
-    idx = pid - (N_UNKNOWN + N_BINS + N_DELETED)
-    if idx % 5 in (0, 1, 2):
+    (first two provisional) — the review-flow varieties. The first 100
+    named persons are filed (all confirmed): provisional filed faces
+    belong to idx >= 100, whose sections sit in the Review grid's
+    initial window (see N_UNKNOWN)."""
+    idx = named_idx(pid)
+    if idx < 100 or idx % 5 in (0, 1, 2):
         return "filed"
     return "pending" if idx % 5 == 3 else "mixed"
 
@@ -164,14 +178,15 @@ def person_kind(pid: int) -> str:
         return "unknown"
     if pid <= N_UNKNOWN + N_BINS:
         return "bin"
-    if pid <= N_UNKNOWN + N_BINS + N_DELETED:
-        return "deleted"
-    return named_kind(pid)
+    if pid <= N_UNKNOWN + N_BINS + N_NAMED:
+        return named_kind(pid)
+    return "deleted"
 
 
 def build_names(rng: random.Random) -> list[str]:
     """N_NAMED + N_DELETED unique fictional names (shuffled pool, no
-    repeats — the duplicate-names audit stays clean)."""
+    repeats — the duplicate-names audit stays clean). The first
+    N_NAMED go to the named persons; the rest to the deleted ones."""
     pool = [f"{FIRST_NAMES[i % len(FIRST_NAMES)]} "
             f"{LAST_NAMES[(i // len(FIRST_NAMES)) % len(LAST_NAMES)]}"
             for i in range(len(FIRST_NAMES) * len(LAST_NAMES))]
@@ -194,18 +209,16 @@ def owner_sequence() -> list[tuple[int, str, str | None]]:
     for j in range(1, N_BINS + 1):
         for _ in range(4 + j % 3):
             seq.append((N_UNKNOWN + j, "rejected", None))
-    # Soft-deleted persons: 1..3 confirmed faces (hidden with the
-    # person, §4.60 — the undelete/restore targets).
-    for k in range(1, N_DELETED + 1):
-        for _ in range(1 + k % 3):
-            seq.append((N_UNKNOWN + N_BINS + k, "confirmed", None))
     # Named persons: 1..5 faces; filed all confirmed, pending/mixed
     # start provisional (the New seat derives, §4.35). ~40% of filed
     # persons carry described faces (appearance groups, §4.6).
     for idx in range(N_NAMED):
-        pid = N_UNKNOWN + N_BINS + N_DELETED + 1 + idx
+        pid = N_UNKNOWN + N_BINS + 1 + idx
         kind = named_kind(pid)
-        described = kind == "filed" and (idx % 10) < 4
+        # described (appearance-group) faces only on idx >= 100:
+        # C13's smallest-first candidate walk then picks a unique-
+        # substring serial (>= 101) whose name filter mounts one row
+        described = kind == "filed" and idx >= 100 and (idx % 10) < 4
         for s in range(1 + idx % 5):
             if kind == "filed":
                 link = "confirmed"
@@ -215,42 +228,61 @@ def owner_sequence() -> list[tuple[int, str, str | None]]:
                 link = "provisional" if s < 2 else "confirmed"
             desc = DESCRIPTIONS[(pid + s) % len(DESCRIPTIONS)] if described else None
             seq.append((pid, link, desc))
+    # Soft-deleted persons (ids at the end): 1..3 confirmed faces
+    # (hidden with the person, §4.60 — the undelete/restore targets).
+    for k in range(1, N_DELETED + 1):
+        for _ in range(1 + k % 3):
+            seq.append((N_UNKNOWN + N_BINS + N_NAMED + k, "confirmed", None))
     return seq
 
 
 def groups_for(pid: int, kind: str, idx: int, seat: str) -> list[str]:
-    """The person_groups rows — the derived status seat first (§4.35,
-    the >= 1-group-row invariant), then custom branches. Carries the
-    structures the discovery-based GUI checks look for: the C23 nested
-    pair + sibling, the deep chain (C77/C80), the wide branch."""
-    rows = [seat]
+    """The person_groups rows (§4.35, the >= 1-group-row invariant).
+
+    FILING DROPS THE SEAT: a person with real (custom) groups carries
+    NO status-seat row — the seat is system furniture for unfiled
+    persons only (groupList.ts `realGroups`; the GUI checks read the
+    committed groups, so a seat alongside real groups breaks their
+    keep-all assertions). Seat-only persons get the derived seat.
+    Carries the structures the discovery-based GUI checks look for:
+    the C23 nested pair + sibling, the deep chain (C77/C80), the wide
+    branch."""
     if kind == "unknown":
-        return rows                     # New seat only
+        return [seat]                     # New seat only
     if kind == "bin":
-        return rows                     # Rejected seat only
+        return [seat]                     # Rejected seat only
     if kind == "deleted":
-        if idx % 2 == 0:
-            rows.append(C23_BRANCH)
-        return rows
+        return [seat]                     # seat only
+    if idx < 100:
+        return [seat]                     # early named: filed, seat-only
+    if kind in ("pending", "mixed"):
+        # filed under one early branch: their Review sections sit
+        # just past the small New seat, inside the initial window
+        return ["family"]
+    real: list[str] = []
     # deep-chain person: the full path derives every intermediate node
     deep = (idx - 7) % 50 == 0 and idx >= 7
     if deep:
         level = (idx - 7) // 50 + 1
-        rows.append("|".join([DEEP_CHAIN_TOP] + [f"l{n}" for n in range(1, level + 1)]))
-        return rows
+        real.append("|".join([DEEP_CHAIN_TOP] + [f"l{n}" for n in range(1, level + 1)]))
+        return real
     # wide-branch child: WIDE_BRANCH|w-NN (the wide node derives)
-    if idx % 25 == 11 and idx // 25 < WIDE_CHILDREN:
-        rows.append(f"{WIDE_BRANCH}|w-{idx // 25 + 1:02d}")
-        return rows
-    if idx % 20 == 0:
-        # C23: nested pair (C23_BRANCH + child) + sibling branch
-        return [seat, C23_BRANCH, C23_CHILD, C23_SIBLING]
+    if (idx - 100) % 25 == 0:
+        real.append(f"{WIDE_BRANCH}|w-{(idx - 100) // 25 + 1:02d}")
+        return real
+    if (idx - 100) % 20 == 0:
+        # C23: nested pair (C23_BRANCH + child) + sibling branch —
+        # idx >= 100 so the pick's serial is unique (>= 101): the
+        # name filter matches exactly one person and every placement
+        # mounts in one window
+        return [C23_BRANCH, C23_CHILD, C23_SIBLING]
     if idx % 10 in (5, 6, 7, 8):
         top = TOP_BRANCHES[idx % len(TOP_BRANCHES)]
-        rows.append(top)
-        if idx % 20 == 5:
-            rows.append(f"{top}|{top}-a")
-    return rows
+        real.append(top)
+        if idx >= 105 and (idx - 105) % 20 == 0:
+            # the two-group top+child shape — also idx >= 100
+            real.append(f"{top}|{top}-a")
+    return real or [seat]
 
 
 # ---------------------------------------------------------------- the seed
@@ -338,11 +370,11 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
         person_name[pid] = f"Unknown{pid}"
     for j in range(1, N_BINS + 1):
         person_name[N_UNKNOWN + j] = f"Rejected{j}"
-    for k in range(N_DELETED):
-        person_name[N_UNKNOWN + N_BINS + 1 + k] = names[k]
     for idx in range(N_NAMED):
-        person_name[N_UNKNOWN + N_BINS + N_DELETED + 1 + idx] = \
-            names[N_DELETED + idx]
+        person_name[N_UNKNOWN + N_BINS + 1 + idx] = names[idx]
+    for k in range(N_DELETED):
+        person_name[N_UNKNOWN + N_BINS + N_NAMED + 1 + k] = \
+            names[N_NAMED + k]
 
     for pid in range(1, N_PERSONS + 1):
         kind = person_kind(pid)
@@ -351,29 +383,26 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
             "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, ?, ?)",
             (pid, person_name[pid], state, NOW))
 
-    # -- faces: placement round-robins the scanned images (face f ->
-    # scanned[f % n], slot f // n), so every image ends up holding
-    # faces of two or more different persons (the two-person-card
-    # discovery) and the rectangles stay UNIQUE per image.
+    # -- faces: image assignment in three passes over the scanned
+    # images (round-robin within each pass, a per-image slot counter
+    # keeps the rectangles UNIQUE and spreads the persons):
+    #   A) provisional, non-discarded faces — every image that holds
+    #      one also holds a confirmed face (pass B), so C108's
+    #      Ctrl-A pruning always has a hidden face to prove;
+    #   B) confirmed, non-discarded faces (every image gets >= 1);
+    #   C) everything else (rejected + discarded faces).
+    # Face ids stay in plan order; only the image_id is assigned here.
     plan = owner_sequence()
     n_scanned = len(scanned)
     faces: list[dict] = []
     for f, (pid, link, desc) in enumerate(plan):
-        img = scanned[f % n_scanned]
-        slot = f // n_scanned
         kind = person_kind(pid)
         # discarded faces: named faces only (~5%) — never a cluster/bin's
         # last visible face (no stale shell), never a deleted person's
         # (their faces stay visible-but-hidden, §4.60)
         discarded = f % 20 == 7 and kind in ("filed", "pending", "mixed")
-        width, height = (6000, 4000) if img % 3 != 0 else (4000, 6000)
-        x = 60 + slot * (width // 4)
-        y = 40 + slot * 60
-        rotation = 90 if f % 13 == 0 else 180 if f % 29 == 0 else 0
-        inversion = "lr" if f % 17 == 0 else "tb" if f % 23 == 0 else \
-            "both" if f % 31 == 0 else "none"
         faces.append({
-            "id": f + 1, "image_id": img, "person_id": pid,
+            "id": f + 1, "person_id": pid,
             # import-time origin: clusters/bins/named faces were imported
             # into an Unknown cluster; deleted-person faces carry NULL
             # (Revert is an informed no-op, §4.59)
@@ -384,14 +413,39 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
             "state": "discarded" if discarded else "detected",
             "description": desc,
             "description_key": desc or "",
-            "confidence": 0.55 + ((f * 37) % 45) / 100.0,
-            "rotation": rotation, "inversion": inversion,
-            "x": x, "y": y, "w": width // 6, "h": height // 6,
+            # faces 1-2 (the first Unknown1 cluster) carry the 0.88
+            # detection confidence C99 pins as 'the mock's 0.88'
+            "confidence": 0.88 if f in (0, 1)
+            else 0.55 + ((f * 37) % 45) / 100.0,
+            "rotation": 90 if f % 13 == 0 else 180 if f % 29 == 0 else 0,
+            # every face starts at 'none' — C98 flips the first
+            # multi-face image and expects every crop to cascade
+            # to 'lr' then 'both' (inversion variety lives on images)
+            "inversion": "none",
             "preview": tiny_png(48, 36, ((f * 61) % 256, (f * 29) % 256,
                                          (f * 83) % 256)),
-            "detected_in_import_id": (img - 1) // IMAGES_PER_ROLL + 1,
             "discarded": discarded,
         })
+    slot_of: dict[int, int] = {}
+    passes = [
+        [f for f in faces
+         if f["link_status"] == "provisional" and not f["discarded"]],
+        [f for f in faces
+         if f["link_status"] == "confirmed" and not f["discarded"]],
+        [f for f in faces
+         if f["discarded"] or f["link_status"] == "rejected"],
+    ]
+    for pass_faces in passes:
+        for k, face in enumerate(pass_faces):
+            img = scanned[k % n_scanned]
+            slot = slot_of.get(img, 0)
+            slot_of[img] = slot + 1
+            width, height = (6000, 4000) if img % 3 != 0 else (4000, 6000)
+            face.update({"image_id": img, "x": 60 + slot * (width // 4),
+                         "y": 40 + slot * 60, "w": width // 6,
+                         "h": height // 6,
+                         "detected_in_import_id":
+                         (img - 1) // IMAGES_PER_ROLL + 1})
 
     # -- seq + derived names: visible faces get contiguous seqs 1..n in
     # id order (the mock's rederiveNames parity); discarded faces
@@ -436,10 +490,11 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
             (face["id"], EMBED_MODEL, EMBED_DIM, embedding(face["id"]), NOW))
     con.execute("COMMIT")
 
-    # -- person_groups: the derived seat + custom branches (§4.35)
+    # -- person_groups: the derived seat (§4.35) — or real groups
+    # only when filed (filing drops the seat; groups_for decides)
     for pid in range(1, N_PERSONS + 1):
         kind = person_kind(pid)
-        idx = pid - (N_UNKNOWN + N_BINS + N_DELETED)
+        idx = named_idx(pid) if kind not in ("unknown", "bin", "deleted") else 0
         if kind in ("unknown", "bin", "deleted"):
             seat = {"unknown": "New", "bin": "Rejected",
                     "deleted": "Accepted"}[kind]
@@ -454,8 +509,8 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
     # -- primaries (§4.5): only on an owned, confirmed, non-discarded
     # face; pinned for a subset
     primary_of: dict[int, int | None] = {}
-    for pid in range(N_UNKNOWN + N_BINS + N_DELETED + 1, N_PERSONS + 1):
-        idx = pid - (N_UNKNOWN + N_BINS + N_DELETED)
+    for pid in range(N_UNKNOWN + N_BINS + 1, N_UNKNOWN + N_BINS + N_NAMED + 1):
+        idx = named_idx(pid)
         if idx % 4 != 0:
             continue
         first = next((f for f in faces
@@ -464,15 +519,15 @@ def seed(out: Path, ui: cli_console.Console) -> dict:
         if first is not None:
             primary_of[pid] = first["id"]
     for pid, fid in primary_of.items():
-        pinned = 1 if (pid - (N_UNKNOWN + N_BINS + N_DELETED)) % 8 == 0 else 0
+        pinned = 1 if named_idx(pid) % 8 == 0 else 0
         con.execute("UPDATE persons SET primary_face_id = ?, primary_pinned = ?"
                     " WHERE id = ?", (fid, pinned, pid))
 
     # -- refcrops (§4.6): eligible rows only — owned, confirmed,
     # non-discarded; seq 1..n within (person, description)
     refcrop_n = 0
-    for pid in range(N_UNKNOWN + N_BINS + N_DELETED + 1, N_PERSONS + 1):
-        idx = pid - (N_UNKNOWN + N_BINS + N_DELETED)
+    for pid in range(N_UNKNOWN + N_BINS + 1, N_UNKNOWN + N_BINS + N_NAMED + 1):
+        idx = named_idx(pid)
         if idx % 30 != 0:
             continue
         by_desc: dict[str, list[int]] = {}
