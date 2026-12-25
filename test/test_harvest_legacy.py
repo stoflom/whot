@@ -821,6 +821,7 @@ class ExifRotationTests(HarvestFixture):
         self.assertEqual(stats.get("faces_missing_area"), 1)
         self.assertGreaterEqual(stats["faces"], 1)   # other sidecars still land
 
+    @unittest.skipUnless(_HAS_PIL, "PIL not installed (pip install pillow) — #310")
     def test_no_hash_still_reads_rotation(self):
         """#508: --no-hash skips BLAKE3 but not the EXIF header read."""
         p = self._jpeg("nh.jpg", 6)
