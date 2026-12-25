@@ -6,7 +6,10 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "src-tauri/target/", "src-tauri/gen/"] },
+  // scratch/ is the documented local scratch area (never committed —
+  // AGENTS.md/gitignore); its debug leftovers must not fail local lint
+  // the way CI (a clean checkout) never sees them.
+  { ignores: ["dist/", "node_modules/", "src-tauri/target/", "src-tauri/gen/", "scratch/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
