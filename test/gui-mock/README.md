@@ -28,6 +28,14 @@ npm run build            # dist/ must be current
 python3 test/gui-mock/dump_snap.py   # sanitized snapshot -> snap.json (see Sanitization)
 python3 test/gui-mock/server.py &     # default http://127.0.0.1:8123/
 python3 test/gui-mock/gui_check.py    # WebKitGTK (default): exit 0 iff all checks pass (currently 107: C1–C105, C17 retired, + R1–R3 — main()'s check list in gui_check.py is authoritative; the suite prints its own count)
+```
+
+> **The snapshot must come from `data/faces.db`.** `dump_snap.py`'s
+> default `--db` is the real database; a dump from the tiny sample DB
+> (or any undersized corpus) makes ~15 discovery-based checks fail or
+> go vacuous for reasons unrelated to the code under test (#524).
+> `gui_check.py` preflights `/snap.json` and refuses corpora under
+> 100 persons / 1000 faces (override: `WHOT_GUI_ALLOW_SMALL_SNAP=1`).
 WHOT_GUI_DRIVER=firefox python3 test/gui-mock/gui_check.py   # Firefox instead
 ```
 

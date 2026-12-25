@@ -274,6 +274,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 
 # driver choice — WebKitGTK (the engine Tauri ships) is the
 # default; Firefox stays available via WHOT_GUI_DRIVER=firefox. The
@@ -12140,10 +12141,38 @@ def c106_hard_delete_zombie(t):
            f"(seat entry: {seat_entry!r})")
 
 
+def preflight_snap(port):
+    """Refuse a stale/sample snap before burning a full run (#524).
+
+    The suite discovers its scenarios in the loaded snapshot, so a
+    snap.json dumped from the tiny sample DB (8 persons / 27 faces,
+    raw/unsanitized) — or any other undersized corpus — makes ~15
+    checks fail or go vacuous for reasons unrelated to the code under
+    test. Gate runs on a real faces.db dump instead; the override is
+    for deliberate small-corpus poking."""
+    if os.environ.get("WHOT_GUI_ALLOW_SMALL_SNAP") == "1":
+        return
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/snap.json", timeout=10) as r:
+            snap = json.load(r)
+    except Exception as e:  # noqa: BLE001 — actionable message either way
+        sys.exit(f"snap.json not reachable at http://127.0.0.1:{port}/ "
+                 f"({e}) — start `python3 test/gui-mock/server.py` first")
+    persons, faces = len(snap.get("persons", [])), len(snap.get("faces", []))
+    if persons < 100 or faces < 1000:
+        sys.exit(f"snap.json looks stale/sample: persons={persons} "
+                 f"faces={faces} (a real faces.db dump has thousands of "
+                 f"each). Regenerate with `python3 test/gui-mock/dump_snap.py` "
+                 f"(default --db data/faces.db, sanitized) and restart "
+                 f"server.py. Set WHOT_GUI_ALLOW_SMALL_SNAP=1 to run anyway.")
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
     global URL
     URL = URL.format(port=port)
+    preflight_snap(port)
     holder = {"t": install_grid_grow(Tester(headless=True))}
     holder["t"].start()
     holder["t"].set_window_size(1600, 1000)
