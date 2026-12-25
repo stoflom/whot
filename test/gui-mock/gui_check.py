@@ -1061,17 +1061,33 @@ def c7_single_section_selectall(t):
         record("C7 one-face section select-all", True,
                "no one-face sections in view — vacuous")
         return
-    # the grid mounts a bounded window inside a spacer — the
-    # sections are nested inside .grid-window (position:absolute), so the
-    # parent selector is not a direct child.
-    sel = f".face-sections .face-section:nth-of-type({pos['i'] + 1})"
-    cb = t.find_element(By.CSS_SELECTOR, f"{sel} .select-all input")
-    cb.click()
+    # address the section BY ITS CARD (the grid mounts a bounded
+    # window inside a spacer and remounts/shifts sections as heights
+    # measure — nth-of-type addressing lands on a different section
+    # after a remount). Click the section's select-all input and read
+    # the card's selected state directly.
+    def click_select_all(fid):
+        return js(t, r"""
+          const card = document.querySelector(
+            `.face-card[data-face-id='${arguments[0]}']`);
+          const sec = card?.closest('.face-section');
+          const cb = sec?.querySelector('.select-all input');
+          if (!cb) return false;
+          cb.click();
+          return true;
+        """, fid)
+    def selected_count(fid):
+        return js(t, r"""
+          const card = document.querySelector(
+            `.face-card[data-face-id='${arguments[0]}']`);
+          return card && card.classList.contains('selected') ? 1 : 0;
+        """, fid)
+    click_select_all(pos['fid'])
     time.sleep(0.5)
-    sel1 = js(t, f"return document.querySelectorAll('{sel} .face-card.selected').length")
-    t.find_element(By.CSS_SELECTOR, f"{sel} .select-all input").click()
+    sel1 = selected_count(pos['fid'])
+    click_select_all(pos['fid'])
     time.sleep(0.5)
-    sel2 = js(t, f"return document.querySelectorAll('{sel} .face-card.selected').length")
+    sel2 = selected_count(pos['fid'])
     ok = sel1 == 1 and sel2 == 0
     record("C7 one-face section select-all", ok,
            f"face {pos['fid']}: after 1st click={sel1}, after 2nd={sel2}")
@@ -6622,12 +6638,19 @@ def c57_split_crop_click_follows_person(t):
       };
     """, pick["otherFace"])
     # …and the row RENDERS as selected once mounted: re-mount it via the
-    # name filter and read the highlighted row
+    # name filter and read the highlighted row. The filter matches
+    # SUBSTRINGS ('John Smith5' matches Smith50-59/500-599 too), so the
+    # selected row can sit far below the initial window — scroll to
+    # mount it (the same discipline as reveal_tree_person)
     tree_filter(t, pick["otherName"])
+    mounted = scroll_to_mount(t, r"""
+      const sel = document.querySelector('.tree-person.selected');
+      return !!sel && sel.getAttribute('data-person-id') === String(arguments[0]);
+    """, pick["otherPid"])
     st["rendered"] = js(t, r"""
       const sel = document.querySelector('.tree-person.selected .tree-name');
       return sel ? sel.textContent.trim() : null;
-    """)
+    """) if mounted else None
     ok = (st["focus"] is True and st["anchorId"] == pick["otherPid"]
           and st["rendered"] == pick["otherName"]
           and st["cropSelected"] is True)
@@ -6930,12 +6953,14 @@ def c60_split_close_restores_grid_scroll(t):
 
 
 def c61_full_view_verdict_lands_in_place(t):
-    """ (gui-design rule 57 — a full-view verdict never advances the
-    anchor): a ✓ made on a film-roll card is a review verdict
-    that lands IN PLACE — the face flips, the split stays open, the
-    anchor and the Review tab stay put — even when the accept DRAINS
-    the person (there is no fall-through and no hand-over, and C36
-    pins the same no-advance contract outside Review)."""
+    """ (gui-design rule 57 / §4.30 #459): a ✓ made on a film-roll
+    card in Review is a review verdict (a split open in Review is a
+    zoom of the review — routeAccept keeps the review path): the face
+    flips, the split stays open and the Review tab stays put, and
+    when the accept DRAINS the person the drain advance moves the
+    anchor to the next pending holder (the same hand-over C100 pins
+    for renames). C36 pins the no-advance contract OUTSIDE Review
+    (the plain route)."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review
@@ -7000,9 +7025,18 @@ def c61_full_view_verdict_lands_in_place(t):
         faceStatus: snap.faces.find(f => f.id === Number(arguments[1]))?.link_status ?? null,
       };
     """, pick["pid"], pick["fid"])
+    # the drain advance lands on a pending holder — verify the anchor
+    # moved OFF the drained pick onto a person still holding pending
+    # faces (the step list's next holder, not a fixed id)
+    anchor_pending = js(t, r"""
+      const pid = arguments[0];
+      return pid != null && window.__MOCK_SNAP.faces.some(
+        f => f.person_id === pid && f.link_status === 'provisional');
+    """, st["anchor"])
     ok = (st["tab"] == "Review"
           and st["focus"] is True                  # the split STAYS open
-          and st["anchor"] == pick["pid"]          # the anchor never moved
+          and st["anchor"] not in (None, pick["pid"])  # drain advance moved it
+          and anchor_pending                        # …onto a pending holder
           and st["provLeft"] == 0                  # drained…
           and st["faceStatus"] == "confirmed")     # …and the verdict landed
     record("C61 full-view accept lands in place (#388/rule 57)", ok,
@@ -8273,9 +8307,11 @@ def c73_edit_note_field(t):
         """the person pane's Note field (DetailPane, §4.37): tree-click
         the person, type into the Note textarea, Enter applies (#461,
         §4.38 — the field no longer commits on blur) — the app's own
-        set_person_note path WITHOUT touching any face"""
-        reveal_tree_person(t, pid)  # mount the row first
-        js(t, f"document.querySelector(\".tree-person[data-person-id='{pid}']\")?.click();")
+        set_person_note path WITHOUT touching any face. The click goes
+        through select_tree_person (mount-poll): a bare click on an
+        unmounted/evicted row no-ops and the write lands on whichever
+        person the pane still shows"""
+        select_tree_person(t, pid)
         time.sleep(1.0)
         ta = t.find_element(By.CSS_SELECTOR, ".dp-person textarea")
         ta.click()
@@ -8287,12 +8323,14 @@ def c73_edit_note_field(t):
 
     pane_note(a["pid"], "base A")
     pane_note(b["pid"], "base B")
+    # keyed by pid: snap.persons order is id order, not pick order
+    # (the first two distinct persons need not be in id order)
     notes = js(t, f"""
-      return window.__MOCK_SNAP.persons
-        .filter(p => [{a['pid']}, {b['pid']}].includes(p.id))
-        .map(p => p.note);
+      const byId = Object.fromEntries(
+        window.__MOCK_SNAP.persons.map(p => [p.id, p.note]));
+      return {{a: byId[{a['pid']}], b: byId[{b['pid']}]}}
     """)
-    if notes != ["base A", "base B"]:
+    if notes != {"a": "base A", "b": "base B"}:
         record("C73 Edit dialog Note field (#307)", False,
                f"the pane-note setup writes failed: notes={notes}")
         return
@@ -8327,11 +8365,11 @@ def c73_edit_note_field(t):
     t.find_element(By.CSS_SELECTOR, ".edit-dialog button.ok").click()  # §4.61: icon-only ✓
     time.sleep(1.5)
     notes = js(t, f"""
-      return window.__MOCK_SNAP.persons
-        .filter(p => [{a['pid']}, {b['pid']}].includes(p.id))
-        .map(p => p.note);
+      const byId = Object.fromEntries(
+        window.__MOCK_SNAP.persons.map(p => [p.id, p.note]));
+      return {{a: byId[{a['pid']}], b: byId[{b['pid']}]}}
     """)
-    ok = mixed_ok and notes == ["base A extra", "base B extra"]
+    ok = mixed_ok and notes == {"a": "base A extra", "b": "base B extra"}
     record("C73 Edit dialog Note field (#307)", ok,
            f"mixed={mixed_ok} notes={notes}")
 
@@ -11635,10 +11673,20 @@ def c95_branch_face_totals(t):
           };
         """, pick["top"])
 
-    all_rows = read()
+    # the branch node can sit below the initial window — the filter
+    # matches substrings ('Group3' also matches Group30-39, so the
+    # filtered list is long) — scroll to mount it before reading
+    # the badges (the same discipline as select_tree_person)
+    def read_mounted():
+        mounted = scroll_to_mount(t, r"""
+          return !!document.querySelector(
+            `.tree-node[data-group-path='${arguments[0]}']`);
+        """, pick["top"])
+        return read() if mounted else None
+
+    all_rows = read_mounted()
     set_show_filter(t, "provisional")
-    time.sleep(0.6)
-    new_rows = read()
+    new_rows = read_mounted()
     set_show_filter(t, "all")
     tree_filter(t, "")
     time.sleep(0.4)
