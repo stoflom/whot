@@ -1,7 +1,9 @@
 # GUI mock harness (visual/contract review of the Tauri frontend)
 
 Drives the built frontend against an in-memory mock of the Tauri
-backend, seeded from a real `faces.db` dump — in **WebKitGTK by default** (the engine Tauri actually ships, so
+backend, seeded from a **generated test-database dump** (#526 —
+`scripts/seed_test_db.py` builds a stable, fictional corpus from the
+DDL; the live `data/faces.db` is never read) — in **WebKitGTK by default** (the engine Tauri actually ships, so
 engine-specific bugs are caught by the suite), with Firefox retained
 as a runtime choice. Used to review the
 Review GUI (layout geometry — heading above cards in every section,
@@ -15,7 +17,7 @@ without running the Rust backend or touching the real database.
 
 | file | role |
 | --- | --- |
-| `dump_snap.py` | sanitized dump of `data/faces.db` → `snap.json` (gitignored): no personal names, surnames, notes or home paths survive (see Sanitization); `--raw` for a debugging dump |
+| `dump_snap.py` | sanitized dump of a `faces.db` → `snap.json` (gitignored): the suite feeds it the seeded test DB via `--db` (#526); no personal names, surnames, notes or home paths survive (see Sanitization); `--raw` for a debugging dump |
 | `mock.js` | in-memory `window.__TAURI_INTERNALS__` emulator (command list in the file header) |
 | `server.py` | serves `dist/`, rewrites `index.html` to load `mock.js` before the app bundle; serves `/snap.json` |
 | `webkit_tester.py` | the WebKitGTK driver: Selenium `Remote` → system `WebKitWebDriver`, `.text`/occlusion fixes (see Fidelity notes) |
@@ -25,16 +27,20 @@ without running the Rust backend or touching the real database.
 
 ```sh
 npm run build            # dist/ must be current
-python3 test/gui-mock/dump_snap.py   # sanitized snapshot -> snap.json (see Sanitization)
+python3 scripts/seed_test_db.py       # deterministic test DB -> scratch/test-faces.db (#526)
+python3 test/gui-mock/dump_snap.py --db scratch/test-faces.db   # sanitized snapshot -> snap.json (see Sanitization)
 python3 test/gui-mock/server.py &     # default http://127.0.0.1:8123/
 python3 test/gui-mock/gui_check.py    # WebKitGTK (default): exit 0 iff all checks pass (currently 107: C1–C105, C17 retired, + R1–R3 — main()'s check list in gui_check.py is authoritative; the suite prints its own count)
 ```
 
-> **The snapshot must come from `data/faces.db`.** `dump_snap.py`'s
-> default `--db` is the real database; a dump from the tiny sample DB
-> (or any undersized corpus) makes ~15 discovery-based checks fail or
-> go vacuous for reasons unrelated to the code under test (#524).
-> `gui_check.py` preflights `/snap.json` and refuses corpora under
+> **The snapshot comes from the seeded test DB** (`scripts/seed_test_db.py`,
+> scripts-design §12, #526) — generated from the DDL with a deterministic
+> fictional corpus (1000 persons / ~3000 faces), so the corpus is stable and
+> reproducible instead of tracking the live `data/faces.db`, which mutates
+> during testing and experimentation. `dump_snap.py --db` still accepts any
+> database (debugging), but the suite never defaults to the real one; an
+> undersized corpus still makes ~15 discovery-based checks fail or go vacuous
+> (#524), so `gui_check.py` preflights `/snap.json` and refuses corpora under
 > 100 persons / 1000 faces (override: `WHOT_GUI_ALLOW_SMALL_SNAP=1`).
 WHOT_GUI_DRIVER=firefox python3 test/gui-mock/gui_check.py   # Firefox instead
 ```

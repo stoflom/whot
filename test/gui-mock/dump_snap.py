@@ -6,6 +6,11 @@
 
 Read-only: the database is opened with mode=ro and never written to.
 
+The contract suite feeds this the seeded test DB — `scripts/seed_test_db.py`
+builds a stable, fictional faces.db from the DDL (#526, scripts-design §12):
+`dump_snap.py --db scratch/test-faces.db`. The default `--db` (the live
+`data/faces.db`) remains for debugging only — the suite never depends on it.
+
 Usage:
     python3 dump_snap.py [--db PATH] [--raw] [--with-images]
 

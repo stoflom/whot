@@ -12148,8 +12148,9 @@ def preflight_snap(port):
     snap.json dumped from the tiny sample DB (8 persons / 27 faces,
     raw/unsanitized) — or any other undersized corpus — makes ~15
     checks fail or go vacuous for reasons unrelated to the code under
-    test. Gate runs on a real faces.db dump instead; the override is
-    for deliberate small-corpus poking."""
+    test. The corpus is the seeded test DB (#526: scripts/seed_test_db.py
+    builds 1000 persons / ~3000 faces from the DDL — stable and
+    fictional); the override is for deliberate small-corpus poking."""
     if os.environ.get("WHOT_GUI_ALLOW_SMALL_SNAP") == "1":
         return
     try:
@@ -12162,9 +12163,10 @@ def preflight_snap(port):
     persons, faces = len(snap.get("persons", [])), len(snap.get("faces", []))
     if persons < 100 or faces < 1000:
         sys.exit(f"snap.json looks stale/sample: persons={persons} "
-                 f"faces={faces} (a real faces.db dump has thousands of "
-                 f"each). Regenerate with `python3 test/gui-mock/dump_snap.py` "
-                 f"(default --db data/faces.db, sanitized) and restart "
+                 f"faces={faces} (the seeded test corpus has 1000 persons / "
+                 f"~3000 faces). Regenerate with `python3 "
+                 f"scripts/seed_test_db.py` + `python3 test/gui-mock/"
+                 f"dump_snap.py --db scratch/test-faces.db` and restart "
                  f"server.py. Set WHOT_GUI_ALLOW_SMALL_SNAP=1 to run anyway.")
 
 

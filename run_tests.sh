@@ -10,8 +10,10 @@
 #   python        python3 -m pytest test/ -q
 #   python-heavy  same as python (decode/detector tests self-skip
 #                 without cv2/PIL/tifffile — CI runs them nightly)
-#   gui           npm run build && dump_snap.py && server.py :8123
-#                 && gui_check.py  (test/gui-mock, WebKitGTK/Firefox)
+#   gui           npm run build && seed_test_db.py && dump_snap.py --db
+#                 scratch/test-faces.db && server.py :8123 && gui_check.py
+#                 (test/gui-mock, WebKitGTK/Firefox — the corpus is the
+#                 seeded test DB, #526, never the live data/faces.db)
 #
 # Usage:
 #   ./run_tests.sh [SUITE...] [OPTIONS]
@@ -246,7 +248,17 @@ if [ "$DO_GUI" -eq 1 ]; then
   RAN_GUI=1
   build_frontend || true
   if [ "$DRY_RUN" -eq 0 ]; then
-    run_suite "gui (dump_snap)" python3 test/gui-mock/dump_snap.py || true
+    # the corpus is the seeded test DB (#526): generated from the DDL +
+    # a deterministic populator — stable, fictional, never the live
+    # data/faces.db (which mutates during testing and experimentation).
+    # seed first; a seed failure skips the dump (no DB to dump).
+    if run_suite "gui (seed_test_db)" python3 scripts/seed_test_db.py -q; then
+      run_suite "gui (dump_snap)" \
+        python3 test/gui-mock/dump_snap.py --db scratch/test-faces.db || true
+    else
+      info "seed failed — the GUI suite did NOT run"
+      RESULTS+=("gui|FAIL (seed_test_db)|-")
+    fi
 
     [ "$KILL_PORT" -eq 1 ] && kill_port_occupant
     if port_busy; then
@@ -277,7 +289,7 @@ if [ "$DO_GUI" -eq 1 ]; then
       fi
     fi
   else
-    info "would run: gui suite (dump_snap; server :$MOCK_PORT; gui_check)"
+    info "would run: gui suite (seed_test_db; dump_snap; server :$MOCK_PORT; gui_check)"
     RESULTS+=("gui|SKIP|0")
   fi
 fi
