@@ -337,7 +337,7 @@ async fn open_manual(app: AppHandle, state: State<'_, AppState>) -> Result<(), S
     } else {
         None
     };
-    let manual = resolve_manual(&paths.mode, &paths.root, resource_dir.as_deref())?;
+    let manual = resolve_manual(paths.mode, &paths.root, resource_dir.as_deref())?;
     // the fs probe + viewer launch run on the blocking pool
     run_blocking(move || {
         if !manual.is_file() {
