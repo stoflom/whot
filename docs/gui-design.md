@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.2**
+**Version: 33.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3231,7 +3231,10 @@ Three related changes to the top bar's right corner:
   here. The dialog registers with the overlay registry and
   carries the window-level Escape handler, a visible
   **Close** button and click-away dismissal, like every dialog; no other
-  behaviour changes.
+  behaviour changes. Like the About dialog (rule 55), it carries a
+  **User manual…** button — the same `open_manual` action (#528) —
+  so the bundled manual is reachable from both help entry points;
+  the dialog stays open after the click, and a failure toasts.
 - **Settings popover — detection threshold**: the popover's numeric
   fields gain **Minimum detection confidence** (`det_threshold`,
   default `0.51`) directly below the similarity threshold. The tooltip

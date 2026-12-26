@@ -204,7 +204,7 @@ keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
 - **No database yet** — first-run dialog offering to build the record
   store and import the first roll in one flow (Ch. 1.1); it also shows
   the project's licence notice.
-- **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom.
+- **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom, plus a **User manual…** button that opens this manual's front page.
 - **About** — the About dialog: the project's statement and the app version
   (the version WhoT reports in its window and its package), plus a
   **User manual…** button that opens this manual's front page.
