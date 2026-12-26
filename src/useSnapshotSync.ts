@@ -40,8 +40,18 @@ export function useSnapshotSync() {
   const snapRef = useRef<Snapshot | null>(null);
   snapRef.current = snap;
 
+  // a refresh generation: a fetch that started before a mutation's
+  // delta landed must never roll the snapshot (or the stamp)
+  // backwards when it finally resolves (#534 — a slow get_snapshot
+  // racing a merge left the tree/detail pane showing the deleted
+  // person until restart). Superseded fetches and any fetch whose
+  // stamp is older than the applied one are discarded.
+  const refreshGenRef = useRef(0);
   const refresh = useCallback(async () => {
+    const gen = ++refreshGenRef.current;
     const s = await api.getSnapshot();
+    if (gen !== refreshGenRef.current) return;
+    if (s.version < snapVersionRef.current) return;
     snapVersionRef.current = s.version;
     setSnap(s);
   }, []);

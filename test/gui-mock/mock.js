@@ -974,7 +974,14 @@
         name === "hard_delete_persons"
           ? new Set(SNAP.persons.filter((p) => p.state === "deleted").map((p) => p.id))
           : null;
+      const preAssignPersons =
+        name === "assign_person"
+          ? new Set(SNAP.persons.map((p) => p.id))
+          : null;
       const res = orig(args);
+      if (preAssignPersons)
+        for (const id of preAssignPersons)
+          if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
       if (preFam)
         for (const id of preFam)
           if (!SNAP.persons.some((p) => p.id === id)) removed.push(id);
