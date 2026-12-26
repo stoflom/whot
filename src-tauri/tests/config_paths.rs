@@ -267,7 +267,9 @@ fn user_dir_chains() {
         }
         _ => {
             assert_eq!(user_config_dir(), home.join(".config/whot"));
-            assert_eq!(app_data_home(), home.join(".local/share/whot"));
+            // user data lives under the config home by default
+            // (packaging-design §4)
+            assert_eq!(app_data_home(), home.join(".config/whot"));
         }
     }
 }

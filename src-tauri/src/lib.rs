@@ -26,7 +26,7 @@ pub mod importer;
 use db::{Delta, Paths, Settings};
 use importer::ImportRunner;
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 struct AppState {
     paths: Result<Paths, String>,
@@ -645,13 +645,24 @@ async fn scan_import_dir(state: State<'_, AppState>, path: String) -> Result<boo
 }
 
 /// (§4.36) — spawn scripts/import_roll.py as an independent child
-/// process; refused (error) while one is already running
+/// process; refused (error) while one is already running. Installed
+/// mode resolves the script from the bundle's resource directory
+/// (packaging-design §5); repo mode from the checkout root.
 #[tauri::command]
 fn start_import(
+    app: AppHandle,
     state: State<AppState>,
     options: importer::ImportOptions,
 ) -> Result<importer::ImportStatus, String> {
-    state.runner.start(&state.paths()?.root, &options)
+    let paths = state.paths()?.clone();
+    let resource_dir = if paths.mode == "installed" {
+        Some(app.path().resource_dir().map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let (script, cwd) =
+        importer::resolve_script(paths.mode, &paths.root, resource_dir.as_deref())?;
+    state.runner.start(&script, &cwd, &options)
 }
 
 /// (§4.36) — kill the running import child (if any)

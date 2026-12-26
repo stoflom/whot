@@ -72,7 +72,8 @@ impl Paths {
     /// `~/.config/whot/whotrc.json` (`$WHOT_CONFIG_DIR` override), copied
     /// from `/usr/share/whot/whotrc.json` or the binary-embedded default
     /// on first use; `FACES_DB` from the file's `env` object, relative
-    /// paths resolved against the app data home (`~/.local/share/whot`).
+    /// paths resolved against the app data home (`~/.config/whot`,
+    /// packaging-design §4).
     pub fn resolve() -> Result<Paths> {
         if let Some(root) = repo_root() {
             Ok(repo_paths(root))
@@ -190,7 +191,9 @@ pub fn user_config_dir() -> PathBuf {
 
 /// the app data home for installed mode: `$WHOT_DATA_DIR`
 /// overrides (the test hook), then `$XDG_DATA_HOME/whot` under XDG,
-/// then the platform equivalent of `~/.local/share/whot`.
+/// then the platform equivalent of `~/.config/whot` — user data lives
+/// under the config home by default (packaging-design §4), so one
+/// folder holds everything user-owned.
 pub fn app_data_home() -> PathBuf {
     if let Some(d) = nonempty_env("WHOT_DATA_DIR") {
         return d;
@@ -202,9 +205,9 @@ pub fn app_data_home() -> PathBuf {
         Some(home) => match std::env::consts::OS {
             "macos" => home.join("Library/Application Support/whot"),
             "windows" => home.join("AppData/Roaming/whot"),
-            _ => home.join(".local/share/whot"),
+            _ => home.join(".config/whot"),
         },
-        None => PathBuf::from(".local/share/whot"),
+        None => PathBuf::from(".config/whot"),
     }
 }
 

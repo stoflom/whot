@@ -7,7 +7,11 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use whotapp_lib::importer::{build_args, scan_import_dir, ImportOptions, ImportRunner};
+use std::path::Path;
+
+use whotapp_lib::importer::{
+    build_args, resolve_script, scan_import_dir, ImportOptions, ImportRunner,
+};
 
 // the env is process-global shared state and cargo test runs these tests
 // in parallel threads; the runner-lifecycle tests set WHOT_IMPORT_PYTHON,
@@ -215,11 +219,12 @@ fn runner_lifecycle_start_status_stop() {
 
     let runner = ImportRunner::new();
     let o = opts(false, false, false, false, 0.40, 0.51, 5, false, false);
-    let st = runner.start(&root, &o).unwrap();
+    let script = root.join("scripts").join("import_roll.py");
+    let st = runner.start(&script, &root, &o).unwrap();
     assert!(st.running);
     // second start while live is refused
     assert!(runner
-        .start(&root, &o)
+        .start(&script, &root, &o)
         .unwrap_err()
         .to_string()
         .contains("already running"));
@@ -264,7 +269,11 @@ fn runner_exit_code_reaped_on_poll() {
 
     let runner = ImportRunner::new();
     runner
-        .start(&root, &opts(false, false, false, false, 0.40, 0.51, 5, false, false))
+        .start(
+            &root.join("scripts").join("import_roll.py"),
+            &root,
+            &opts(false, false, false, false, 0.40, 0.51, 5, false, false),
+        )
         .unwrap();
     let mut since = 0;
     let mut code = None;
@@ -289,8 +298,33 @@ fn runner_refuses_missing_script() {
     std::fs::create_dir_all(&root).unwrap();
     let runner = ImportRunner::new();
     let e = runner
-        .start(&root, &opts(false, false, false, false, 0.40, 0.51, 5, false, false))
+        .start(
+            &root.join("scripts").join("import_roll.py"),
+            &root,
+            &opts(false, false, false, false, 0.40, 0.51, 5, false, false),
+        )
         .unwrap_err();
     assert!(e.contains("import script not found"), "{e}");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// resolve_script (packaging-design §5): repo mode → the checkout's
+/// script with the repo root as cwd; installed mode → the bundle's
+/// resource directory (cwd = resource root, so the script's PROJECT_ROOT
+/// finds database/schema.sql beside scripts/); installed without a
+/// resource directory is the honest error, never a silent fallback.
+#[test]
+fn resolve_script_per_mode() {
+    let root = Path::new("/repo");
+    let (script, cwd) = resolve_script("repo", root, None).unwrap();
+    assert_eq!(script, Path::new("/repo/scripts/import_roll.py"));
+    assert_eq!(cwd, Path::new("/repo"));
+
+    let (script, cwd) =
+        resolve_script("installed", root, Some(Path::new("/usr/lib/whot"))).unwrap();
+    assert_eq!(script, Path::new("/usr/lib/whot/scripts/import_roll.py"));
+    assert_eq!(cwd, Path::new("/usr/lib/whot"));
+
+    let e = resolve_script("installed", root, None).unwrap_err();
+    assert!(e.contains("no bundled resource directory"), "{e}");
 }

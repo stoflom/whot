@@ -3,12 +3,14 @@
 
 //! the import runner: spawn/monitor/kill `scripts/import_roll.py`
 //! as an independent child process + the `scan_import_dir` fs probe.
-//! Behaviour rules: docs/gui-design.md §4.36; structure:
+//! The script location resolves per mode — the checkout in repo mode,
+//! the bundle's resource directory in installed mode (packaging-design
+//! §5). Behaviour rules: docs/gui-design.md §4.36; structure:
 //! docs/backend-design.md §7.
 
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -309,6 +311,32 @@ fn recover<T>(guard: std::sync::LockResult<T>) -> T {
     }
 }
 
+/// Resolve the import child's `(script, cwd)` for the resolution mode
+/// (packaging-design §5). Repository mode runs the checkout's
+/// `scripts/import_roll.py` with cwd = repo root (unchanged); installed
+/// mode runs the bundle's copy under the Tauri resource directory
+/// (`/usr/lib/whot` for deb/rpm, AppImage-relative) with cwd = the
+/// resource root — the script's own `PROJECT_ROOT` (parent of its
+/// `scripts/`) is then the resource root, where `database/schema.sql`
+/// sits beside `scripts/`, so `--create-db` works from a package. The
+/// resource directory is a parameter so both modes are testable without
+/// the Tauri runtime.
+pub fn resolve_script(
+    mode: &str,
+    root: &Path,
+    resource_dir: Option<&Path>,
+) -> Result<(PathBuf, PathBuf), String> {
+    if mode == "repo" {
+        return Ok((root.join("scripts").join("import_roll.py"), root.to_path_buf()));
+    }
+    match resource_dir {
+        Some(rd) => Ok((rd.join("scripts").join("import_roll.py"), rd.to_path_buf())),
+        None => Err(
+            "import tooling not available — no bundled resource directory (installed mode)".into(),
+        ),
+    }
+}
+
 impl ImportRunner {
     pub fn new() -> Self {
         ImportRunner {
@@ -317,8 +345,9 @@ impl ImportRunner {
         }
     }
     /// spawn the child (refusing while one is live) and start the two
-    /// reader threads; the pane polls `status(0)` from a fresh cursor
-    pub fn start(&self, root: &Path, opts: &ImportOptions) -> Result<ImportStatus, String> {
+    /// reader threads; the pane polls `status(0)` from a fresh cursor.
+    /// `script`/`cwd` come from `resolve_script` (packaging-design §5).
+    pub fn start(&self, script: &Path, cwd: &Path, opts: &ImportOptions) -> Result<ImportStatus, String> {
         let args = build_args(opts)?;
         let mut st = recover(self.state.lock());
         // reap a finished child so a new run is allowed; refuse a live one
@@ -335,16 +364,18 @@ impl ImportRunner {
             }
         }
         let python = std::env::var("WHOT_IMPORT_PYTHON").unwrap_or_else(|_| "python3".into());
-        let script = root.join("scripts").join("import_roll.py");
         if !script.is_file() {
             return Err(format!("import script not found: {}", script.display()));
         }
-        // cwd = project root: the script resolves .env / FACES_DB from it,
-        // exactly like a terminal run (scripts-design §8)
+        // cwd = the resolution root: repo mode the checkout root — the
+        // script resolves .env / FACES_DB from it, exactly like a terminal
+        // run (scripts-design §8); installed mode the resource root, so the
+        // script's PROJECT_ROOT finds database/schema.sql beside scripts/
+        // (packaging-design §5)
         let mut child = Command::new(python)
-            .arg(&script)
+            .arg(script)
             .args(&args)
-            .current_dir(root)
+            .current_dir(cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
