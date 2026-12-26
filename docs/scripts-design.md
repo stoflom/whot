@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.12**
+**Version: 7.13**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -597,6 +597,17 @@ of the banner.
   a background ticker prints `… <phase> — <N>s` at most every **10 s**,
   and only when nothing else was printed in that interval. Suppressed by
   `-q`. The ticker is a daemon thread, stopped before the summary.
+  When a phase reports progress (`start_beat(..., count_unit=...)`,
+  then `tick_beat()` / `set_beat_count(n)` — the count belongs to the
+  phase: `start_beat` and `set_phase` reset it), the ticker prints the
+  count instead of the seconds: `… <phase> — <N> <unit>(s) scanned`
+  (#536). Phases that never tick keep the seconds form, so a count is
+  never shown stale from a previous phase. `harvest_legacy` ticks in
+  its filesystem walks (index build, both sidecar loaders, dry-run
+  scan) per image file seen — cumulative, with no denominator, since
+  the archive total is not known before the walk; database loaders
+  do not tick and keep the seconds form. The count is files *seen*,
+  independent of hashing (`--no-hash`, resume seeding).
 
 ### 10.4 Errors and warnings
 
@@ -631,7 +642,8 @@ stderr (§10.4).
 ### 10.7 Shared implementation
 
 `scripts/cli_console.py` — one `Console` class (`header`, `status`,
-`always`, `summary`, `error`, heartbeat `start_beat`/`stop_beat`) plus
+`always`, `summary`, `error`, heartbeat `start_beat`/`set_phase`/
+`tick_beat`/`set_beat_count`/`stop_beat`) plus
 `add_quiet_arg(parser)` so the flag is parsed identically everywhere.
 A module-level default instance keeps the existing `log()` helpers in
 `harvest_legacy.py` / `import_harvested.py` working unchanged for
