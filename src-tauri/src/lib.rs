@@ -300,6 +300,58 @@ async fn open_dir(state: State<'_, AppState>, path: String) -> Result<(), String
     .await
 }
 
+/// Resolve the user manual's front page (`manual/README.md`,
+/// packaging-design §6) for the resolution mode — the checkout's
+/// `docs/manual/README.md` in repo mode, the bundle's
+/// `manual/README.md` under the Tauri resource directory in installed
+/// mode (`docs/manual/` ships under `manual/`). The resource directory
+/// is a parameter so both modes are testable without the Tauri runtime,
+/// like `importer::resolve_script`.
+fn resolve_manual(
+    mode: &str,
+    root: &std::path::Path,
+    resource_dir: Option<&std::path::Path>,
+) -> Result<std::path::PathBuf, String> {
+    if mode == "repo" {
+        return Ok(root.join("docs").join("manual").join("README.md"));
+    }
+    match resource_dir {
+        Some(rd) => Ok(rd.join("manual").join("README.md")),
+        None => Err(
+            "user manual not available — no bundled resource directory (installed mode)".into(),
+        ),
+    }
+}
+
+/// About → **User manual…** (gui-design rule 55, #528): the bundled
+/// manual's front page opens in the system default application through
+/// the opener plugin — no configured viewer (there is no markdown
+/// viewer setting, unlike the image/directory viewers). A missing file
+/// (a broken bundle) is a rejection naming the path; the caller's
+/// error toast shows it, and the About dialog stays open.
+#[tauri::command]
+async fn open_manual(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let paths = state.paths()?.clone();
+    let resource_dir = if paths.mode == "installed" {
+        Some(app.path().resource_dir().map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let manual = resolve_manual(&paths.mode, &paths.root, resource_dir.as_deref())?;
+    // the fs probe + viewer launch run on the blocking pool
+    run_blocking(move || {
+        if !manual.is_file() {
+            return Err(format!("user manual not found: {}", manual.display()));
+        }
+        tauri_plugin_opener::open_path(manual.as_path(), None::<&str>)
+            .map_err(|e| e.to_string())?;
+        // diagnostic line naming which path was opened
+        eprintln!("[open_manual] opened {}", manual.display());
+        Ok(())
+    })
+    .await
+}
+
 /// hand `path` to the opener plugin: the configured program
 /// (whotrc.json `image_viewer` / `directory_viewer`, trimmed) when set,
 /// else the system default; a launch failure names the configured
@@ -721,6 +773,7 @@ pub fn run() {
             open_image,
             open_roll,
             open_dir,
+            open_manual,
             person_face_clusters,
             face_similarities,
             assign_person,
@@ -769,6 +822,26 @@ mod tests {
     use super::check_export_target;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn resolve_manual_per_mode() {
+        // #528 (packaging-design §6): repo mode → the checkout's
+        // docs/manual/README.md; installed → the resource dir's
+        // manual/README.md; installed without a resource directory is
+        // the honest error, never a silent fallback.
+        use super::resolve_manual;
+        assert_eq!(
+            resolve_manual("repo", Path::new("/repo"), None).unwrap(),
+            Path::new("/repo/docs/manual/README.md")
+        );
+        assert_eq!(
+            resolve_manual("installed", Path::new("/repo"), Some(Path::new("/usr/lib/WhoT")))
+                .unwrap(),
+            Path::new("/usr/lib/WhoT/manual/README.md")
+        );
+        let e = resolve_manual("installed", Path::new("/repo"), None).unwrap_err();
+        assert!(e.contains("no bundled resource directory"), "{e}");
+    }
 
     #[test]
     fn export_gate_rejects_non_image_extensions() {

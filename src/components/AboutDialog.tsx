@@ -12,12 +12,15 @@ import Dialog from "./Dialog";
 import pkg from "../../package.json";
 import aboutText from "../../ABOUT.txt?raw";
 import { paragraphsOf } from "../textBlocks";
+import { openManual } from "../api";
 
 interface Props {
   onClose: () => void;
+  /** #528: a manual-open failure (missing bundle file / launch) toasts */
+  onError: (msg: string) => void;
 }
 
-export default function AboutDialog({ onClose }: Props) {
+export default function AboutDialog({ onClose, onError }: Props) {
   // the topmost overlay owns Esc — the listener IS its close path
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -40,6 +43,19 @@ export default function AboutDialog({ onClose }: Props) {
           ))}
         </div>
         <div className="dialog-actions">
+          {/* #528: opens the bundled manual in the system default
+              application; the dialog stays open — the manual is
+              external, not a view */}
+          <button
+            className="secondary"
+            onClick={() =>
+              openManual().catch((e) =>
+                onError(e instanceof Error ? e.message : String(e)),
+              )
+            }
+          >
+            User manual…
+          </button>
           <button className="secondary" onClick={onClose}>
             close
           </button>

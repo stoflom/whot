@@ -302,6 +302,12 @@ export const openImage = (imageId: number) => invoke<string>("open_image", { ima
 export const openDir = (path: string) => invoke<void>("open_dir", { path });
 
 export const openRoll = (imageId: number) => invoke<void>("open_roll", { imageId });
+/** gui-design rule 55 (#528): the About dialog's **User manual…** —
+    the bundled manual's front page (repo: docs/manual/README.md;
+    installed: <resource_dir>/manual/README.md) in the system default
+    application; a missing file / launch failure is a rejection for
+    the error toast */
+export const openManual = () => invoke<void>("open_manual");
 
 // gui-design rule 51 — the annotated-image export: the
 // frontend's canvas-encoded bytes (PNG/JPEG/WebP) to the path the
