@@ -601,6 +601,7 @@ def build_file_index(dirs: list[Path]) -> tuple[dict[tuple[str, int], list[str]]
                     continue
                 index.setdefault((fname.casefold(), size), []).append(p)
                 n_files += 1
+                _CONSOLE.tick_beat()   # heartbeat: images scanned (#536)
             if n_files and n_files % 50000 < len(files):
                 log(f"  … indexed {n_files} image files")
     return index, n_files
@@ -767,6 +768,7 @@ def harvest_sidecars(st: Staging, images_dirs: list[Path],
                 if text is None:
                     continue
                 n_files += 1
+                _CONSOLE.tick_beat()   # heartbeat: sidecar images (#536)
                 img_path = str(Path(root, img))
                 # the sidecar names its sibling exactly: certainly resolved,
                 # so the file (when present) is hashed (H3) and its EXIF
@@ -1159,6 +1161,7 @@ def harvest_lightroom_sidecars(st: Staging, images_dirs: list[Path],
                 if text is None:
                     continue
                 n_files += 1
+                _CONSOLE.tick_beat()   # heartbeat: sidecar images (#536)
                 iid = st.image(source_id=src_id, path=cand_path,
                                path_origin="source", content_hash=ch,
                                rotation=rot)
@@ -1253,6 +1256,7 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
         for d in pathmap.local_roots(pm):
             if d not in idx_dirs:
                 idx_dirs.append(d)
+        _CONSOLE.set_phase("indexing image files")
         log(f"  indexing image files under {', '.join(str(d) for d in idx_dirs)}")
         index, n_idx = build_file_index(idx_dirs)
         stats["indexed_files"] = n_idx
@@ -1263,22 +1267,27 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
     # sidecars-mpri dropped from this gate — it is not a canonical
     # source (ensure_sources rejects it), so the entry could never fire
     if enabled & {"sidecars-mwgrs", "sidecars-catsets"}:
+        _CONSOLE.set_phase("scanning sidecars")
         log(f"  scanning sidecars under {', '.join(str(d) for d in images_dirs)}")
         known |= harvest_sidecars(st, images_dirs, src, stats, enabled, hasher)
 
     if "digikam-recognition" in sources:
+        _CONSOLE.set_phase("digikam recognition")
         known |= harvest_recognition(st, recognition_db,
                                      src["digikam-recognition"], stats)
 
     if "digikam-core" in sources:
+        _CONSOLE.set_phase("digikam core")
         harvest_digikam_core(st, digikam_db, stats, known,
                              src["digikam-core"])
 
     if "digikam-faces" in sources:
+        _CONSOLE.set_phase("digikam faces")
         harvest_digikam_faces(st, digikam_db, src["digikam-faces"], stats,
                               index, hasher, path_map=pm)
 
     if "lightroom-catalog" in sources:
+        _CONSOLE.set_phase("lightroom catalog")
         log(f"  lightroom catalog: {lightroom_catalog}")
         known |= harvest_lightroom_catalog(
             st, lightroom_catalog, roots,
@@ -1286,6 +1295,7 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
             excludes=path_excludes, covered_names=covered_names)
 
     if "lightroom-sidecars" in sources:
+        _CONSOLE.set_phase("scanning Lightroom sidecars")
         log(f"  scanning Lightroom sidecars under "
             f"{', '.join(str(d) for d in images_dirs)}")
         known |= harvest_lightroom_sidecars(
@@ -1322,6 +1332,7 @@ def _dry_scan(images_dirs: list[Path], digikam_db: Path,
                 text = read_text(Path(root, fname))
                 if text is None:
                     continue
+                _CONSOLE.tick_beat()   # heartbeat: sidecars parsed (#536)
                 for name, *_ in sidecar_face_data(text):
                     names.add(name)
                 for p in sidecar_people_paths(text):
@@ -1489,7 +1500,7 @@ def main(argv=None) -> int:
         if check:
             raise StagingError(
                 f"not a harvest source: {check}. Known: {', '.join(ALL_SOURCES)}")
-        ui.start_beat("scanning sources")
+        ui.start_beat("scanning sources", count_unit="image")
         if args.dry_run:
             stats = harvest(None, images_dirs=images_dirs,
                             digikam_db=digikam_db, recognition_db=recognition_db,

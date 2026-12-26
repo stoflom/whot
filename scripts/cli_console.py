@@ -18,8 +18,11 @@ One contract, four scripts:
   * ``start_beat()``/``stop_beat()`` — a daemon heartbeat that prints
     ``… <phase> — <N>s`` at most every ``BEAT_INTERVAL`` seconds *and*
     only when nothing else was printed in that interval, so a script
-    inside one long silent operation still proves it is alive.
-    Suppressed by ``-q``; always stopped before the summary.
+    inside one long silent operation still proves it is alive. When
+    the phase ticks a count (``tick_beat()``/``set_beat_count()``),
+    the heartbeat prints the count instead: ``… <phase> — <N>
+    <unit>(s) scanned`` (§10.3). Suppressed by ``-q``; always stopped
+    before the summary.
   * ``summary()`` — the final result block; always printed, whatever the
     exit code.
   * ``error()`` — diagnostics on **stderr**; never suppressed by
@@ -72,6 +75,8 @@ class Console:
         self._beat_stop: threading.Event | None = None
         self._beat_phase = ""
         self._beat_t0 = 0.0
+        self._beat_count: int | None = None   # per-phase; None => seconds
+        self._beat_count_unit = "image"
         _reline()
 
     # ------------------------------------------------------------ streams
@@ -133,12 +138,20 @@ class Console:
 
     # -------------------------------------------------------- heartbeat
 
-    def start_beat(self, phase: str) -> None:
-        """Tick every BEAT_INTERVAL while silent inside a long phase."""
+    def start_beat(self, phase: str, *, count_unit: str | None = None) -> None:
+        """Tick every BEAT_INTERVAL while silent inside a long phase.
+
+        `count_unit` is the singular noun for `tick_beat()` progress
+        (e.g. ``"image"``); when set and the phase ticks, the heartbeat
+        prints ``<N> <unit>(s) scanned`` instead of elapsed seconds.
+        """
         if self.quiet or self._beat_stop is not None:
             return
         self._beat_phase = phase
         self._beat_t0 = self._now()
+        self._beat_count = None
+        if count_unit:
+            self._beat_count_unit = count_unit
         stop = threading.Event()
         self._beat_stop = stop
 
@@ -149,14 +162,43 @@ class Console:
                     if now - self._last_output < BEAT_INTERVAL:
                         continue        # something printed recently
                     self._last_output = now
-                    print(f"… {self._beat_phase} — {int(now - self._beat_t0)}s",
-                          file=self.out, flush=True)
+                    if self._beat_count is not None:
+                        noun = self._beat_count_unit
+                        if self._beat_count != 1:
+                            noun += "s"
+                        print(f"… {self._beat_phase} — "
+                              f"{self._beat_count:,} {noun} scanned",
+                              file=self.out, flush=True)
+                    else:
+                        print(f"… {self._beat_phase} — "
+                              f"{int(now - self._beat_t0)}s",
+                              file=self.out, flush=True)
 
         threading.Thread(target=run, daemon=True, name="cli-beat").start()
 
     def set_phase(self, phase: str) -> None:
-        """Rename the heartbeat's phase without restarting it."""
+        """Rename the heartbeat's phase without restarting it.
+
+        The scanned count belongs to the phase, so it resets: a new
+        phase that never ticks falls back to the seconds form instead
+        of showing the previous phase's stale count.
+        """
         self._beat_phase = phase
+        self._beat_count = None
+
+    def set_beat_count(self, count: int) -> None:
+        """Set the current phase's progress count (see start_beat)."""
+        with self._lock:
+            self._beat_count = count
+
+    def tick_beat(self, by: int = 1) -> None:
+        """Advance the current phase's progress count by `by`.
+
+        Safe with no beat running (library callers, quiet runs): the
+        count is simply stored and discarded at the next start_beat.
+        """
+        with self._lock:
+            self._beat_count = (self._beat_count or 0) + by
 
     def stop_beat(self) -> None:
         """Stop the heartbeat (idempotent); call before the summary."""
