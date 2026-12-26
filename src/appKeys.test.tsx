@@ -109,6 +109,29 @@ describe("useAppKeys (#258) — the guard bails", () => {
     expect(input.toggle).not.toHaveBeenCalled();
   });
 
+  it("a focused checkbox suppresses only Space (#531 — the face strip's select)", () => {
+    const { input, internals } = mount({
+      internals: { hoverRef: { current: 7 } },
+    });
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    document.body.appendChild(box);
+    // letters, arrows and chords act from a focused checkbox —
+    // a selection made with the strip's checkboxes stays live
+    key(box, "d");
+    expect(input.doDelete).toHaveBeenCalledWith([5]);
+    key(box, "r");
+    expect(input.doReject).toHaveBeenCalledWith([5]);
+    key(box, "a", { ctrlKey: true });
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
+    key(box, "ArrowRight");
+    expect(input.stepPerson).toHaveBeenCalledWith(1);
+    // Space stays native (the checkbox toggle, not the card toggle)
+    key(box, " ");
+    expect(input.toggle).not.toHaveBeenCalled();
+    expect(internals.hoverRef.current).toBe(7);
+  });
+
   it("bails behind data-owns-keys (#255: the focused a11y control owns its keys)", () => {
     const { input } = mount();
     const node = document.createElement("div");
