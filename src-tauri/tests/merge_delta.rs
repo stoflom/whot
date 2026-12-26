@@ -44,7 +44,9 @@ fn paths_for(name: &str) -> Paths {
             params![id, seat],
         ).unwrap();
     }
-    let faces: [(i64, i64, i64, i64, &str, [f32; 4]); 5] = [
+    // (face id, image, person, seq, link_status, embedding)
+    type FaceSeed = (i64, i64, i64, i64, &'static str, [f32; 4]);
+    let faces: [FaceSeed; 5] = [
         (100, 1, 10, 1, "provisional", [1.0, 0.0, 0.0, 0.0]),
         (101, 2, 10, 2, "provisional", [0.9, 0.43589, 0.0, 0.0]),
         (102, 3, 10, 3, "confirmed", [0.8, 0.6, 0.0, 0.0]),
