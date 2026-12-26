@@ -153,6 +153,66 @@ class ConsoleTests(unittest.TestCase):
         finally:
             cli_console.BEAT_INTERVAL = old
 
+    def test_heartbeat_reports_ticked_count_instead_of_seconds(self):
+        """#536: once a phase ticks, the beat shows the count."""
+        old = cli_console.BEAT_INTERVAL
+        cli_console.BEAT_INTERVAL = 0.1
+        try:
+            ui = cli_console.Console()
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                ui.start_beat("scanning sources", count_unit="image")
+                ui.tick_beat(3)
+                import time
+                time.sleep(0.35)
+                ui.stop_beat()
+            text = buf.getvalue()
+            self.assertIn("… scanning sources — 3 images scanned", text)
+            self.assertNotIn("images scanned —", text)  # count, not seconds
+        finally:
+            cli_console.BEAT_INTERVAL = old
+
+    def test_heartbeat_count_singular_and_set_beat_count(self):
+        old = cli_console.BEAT_INTERVAL
+        cli_console.BEAT_INTERVAL = 0.1
+        try:
+            ui = cli_console.Console()
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                ui.start_beat("scanning sidecars", count_unit="image")
+                ui.set_beat_count(1)
+                import time
+                time.sleep(0.25)
+                ui.stop_beat()
+            self.assertIn("… scanning sidecars — 1 image scanned", buf.getvalue())
+        finally:
+            cli_console.BEAT_INTERVAL = old
+
+    def test_set_phase_resets_count_to_seconds(self):
+        """A phase that never ticks must not show the stale count."""
+        old = cli_console.BEAT_INTERVAL
+        cli_console.BEAT_INTERVAL = 0.1
+        try:
+            ui = cli_console.Console()
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                ui.start_beat("scanning sources", count_unit="image")
+                ui.tick_beat(5)
+                ui.set_phase("digikam faces")
+                import time
+                time.sleep(0.35)
+                ui.stop_beat()
+            text = buf.getvalue()
+            self.assertIn("… digikam faces — ", text)
+            self.assertNotIn("images scanned", text)
+            self.assertTrue(any(l.startswith("… digikam faces — ")
+                                and l.rstrip().endswith("s")
+                                for l in text.splitlines()), text)
+        finally:
+            cli_console.BEAT_INTERVAL = old
+
+    def test_tick_beat_without_beat_is_safe(self):
+        ui = cli_console.Console()   # no start_beat: library-caller path
+        ui.tick_beat(2)
+        ui.set_beat_count(7)
+
     def test_status_resets_heartbeat_silence(self):
         """No heartbeat line when something else printed in the interval."""
         old = cli_console.BEAT_INTERVAL

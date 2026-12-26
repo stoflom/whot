@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
+import cli_console  # noqa: E402
 import dbutil  # noqa: E402
 import harvest_legacy as hl  # noqa: E402
 import pathmap  # noqa: E402
@@ -665,6 +666,33 @@ class EffectivePathMapTests(unittest.TestCase):
                 "--images", d)
             self.assertEqual(rc, 0, err)
             self.assertIn("  path map (effective): (none)", out)
+
+    def test_index_walk_ticks_heartbeat_count(self):
+        """#536: build_file_index advances the heartbeat count."""
+        import contextlib, io
+        old = cli_console.BEAT_INTERVAL
+        cli_console.BEAT_INTERVAL = 0.05
+        ui = cli_console.Console()
+        saved = hl._CONSOLE
+        hl._CONSOLE = ui
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                pics = Path(d)
+                (pics / "a.jpg").write_bytes(b"x")
+                (pics / "b.PEF").write_bytes(b"y")
+                (pics / "notes.txt").write_text("not an image")
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), \
+                        contextlib.redirect_stderr(err):
+                    ui.start_beat("scanning sources", count_unit="image")
+                    hl.build_file_index([pics])
+                    import time
+                    time.sleep(0.15)
+                    ui.stop_beat()
+        finally:
+            hl._CONSOLE = saved
+            cli_console.BEAT_INTERVAL = old
+        self.assertIn("… scanning sources — 2 images scanned", out.getvalue())
 
     def test_main_broken_path_map_header_first_no_map_block(self):
         with tempfile.TemporaryDirectory() as d:
