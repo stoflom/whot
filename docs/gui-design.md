@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.0**
+**Version: 33.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1426,7 +1426,11 @@ Existing faces are never deleted or rewritten retroactively.
     button suppresses only `Enter`/`Space` (its native activation, #96) —
     every other shortcut, chords included, acts from a focused button
     (#488; #530 — e.g. `Ctrl-A` then `D` right after clicking `›`, which
-    leaves focus on the step button). Context-menu
+    leaves focus on the step button). A focused selection checkbox
+    suppresses only `Space` (its native toggle, #531) — text inputs,
+    textareas, selects and contentEditable still own every key, so a
+    selection made with the face strip's checkboxes stays
+    shortcut-active. Context-menu
     items display their shortcut as a right-aligned dim hint
     (`MenuItem.hint`); the rule-bar tooltips and the **? shortcuts
     help screen** (§4.48) document the set. No shortcuts for destructive
