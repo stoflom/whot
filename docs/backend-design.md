@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 6.1**
+**Version: 6.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -53,7 +53,12 @@ src-tauri/tests/
   Every database-mutating command returns a `db::Delta` (the touched
   rows plus the base/current change stamps) instead of `()`/`i64` — the
   GUI applies the diff locally instead of re-fetching the whole
-  snapshot. Read-only commands (`get_snapshot`, `get_refcrops`,
+  snapshot. The GUI's full-snapshot `refresh()` is generation-guarded
+  and stamp-monotonic (#534): a fetch that started before a mutation's
+  delta landed is discarded when it resolves after it, and no fetch
+  ever moves the applied stamp backwards — a slow snapshot racing a
+  merge used to revert the tree/detail pane to the pre-merge person
+  until restart. Read-only commands (`get_snapshot`, `get_refcrops`,
   `get_image_batch`, …) return their payload directly; the config and
   runner commands keep their own shapes (§2, §7).
 - **`db.rs`** owns every query and every rule implementation. If a
