@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.10**
+**Version: 2.11**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -144,9 +144,13 @@ Each chapter file opens with a one-line status note
   or by screen area — by screen area, matching Ch. 0's tour.
 - **Ch. 6 — Installation (Linux only, two routes).** **§6.1 from a
   package** — the three Linux variants the build produces (`.deb`,
-  `.rpm`, AppImage), each with its prerequisites, what first use sets up
-  (the user config and data home), and the honest limitation that the
-  roll-import scripts are not packaged yet. **§6.2 from sources** —
+  `.rpm`, AppImage), what each carries (the app plus the import
+  tooling, the DDLs, the manual and the licence texts — the packages
+  are self-contained; `docs/packaging-design.md`), where each installs
+  (deb/rpm: `/usr/bin` + `/usr/lib/whot`; AppImage: self-contained,
+  kept under `/opt` by convention), and what first use sets up (the
+  user config and the databases under `~/.config/whot`). **§6.2 from
+  sources** —
   first the *minimal* route to a running app (Node, the Rust toolchain,
   the WebKitGTK/GTK system libraries, `npm install`, `npm run tauri
   dev`), then the *full development platform* (the same `npm run tauri
@@ -155,7 +159,8 @@ Each chapter file opens with a one-line status note
   suite, and the mocked-backend GUI harness). Both routes end with the
   **insightface venv** in brief: creating it, the packages it needs, and
   pointing Whot at it (`INSIGHTFACE_PATH` — `.env` in repo mode, the
-  environment dialog in installed mode). This is the one chapter allowed
+  environment dialog in installed mode; the default folder is named in
+  both routes so the steps match). This is the one chapter allowed
   to be command-heavy: every command it prints is one the reader must
   type, and package names are named exactly. It stays on Linux; macOS
   and Windows are out of scope.

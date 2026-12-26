@@ -62,7 +62,7 @@ All assistance is welcome.
 | Staging schema | `database/harvest_schema.sql` | harvest staging DB, created by `harvest_legacy.py` |
 | Sidecar writer | `scripts/write_sidecars.py` | writes accepted face knowledge into darktable/digiKam/Lightroom XMP sidecars (`docs/sidecar-design.md`) |
 | GUI | repo root (Tauri 2 + React + TS, Rust backend in `src-tauri/`) | review/naming/annotation; serves images from DB BLOBs, no Python at runtime |
-| Config | `.env` (paths, repo checkout) — `CONFIG_FILE` (GUI settings; default `config/whotrc.json`, created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use) | |
+| Config | `.env` (paths, repo checkout) — `CONFIG_FILE` (GUI settings; default `config/whotrc.json`, created at runtime); installed: `~/.config/whot/whotrc.json` (GUI settings + the same env keys in its `env` object, copied from the packaged default on first use), records under `~/.config/whot/data` (`docs/packaging-design.md` §4) | |
 
 ## Setup
 
@@ -77,25 +77,32 @@ All assistance is welcome.
 - Node 22+, Rust (Tauri prerequisites: webkit2gtk-4.1, gtk3).
 - Sidecar writer (and its tests): `exiv2` ≥ 0.27 and `b3sum` on `PATH`.
 - Paths (data, config, insightface, input directories) live in `.env` —
-  copy the committed `env.sample` template and adjust. `${VAR}` references
+  copy the committed `env.sample` template and adjust. The template
+  mirrors the packaged default: data and config under `~/.config/whot`
+  (`docs/packaging-design.md` §4); absolute paths replace the project
+  root, so they work verbatim in a checkout too. `${VAR}` references
   resolve against other `.env` keys first, then the process environment
   (`${HOME}`, `${USER}`, …).
 - The GUI resolves the project root by looking for `.env` or `data/` in the
   current directory or its parents; set `WHOT_ROOT=/path/to/whot` to
   override. When no repo is found (installed setups), the config is
   `~/.config/whot/whotrc.json` — created on first use from
-  `/usr/share/whot/whotrc.json` (distro packages) or the binary-embedded
-  default — and the environment keys live in that file's `env` object
-  (`docs/backend-design.md` §2). A `.env` in the repo, when present,
-  always wins.
+  `/usr/share/whot/whotrc.json` (a distro hook) or the binary-embedded
+  packaged default — the environment keys live in that file's `env`
+  object, and relative data paths resolve against the app data home
+  `~/.config/whot` (`docs/backend-design.md` §2, `docs/packaging-design.md`
+  §4). The import tooling runs from the bundle's resource directory
+  (`/usr/lib/whot` for deb/rpm, AppImage-relative — packaging-design §5).
+  A `.env` in the repo, when present, always wins.
 - The import scripts follow the same rule (`dbutil.resolve_env`): `.env`
   in the scripts' project root if it exists, else
   `~/.config/whot/whotrc.json`'s `env` object.
 
 ```sh
 npm install
-mkdir -p ../insightface && python3 -m venv ../insightface/insight_env
-../insightface/insight_env/bin/pip install insightface onnxruntime opencv-python-headless rawpy blake3 numpy
+mkdir -p ~/.local/share/whot/insightface &&
+    python3 -m venv ~/.local/share/whot/insightface/insight_env
+~/.local/share/whot/insightface/insight_env/bin/pip install insightface onnxruntime opencv-python-headless rawpy blake3 numpy
 ```
 
 ## Scripts
@@ -338,7 +345,9 @@ a re-import moved boxes, default 0.75).
 
 ```sh
 npm run tauri dev      # development
-npm run tauri build    # release bundles
+npm run tauri build    # release bundles — self-contained: the user-facing
+                       # scripts, DDLs, manual and licence texts ride along
+                       # (docs/packaging-design.md)
 ```
 
 ### The window at a glance
@@ -606,7 +615,8 @@ whot/
                                    # import_roll.py + scan_import_dir, §4.36)
     tests/workflow.rs  tests/importer.rs  # Rust integration tests (embed dist/;
                                    # fixture DB; real child lifecycle)
-  scripts/                         # Python tooling (dev-time only)
+  scripts/                         # Python tooling — the user-facing set
+                                   # ships in the packages (packaging-design §3.3)
     cli_console.py                 # shared header/status/quiet console (scripts-design §10)
     dbutil.py                      # shared .env / read-only / coverage / seat helpers
     pathmap.py                     # legacy path-map file (scripts-design §8.6)
@@ -708,12 +718,14 @@ processes before (and, for ones this run spawned, after) the GUI suite.
   Ch. 2 re-import, Ch. 3 legacy recovery, Ch. 4 sharing with darktable,
   digiKam, Lightroom and Lap, Ch. 5 reference, Ch. 6 installation (Linux)
 - `docs/manual-design.md` — the manual's governing design document
-  (v2.6): audience, style rules, terminology, chapter briefs
+  (v2.11): audience, style rules, terminology, chapter briefs
 - `docs/gui-design.md` — GUI design document (versioned; the primary design doc — app version tracks it)
 - `docs/scripts-design.md` — Python tooling: §8 harvest, §9 harvest import
 - `docs/sidecar-design.md` — XMP sidecar writer: identity, accepted gate, dialects, backups, tests
 - `docs/schema-design.md` — `faces.db` DDL design: identities, version gate, drop & recreate
 - `docs/backend-design.md` — Rust backend architecture (`lib.rs`/`db.rs`)
+- `docs/packaging-design.md` — Linux installation packages: bundle contents,
+  install conventions per variant, the `~/.config/whot` user-data defaults
 - `test/gui-mock/README.md` — the mocked-backend GUI contract harness (the `C`/`R` checks; `gui_check.py`'s list is authoritative and the suite prints its own count)
 
 ## License

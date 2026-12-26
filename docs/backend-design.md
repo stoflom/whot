@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 5.3**
+**Version: 6.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -104,11 +104,14 @@ no repo (packaged builds; also a scripts checkout without `.env`):
    `Settings::default()` in effect until the first settings save.
 5. The environment keys come from whotrc's `env` object (below):
    `FACES_DB` (default from `.env`: `data/faces.db`) resolves a relative
-   path against the app data home `~/.local/share/whot`
+   path against the app data home `~/.config/whot` — user data lives
+   under the config home by default (packaging-design §4)
    (`$WHOT_DATA_DIR` overrides; `$XDG_DATA_HOME` honoured). `Paths.root`
-   in installed mode is that data home — the importer child spawn
-   finds no scripts there and fails with its normal not-found error
-   (packaging the scripts is a separate concern).
+   in installed mode is that data home. The importer child spawn does
+   NOT look for scripts there: installed mode runs the bundle's copy of
+   `scripts/import_roll.py` from the Tauri resource directory
+   (`/usr/lib/whot` for deb/rpm, AppImage-relative) with cwd = the
+   resource root — §7 and packaging-design §5.
 
 ### The `env` object
 
@@ -119,7 +122,7 @@ object — the same keys `.env` carries (`DATA_DIR`, `CONFIG_DIR`,
 `DIGIKAM_RECOGNITION_DB`, `LR_CATALOG`, `LR_SIDECARS_DIR`, `PATH_MAP`):
 
 ```json
-{ "env": { "DATA_DIR": "${HOME}/.local/share/whot/data",
+{ "env": { "DATA_DIR": "${HOME}/.config/whot/data",
            "FACES_DB": "${DATA_DIR}/faces.db" } }
 ```
 
@@ -461,6 +464,17 @@ Behaviour rules: gui-design §4.36. Structure:
   rework nothing by definition; the configuration is refused before any
   process spawns. A re-import with `--dry-run` stays legal (compute
   everything, write nothing).
+- **Script resolution** (packaging-design §5): `resolve_script(mode,
+  root, resource_dir)` returns the child's `(script, cwd)` — repo mode
+  `<root>/scripts/import_roll.py` with cwd = repo root (unchanged);
+  installed mode the bundle's copy under the Tauri resource directory
+  with cwd = the resource root, so the script's own `PROJECT_ROOT`
+  (parent of its `scripts/`) is the resource root, where
+  `database/schema.sql` sits beside `scripts/` (`--create-db` works
+  from a package). `start_import` feeds `app.path().resource_dir()` in
+  installed mode; installed mode without a resource directory is the
+  honest error, never a silent fallback. The resource directory is a
+  parameter, so both modes are testable without the Tauri runtime.
 - **`ImportState`** — the child handle, start `Instant`, the
   `Option<i32>` exit code and the `killed` marker, guarded by the single
   `Mutex` in `ImportRunner` (the `AppState` slot). Lines live in ONE
@@ -528,9 +542,15 @@ Behaviour rules: gui-design §4.36. Structure:
   the command-surface and lock-poison pins.
 - `src-tauri/tests/importer.rs` — arg building (flag order, the
   `--create-db`+`--dry-run` refusal), `scan_import_dir` over a temp tree
-  (a level-2 image IS found — the walk is recursive),
+  (a level-2 image IS found — the walk is recursive), `resolve_script`
+  per mode (repo / installed / installed-without-resource-dir),
   and a real child-process lifecycle against a stub script (start →
   `get_import_status` drain → exit code; kill → `killed`).
+- `test/test_packaging.py` (repo-level pytest) — the bundling contract
+  (packaging-design §8): the resource map carries the user-facing
+  script set + import closure + DDLs + manual + licence texts, no
+  dev-only leak, the templates agree on the `~/.config/whot` defaults,
+  and the version matches across the three manifests.
 - `src-tauri/tests/config_paths.rs` — repository vs installed path
   resolution: `.env` parsing/expansion, first-use copy, the `env`
   object and its round-trip.

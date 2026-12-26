@@ -43,6 +43,12 @@ everything it finds into a private, separate collection file of its own.
    is a separate switch, and a switch you leave out simply means "this
    source does not apply to me" or that the standard location applies.)
 
+   (Installed from a package rather than the sources? The tools live
+   under `/usr/lib/whot/scripts/` with `.deb`/`.rpm` — run them from any
+   folder with that full path. The AppImage carries them inside the
+   image; for terminal use there, extract it or keep the sources as
+   well — Ch. 6.)
+
 3. **When pictures cannot be found**, write a small *path map* file — a
    plain text list that says where things were then versus where they are
    now, one rule per line:

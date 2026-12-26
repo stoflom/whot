@@ -55,6 +55,11 @@ walk subfolders. If you use more than one of these programs, repeat
 `--style` in the same command (e.g. `--style darktable --style lightroom`)
 to write both dialects in one run.
 
+(Installed from a package rather than the sources? The writer lives under
+`/usr/lib/whot/scripts/` with `.deb`/`.rpm` — run it from any folder with
+that full path. The AppImage carries it inside the image; for terminal
+use there, extract it or keep the sources as well — Ch. 6.)
+
 **Sidecar file names per app:**
 
 | App | Name it creates | Example |
