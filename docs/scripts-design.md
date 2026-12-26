@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.11**
+**Version: 7.12**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -218,6 +218,15 @@ D:/LIVE                             = /mnt/archive
 exactly like `--lr-root` does (same-order preference, mapped path
 is the path of record); the map additionally seeds the resolution index
 with its local roots.
+
+**Effective map printed at startup (#535):** immediately after the
+header (§10.2) and before any scanning, the run prints the *effective*
+merged map — every `--path-map` file in flag order, then `PATH_MAP`
+from `.env` — as `OLD = NEW` lines plus `!` exclude lines, each tagged
+`[from <file>]`, preserving per-file longest-prefix-first order. It
+is an always-printed startup block (`Console.always()`, §10.7), not a
+status line, so it shows even under `-q`; `(none)` when no file was
+loaded. A broken file still errors after the header, with no map block.
 
 **Coverage reporting (both scripts):** when a run's unusable share
 exceeds **20%** — harvest: `lr_root_unmapped + dk_faces_resolved_unknown`
@@ -565,6 +574,10 @@ A `=`×64 banner, the script name, optional key parameters (mode, input
 paths, thresholds) and the UTC start time, closed by the
 same banner. Printed **even with `-q`**.
 
+After the header, `harvest_legacy` prints the effective path map (§8.6)
+via `Console.always()` — always printed, even under `-q`, but not part
+of the banner.
+
 ### 10.3 Status updates
 
 - Phase lines (`scanning …`, `found N files`, `[i/N] file`, `staging:
@@ -618,7 +631,7 @@ stderr (§10.4).
 ### 10.7 Shared implementation
 
 `scripts/cli_console.py` — one `Console` class (`header`, `status`,
-`summary`, `error`, heartbeat `start_beat`/`stop_beat`) plus
+`always`, `summary`, `error`, heartbeat `start_beat`/`stop_beat`) plus
 `add_quiet_arg(parser)` so the flag is parsed identically everywhere.
 A module-level default instance keeps the existing `log()` helpers in
 `harvest_legacy.py` / `import_harvested.py` working unchanged for
