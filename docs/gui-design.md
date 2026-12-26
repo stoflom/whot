@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.3**
+**Version: 33.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -795,15 +795,23 @@ Existing faces are never deleted or rewritten retroactively.
      follows the edited faces to their new owner — an in-place
      rename/group/note commit updates the pane through the delta
      alone (same id), and in Review the drain-advance owns the anchor
-     (§4.30) instead. **Exception — Person mode (#532):** a faces-grid
-     Edit commit in Person mode never re-anchors. The user is working
-     through the initially selected person's faces, so Accept (and a
-     stay-open/Enter commit) leaves the anchor on that person; the
-     renamed faces simply leave the person's grid on the fresh
-     snapshot (rule 57 — no fall-through, and if the anchored person
-     shell itself is swept the pane degrades to the Overview as
-     elsewhere). The user follows the renamed faces by hand
-     (tree / ‹ › stepping).
+     (§4.30) instead. **Exception — Person mode (#532):** in Person
+     mode, a face-card action that moves the card elsewhere never
+     re-anchors — the user is working through the initially selected
+     person's faces, so the anchor stays on that person and the moved
+     faces simply leave the person's grid on the fresh snapshot
+     (rule 57 — no fall-through, and if the anchored person shell
+     itself is swept the pane degrades to the Overview as elsewhere).
+     That covers the faces-grid Edit commit (Accept and stay-open/
+     Enter commits alike), a face drag-merge confirmation (the
+     drag-merge target is not opened), and the verdicts — accept,
+     reject (the face re-homes to its `RejectedN` seat) and delete —
+     plus revert/rematch: the drain-advance that moves the anchor on
+     a drained person arms only in Review (§4.30), never in Person
+     mode. Person-level navigation still opens its target — a
+     person-person merge confirmation and a pane/tree rename-merge
+     (§4.38) are person actions, not face-card actions. The user
+     follows the moved faces by hand (tree / ‹ › stepping).
    - After any assignment the person enters the importer's *known corpus*
      automatically (name not `Unknown*` + confirmed faces); corpus entries
      are per `(person, description)` — see §4.12.
