@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.1**
+**Version: 33.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -795,7 +795,15 @@ Existing faces are never deleted or rewritten retroactively.
      follows the edited faces to their new owner — an in-place
      rename/group/note commit updates the pane through the delta
      alone (same id), and in Review the drain-advance owns the anchor
-     (§4.30) instead.
+     (§4.30) instead. **Exception — Person mode (#532):** a faces-grid
+     Edit commit in Person mode never re-anchors. The user is working
+     through the initially selected person's faces, so Accept (and a
+     stay-open/Enter commit) leaves the anchor on that person; the
+     renamed faces simply leave the person's grid on the fresh
+     snapshot (rule 57 — no fall-through, and if the anchored person
+     shell itself is swept the pane degrades to the Overview as
+     elsewhere). The user follows the renamed faces by hand
+     (tree / ‹ › stepping).
    - After any assignment the person enters the importer's *known corpus*
      automatically (name not `Unknown*` + confirmed faces); corpus entries
      are per `(person, description)` — see §4.12.
