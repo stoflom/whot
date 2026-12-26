@@ -184,6 +184,56 @@ describe("applyDelta/applyDeltas (#219/#281)", () => {
   });
 });
 
+// ------------------------------------------------- the refresh race
+
+describe("refresh race (#534) — a slow fetch never rolls back", () => {
+  it("a refresh started before a delta, resolving after it, is discarded", async () => {
+    getSnapshot.mockResolvedValue(snapshot(1, [face(1, "old")]));
+    const { result } = renderHook(() => useSnapshotSync());
+    await flush();
+    // the merge's snapshot fetch starts (slow on a big DB) ...
+    let resolveSlow: (s: Snapshot) => void = () => {};
+    getSnapshot.mockImplementation(
+      () => new Promise<Snapshot>((res) => { resolveSlow = res; }),
+    );
+    const slow = result.current.refresh();
+    // ... the merge's delta lands first (stamp 1 -> 2)
+    act(() => result.current.applyDelta(delta(2, 1, [face(1, "merged")])));
+    expect(result.current.snapVersionRef.current).toBe(2);
+    expect(result.current.snap?.faces[0].name).toBe("merged");
+    // ... and only then does the pre-merge fetch resolve
+    await act(async () => {
+      resolveSlow(snapshot(1, [face(1, "stale")]));
+      await slow;
+    });
+    expect(result.current.snap?.faces[0].name).toBe("merged");
+    expect(result.current.snapVersionRef.current).toBe(2);
+  });
+
+  it("of two overlapping refreshes, only the newest lands", async () => {
+    getSnapshot.mockResolvedValue(snapshot(1));
+    const { result } = renderHook(() => useSnapshotSync());
+    await flush();
+    const resolvers: ((s: Snapshot) => void)[] = [];
+    getSnapshot.mockImplementation(
+      () => new Promise<Snapshot>((res) => { resolvers.push(res); }),
+    );
+    const first = result.current.refresh();
+    const second = result.current.refresh();
+    await act(async () => {
+      resolvers[1](snapshot(5));
+      await second;
+    });
+    expect(result.current.snap?.version).toBe(5);
+    await act(async () => {
+      resolvers[0](snapshot(3));
+      await first;
+    });
+    expect(result.current.snap?.version).toBe(5);
+    expect(result.current.snapVersionRef.current).toBe(5);
+  });
+});
+
 // ------------------------------------------------------- the probes
 
 describe("refreshIfChanged + onImported (#208/#247)", () => {

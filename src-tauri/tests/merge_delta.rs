@@ -1,0 +1,97 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
+//! #534 — the named-person merge delta: a named source person with
+//! 2 provisional + 1 confirmed faces merged into another named
+//! person (the Sandrivier report) must ride `removed=[source]`, only
+//! the target's recomputed person row, and all faces moved and
+//! confirmed — the frontend drops the source row from this alone.
+
+use rusqlite::{params, Connection};
+use std::path::PathBuf;
+use whotapp_lib::db::{self, Paths};
+
+const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../database/schema.sql");
+const NOW: &str = "2026-10-15T00:00:00";
+
+fn paths_for(name: &str) -> Paths {
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("whot-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let paths = Paths { root: root.clone(), db: root.join("faces.db"), config: root.join("whotrc.json"), mode: "repo", env_source: "dotenv" };
+    let con = Connection::open(&paths.db).unwrap();
+    con.execute_batch(&std::fs::read_to_string(SCHEMA).unwrap()).unwrap();
+    con.execute(
+        "INSERT INTO imports(id, path, started_at) VALUES (1, '/tmp/roll1', ?)",
+        params![NOW],
+    ).unwrap();
+    for (id, nm) in [(1, "a.jpg"), (2, "b.jpg"), (3, "c.jpg"), (4, "d.jpg")] {
+        con.execute(
+            "INSERT INTO images(id, content_hash, width, height, primary_path, state,
+                                orientation, type, created_at)
+             VALUES (?, ?, 100, 100, ?, 'scanned', 'landscape', 'processed', ?)",
+            params![id, format!("{id:0>64}"), nm, NOW],
+        ).unwrap();
+    }
+    for (id, name, seat) in [(10, "Johan (Sandrivier)", "Vriende|Sandrivier"), (20, "Johan vd Walt", "Vriende|Sandrivier")] {
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
+            params![id, name, NOW],
+        ).unwrap();
+        con.execute(
+            "INSERT INTO person_groups(person_id, path) VALUES (?, ?)",
+            params![id, seat],
+        ).unwrap();
+    }
+    let faces: [(i64, i64, i64, i64, &str, [f32; 4]); 5] = [
+        (100, 1, 10, 1, "provisional", [1.0, 0.0, 0.0, 0.0]),
+        (101, 2, 10, 2, "provisional", [0.9, 0.43589, 0.0, 0.0]),
+        (102, 3, 10, 3, "confirmed", [0.8, 0.6, 0.0, 0.0]),
+        (200, 4, 20, 1, "confirmed", [0.0, 1.0, 0.0, 0.0]),
+        (201, 4, 20, 2, "confirmed", [0.0, 0.98, 0.19612, 0.0]),
+    ];
+    for (fid, img, pid, seq, status, vec) in faces {
+        con.execute(
+            "INSERT INTO faces(id, image_id, x, y, w, h, person_id, name, seq, confidence,
+                               preview, detected_in_import_id, created_at)
+             VALUES (?, ?, ?, 0, 10, 10, ?, ?, ?, 0.9, ?, 1, ?)",
+            params![fid, img, (seq - 1) * 20, pid, format!("p{pid}-{seq}"), seq, vec![0u8; 8], NOW],
+        ).unwrap();
+        con.execute(
+            "UPDATE faces SET link_status = ?1 WHERE id = ?2",
+            params![status, fid],
+        ).unwrap();
+        con.execute(
+            "INSERT INTO face_embeddings(face_id, model, dim, vector, created_at)
+             VALUES (?, 'insightface:buffalo_l', 4, ?, ?)",
+            params![fid, vec.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(), NOW],
+        ).unwrap();
+    }
+    paths
+}
+
+#[test]
+fn named_merge_delta_drops_source_and_moves_faces() {
+    let p = paths_for("merge-delta");
+    let pre = db::person_face_clusters(&p, 10, 0.4).unwrap();
+    assert!(!pre.is_empty(), "pre-merge the source has clusters");
+
+    let d = db::assign_person(&p, &[100, 101, 102], "Johan vd Walt", "").unwrap();
+    assert_eq!(d.removed, vec![10], "the emptied source rides `removed`");
+    let persons = d.persons.as_ref().expect("persons delta present");
+    assert_eq!(persons.len(), 1);
+    assert_eq!(persons[0].id, 20);
+    assert_eq!(persons[0].counts.total, 5);
+    assert_eq!(persons[0].counts.confirmed, 5);
+    let faces = d.faces.as_ref().expect("faces delta present");
+    assert_eq!(faces.len(), 5);
+    for f in faces {
+        assert_eq!(f.person_id, Some(20), "face {} moved to the target", f.id);
+        assert_eq!(f.link_status, "confirmed");
+    }
+    // the deleted source has no clusters any more — the empty-grid
+    // symptom of the stale-snapshot race
+    assert!(db::person_face_clusters(&p, 10, 0.4).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&p.root);
+}
