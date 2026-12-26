@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.20**
+**Version: 32.21**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1422,10 +1422,11 @@ Existing faces are never deleted or rewritten retroactively.
     browsing Rolls**; with a full image open in any mode they step the
     open image's roll images — rule 46, #486) and
     Esc closes split/dialog/menu (§4.19). Shortcuts are suppressed while
-    typing in any input and while a menu or dialog is open. The
-    Ctrl-G/Ctrl-A/Ctrl-U chords are exempt from the focused-button bail
-    (a chord never conflicts with a button's native Enter/Space
-    activation; #488). Context-menu
+    typing in any input and while a menu or dialog is open. A focused
+    button suppresses only `Enter`/`Space` (its native activation, #96) —
+    every other shortcut, chords included, acts from a focused button
+    (#488; #530 — e.g. `Ctrl-A` then `D` right after clicking `›`, which
+    leaves focus on the step button). Context-menu
     items display their shortcut as a right-aligned dim hint
     (`MenuItem.hint`); the rule-bar tooltips and the **? shortcuts
     help screen** (§4.48) document the set. No shortcuts for destructive
