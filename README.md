@@ -92,7 +92,7 @@ All assistance is welcome.
   object, and relative data paths resolve against the app data home
   `~/.config/whot` (`docs/backend-design.md` §2, `docs/packaging-design.md`
   §4). The import tooling runs from the bundle's resource directory
-  (`/usr/lib/whot` for deb/rpm, AppImage-relative — packaging-design §5).
+  (`/usr/lib/WhoT` for deb/rpm, AppImage-relative — packaging-design §5).
   A `.env` in the repo, when present, always wins.
 - The import scripts follow the same rule (`dbutil.resolve_env`): `.env`
   in the scripts' project root if it exists, else

@@ -56,7 +56,7 @@ walk subfolders. If you use more than one of these programs, repeat
 to write both dialects in one run.
 
 (Installed from a package rather than the sources? The writer lives under
-`/usr/lib/whot/scripts/` with `.deb`/`.rpm` — run it from any folder with
+`/usr/lib/WhoT/scripts/` with `.deb`/`.rpm` — run it from any folder with
 that full path. The AppImage carries it inside the image; for terminal
 use there, extract it or keep the sources as well — Ch. 6.)
 

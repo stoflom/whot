@@ -28,9 +28,9 @@ WhoT ships in three Linux variants — pick the one your distribution uses:
 
 | Variant | For | Install with |
 | --- | --- | --- |
-| `.deb` | Debian, Ubuntu, and derivatives | `sudo apt install ./whot_<version>_amd64.deb` |
-| `.rpm` | Fedora, openSUSE, and derivatives | `sudo dnf install ./whot-<version>.x86_64.rpm` |
-| AppImage | any Linux desktop | make it executable (`chmod +x whot_<version>_amd64.AppImage`) and run it |
+| `.deb` | Debian, Ubuntu, and derivatives | `sudo apt install ./WhoT_<version>_amd64.deb` |
+| `.rpm` | Fedora, openSUSE, and derivatives | `sudo dnf install ./WhoT-<version>-1.x86_64.rpm` |
+| AppImage | any Linux desktop | make it executable (`chmod +x WhoT_<version>_amd64.AppImage`) and run it |
 
 The packages are **complete**: beside the app they carry everything the
 manual describes — the import tooling, the database definitions, this
@@ -41,9 +41,9 @@ environment no package can carry.
 **Where they install.** Each variant follows its own convention, and
 none of them writes outside its own directories:
 
-- `.deb` / `.rpm` — the distribution way: the app in `/usr/bin/whot`,
-  its tools under `/usr/lib/whot/scripts/` and this manual under
-  `/usr/lib/whot/manual/`, the desktop entry and icons where the desktop
+- `.deb` / `.rpm` — the distribution way: the app in `/usr/bin/whotapp`,
+  its tools under `/usr/lib/WhoT/scripts/` and this manual under
+  `/usr/lib/WhoT/manual/`, the desktop entry and icons where the desktop
   expects them. Your package manager tracks every file; removing the
   package removes exactly what it installed.
 - AppImage — one self-contained file: keep it where you keep such apps,
@@ -66,7 +66,7 @@ both and lets you point WhoT at your picture folders and legacy sources
   the package and the app runs it for you.
 - Reviewing, editing and exporting work out of the box.
 - The command-line tools of Ch. 3 and Ch. 4 ship too: with `.deb`/`.rpm`
-  they live under `/usr/lib/whot/scripts/` (run them with that full path
+  they live under `/usr/lib/WhoT/scripts/` (run them with that full path
   from any folder); the AppImage carries them inside the image — for
   terminal use there, keep the sources as well (§6.2) or extract the
   image (`--appimage-extract`).

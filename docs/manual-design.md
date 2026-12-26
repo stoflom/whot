@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.11**
+**Version: 2.12**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -147,7 +147,7 @@ Each chapter file opens with a one-line status note
   `.rpm`, AppImage), what each carries (the app plus the import
   tooling, the DDLs, the manual and the licence texts — the packages
   are self-contained; `docs/packaging-design.md`), where each installs
-  (deb/rpm: `/usr/bin` + `/usr/lib/whot`; AppImage: self-contained,
+  (deb/rpm: `/usr/bin/whotapp` + `/usr/lib/WhoT`; AppImage: self-contained,
   kept under `/opt` by convention), and what first use sets up (the
   user config and the databases under `~/.config/whot`). **§6.2 from
   sources** —

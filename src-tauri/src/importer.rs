@@ -315,7 +315,7 @@ fn recover<T>(guard: std::sync::LockResult<T>) -> T {
 /// (packaging-design §5). Repository mode runs the checkout's
 /// `scripts/import_roll.py` with cwd = repo root (unchanged); installed
 /// mode runs the bundle's copy under the Tauri resource directory
-/// (`/usr/lib/whot` for deb/rpm, AppImage-relative) with cwd = the
+/// (`/usr/lib/WhoT` for deb/rpm, AppImage-relative) with cwd = the
 /// resource root — the script's own `PROJECT_ROOT` (parent of its
 /// `scripts/`) is then the resource root, where `database/schema.sql`
 /// sits beside `scripts/`, so `--create-db` works from a package. The

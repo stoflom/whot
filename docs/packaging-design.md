@@ -1,6 +1,6 @@
 # WhoT Packaging Design — Linux installation packages
 
-**Version: 1.1**
+**Version: 1.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -105,14 +105,18 @@ writes into a directory it does not own, and none requires `/opt` or
 
 - **`.deb` / `.rpm`** — the distribution convention (FHS): the installer
   runs as root and the package manager tracks every file. The binary
-  goes to `/usr/bin/whot`; the resources above go to **`/usr/lib/whot/`**
-  (Tauri's resource-directory convention, `${exe_dir}/../lib/<name>`,
-  which the runtime resolves for us); the desktop entry to
-  `/usr/share/applications/whot.desktop` and the icons under
-  `/usr/share/icons/hicolor/`. Install: `sudo apt install ./whot_…deb`
-  / `sudo dnf install ./whot-…rpm`; remove with `apt remove` / `dnf
-  remove` — exactly what was installed goes away, and user data
-  (§4) is untouched.
+  (the Cargo package name) goes to `/usr/bin/whotapp`; the resources
+  above go to **`/usr/lib/WhoT/`** (Tauri's resource-directory
+  convention, `${exe_dir}/../lib/<productName>`, which the runtime
+  resolves for us); the desktop entry to
+  `/usr/share/applications/WhoT.desktop` and the icons under
+  `/usr/share/icons/hicolor/`. The files: `WhoT_<version>_amd64.deb`
+  (its control name is the kebab-cased `who-t`, the filename keeps the
+  product name) and `WhoT-<version>-1.x86_64.rpm`. Install: `sudo apt
+  install ./WhoT_…deb` / `sudo dnf install ./WhoT-…rpm`; remove with
+  `apt remove` / `dnf remove` — exactly what was installed goes away,
+  and user data (§4) is untouched. **Verified against the real builds**
+  (32.19.2): deb, rpm and AppImage all carry the identical layout.
 - **AppImage** — the self-contained variant: one executable file, its
   resources carried inside the image and resolved relative to it at
   runtime. Convention is to keep it where the user keeps such apps —
@@ -148,8 +152,8 @@ Not shipped (development-only): `seed_test_db.py` (test seeding),
 data fix), `legacy/`.
 
 The shipped scripts keep their `PROJECT_ROOT = parent-of-scripts-dir`
-identity rule: installed under `/usr/lib/whot/scripts/`, their project
-root is `/usr/lib/whot`, where `database/schema.sql` sits beside
+identity rule: installed under `/usr/lib/WhoT/scripts/`, their project
+root is `/usr/lib/WhoT`, where `database/schema.sql` sits beside
 `scripts/` — so `--create-db` and the repair paths work unchanged from
 a package (§5).
 
@@ -216,7 +220,7 @@ the Tauri runtime:
   `scripts/`) is the resource root and finds `database/schema.sql`.
 - **`start_import` gains the `tauri::AppHandle`** and feeds
   `app.path().resource_dir()` to the helper in installed mode
-  (`/usr/lib/whot` for deb/rpm, relative to the AppImage for the
+  (`/usr/lib/WhoT` for deb/rpm, relative to the AppImage for the
   AppImage); `ImportRunner::start` takes the resolved `(script, cwd)`
   instead of the repo root. The helper takes the resource directory as
   a parameter, so both modes are testable without the Tauri runtime.
@@ -236,7 +240,7 @@ the Tauri runtime:
 ## §6 Manual bundling and access
 
 `docs/manual/` ships under the resource directory's `manual/`
-(`/usr/lib/whot/manual/` for deb/rpm; inside the AppImage). This round
+(`/usr/lib/WhoT/manual/` for deb/rpm; inside the AppImage). This round
 the manual documents those locations (Ch. 6); a GUI action that opens
 it (Help/About → open the manual, via the opener plugin) is a
 follow-up issue — the files are in the package either way.
@@ -306,9 +310,10 @@ Issues to open after this lands (labels per AGENTS.md):
   along; splitting into optional sub-packages was considered and
   rejected (a partial install cannot do what the manual describes, and
   Tauri bundles one app per package).
-- **Distro convention for deb/rpm** (`/usr/bin` + `/usr/lib/whot`),
-  **`/opt` convention for the AppImage** — "depending on conventions"
-  resolved per variant; `/usr/local` is not a package destination here.
+- **Distro convention for deb/rpm** (`/usr/bin/whotapp` +
+  `/usr/lib/WhoT`), **`/opt` convention for the AppImage** — "depending
+  on conventions" resolved per variant; `/usr/local` is not a package
+  destination here.
 - **User data under `~/.config/whot`** — config file plus a nested
   `data/` for the databases; the insightface venv default stays put.
 - **`env.sample` mirrors the packaged default** — both routes default

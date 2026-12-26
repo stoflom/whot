@@ -44,7 +44,7 @@ everything it finds into a private, separate collection file of its own.
    source does not apply to me" or that the standard location applies.)
 
    (Installed from a package rather than the sources? The tools live
-   under `/usr/lib/whot/scripts/` with `.deb`/`.rpm` — run them from any
+   under `/usr/lib/WhoT/scripts/` with `.deb`/`.rpm` — run them from any
    folder with that full path. The AppImage carries them inside the
    image; for terminal use there, extract it or keep the sources as
    well — Ch. 6.)

@@ -321,9 +321,9 @@ fn resolve_script_per_mode() {
     assert_eq!(cwd, Path::new("/repo"));
 
     let (script, cwd) =
-        resolve_script("installed", root, Some(Path::new("/usr/lib/whot"))).unwrap();
-    assert_eq!(script, Path::new("/usr/lib/whot/scripts/import_roll.py"));
-    assert_eq!(cwd, Path::new("/usr/lib/whot"));
+        resolve_script("installed", root, Some(Path::new("/usr/lib/WhoT"))).unwrap();
+    assert_eq!(script, Path::new("/usr/lib/WhoT/scripts/import_roll.py"));
+    assert_eq!(cwd, Path::new("/usr/lib/WhoT"));
 
     let e = resolve_script("installed", root, None).unwrap_err();
     assert!(e.contains("no bundled resource directory"), "{e}");

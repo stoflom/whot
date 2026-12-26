@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 6.0**
+**Version: 6.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -110,7 +110,7 @@ no repo (packaged builds; also a scripts checkout without `.env`):
    in installed mode is that data home. The importer child spawn does
    NOT look for scripts there: installed mode runs the bundle's copy of
    `scripts/import_roll.py` from the Tauri resource directory
-   (`/usr/lib/whot` for deb/rpm, AppImage-relative) with cwd = the
+   (`/usr/lib/WhoT` for deb/rpm, AppImage-relative) with cwd = the
    resource root — §7 and packaging-design §5.
 
 ### The `env` object
