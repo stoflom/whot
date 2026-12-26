@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { Face, Person } from "./api";
 import {
   ownersForGroupOps,
+  followAfterEditMode,
   paneFollowAfterEdit,
   planEditCommit,
   planNoteOps,
@@ -178,6 +179,20 @@ describe("ownersForGroupOps (#259) — the #181 owners", () => {
   it("dedups to one owner per distinct person (one call per op over ALL owners, #209)", () => {
     const fs = faces([face(1, 7), face(2, 7), face(3, 9)]);
     expect(ownersForGroupOps([1, 2, 3], [], fs)).toEqual([7, 9]);
+  });
+});
+
+describe("followAfterEditMode (#532) — Person mode never re-anchors on an Edit commit", () => {
+  it("Person mode: no follow — the anchor stays with the initially selected person", () => {
+    expect(followAfterEditMode("person")).toBe(false);
+  });
+
+  it("Review: no follow — the drain-advance owns the anchor (§4.30)", () => {
+    expect(followAfterEditMode("review")).toBe(false);
+  });
+
+  it("Rolls / full-image: the #499 follow still applies", () => {
+    expect(followAfterEditMode("rolls")).toBe(true);
   });
 });
 
