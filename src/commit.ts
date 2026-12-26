@@ -197,6 +197,17 @@ export function ownersForGroupOps(
   ];
 }
 
+/** #532 — whether a faces-grid Edit commit may re-anchor the
+    right pane at all. Review's drain-advance owns the anchor
+    (§4.30); Person mode NEVER re-anchors — the user is working
+    through the initially selected person's faces, so a rename
+    (Accept or stay-open) leaves the anchor where it was and the
+    renamed faces simply leave the person's grid. Only Rolls /
+    full-image views keep the #499 follow. */
+export function followAfterEditMode(mode: Mode): boolean {
+  return mode !== "review" && mode !== "person";
+}
+
 /** #499 — where the right pane's anchor goes after a faces-grid
     (Edit dialog) commit. The pane must keep showing the person the
     edited faces now belong to: an assign that moves the anchored

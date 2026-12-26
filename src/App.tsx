@@ -33,6 +33,7 @@ import { FullImageBar } from "./components/FullImageBar";
 import { personDataSig } from "./personSig";
 import { useFaceDrag } from "./useFaceDrag";
 import {
+  followAfterEditMode,
   ownersForGroupOps,
   paneFollowAfterEdit,
   planEditCommit,
@@ -2882,11 +2883,13 @@ export default function App() {
       // faces to another person (assign to a known/new person, merge)
       // — the right pane follows the edited faces to their new owner,
       // like the pane's own rename-merge re-anchors. In Review the
-      // drain-advance owns the anchor (§4.30), so it is left alone.
+      // drain-advance owns the anchor (§4.30) and in Person mode the
+      // anchor stays with the initially selected person (#532) — both
+      // are left alone.
       // `facesById` is still the pre-commit map here (the flush's
       // setSnap has not re-rendered yet) — exactly what the follow
       // decision needs to tell pre-commit from post-commit owners.
-      if (modeRef.current !== "review") {
+      if (followAfterEditMode(modeRef.current)) {
         const follow = paneFollowAfterEdit(personIdRef.current, stages, deltas, facesById);
         if (follow != null) setPersonId(follow);
       }
