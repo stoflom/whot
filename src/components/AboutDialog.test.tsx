@@ -12,6 +12,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import AboutDialog from "./AboutDialog";
+import { openManual } from "../api";
+
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api")>();
+  return { ...actual, openManual: vi.fn() };
+});
+
+const mockOpenManual = openManual as ReturnType<typeof vi.fn>;
 import pkg from "../../package.json";
 import aboutText from "../../ABOUT.txt?raw";
 import { paragraphsOf } from "../textBlocks";
@@ -21,7 +29,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const mount = (onClose = vi.fn()) => render(<AboutDialog onClose={onClose} />);
+const mount = (onClose = vi.fn(), onError = vi.fn()) =>
+  render(<AboutDialog onClose={onClose} onError={onError} />);
 
 describe("AboutDialog", () => {
   it("renders the ABOUT statement", () => {
@@ -44,6 +53,26 @@ describe("AboutDialog", () => {
     expect(block?.textContent).not.toContain("\n");
     expect(block?.querySelectorAll("p").length).toBe(
       paragraphsOf(aboutText).length,
+    );
+  });
+
+  it("User manual… invokes openManual and keeps the dialog open (#528)", async () => {
+    const onClose = vi.fn();
+    mockOpenManual.mockResolvedValue(undefined);
+    mount(onClose);
+    fireEvent.click(screen.getByRole("button", { name: "User manual…" }));
+    expect(mockOpenManual).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("a manual-open failure surfaces via onError (#528)", async () => {
+    const onError = vi.fn();
+    mockOpenManual.mockRejectedValue(new Error("user manual not found: /x/README.md"));
+    mount(vi.fn(), onError);
+    fireEvent.click(screen.getByRole("button", { name: "User manual…" }));
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith("user manual not found: /x/README.md"),
     );
   });
 
