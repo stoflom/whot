@@ -9442,6 +9442,18 @@ def c84_about_screen(t):
               and dlg["version"] and dlg["version"].startswith("v")
               and "Copyright" in dlg["statement"]
               and "Apache License, Version 2.0" in dlg["statement"])
+    # #528: the User manual… action invokes open_manual and the dialog
+    # stays open (the manual is external, not a view)
+    manual_calls = 0
+    manual_stays_open = False
+    if opened:
+        js(t, """
+          [...document.querySelectorAll('.dialog.about .dialog-actions button')]
+            .find(b => b.textContent.trim() === 'User manual…').click();
+        """)
+        time.sleep(0.5)
+        manual_calls = js(t, "return (window.__MOCK_CALLS__.open_manual ?? 0);")
+        manual_stays_open = js(t, "return !!document.querySelector('.dialog.about');")
     # the close button dismisses the dialog
     if opened:
         js(t, """
@@ -9450,9 +9462,11 @@ def c84_about_screen(t):
         """)
         time.sleep(0.8)
     closed = js(t, "return !document.querySelector('.dialog.about');")
-    record("C84 About screen (#383)", opened and closed,
+    record("C84 About screen (#383)", opened and closed and manual_calls == 1
+           and manual_stays_open,
            f"dlg={{title: {dlg and dlg['title']!r}, version: {dlg and dlg['version']!r}, "
-           f"statement: {len(dlg and dlg['statement'] or '')} chars}} closed={closed}")
+           f"statement: {len(dlg and dlg['statement'] or '')} chars}} closed={closed} "
+           f"manual_calls={manual_calls} manual_stays_open={manual_stays_open}")
 
 
 def c99_match_accuracy_row(t):

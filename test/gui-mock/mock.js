@@ -731,6 +731,8 @@
     // session; a check only counts the calls (C64's Open roll path)
     open_roll: () => {},
     open_dir: () => {},
+    // #528: About → User manual… — same no-op contract; C84 counts it
+    open_manual: () => {},
     // #298/#300 — the annotated export: a dumb writer + the open-after
     // opener; the C70 check counts the open_image_file calls
     save_image_file: () => {},
