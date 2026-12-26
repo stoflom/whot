@@ -102,26 +102,23 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
-      // #488: a Ctrl/Cmd chord never conflicts with a focused
-      // button's native Enter/Space activation, so the button bail
-      // below exempts the Ctrl-G/Ctrl-A/Ctrl-U chords — the full
-      // view is full of buttons (bar, face rectangles, cards), and
-      // bailing there let WebKit's select-all take Ctrl-A over.
-      // #498: the Alt-R/Alt-F chords ride the same exemption.
-      // Inputs / contentEditable / data-owns-keys still own every key.
-      const ctrlChord =
-        ((e.ctrlKey || e.metaKey) &&
-          (e.key === "g" || e.key === "G" ||
-            e.key === "a" || e.key === "A" ||
-            e.key === "u" || e.key === "U")) ||
-        (e.altKey && (e.key === "r" || e.key === "R" || e.key === "f" || e.key === "F"));
+      // #530: a focused button suppresses ONLY Enter/Space — the
+      // two keys that activate it natively. Bailing on every key
+      // (the old behaviour) silently swallowed plain letters and
+      // arrows whenever focus sat on a button, e.g. right after
+      // clicking the full-image `›` step (focus stays on it), so
+      // `D` did nothing until a click on the image moved focus.
+      // Chords never conflicted with button activation anyway
+      // (#488), but they no longer need an exemption — neither
+      // does any other letter. Inputs / contentEditable /
+      // data-owns-keys still own every key.
       if (
         tgt &&
         (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" ||
           tgt.tagName === "SELECT" || tgt.isContentEditable ||
           // Enter/Space activate a focused button natively — never
           // double them with the shortcuts below
-          (tgt.tagName === "BUTTON" && !ctrlChord) ||
+          (tgt.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) ||
           // a focused a11y control (tree node / roll header / pane
           // divider) owns its own keys — never step/accept behind it
           tgt.hasAttribute("data-owns-keys"))
