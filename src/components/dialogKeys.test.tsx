@@ -14,11 +14,19 @@
 // window listeners needs a DOM).
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import GroupDialog from "./GroupDialog";
 import SettingsPopover from "./SettingsPopover";
 import HelpDialog from "./HelpDialog";
+import { openManual } from "../api";
+
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api")>();
+  return { ...actual, openManual: vi.fn() };
+});
+
+const mockOpenManual = openManual as ReturnType<typeof vi.fn>;
 import EditDialog from "./EditDialog";
 import SuggestInput from "./SuggestInput";
 import type { Prefill } from "../stage";
@@ -69,9 +77,36 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
   // the ? help screen owns Esc the same way, offers a visible
   // close button (a list-only dialog has no fields to blur) and carries
   // the shortcuts the popover dropped
+  it("HelpDialog: User manual… invokes openManual and keeps the dialog open (#528)", async () => {
+    mockOpenManual.mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    const { container } = render(<HelpDialog onClose={onClose} onError={vi.fn()} />);
+    fireEvent.click(
+      Array.from(container.querySelectorAll("button")).find(
+        (b) => b.textContent === "User manual…",
+      )!,
+    );
+    expect(mockOpenManual).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("HelpDialog: a manual-open failure surfaces via onError (#528)", async () => {
+    mockOpenManual.mockRejectedValue(new Error("user manual not found: /x/README.md"));
+    const onError = vi.fn();
+    const { container } = render(<HelpDialog onClose={vi.fn()} onError={onError} />);
+    fireEvent.click(
+      Array.from(container.querySelectorAll("button")).find(
+        (b) => b.textContent === "User manual…",
+      )!,
+    );
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith("user manual not found: /x/README.md"),
+    );
+  });
+
   it("HelpDialog: Esc closes, Close button closes, the shortcut list is present", () => {
     const onClose = vi.fn();
-    const { container } = render(<HelpDialog onClose={onClose} />);
+    const { container } = render(<HelpDialog onClose={onClose} onError={vi.fn()} />);
     expect(container.textContent).toContain("Shortcuts");
     esc(); // window-level listener — a list-only dialog's only Esc
     expect(onClose).toHaveBeenCalledTimes(1);
