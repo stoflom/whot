@@ -90,10 +90,23 @@ describe("useAppKeys (#258) — the guard bails", () => {
     expect(input.stepPerson).not.toHaveBeenCalled();
   });
 
-  it("bails when focus is on a BUTTON (#96: Enter/Space stay native)", () => {
-    const { input } = mount();
-    key(document.querySelector("[data-testid=btn]")!, "r");
-    expect(input.doReject).not.toHaveBeenCalled();
+  it("a focused BUTTON suppresses only Enter/Space (#96 native activation; #530)", () => {
+    const { input } = mount({
+      internals: { hoverRef: { current: 7 } },
+    });
+    const btn = document.querySelector("[data-testid=btn]")!;
+    // plain letters and arrows act from a focused button (#530)
+    key(btn, "r");
+    expect(input.doReject).toHaveBeenCalledWith([5]);
+    key(btn, "d");
+    expect(input.doDelete).toHaveBeenCalledWith([5]);
+    key(btn, "ArrowRight");
+    expect(input.stepPerson).toHaveBeenCalledWith(1);
+    // Enter/Space stay native — never doubled by the shortcuts
+    key(btn, "Enter");
+    expect(input.acceptAndNext).not.toHaveBeenCalled();
+    key(btn, " ");
+    expect(input.toggle).not.toHaveBeenCalled();
   });
 
   it("bails behind data-owns-keys (#255: the focused a11y control owns its keys)", () => {
@@ -406,6 +419,21 @@ describe("useAppKeys (#498) — E/D/Alt-R/Alt-F", () => {
     });
     key(document.body, "f", { altKey: true });
     expect(input2.openFullImageFace).toHaveBeenCalledWith(7);
+  });
+
+  it("D deletes right after Ctrl-A from a focused step button (#530)", () => {
+    // the reported sequence: `›` leaves focus on the FullImageBar
+    // button; Ctrl-A (exempt since #488) selected all faces, but D
+    // was swallowed by the over-broad button bail until a click on
+    // the image moved focus
+    const { input } = mount({
+      input: { splitImageId: 3, sel: new Set([1, 2, 3]) },
+    });
+    const btn = document.querySelector("[data-testid=btn]")!;
+    key(btn, "a", { ctrlKey: true });
+    expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
+    key(btn, "d");
+    expect(input.doDelete).toHaveBeenCalledWith([1, 2, 3]);
   });
 
   it("the new chords bail behind overlays and in inputs", () => {
