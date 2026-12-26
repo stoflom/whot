@@ -114,6 +114,9 @@ const mkDeps = (snap: Snapshot | null = snapWith([P.a, P.b], [face(10, 1), face(
     setMode: spies.setMode,
     clearFaceDrag: spies.clearFaceDrag,
     openEdit: spies.openEdit,
+    // #532: default Review — the post-merge re-anchor applies there;
+    // the Person-mode test flips `modeRef.current`
+    modeRef: { current: "review" as Mode },
   };
   return { deps, spies };
 };
@@ -241,6 +244,17 @@ describe("onFacesDropped/confirmFaceMerge (#135/rule 34)", () => {
     const { result } = renderHook(() => useMergeFlow(deps));
     act(() => result.current.onFacesDropped([10, 11], 2));
     expect(result.current.faceMerge).toEqual({ faceIds: [10, 11], targetId: 2 });
+  });
+
+  it("confirm in Person mode merges but never re-anchors (#532)", async () => {
+    const { deps, spies } = mkDeps(snapWith([P.a, P.b], [face(10, 1)]));
+    deps.modeRef.current = "person";
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.onFacesDropped([10], 2));
+    await act(async () => void (await result.current.confirmFaceMerge()));
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "");
+    expect(spies.setPersonId).not.toHaveBeenCalled();
+    expect(spies.setMode).not.toHaveBeenCalled();
   });
 
   it("confirm closes the dialog, merges with the empty group, re-anchors on success", async () => {

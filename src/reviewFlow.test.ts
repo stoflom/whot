@@ -4,7 +4,7 @@
 // §4.30 — Review accept-&-next planning and the #459 drain advance.
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
-import { acceptAdvancePlan, drainAdvanceTarget, drainLanding } from "./reviewFlow";
+import { acceptAdvancePlan, drainAdvanceArmed, drainAdvanceTarget, drainLanding } from "./reviewFlow";
 
 // the grid's sections (Unknown-first / id order) — one per pending holder
 const sections = [
@@ -96,6 +96,14 @@ describe("drainAdvanceTarget (#459)", () => {
 
   it("the anchor missing from the old list → null", () => {
     expect(drainAdvanceTarget([1, 2], 9, [1])).toBeNull();
+  });
+});
+
+describe("drainAdvanceArmed (#532) — the drain advance is Review-only", () => {
+  it("arms in Review, never in Person or Rolls", () => {
+    expect(drainAdvanceArmed("review")).toBe(true);
+    expect(drainAdvanceArmed("person")).toBe(false);
+    expect(drainAdvanceArmed("rolls")).toBe(false);
   });
 });
 
