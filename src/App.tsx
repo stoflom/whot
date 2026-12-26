@@ -63,7 +63,7 @@ import {
   renameGroupFor as renameGroup,
   type GroupOp,
 } from "./groupList";
-import { acceptAdvancePlan, drainLanding } from "./reviewFlow";
+import { acceptAdvancePlan, drainAdvanceArmed, drainLanding } from "./reviewFlow";
 import { useAppKeys } from "./appKeys";
 import {
   FACELESS_SHELL_HINT,
@@ -978,7 +978,7 @@ export default function App() {
   // anchorId defaults to the current anchor; a rename passes the acted
   // person explicitly (the pane's person) and its survivor (#460)
   const armDrainAdvance = useCallback((anchorId?: number | null, survivorId?: number | null) => {
-    if (modeRef.current !== "review") return;
+    if (!drainAdvanceArmed(modeRef.current)) return; // #532: Review only
     const pid = anchorId ?? personIdRef.current;
     if (pid == null) return;
     const list = reviewStepIdsRef.current;
@@ -3266,6 +3266,7 @@ export default function App() {
     setMode,
     clearFaceDrag,
     openEdit,
+    modeRef,
   });
 
   // the face lists are memoised — an inline `snap.faces.filter(...)`

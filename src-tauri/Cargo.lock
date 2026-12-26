@@ -4047,7 +4047,7 @@ dependencies = [
 
 [[package]]
 name = "whotapp"
-version = "33.3.0"
+version = "33.4.0"
 dependencies = [
  "anyhow",
  "rusqlite",

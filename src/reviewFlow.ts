@@ -16,6 +16,16 @@
 // sequence the advance reaches, so the selection, the anchor, the reveal
 // and the toolbar index always agree.
 
+import type { Mode } from "./sections";
+
+/** #532 — the drain advance arms only in Review. In Person mode a
+    verdict (accept/reject/delete) that empties the focused person
+    leaves the anchor on that person (rule 57) — the move is a
+    Review-only context advance (§4.30), never a Person-mode one. */
+export function drainAdvanceArmed(mode: Mode): boolean {
+  return mode === "review";
+}
+
 export interface ReviewTarget {
   personId: number;
   faceIds: number[];

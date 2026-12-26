@@ -17,7 +17,7 @@
 // the anchor/image/mode setters, the drag clear, the
 // Edit-dialog open — are injected deps.
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, type RefObject } from "react";
 import * as api from "./api";
 import type { Person, Settings, Snapshot } from "./api";
 import type { Mode } from "./sections";
@@ -38,6 +38,9 @@ export interface MergeFlowDeps {
   setMode: (m: Mode) => void;
   /** the shared face-drag clear (App side of the drag hook) */
   clearFaceDrag: () => void;
+  /** #532: the live mode — a face drag-merge in Person mode keeps
+      the focused person; other modes open the merged target */
+  modeRef: RefObject<Mode>;
   /** rename-selection opens the shared Edit dialog */
   openEdit: (
     defaultScope: StageScope,
@@ -59,6 +62,7 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     setMode,
     clearFaceDrag,
     openEdit,
+    modeRef,
   } = deps;
 
   // (§4.28): Merge Similar Persons triage + shared merge confirmation;
@@ -201,12 +205,17 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     // the up-front validation refuses)
     const ok = await mutate(() => api.assignPerson(faceIds, target.name, ""));
     if (ok) {
-      // (rule 34): the centre pane opens the merged target
-      setPersonId(target.id);
       setImageId(null);
-      setMode("person");
+      // (rule 34): the centre pane opens the merged target — except
+      // in Person mode (#532): a face-card action that moves the
+      // card elsewhere never re-anchors, so the person in focus
+      // stays the person in focus and the moved faces leave its grid
+      if (modeRef.current !== "person") {
+        setPersonId(target.id);
+        setMode("person");
+      }
     }
-  }, [snap, faceMerge, personsById, mutate, setPersonId, setImageId, setMode]);
+  }, [snap, faceMerge, personsById, mutate, setPersonId, setImageId, setMode, modeRef]);
 
   /** bulk rename/merge over a person selection: open the Edit dialog
       over all their faces (§4.1 rename-merge, #101) */
