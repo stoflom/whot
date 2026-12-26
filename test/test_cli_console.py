@@ -105,6 +105,17 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn("hidden", text)
         self.assertIn("  key   1", text)
 
+    def test_always_printed_even_quiet(self):
+        """Startup data (§10.2, #535): always() survives -q, status() not."""
+        quiet = cli_console.Console(quiet=True)
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            quiet.header("h")
+            quiet.always("  path map (effective): (none)")
+            quiet.status("hidden")
+        text = buf.getvalue()
+        self.assertIn("path map (effective): (none)", text)
+        self.assertNotIn("hidden", text)
+
     def test_error_on_stderr_never_quiet_suppressed(self):
         quiet = cli_console.Console(quiet=True)
         with contextlib.redirect_stderr(io.StringIO()) as err, \

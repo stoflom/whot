@@ -616,6 +616,69 @@ class PathMapHarvestTests(HarvestFixture):
             pathmap.parse_path_map("just some text")
 
 
+class EffectivePathMapTests(unittest.TestCase):
+    """§8.6/#535: the effective merged path map prints at startup,
+    always (even -q), after the header and before any scanning."""
+
+    def run_main(self, *args):
+        import contextlib, io
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = hl.main(list(args))
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_format_report_none_and_merged(self):
+        self.assertEqual(hl.format_path_map_report([]),
+                         ["  path map (effective): (none)"])
+        rules, excl = pathmap.parse_path_map("D:/LIVE = /mnt/a\n!D:/LIVE/SECRET")
+        lines = hl.format_path_map_report([("pm.txt", rules, excl)])
+        self.assertIn("  path map (effective) — 1 rule(s), 1 exclude(s):", lines)
+        self.assertIn("    D:/LIVE = /mnt/a   [from pm.txt]", lines)
+        self.assertIn("    !d:/live/secret   [from pm.txt]", lines)
+
+    def test_main_prints_effective_map_under_quiet(self):
+        with tempfile.TemporaryDirectory() as d:
+            pics = Path(d) / "pics"
+            pics.mkdir()
+            pm1 = Path(d) / "one.txt"
+            pm1.write_text("D:/LIVE = /mnt/a\n")
+            pm2 = Path(d) / "two.txt"
+            pm2.write_text("!D:/LIVE/SECRET\nD:/OLD = /mnt/b\n")
+            rc, out, err = self.run_main(
+                "--dry-run", "-q", "--sources", "sidecars-mwgrs",
+                "--images", str(pics),
+                "--path-map", str(pm1), "--path-map", str(pm2))
+            self.assertEqual(rc, 0, err)
+            self.assertTrue(out.startswith("=" * 64))  # header first
+            self.assertLess(out.index("WhoT harvest_legacy"),
+                            out.index("path map (effective)"))
+            self.assertIn("2 rule(s), 1 exclude(s)", out)
+            self.assertIn(f"    D:/LIVE = /mnt/a   [from {pm1}]", out)
+            self.assertIn(f"    !d:/live/secret   [from {pm2}]", out)
+            self.assertIn(f"    D:/OLD = /mnt/b   [from {pm2}]", out)
+            self.assertNotIn("scanning", out)  # -q still hides status
+
+    def test_main_no_path_map_says_none(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, out, err = self.run_main(
+                "--dry-run", "-q", "--sources", "sidecars-mwgrs",
+                "--images", d)
+            self.assertEqual(rc, 0, err)
+            self.assertIn("  path map (effective): (none)", out)
+
+    def test_main_broken_path_map_header_first_no_map_block(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "bad.txt"
+            bad.write_text("just some text\n")
+            rc, out, err = self.run_main(
+                "--dry-run", "--sources", "sidecars-mwgrs",
+                "--images", d, "--path-map", str(bad))
+            self.assertEqual(rc, 1)
+            self.assertTrue(out.startswith("=" * 64))  # header first
+            self.assertNotIn("path map (effective)", out)
+            self.assertIn("error: path map:", err)
+
+
 @unittest.skipUnless(_HAS_BLAKE3, "blake3 not installed (pip install blake3) — #310")
 class CoverageWarningTests(HarvestFixture):
     """§8.6: >20% unusable => prominent stderr warning, never
