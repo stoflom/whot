@@ -8,12 +8,15 @@
 // Esc handler and click-away dismissal.
 import { useEffect } from "react";
 import Dialog from "./Dialog";
+import { openManual } from "../api";
 
 interface Props {
   onClose: () => void;
+  /** #528: a manual-open failure (missing bundle file / launch) toasts */
+  onError: (msg: string) => void;
 }
 
-export default function HelpDialog({ onClose }: Props) {
+export default function HelpDialog({ onClose, onError }: Props) {
   // the topmost overlay owns Esc — a field-level escape cannot
   // cover a list-only dialog, so this listener IS its Esc
   useEffect(() => {
@@ -52,6 +55,19 @@ export default function HelpDialog({ onClose }: Props) {
           </ul>
         </div>
         <div className="dialog-actions">
+          {/* #528: the About dialog's User manual… twin — opens the
+              bundled manual in the system default application; the
+              dialog stays open (the manual is external, not a view) */}
+          <button
+            className="secondary"
+            onClick={() =>
+              openManual().catch((e) =>
+                onError(e instanceof Error ? e.message : String(e)),
+              )
+            }
+          >
+            User manual…
+          </button>
           <button className="secondary" onClick={onClose}>close</button>
         </div>
       </div>

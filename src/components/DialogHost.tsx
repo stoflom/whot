@@ -365,7 +365,7 @@ export default function DialogHost(p: Props) {
           onCancel={() => setEdit(null)}
         />
       )}
-      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onError={setError} />}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} onError={setError} />}
       {settingsOpen && snap && (
         <SettingsPopover
