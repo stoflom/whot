@@ -1,6 +1,6 @@
 # WhoT Packaging Design — Linux installation packages
 
-**Version: 1.2**
+**Version: 1.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -241,9 +241,10 @@ the Tauri runtime:
 
 `docs/manual/` ships under the resource directory's `manual/`
 (`/usr/lib/WhoT/manual/` for deb/rpm; inside the AppImage). This round
-the manual documents those locations (Ch. 6); a GUI action that opens
-it (Help/About → open the manual, via the opener plugin) is a
-follow-up issue — the files are in the package either way.
+the manual documents those locations (Ch. 6); the GUI action that opens
+it (About → **User manual…**, via the opener plugin on
+`manual/README.md`) shipped with #528 — the files are in the package
+either way.
 
 ## §7 Documentation updates
 
@@ -294,8 +295,9 @@ follow-up issue — the files are in the package either way.
 
 Issues to open after this lands (labels per AGENTS.md):
 
-1. **GUI — open the user manual from the app** (Help/About → opener on
-   the bundled `manual/README.md`); `frontend`.
+1. **GUI — open the user manual from the app** — done (#528): About →
+   **User manual…** opens the bundled `manual/README.md` via the opener
+   plugin.
 2. **Split optional packages** (`whot-doc`, `whot-scripts`) — only if
    a minimal-install demand appears; one complete package is the
    decision this design makes (§1).

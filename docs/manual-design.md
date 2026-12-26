@@ -1,6 +1,6 @@
 # WhoT Face Manager — User Manual Design
 
-**Version: 2.12**
+**Version: 2.13**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)

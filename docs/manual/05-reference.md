@@ -22,7 +22,8 @@ matching Ch. 0.3's tour.*
 - **`?`** — the keyboard and mouse shortcut list (the authoritative list;
   the notes below only mention a few).
 - **About** — the About dialog: the project's statement (licence, warranty
-  disclaimer) and the app version (Ch. 0).
+  disclaimer), the app version (Ch. 0) and a **User manual…** button
+  that opens this manual's front page in your system's default reader.
 - **⚙** — the settings popover: the image and directory viewer programs,
   the similarity threshold used for grouping, the minimum detection
   confidence required for a new face, the number of reference faces kept
@@ -205,7 +206,8 @@ keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
   the project's licence notice.
 - **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom.
 - **About** — the About dialog: the project's statement and the app version
-  (the version WhoT reports in its window and its package).
+  (the version WhoT reports in its window and its package), plus a
+  **User manual…** button that opens this manual's front page.
 
 ## 5.8 Messages
 

@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 32.21**
+**Version: 33.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3544,22 +3544,34 @@ the image's person) or the full-image focus mode.
 **55. The About screen — the project's statement and the
 app version.** A ghost **About** button sits in the top bar's right corner
 beside the ? / ⚙ pair and opens a
-dedicated modal **About** dialog. It carries TWO things, and nothing
-else: the contents of `ABOUT.txt` (the project's public statement — copyright,
-warranty disclaimer, Apache-2.0 grant) and the app version, read from
-`package.json` (the tracked version the Tauri bundle must match).
+dedicated modal **About** dialog. It carries THREE things: the contents
+of `ABOUT.txt` (the project's public statement — copyright,
+warranty disclaimer, Apache-2.0 grant), the app version, read from
+`package.json` (the tracked version the Tauri bundle must match), and a
+**User manual…** action (#528) that opens the bundled user manual's
+front page in the system default application — the dialog stays open
+after the click (the manual is an external document, not a view).
 
 - **The surface**: a `.dialog.about` modal — title row with the app
   name (whoT Face Manager) and a `v<version>` line, the ABOUT text in a
   scrollable block rendered as **flowing paragraphs** — the file's hard
   wraps collapse and the text wraps to fit the dialog (#466; blank lines
   keep the paragraph separation) — under the same 86vh cap
-  and scroll-under-the-chrome pattern as the environment dialog, and a
-  **close** button. Esc and click-away dismiss, like every other dialog.
+  and scroll-under-the-chrome pattern as the environment dialog, and
+  **User manual…** and **close** buttons. Esc and click-away dismiss,
+  like every other dialog.
 - **Sources**: `ABOUT.txt` is bundled via Vite's `?raw` import and the
   version via a `package.json` import — both are build-time constants,
-  so the dialog can never drift from what the repo ships. No new IPC,
-  no new state beyond the boolean.
+  so the dialog can never drift from what the repo ships. The manual
+  action is the one IPC the dialog adds (#528): `open_manual` resolves
+  `manual/README.md` per mode — the checkout's `docs/manual/README.md`
+  in repo mode, `<resource_dir>/manual/README.md` in installed mode
+  (packaging-design §6; `docs/manual/` ships under `manual/` in the
+  bundle) — and hands it to the opener plugin with the system default
+  application (no configured viewer, unlike the image/directory
+  viewers). A missing file is a rejection naming the path, surfaced as
+  the usual error toast; a launch failure likewise. No new state
+  beyond the boolean.
 - **Implementation (§4.44)**: the dialog stays a component
   (`AboutDialog.tsx`); App owns `aboutOpen` and passes it down with the
   rest of the Chrome props. A co-tested pin covers the statement, the
