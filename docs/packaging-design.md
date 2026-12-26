@@ -1,6 +1,6 @@
 # WhoT Packaging Design — Linux installation packages
 
-**Version: 1.0**
+**Version: 1.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -175,9 +175,23 @@ config and the databases.
   `~/.config/whot` (from `~/.local/share/whot`); the `$WHOT_DATA_DIR`
   and `$XDG_DATA_HOME` overrides and the macOS/Windows equivalents are
   unchanged (`backend-design` §2, `src-tauri/tests/config_paths.rs`).
-- **Repository mode is untouched**: `data/faces.db` and
-  `config/whotrc.json` under the checkout, `.env` as the source of
-  record.
+- **Repository mode's resolution is untouched** (walk-up, `.env` as
+  the source of record, relative defaults like `data/` still working),
+  but its **template** changes: `env.sample` mirrors the packaged
+  default — `DATA_DIR=${HOME}/.config/whot/data`,
+  `CONFIG_FILE=${HOME}/.config/whot/whotrc.json`,
+  `INSIGHTFACE_PATH=${HOME}/.local/share/whot/insightface` — so both
+  routes agree out of the box and "your stuff is in `~/.config/whot`"
+  holds whichever route a user took. Absolute values in `.env` work in
+  both parsers: Rust's `PathBuf::join` and Python's `/` both replace
+  the root on an absolute right operand. `CONFIG_DIR` leaves the
+  sample — nothing reads it (`CONFIG_FILE` is the key of record, and
+  the packaged default never carried it; the live dev `.env` keeps its
+  own values either way, being gitignored).
+- **The manual §6.3 venv setup follows the default**: the venv is
+  created at `${HOME}/.local/share/whot/insightface` on both routes
+  (the sample and the packaged default name that folder), or anywhere
+  with an absolute `INSIGHTFACE_PATH` set to match.
 
 This is a deliberate override of the XDG config/data split, made as a
 product decision: one folder holds everything user-owned, and the
@@ -237,6 +251,13 @@ follow-up issue — the files are in the package either way.
   live, and the absolute-path note for `INSIGHTFACE_PATH` on the
   installed route. Ch. 3/4 script invocations gain the installed-mode
   paths (the scripts live under the resource directory, not a checkout).
+- **`env.sample`** — updated to the packaged defaults (§4): data and
+  config under `~/.config/whot`, the venv default, `CONFIG_DIR` gone;
+  the header states that absolute paths replace the project root so the
+  values work verbatim in a checkout. Manual §6.2 ("copy `env.sample`
+  to `.env`") keeps its shape — the sample now simply defaults to the
+  same places the installed route uses — and §6.3's venv commands name
+  the default folder.
 - **`manual-design.md`** 2.10 → 2.11 — the Ch. 6 revision recorded.
 - **`backend-design.md`** 5.3 → **6.0** — §2 installed mode: the data
   default move, `scripts_dir`, the importer's script resolution; the
@@ -290,5 +311,7 @@ Issues to open after this lands (labels per AGENTS.md):
   resolved per variant; `/usr/local` is not a package destination here.
 - **User data under `~/.config/whot`** — config file plus a nested
   `data/` for the databases; the insightface venv default stays put.
+- **`env.sample` mirrors the packaged default** — both routes default
+  to `~/.config/whot`; `CONFIG_DIR` is dropped as a dead key.
 - **Dev-only scripts stay out of the bundles** — the explicit file map
   is the gate.
