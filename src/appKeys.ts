@@ -102,23 +102,30 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
       } = inputRef.current;
       const { hoverRef, lastSelRef } = xRef.current;
       const tgt = e.target as HTMLElement | null;
-      // #530: a focused button suppresses ONLY Enter/Space — the
-      // two keys that activate it natively. Bailing on every key
-      // (the old behaviour) silently swallowed plain letters and
-      // arrows whenever focus sat on a button, e.g. right after
-      // clicking the full-image `›` step (focus stays on it), so
-      // `D` did nothing until a click on the image moved focus.
-      // Chords never conflicted with button activation anyway
-      // (#488), but they no longer need an exemption — neither
-      // does any other letter. Inputs / contentEditable /
-      // data-owns-keys still own every key.
+      // #530/#531: a focused button suppresses ONLY Enter/Space —
+      // the two keys that activate it natively; a focused
+      // checkbox/radio suppresses ONLY Space (its native toggle).
+      // Bailing on every key (the old behaviour) silently swallowed
+      // plain letters and arrows whenever focus sat on a button,
+      // e.g. right after clicking the full-image `›` step (focus
+      // stays on it), or on a face-card checkbox — so `D` did
+      // nothing until a click on the image moved focus, even with
+      // a selection made. Text inputs / textareas / selects /
+      // contentEditable still own every key; data-owns-keys too.
+      const checkable =
+        tgt?.tagName === "INPUT" &&
+        ((tgt as HTMLInputElement).type === "checkbox" || (tgt as HTMLInputElement).type === "radio");
       if (
         tgt &&
-        (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" ||
+        ((tgt.tagName === "INPUT" && !checkable) ||
+          tgt.tagName === "TEXTAREA" ||
           tgt.tagName === "SELECT" || tgt.isContentEditable ||
           // Enter/Space activate a focused button natively — never
           // double them with the shortcuts below
           (tgt.tagName === "BUTTON" && (e.key === "Enter" || e.key === " ")) ||
+          // Space toggles a focused checkbox natively — never
+          // double it with the Space-toggle shortcut below
+          (checkable && e.key === " ") ||
           // a focused a11y control (tree node / roll header / pane
           // divider) owns its own keys — never step/accept behind it
           tgt.hasAttribute("data-owns-keys"))
