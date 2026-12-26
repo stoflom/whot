@@ -133,6 +133,29 @@ def log(msg: str) -> None:
     _CONSOLE.status(msg)
 
 
+def format_path_map_report(
+        loaded: list[tuple[str, list, list[str]]]) -> list[str]:
+    """Startup block for the effective path map (§8.6, #535).
+
+    `loaded` is `[(source file, rules, excludes), ...]` in load order
+    (--path-map flags, then PATH_MAP); rules keep their per-file
+    longest-prefix-first order. Excludes print in their stored
+    (normalised, case-folded) form — matching is case-insensitive.
+    """
+    if not loaded:
+        return ["  path map (effective): (none)"]
+    n_rules = sum(len(rules) for _src, rules, _ex in loaded)
+    n_excl = sum(len(excl) for _src, _rules, excl in loaded)
+    lines = [f"  path map (effective) — {n_rules} rule(s), "
+             f"{n_excl} exclude(s):"]
+    for src, rules, excl in loaded:
+        for _old_n, old_d, new_d in rules:
+            lines.append(f"    {old_d} = {new_d}   [from {src}]")
+        for e in excl:
+            lines.append(f"    !{e}   [from {src}]")
+    return lines
+
+
 def now() -> str:
     """UTC, same convention as import_roll.py."""
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
@@ -1439,16 +1462,21 @@ def main(argv=None) -> int:
     # file is an error, never silently ignored
     path_map: list = []
     path_excludes: list[str] = []
+    loaded_maps: list[tuple[str, list, list[str]]] = []
     try:
         for spec in [*args.path_map,
                      *[s for s in (env.get("PATH_MAP") or "").split(os.pathsep)
                        if s]]:
-            rules, excl = pathmap.load_path_map(Path(spec.strip()).expanduser())
+            src = Path(spec.strip()).expanduser()
+            rules, excl = pathmap.load_path_map(src)
+            loaded_maps.append((str(src), rules, excl))
             path_map += rules
             path_excludes += excl
     except (OSError, ValueError) as e:
         ui.error(f"error: path map: {e}")
         return 1
+    # effective map, before any scanning — always printed, even -q (§8.6)
+    ui.always(*format_path_map_report(loaded_maps))
 
     try:
         lr_roots = parse_lr_roots(args.lr_root)

@@ -12,6 +12,9 @@ One contract, four scripts:
     under ``-q``.
   * ``status()`` — phase/progress lines while working; suppressed by
     ``-q``.
+  * ``always()`` — startup data that is not the banner or the final
+    summary (e.g. harvest's effective path map, §8.6); always printed,
+    even under ``-q``.
   * ``start_beat()``/``stop_beat()`` — a daemon heartbeat that prints
     ``… <phase> — <N>s`` at most every ``BEAT_INTERVAL`` seconds *and*
     only when nothing else was printed in that interval, so a script
@@ -101,6 +104,18 @@ class Console:
             return
         with self._lock:
             print(msg, file=self.out, flush=True)
+            self._last_output = self._now()
+
+    def always(self, *lines: str) -> None:
+        """Startup data, always printed even under -q (§10.2).
+
+        Like ``summary()`` but for blocks printed at the start of a run
+        (e.g. the effective path map) rather than at the end. Lines are
+        printed as given — the caller indents them.
+        """
+        with self._lock:
+            for line in lines:
+                print(line, file=self.out, flush=True)
             self._last_output = self._now()
 
     def summary(self, *lines: str) -> None:
