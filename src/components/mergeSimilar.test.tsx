@@ -64,7 +64,7 @@ describe("MergeSimilarDialog anchored route (#287)", () => {
         settings={SETTINGS}
         anchorId={1}
         onSaveSettings={vi.fn()}
-        onMergeInto={vi.fn()}
+        onMergeGroups={vi.fn()}
         onApplyGroup={vi.fn()}
         onRename={vi.fn()}
         onClose={vi.fn()}
@@ -82,7 +82,7 @@ describe("MergeSimilarDialog anchored route (#287)", () => {
         persons={PERSONS}
         settings={SETTINGS}
         onSaveSettings={vi.fn()}
-        onMergeInto={vi.fn()}
+        onMergeGroups={vi.fn()}
         onApplyGroup={vi.fn()}
         onRename={vi.fn()}
         onClose={vi.fn()}
@@ -105,7 +105,7 @@ describe("MergeSimilarDialog anchored route (#287)", () => {
         settings={SETTINGS}
         anchorId={3}
         onSaveSettings={vi.fn()}
-        onMergeInto={vi.fn()}
+        onMergeGroups={vi.fn()}
         onApplyGroup={vi.fn()}
         onRename={vi.fn()}
         onClose={vi.fn()}
@@ -156,5 +156,121 @@ describe("DetailPane trigger (#287 / v13.1 #289)", () => {
     expect(screen.getByRole("button", { name: /update person/i }).textContent).toBe("✓ Update person");
     expect(screen.getByRole("button", { name: /remove person/i }).textContent).toBe("🗑 Remove person");
     expect(screen.getByRole("button", { name: /merge similar/i }).textContent).toBe("⧉ Merge similar");
+  });
+});
+
+// #540 — the per-group merge step: ticks are cluster-scoped, the
+// footer feeds ONE row per ready cluster, and a right-click never
+// toggles a tick (the rows are plain divs with explicit checkboxes)
+describe("per-group merge (#540)", () => {
+  const renderTree = (onMergeGroups = vi.fn(), persons = PERSONS, settings = SETTINGS) =>
+    render(
+      <MergeSimilarDialog
+        persons={persons}
+        settings={settings}
+        onSaveSettings={vi.fn()}
+        onMergeGroups={onMergeGroups}
+        onApplyGroup={vi.fn()}
+        onRename={vi.fn()}
+        onClose={vi.fn()}
+        escActive
+      />
+    );
+  const mergeBtn = (container: ParentNode) =>
+    [...container.querySelectorAll(".merge-foot button")].find(
+      (b) => b.textContent?.includes("Merge into"),
+    ) as HTMLButtonElement;
+
+  it("the footer Merge into… is disabled until a cluster has ≥2 ticks, then passes ONE row per ready cluster", () => {
+    const onMergeGroups = vi.fn();
+    const { container } = renderTree(onMergeGroups);
+    expect(mergeBtn(container).disabled).toBe(true);
+    // tick ONE member — still nothing to move into
+    fireEvent.click(container.querySelectorAll(".merge-member input")[0]);
+    expect(mergeBtn(container).disabled).toBe(true);
+    // tick the cluster's second member — the group is ready
+    fireEvent.click(container.querySelectorAll(".merge-member input")[1]);
+    expect(mergeBtn(container).disabled).toBe(false);
+    fireEvent.click(mergeBtn(container));
+    expect(onMergeGroups).toHaveBeenCalledTimes(1);
+    const rows = onMergeGroups.mock.calls[0][0] as { sources: Person[]; candidates: Person[] }[];
+    expect(rows).toHaveLength(1);
+    // the ticked members are BOTH the sources and the candidates —
+    // a merge never crosses clusters (John1↔John2, never Peter1)
+    expect(rows[0].sources.map((p) => p.id).sort()).toEqual([1, 2]);
+    expect(rows[0].candidates.map((p) => p.id).sort()).toEqual([1, 2]);
+  });
+
+  it("ticks may span clusters — a cluster with a single tick does not take part", () => {
+    const onMergeGroups = vi.fn();
+    const { container } = renderTree(onMergeGroups);
+    const boxes = [...container.querySelectorAll(".merge-member input")] as HTMLInputElement[];
+    // clusters render sorted: [jane doe, jane doe 2], [john smith, john smite]
+    fireEvent.click(boxes[0]); // jane doe — a single tick
+    fireEvent.click(boxes[2]); // john smith
+    fireEvent.click(boxes[3]); // john smite
+    expect(mergeBtn(container).disabled).toBe(false);
+    fireEvent.click(mergeBtn(container));
+    const rows = onMergeGroups.mock.calls[0][0] as { label: string; sources: Person[] }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].label).toBe("john smith");
+    expect(rows[0].sources.map((p) => p.id).sort()).toEqual([4, 5]);
+  });
+
+  it("a right-click on a member row opens the menu WITHOUT toggling the tick; the row click toggles on the primary button only", () => {
+    const { container } = renderTree();
+    const row = container.querySelectorAll(".merge-member")[0];
+    const box = row.querySelector("input") as HTMLInputElement;
+    fireEvent.contextMenu(row);
+    expect(document.querySelector(".ctx-menu")).not.toBeNull(); // the menu opened
+    expect(box.checked).toBe(false); // the tick did NOT toggle
+    fireEvent.click(row);
+    expect(box.checked).toBe(true); // a primary row click toggles
+    fireEvent.click(row, { button: 2 });
+    expect(box.checked).toBe(true); // a non-primary click never toggles
+  });
+
+  it("the checkbox click toggles exactly once (no double-toggle through the row)", () => {
+    const { container } = renderTree();
+    const box = container.querySelectorAll(".merge-member input")[0] as HTMLInputElement;
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(box.checked).toBe(false);
+  });
+
+  it("ticks are pruned to the current clusters when the rule changes (#540)", () => {
+    const persons: Person[] = [
+      P(1, "jane doe"),
+      P(2, "jane doe 2"),
+      P(3, "john smith"),
+      P(4, "john Smythe"), // edit distance 2 from "john smith"
+    ];
+    const dialog = (s: Settings) => (
+      <MergeSimilarDialog
+        persons={persons}
+        settings={s}
+        onSaveSettings={vi.fn()}
+        onMergeGroups={vi.fn()}
+        onApplyGroup={vi.fn()}
+        onRename={vi.fn()}
+        onClose={vi.fn()}
+        escActive
+      />
+    );
+    const { container, rerender } = render(dialog(SETTINGS)); // distance 2
+    const boxes = [...container.querySelectorAll(".merge-member input")] as HTMLInputElement[];
+    // the john pair clusters at distance 2 — tick both
+    fireEvent.click(boxes[2]);
+    fireEvent.click(boxes[3]);
+    expect(boxes[2].checked).toBe(true);
+    // distance 1: the pair no longer clusters — the stale ticks must
+    // never ride along as unrelated sources
+    rerender(dialog({ ...SETTINGS, merge_name_distance: 1 }));
+    const names = [...container.querySelectorAll(".merge-name")].map((n) => n.textContent);
+    expect(names).not.toContain("john smith");
+    expect(container.querySelector(".merge-foot .dim")?.textContent).toContain(
+      "select persons first",
+    );
   });
 });

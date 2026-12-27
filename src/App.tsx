@@ -3303,6 +3303,10 @@ export default function App() {
     mergeAnchor,
     mergeInto,
     setMergeInto,
+    mergeGroups,
+    setMergeGroups,
+    openMergeGroups,
+    confirmMergeGroups,
     faceMerge,
     setFaceMerge,
     openMergeDialog,
@@ -3863,6 +3867,7 @@ export default function App() {
         mergeOpen={mergeOpen}
         mergeAnchor={mergeAnchor}
         mergeInto={mergeInto}
+        mergeGroups={mergeGroups}
         faceMerge={faceMerge}
         faceAddGroup={faceAddGroup}
         exportImage={exportImage}
@@ -3891,11 +3896,12 @@ export default function App() {
         error={error}
         info={info}
         saveMergeSettings={saveMergeSettings}
-        openMergeInto={openMergeInto}
+        openMergeGroups={openMergeGroups}
         applyGroupToSelection={applyGroupToSelection}
         renamePersons={renamePersons}
         closeMergeDialog={closeMergeDialog}
         confirmMerge={confirmMerge}
+        confirmMergeGroups={confirmMergeGroups}
         confirmFaceMerge={confirmFaceMerge}
         addPersonsToGroup={addPersonsToGroup}
         commitEdit={commitEdit}
@@ -3907,6 +3913,7 @@ export default function App() {
         refresh={refresh}
         closeMenu={closeMenu}
         setMergeInto={setMergeInto}
+        setMergeGroups={setMergeGroups}
         setFaceMerge={setFaceMerge}
         setFaceAddGroup={setFaceAddGroup}
         setExportImage={setExportImage}

@@ -8,14 +8,16 @@ import { realGroups } from "../groupList";
 import PathTypeahead, { useGroupPathOptions } from "./PathTypeahead";
 import ContextMenu, { type MenuState } from "./ContextMenu";
 import Dialog from "./Dialog";
+import type { MergeGroupRow } from "./MergeGroupsDialog";
 
 // gui-design §4.28 — the Merge Similar Persons triage view:
-// clusters of near-identical names with per-pair link evidence, bulk
-// merge (shared MergeIntoDialog), bulk group and rename over a
-// multi-selection. viewport-capped (the list scrolls, the action
-// row stays visible), cluster-header select-all, and per-row context
-// menus with the finalise actions. Detection itself runs pure in App
-// (nameCluster).
+// clusters of near-identical names with per-pair link evidence, the
+// per-group merge (#540 — MergeGroupsDialog: one target per
+// participating cluster, merges never cross clusters), bulk group and
+// rename over a multi-selection. viewport-capped (the list scrolls,
+// the action row stays visible), cluster-header select-all, and per-row
+// context menus with the finalise actions. Detection itself runs pure
+// in App (nameCluster).
 
 interface Props {
   persons: Person[];
@@ -26,8 +28,9 @@ interface Props {
   anchorId?: number;
   /** persist a partial settings change (whotrc.json) */
   onSaveSettings: (patch: Partial<Settings>) => void;
-  /** open the shared merge confirmation for the selected persons */
-  onMergeInto: (ids: number[]) => void;
+  /** open the per-group merge confirmation (#540) — one row per
+      participating cluster, each with its own cluster-scoped target */
+  onMergeGroups: (rows: MergeGroupRow[]) => void;
   /** apply one group path to the selected persons (§4.16, reversible) */
   onApplyGroup: (ids: number[], group: string) => void;
   /** rename-merge the selection via the Edit dialog (§4.1) */
@@ -49,7 +52,7 @@ export default function MergeSimilarDialog({
   settings,
   anchorId,
   onSaveSettings,
-  onMergeInto,
+  onMergeGroups,
   onApplyGroup,
   onRename,
   onClose,
@@ -94,13 +97,19 @@ export default function MergeSimilarDialog({
     return () => window.removeEventListener("keydown", key);
   }, [escActive, menu, onClose]);
 
-  // prune dead ids after a merge/rename refresh changed the person set
+  // (#540): prune the ticks to the CURRENT clusters — a distance/alias
+  // change re-clusters, and a tick that no longer belongs to a listed
+  // cluster must never ride along as an unrelated source (#540)
+  const clusterIds = useMemo(
+    () => new Set(clusters.flatMap((c) => c.members.map((m) => m.id))),
+    [clusters],
+  );
   useEffect(() => {
     setSel((prev) => {
-      const next = new Set([...prev].filter((id) => byId.has(id)));
+      const next = new Set([...prev].filter((id) => clusterIds.has(id)));
       return next.size === prev.size ? prev : next;
     });
-  }, [byId]);
+  }, [clusterIds]);
 
   const toggle = (id: number) =>
     setSel((prev) => {
@@ -122,6 +131,12 @@ export default function MergeSimilarDialog({
 
   const selected = clusters.flatMap((c) => c.members).filter((m) => sel.has(m.id));
   const faceCount = selected.reduce((a, p) => a + p.counts.total, 0);
+  // (#540): a cluster takes part in the merge with ≥2 ticked members
+  // (a single tick has nothing to move into); ticks may span clusters —
+  // each takes part on its OWN, with its own target
+  const participating = clusters
+    .map((c) => ({ cluster: c, ticked: c.members.filter((m) => sel.has(m.id)) }))
+    .filter((t) => t.ticked.length >= 2);
 
   const saveDistance = (v: number) => {
     setDist(v);
@@ -157,17 +172,18 @@ export default function MergeSimilarDialog({
           <p className="dim">
             Persons whose names sit within <b>Damerau-Levenshtein ≤ {dist}</b> of this one
             (case, seq suffixes and transpositions count as one edit), single-linkage — a
-            chain can reach beyond a direct match. Tick who to combine — <b>everything ticked
-            merges into ONE target person</b> (this person is the natural pick), chosen in the
-            next step — merging is confirmed and has no undo.
+            chain can reach beyond a direct match. Tick who to combine — each ticked group
+            merges into <b>its own target person</b> (a member of the group), chosen in the
+            next step — a merge never crosses clusters; merging is confirmed and has no undo.
           </p>
         ) : (
           <p className="dim">
             Names within <b>Damerau-Levenshtein ≤ {dist}</b> (case, seq suffixes and transpositions
-            count as one edit), single-linkage. Check the evidence, then tick who to combine —
-            <b> they may come from different clusters</b>; a neighbour beyond the distance can be
-            the same person. <b>Everything ticked merges into ONE target person</b>, which you
-            pick in the next step — merging is confirmed and has no undo.
+            count as one edit), single-linkage. Check the evidence, then tick, <b>in each
+            cluster</b>, the persons that are the same person — ticks may span clusters, but a
+            merge <b>never crosses clusters</b>: every cluster with ≥2 ticked members is merged
+            on its own, into its own target you pick in the next step — merging is confirmed and
+            has no undo.
           </p>
         )}
 
@@ -229,7 +245,16 @@ export default function MergeSimilarDialog({
                             label: `Merge all ${c.members.length} into…`,
                             onClick: () => {
                               closeMenu();
-                              onMergeInto(memberIds);
+                              // (#540): the whole cluster as ONE group row —
+                              // the target is a member of the cluster
+                              onMergeGroups([
+                                {
+                                  key: c.key,
+                                  label: c.label,
+                                  sources: c.members,
+                                  candidates: c.members,
+                                },
+                              ]);
                             },
                             disabled: c.members.every((m) => m.counts.total === 0),
                             danger: true,
@@ -268,9 +293,19 @@ export default function MergeSimilarDialog({
                   </span>
                 </div>
                 {c.members.map((m) => (
-                  <label
+                  // (#540): a plain row with an explicit checkbox — never
+                  // a label-wrapped checkbox (label activation on a
+                  // right-button press is engine-dependent, and a
+                  // right-click that toggled a tick was reported); the
+                  // row click toggles on the PRIMARY button only, a
+                  // right-click opens the menu without toggling
+                  <div
                     className="merge-member"
                     key={m.id}
+                    onClick={(e) => {
+                      if (e.button !== 0) return;
+                      toggle(m.id);
+                    }}
                     // per-member finalise actions without knowing
                     // the selection-first flow
                     onContextMenu={(e) =>
@@ -282,7 +317,17 @@ export default function MergeSimilarDialog({
                               label: "Merge into…",
                               onClick: () => {
                                 closeMenu();
-                                onMergeInto([m.id]);
+                                // (#540): the row's person as ONE group —
+                                // the target is another member of the
+                                // cluster (never a dissimilar name)
+                                onMergeGroups([
+                                  {
+                                    key: c.key,
+                                    label: c.label,
+                                    sources: [m],
+                                    candidates: c.members.filter((x) => x.id !== m.id),
+                                  },
+                                ]);
                               },
                               disabled: m.counts.total === 0,
                               danger: true,
@@ -308,7 +353,12 @@ export default function MergeSimilarDialog({
                       ])
                     }
                   >
-                    <input type="checkbox" checked={sel.has(m.id)} onChange={() => toggle(m.id)} />
+                    <input
+                      type="checkbox"
+                      checked={sel.has(m.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggle(m.id)}
+                    />
                     <span className="merge-name">{m.name}</span>
                     {m.state === "imported" && (
                       <span className="pill merge-prov" title="created by a harvest import run">
@@ -337,7 +387,7 @@ export default function MergeSimilarDialog({
                         </span>
                       ))}
                     </span>
-                  </label>
+                  </div>
                 ))}
               </div>
             );
@@ -349,7 +399,7 @@ export default function MergeSimilarDialog({
           <span className="dim">
             {sel.size === 0
               ? "select persons first (tick rows, a cluster header, or right-click one)"
-              : `${sel.size} person(s) · ${faceCount} face(s) selected`}
+              : `${sel.size} person(s) · ${faceCount} face(s) · ${participating.length} group(s) ready to merge`}
           </span>
           <span className="merge-spacer" />
           {/* §4.16 (apply/replace group), §4.1 (rename-merge), §4.28
@@ -388,9 +438,18 @@ export default function MergeSimilarDialog({
           </button>
           <button
             className="bad"
-            disabled={sel.size === 0 || faceCount === 0}
-            onClick={() => onMergeInto([...sel])}
-            title="Merge the selection into ONE target person (picked in the confirmation) — required, no undo"
+            disabled={participating.length === 0}
+            onClick={() =>
+              onMergeGroups(
+                participating.map(({ cluster, ticked }) => ({
+                  key: cluster.key,
+                  label: cluster.label,
+                  sources: ticked,
+                  candidates: ticked,
+                })),
+              )
+            }
+            title="Merge each ticked group into its OWN target person (picked in the confirmation) — a merge never crosses clusters; no undo"
           >
             Merge into…
           </button>

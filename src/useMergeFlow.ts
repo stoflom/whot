@@ -5,8 +5,10 @@
 // owns the merge state and its ordering: the triage
 // (`mergeOpen`/`mergeAnchor` — null = the tree route, non-null = the
 // anchored detail-panel route), the shared §4.28 person-merge
-// confirmation (`mergeInto`), the face-level confirmation
-// (`faceMerge`, the rule 34 drop-on-person-row path), the refusals and
+// confirmation (`mergeInto` — the manual tree paths), the per-group
+// confirmation (#540 — `mergeGroups`, the triage route: one target per
+// participating cluster, merges never cross clusters), the face-level
+// confirmation (`faceMerge`, the rule 34 drop-on-person-row path), the refusals and
 // designed no-ops, the one-transaction `assign_person` merges and the
 // post-merge re-anchor. The dialogs (MergeSimilarDialog/
 // MergeIntoDialog/FaceMergeDialog) read the state; this engine owns
@@ -24,6 +26,10 @@ import type { Mode } from "./sections";
 import { faceMergePlan } from "./faceDrop";
 import { faceIdsOf } from "./nameCluster";
 import type { StageScope } from "./stage";
+import type {
+  MergeGroupPlan,
+  MergeGroupRow,
+} from "./components/MergeGroupsDialog";
 
 export interface MergeFlowDeps {
   snap: Snapshot | null;
@@ -73,6 +79,10 @@ export function useMergeFlow(deps: MergeFlowDeps) {
   const [mergeInto, setMergeInto] = useState<
     { sourceIds: number[]; targetId?: number } | null
   >(null);
+  // (#540): the per-group merge confirmation — the triage route's
+  // `Merge into…` step; one row per participating cluster, each with
+  // its own target (restricted to the cluster's members)
+  const [mergeGroups, setMergeGroups] = useState<MergeGroupRow[] | null>(null);
   // (rule 34): a face drag dropped on a person row — face-level
   // merge confirmation (the §4.28 person-level dialog moves whole persons)
   const [faceMerge, setFaceMerge] = useState<
@@ -127,6 +137,90 @@ export function useMergeFlow(deps: MergeFlowDeps) {
       setMergeInto({ sourceIds, targetId });
     },
     [snap, setError, setInfo],
+  );
+
+  /** (#540): the triage route's per-group confirmation — up-front
+      validation (every source/candidate still exists and is not
+      soft-deleted) keeps the later execution window narrow; the rows
+      carry the cluster's ticked set as BOTH sources and candidates, so
+      a merge can never cross clusters. */
+  const openMergeGroups = useCallback(
+    (rows: MergeGroupRow[]) => {
+      if (!snap || rows.length === 0) return;
+      const live = new Map(snap.persons.map((p) => [p.id, p]));
+      for (const r of rows) {
+        for (const p of [...r.sources, ...r.candidates]) {
+          const cur = live.get(p.id);
+          if (!cur || cur.state === "deleted") {
+            setError(
+              "the selection changed while merging — re-open Merge Similar and tick the groups again",
+            );
+            return;
+          }
+        }
+      }
+      setMergeGroups(rows);
+    },
+    [snap, setError],
+  );
+
+  /** (#540): confirm the per-group plan — ONE `assign_person` per
+      group (each its own transaction, §4.1 semantics), in plan order
+      inside the shared `mutate`, which applies the deltas in order.
+      A mid-plan failure reports how many groups merged before it;
+      faceless groups are skipped (the dialog already marks them).
+      Post-merge focus (§4.28): the centre opens the FIRST target. */
+  const confirmMergeGroups = useCallback(
+    async (plan: MergeGroupPlan[]) => {
+      if (!snap || !mergeGroups || plan.length === 0) return;
+      setMergeGroups(null);
+      // resolve the targets against the LIVE snapshot — the dialog's
+      // rows are a render-time copy
+      const resolved: Array<{ sourceIds: number[]; target: Person }> = [];
+      for (const g of plan) {
+        const target = personsById.get(g.targetId);
+        if (!target || target.state === "deleted") {
+          setError("the merge target no longer exists — nothing merged");
+          return;
+        }
+        resolved.push({
+          sourceIds: g.sourceIds.filter((id) => id !== target.id),
+          target,
+        });
+      }
+      const ok = await mutate(async () => {
+        const deltas: unknown[] = [];
+        let done = 0;
+        for (const g of resolved) {
+          const faceIds = snap.faces
+            .filter((f) => f.person_id != null && g.sourceIds.includes(f.person_id))
+            .map((f) => f.id);
+          if (faceIds.length === 0) continue; // faceless group — left as-is
+          try {
+            // §4.1: the group part is "" — never the target's group
+            deltas.push(await api.assignPerson(faceIds, g.target.name, ""));
+            done++;
+          } catch (e) {
+            // the app's error currency is the string (Tauri rejects
+            // with a message; mutate reports it via String(e)) — keep
+            // the toast clean and count the committed groups
+            throw `merged ${done} of ${resolved.length} group(s) before failure — ${
+              e instanceof Error ? e.message : String(e)
+            }`;
+          }
+        }
+        if (deltas.length === 0) {
+          throw "nothing to merge — the selected groups have no faces";
+        }
+        return deltas;
+      });
+      if (ok && resolved.length > 0) {
+        setPersonId(resolved[0].target.id);
+        setImageId(null);
+        setMode("person");
+      }
+    },
+    [snap, mergeGroups, personsById, mutate, setError, setPersonId, setImageId, setMode],
   );
 
   const confirmMerge = useCallback(
@@ -245,6 +339,10 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     mergeAnchor,
     mergeInto,
     setMergeInto,
+    mergeGroups,
+    setMergeGroups,
+    openMergeGroups,
+    confirmMergeGroups,
     faceMerge,
     setFaceMerge,
     openMergeDialog,

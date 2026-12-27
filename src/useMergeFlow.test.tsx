@@ -310,3 +310,107 @@ describe("saveMergeSettings / renamePersons / applyGroupToSelection", () => {
     expect(movePersonsToGroup).toHaveBeenCalledWith([1, 2], "Family|X");
   });
 });
+
+// -------------------------------------------- the per-group route (#540)
+
+describe("openMergeGroups / confirmMergeGroups (#540)", () => {
+  const c = person(4, "John Doe1");
+  const d = person(5, "John Doe2");
+  const twoGroups = [
+    { key: "k1", label: "John Smith", sources: [P.a, P.b], candidates: [P.a, P.b] },
+    { key: "k2", label: "John Doe", sources: [c, d], candidates: [c, d] },
+  ];
+  const twoSnap = snapWith(
+    [P.a, P.b, c, d],
+    [face(10, 1), face(11, 2), face(12, 4), face(13, 5)],
+  );
+
+  it("openMergeGroups ignores an empty plan and stores valid rows", () => {
+    const { deps } = mkDeps(twoSnap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeGroups([]));
+    expect(result.current.mergeGroups).toBeNull();
+    act(() => result.current.openMergeGroups(twoGroups));
+    expect(result.current.mergeGroups).toHaveLength(2);
+  });
+
+  it("openMergeGroups refuses rows whose persons left the snapshot", () => {
+    const ghost = person(99, "Ghost");
+    const { deps, spies } = mkDeps();
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() =>
+      result.current.openMergeGroups([
+        { key: "k", label: "x", sources: [ghost], candidates: [ghost] },
+      ]),
+    );
+    expect(result.current.mergeGroups).toBeNull();
+    expect(spies.setError).toHaveBeenCalledWith(
+      "the selection changed while merging — re-open Merge Similar and tick the groups again",
+    );
+  });
+
+  it("confirmMergeGroups runs one assign_person per group (empty group part) and re-anchors on the FIRST target", async () => {
+    const { deps, spies } = mkDeps(twoSnap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeGroups(twoGroups));
+    expect(result.current.mergeGroups).not.toBeNull();
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([
+        { sourceIds: [1], targetId: 2 },
+        { sourceIds: [4], targetId: 5 },
+      ])),
+    );
+    expect(assignPerson).toHaveBeenCalledTimes(2);
+    expect(assignPerson).toHaveBeenNthCalledWith(1, [10], "John Smith2", "");
+    expect(assignPerson).toHaveBeenNthCalledWith(2, [12], "John Doe2", "");
+    expect(spies.setPersonId).toHaveBeenCalledWith(2); // the FIRST target
+    expect(spies.setMode).toHaveBeenCalledWith("person" as Mode);
+  });
+
+  it("a group whose movers hold no faces is skipped, not merged", async () => {
+    const snap = snapWith([P.a, P.b], [face(10, 1)]); // person 2 holds no faces
+    const { deps } = mkDeps(snap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() =>
+      result.current.openMergeGroups([
+        { key: "k", label: "John Smith", sources: [P.a, P.b], candidates: [P.a, P.b] },
+      ]),
+    );
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([{ sourceIds: [1, 2], targetId: 2 }])),
+    );
+    expect(assignPerson).toHaveBeenCalledTimes(1);
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "");
+  });
+
+  it("a mid-plan failure reports how many groups merged before it and leaves the view", async () => {
+    const { deps, spies } = mkDeps(twoSnap);
+    // mirror the REAL mutate: it catches, reports the error and
+    // returns false (the spy's default rethrows — the plan's own
+    // wrapped Error must surface through the App's handling)
+    spies.mutate.mockImplementation(async (fn: () => Promise<unknown>) => {
+      try {
+        await fn();
+        return true;
+      } catch (e) {
+        spies.setError(String(e));
+        return false;
+      }
+    });
+    assignPerson
+      .mockResolvedValueOnce(undefined) // group 1 commits
+      .mockRejectedValueOnce(new Error("db went away")); // group 2 fails
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeGroups(twoGroups));
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([
+        { sourceIds: [1], targetId: 2 },
+        { sourceIds: [4], targetId: 5 },
+      ])),
+    );
+    expect(spies.setError).toHaveBeenCalledWith(
+      "merged 1 of 2 group(s) before failure — db went away",
+    );
+    expect(spies.setPersonId).not.toHaveBeenCalled(); // a failed plan leaves the view
+  });
+});

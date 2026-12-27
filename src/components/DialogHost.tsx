@@ -37,6 +37,10 @@ import type { SuggestOption } from "./SuggestInput";
 import type { MenuState } from "./ContextMenu";
 import MergeSimilarDialog from "./MergeSimilarDialog";
 import MergeIntoDialog from "./MergeIntoDialog";
+import MergeGroupsDialog, {
+  type MergeGroupPlan,
+  type MergeGroupRow,
+} from "./MergeGroupsDialog";
 import FaceMergeDialog from "./FaceMergeDialog";
 import AddGroupDialog from "./AddGroupDialog";
 import AnnotatedExportDialog from "./AnnotatedExportDialog";
@@ -69,6 +73,9 @@ interface Props {
   mergeOpen: boolean;
   mergeAnchor: number | null;
   mergeInto: { sourceIds: number[]; targetId?: number } | null;
+  // (#540): the per-group merge confirmation — the triage route's
+  // `Merge into…` step (one target per participating cluster)
+  mergeGroups: MergeGroupRow[] | null;
   faceMerge: { faceIds: number[]; targetId: number } | null;
   faceAddGroup: { ids: number[] } | null;
   exportImage: ImageRow | null;
@@ -115,11 +122,12 @@ interface Props {
   descOptions: SuggestOption[];
   // §4.28/§4.44 callbacks (the useMergeFlow members)
   saveMergeSettings: (patch: Partial<Settings>) => Promise<void>;
-  openMergeInto: (sourceIds: number[], targetId?: number) => void;
+  openMergeGroups: (rows: MergeGroupRow[]) => void;
   applyGroupToSelection: (ids: number[], group: string) => void;
   renamePersons: (ids: number[]) => void;
   closeMergeDialog: () => void;
   confirmMerge: (target: Person) => void;
+  confirmMergeGroups: (plan: MergeGroupPlan[]) => Promise<void>;
   confirmFaceMerge: () => Promise<unknown>;
   addPersonsToGroup: (ids: number[], path: string) => void;
   // the commit chain + verdicts (§4.44)
@@ -136,6 +144,7 @@ interface Props {
   closeMenu: () => void;
   // the setters (stable useState functions)
   setMergeInto: Dispatch<SetStateAction<{ sourceIds: number[]; targetId?: number } | null>>;
+  setMergeGroups: Dispatch<SetStateAction<MergeGroupRow[] | null>>;
   setFaceMerge: Dispatch<SetStateAction<{ faceIds: number[]; targetId: number } | null>>;
   setFaceAddGroup: Dispatch<SetStateAction<{ ids: number[] } | null>>;
   setExportImage: Dispatch<SetStateAction<ImageRow | null>>;
@@ -167,15 +176,15 @@ interface Props {
 
 export default function DialogHost(p: Props) {
   const {
-    snap, mergeOpen, mergeAnchor, mergeInto, faceMerge, faceAddGroup,
+    snap, mergeOpen, mergeAnchor, mergeInto, mergeGroups, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
     confirmRemove, confirmHardDelete, confirmRestore, restoreError, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
     selRef, personId, mode, armDrainAdvance, personsById, facesById,
     personOptions, pathOptions, descOptions, error, info, saveMergeSettings,
-    openMergeInto, applyGroupToSelection, renamePersons, closeMergeDialog,
-    confirmMerge, confirmFaceMerge, addPersonsToGroup,
+    openMergeGroups, applyGroupToSelection, renamePersons, closeMergeDialog,
+    confirmMerge, confirmMergeGroups, confirmFaceMerge, addPersonsToGroup,
     commitEdit, doReject, doDelete, mutate, refresh,
-    closeMenu, setMergeInto, setFaceMerge, setFaceAddGroup, setExportImage,
+    closeMenu, setMergeInto, setMergeGroups, setFaceMerge, setFaceAddGroup, setExportImage,
     setEdit, setHelpOpen, setAboutOpen, setSettingsOpen, setEnvOpen,
     setConfirmRemove, setConfirmHardDelete, setConfirmRemoveImages, setReviewSwitchPrompt, setImgSel, setImageId,
     setConfirmRestore, setRestoreError, runRestore,
@@ -202,11 +211,21 @@ export default function DialogHost(p: Props) {
           // cluster; null (the tree route) lists everything
           anchorId={mergeAnchor ?? undefined}
           onSaveSettings={saveMergeSettings}
-          onMergeInto={(ids) => openMergeInto(ids)}
+          onMergeGroups={openMergeGroups}
           onApplyGroup={applyGroupToSelection}
           onRename={renamePersons}
           onClose={closeMergeDialog}
-          escActive={mergeInto == null && edit == null}
+          escActive={mergeInto == null && mergeGroups == null && edit == null}
+        />
+      )}
+      {/* (#540): the per-group merge confirmation — the triage route's
+          `Merge into…` step; one row per participating cluster, each
+          with its own cluster-scoped target */}
+      {mergeGroups && snap && (
+        <MergeGroupsDialog
+          rows={mergeGroups}
+          onConfirm={confirmMergeGroups}
+          onCancel={() => setMergeGroups(null)}
         />
       )}
       {mergeInto && snap && (

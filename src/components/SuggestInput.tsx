@@ -205,8 +205,11 @@ export default function SuggestInput({
               role="option"
               aria-selected={i === hi}
               className={i === hi ? "hi" : undefined}
-              // mousedown, not click: fires before the input's blur
+              // mousedown, not click: fires before the input's blur.
+              // PRIMARY button only (#540) — a right-click must not pick
+              // a suggestion; the native context menu opens instead
               onMouseDown={(e) => {
+                if (e.button !== 0) return;
                 e.preventDefault();
                 pick(o);
               }}

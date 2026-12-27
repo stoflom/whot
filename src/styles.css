@@ -1244,8 +1244,13 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
 }
 .merge-cluster-head input { accent-color: var(--accent); }
 
-/* .dialog label is column-direction; member rows are rows */
-.dialog label.merge-member {
+/* #540: member rows are plain rows with an explicit checkbox — never
+   label-wrapped (label activation on a right-button press is
+   engine-dependent; a right-click that toggled a tick was reported).
+   The row is a div, so it carries the row layout itself (the .dialog
+   label base rule is column-direction). */
+.dialog .merge-member {
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;
@@ -1256,8 +1261,35 @@ button.dp-group-path:hover:not(:disabled) { border-color: var(--border); }
   cursor: pointer;
   flex-wrap: wrap;
 }
-.dialog label.merge-member:hover { background: var(--panel2); }
-.dialog label.merge-member input { accent-color: var(--accent); }
+.dialog .merge-member:hover { background: var(--panel2); }
+.dialog .merge-member input { accent-color: var(--accent); }
+
+/* #540: the per-group merge confirmation — the row body (source chips
+   + the cluster-scoped target picker) under the cluster head; the group
+   list scrolls under the same viewport cap as the triage list */
+.merge-groups-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem 0.7rem;
+  border-top: 1px solid var(--border);
+}
+.merge-target-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.merge-target-row label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.merge-note { font-size: 0.75rem; }
+/* the group rows are not toggles — the head is a plain label */
+.merge-groups-list .merge-cluster-head { cursor: default; }
 .merge-name { font-weight: 600; white-space: nowrap; }
 .merge-prov { background: var(--tag); }
 .merge-counts, .merge-groups, .merge-when { font-size: 0.72rem; }
