@@ -36,7 +36,7 @@ export interface AppKeysInput {
   changeSel: (next: Set<number>) => void;
   acceptAndNext: (ids: number[], claimed?: boolean) => unknown;
   doReject: (ids: number[]) => void;
-  /** #498 — D deletes the face scope (§4.58) */
+  /** #498/#538 — D / Del deletes the face scope (§4.58) */
   doDelete: (ids: number[]) => void;
   /** #498 — E opens the Edit dialog over the scope */
   openEdit: (scope: StageScope, target?: { card?: number }) => void;
@@ -44,9 +44,9 @@ export interface AppKeysInput {
   doRevert: (ids: number[]) => void;
   /** #498 — Alt-F opens the face's full image (focus mode) */
   openFullImageFace: (faceId: number) => void;
-  /** #498 — the open person (detail pane), for D / Shift-D */
+  /** #498/#538 — the open person (detail pane), for D / Del / Shift-D */
   openPersonId: number | null;
-  /** #498 — D soft-deletes the open person; Shift-D hard-deletes it */
+  /** #498/#538 — D / Del soft-deletes the open person; Shift-D / Shift-Del hard-deletes it */
   removeOpenPerson: () => void;
   hardDeleteOpenPerson: () => void;
   stepPerson: (dir: 1 | -1) => void;
@@ -264,13 +264,14 @@ export function useAppKeys(input: AppKeysInput, x: AppKeysInternals): void {
             e.preventDefault();
             openEdit("card", { card: targetId });
           }
-        } else if (e.key.toLowerCase() === "d") {
-          // #498: D deletes the face scope (selection, else the
-          // hovered / last-selected card — §4.58, like the RuleBar
-          // 🗑). With NO face scope at all, D soft-deletes the open
-          // person; Shift-D always hard-deletes the open person
-          // (#494). The confirmation dialogs guard both person
-          // actions; a face delete never asks (the §4.30 rule).
+        } else if (e.key.toLowerCase() === "d" || e.key === "Delete") {
+          // #498/#538: D (and its Del twin) deletes the face scope
+          // (selection, else the hovered / last-selected card — §4.58,
+          // like the RuleBar 🗑). With NO face scope at all, D soft-
+          // deletes the open person; Shift-D / Shift-Del always hard-
+          // deletes the open person (#494). The confirmation dialogs
+          // guard both person actions; a face delete never asks (the
+          // §4.30 rule).
           if (e.shiftKey) {
             if (openPersonId != null) {
               e.preventDefault();
