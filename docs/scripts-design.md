@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.13**
+**Version: 7.14**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -219,14 +219,17 @@ exactly like `--lr-root` does (same-order preference, mapped path
 is the path of record); the map additionally seeds the resolution index
 with its local roots.
 
-**Effective map printed at startup (#535):** immediately after the
-header (§10.2) and before any scanning, the run prints the *effective*
-merged map — every `--path-map` file in flag order, then `PATH_MAP`
-from `.env` — as `OLD = NEW` lines plus `!` exclude lines, each tagged
+**Effective map printed at startup (#535 harvest, #537 import):**
+immediately after the header (§10.2) and before any work — scanning
+for `harvest_legacy`, the rescue pass / planning for
+`import_harvested` — both scripts print the *effective* merged map:
+every `--path-map` file in flag order, then `PATH_MAP` from `.env`,
+as `OLD = NEW` lines plus `!` exclude lines, each tagged
 `[from <file>]`, preserving per-file longest-prefix-first order. It
 is an always-printed startup block (`Console.always()`, §10.7), not a
 status line, so it shows even under `-q`; `(none)` when no file was
 loaded. A broken file still errors after the header, with no map block.
+The block is formatted by the shared `pathmap.format_path_map_report()`.
 
 **Coverage reporting (both scripts):** when a run's unusable share
 exceeds **20%** — harvest: `lr_root_unmapped + dk_faces_resolved_unknown`
@@ -574,9 +577,9 @@ A `=`×64 banner, the script name, optional key parameters (mode, input
 paths, thresholds) and the UTC start time, closed by the
 same banner. Printed **even with `-q`**.
 
-After the header, `harvest_legacy` prints the effective path map (§8.6)
-via `Console.always()` — always printed, even under `-q`, but not part
-of the banner.
+After the header, `harvest_legacy` and `import_harvested` print the
+effective path map (§8.6) via `Console.always()` — always printed,
+even under `-q`, but not part of the banner.
 
 ### 10.3 Status updates
 
