@@ -2299,7 +2299,13 @@ fn seat_branch_doomed(tx: &Connection, branch: &str) -> Result<usize> {
 /// §4.1 — assign selected faces to a person (accept + name + group).
 /// Renames an UnknownN in place when the selection is exactly its faces;
 /// otherwise moves faces to an existing or newly created person.
-pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &str) -> Result<Delta> {
+pub fn assign_person(
+    paths: &Paths,
+    face_ids: &[i64],
+    name: &str,
+    group_path: &str,
+    shell_ids: &[i64],
+) -> Result<Delta> {
     validate_person_name(name)?;
     let name = name.trim().to_string();
     let group_path = normalize_group_path(group_path);
@@ -2502,6 +2508,52 @@ pub fn assign_person(paths: &Paths, face_ids: &[i64], name: &str, group_path: &s
             tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
             tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;
             tx.execute(&format!("DELETE FROM persons WHERE id IN ({r_list})"), [])?;
+        }
+    }
+    // §4.28/v34.1: faceless sources named by a confirmed merge are
+    // deleted with it — the move above deletes shells it empties, but
+    // a 0-face source never enters `old_persons` (derived from the
+    // selected faces' owners), so it would linger as a 0-face person.
+    // Verified in-transaction: still faceless (0 non-discarded faces,
+    // matching PersonCounts.total), not the target, not a RejectedN
+    // bin (§4.35 writer-owned), not already deleted.
+    if !shell_ids.is_empty() {
+        let mut shell_ids: Vec<i64> = shell_ids.to_vec();
+        shell_ids.sort_unstable();
+        shell_ids.dedup();
+        shell_ids.retain(|pid| *pid != target && !removed.contains(pid));
+        if !shell_ids.is_empty() {
+            let s_list = ids_list(&shell_ids);
+            let sys: HashSet<i64> = {
+                let mut st = tx.prepare(&format!(
+                    "SELECT id FROM persons WHERE id IN ({s_list})
+                      AND (name = 'Rejected' OR name GLOB 'Rejected[0-9]*')"
+                ))?;
+                st.query_map([], |r| r.get::<_, i64>(0))?
+                    .collect::<std::result::Result<HashSet<_>, _>>()?
+            };
+            let mut st = tx.prepare(&format!(
+                "SELECT id FROM persons WHERE id IN ({s_list})
+                  AND state != 'deleted'
+                  AND NOT EXISTS (SELECT 1 FROM faces
+                                   WHERE faces.person_id = persons.id
+                                     AND faces.state != 'discarded')"
+            ))?;
+            let live: HashSet<i64> = st
+                .query_map([], |r| r.get::<_, i64>(0))?
+                .collect::<std::result::Result<HashSet<_>, _>>()?;
+            let shells: Vec<i64> = shell_ids
+                .into_iter()
+                .filter(|pid| live.contains(pid) && !sys.contains(pid))
+                .collect();
+            if !shells.is_empty() {
+                release_provisional_refs(&tx, &shells)?;
+                let r_list = ids_list(&shells);
+                tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
+                tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;
+                tx.execute(&format!("DELETE FROM persons WHERE id IN ({r_list})"), [])?;
+                removed.extend(shells);
+            }
         }
     }
     // NOTE: affected must include the *old* owners — after the UPDATEs above the

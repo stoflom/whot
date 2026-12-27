@@ -3305,6 +3305,7 @@ export default function App() {
     setMergeInto,
     mergeGroups,
     setMergeGroups,
+    mergedTargetIds,
     openMergeGroups,
     confirmMergeGroups,
     faceMerge,
@@ -3868,6 +3869,7 @@ export default function App() {
         mergeAnchor={mergeAnchor}
         mergeInto={mergeInto}
         mergeGroups={mergeGroups}
+        mergedTargetIds={mergedTargetIds}
         faceMerge={faceMerge}
         faceAddGroup={faceAddGroup}
         exportImage={exportImage}

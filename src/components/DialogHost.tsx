@@ -76,6 +76,9 @@ interface Props {
   // (#540): the per-group merge confirmation — the triage route's
   // `Merge into…` step (one target per participating cluster)
   mergeGroups: MergeGroupRow[] | null;
+  // (#540/v34.1): the targets of the group merges confirmed this
+  // triage session — the triage list drops every cluster holding one
+  mergedTargetIds: number[];
   faceMerge: { faceIds: number[]; targetId: number } | null;
   faceAddGroup: { ids: number[] } | null;
   exportImage: ImageRow | null;
@@ -176,7 +179,7 @@ interface Props {
 
 export default function DialogHost(p: Props) {
   const {
-    snap, mergeOpen, mergeAnchor, mergeInto, mergeGroups, faceMerge, faceAddGroup,
+    snap, mergeOpen, mergeAnchor, mergeInto, mergeGroups, mergedTargetIds, faceMerge, faceAddGroup,
     exportImage, edit, helpOpen, aboutOpen, settingsOpen, envOpen, noDb,
     confirmRemove, confirmHardDelete, confirmRestore, restoreError, confirmRemoveImages, reviewSwitchPrompt, menu, sel,
     selRef, personId, mode, armDrainAdvance, personsById, facesById,
@@ -210,6 +213,7 @@ export default function DialogHost(p: Props) {
           // the anchored route — only the pane person's
           // cluster; null (the tree route) lists everything
           anchorId={mergeAnchor ?? undefined}
+          mergedTargetIds={mergedTargetIds}
           onSaveSettings={saveMergeSettings}
           onMergeGroups={openMergeGroups}
           onApplyGroup={applyGroupToSelection}

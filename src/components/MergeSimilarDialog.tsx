@@ -26,6 +26,10 @@ interface Props {
       route) — only that person's cluster is listed; omitted (the
       tree-header route) lists every cluster */
   anchorId?: number;
+  /** (#540/v34.1): the targets of the group merges confirmed this
+      triage session — every cluster holding one of them is a
+      processed group (and its residue) and leaves the list */
+  mergedTargetIds?: number[];
   /** persist a partial settings change (whotrc.json) */
   onSaveSettings: (patch: Partial<Settings>) => void;
   /** open the per-group merge confirmation (#540) — one row per
@@ -51,6 +55,7 @@ export default function MergeSimilarDialog({
   persons,
   settings,
   anchorId,
+  mergedTargetIds = [],
   onSaveSettings,
   onMergeGroups,
   onApplyGroup,
@@ -74,16 +79,21 @@ export default function MergeSimilarDialog({
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
   // detection is pure and cheap, but only runs while this dialog is open;
   // the anchored route keeps only the anchor's own cluster
-  // (clusters are disjoint — at most one matches)
+  // (clusters are disjoint — at most one matches); processed groups
+  // (#540/v34.1) — every cluster holding a confirmed merge target —
+  // leave the list (the tick-prune effect below then drops their ticks)
   const clusters = useMemo(() => {
     const all = clusterPersons(persons, {
       distance: settings.merge_name_distance,
       suffixAliases: settings.merge_suffix_aliases,
     });
-    return anchorId == null
-      ? all
-      : all.filter((c) => c.members.some((m) => m.id === anchorId));
-  }, [persons, settings.merge_name_distance, settings.merge_suffix_aliases, anchorId]);
+    const merged = new Set(mergedTargetIds);
+    return all.filter(
+      (c) =>
+        (anchorId == null || c.members.some((m) => m.id === anchorId)) &&
+        !c.members.some((m) => merged.has(m.id)),
+    );
+  }, [persons, settings.merge_name_distance, settings.merge_suffix_aliases, anchorId, mergedTargetIds]);
   const anchor = anchorId != null ? byId.get(anchorId) : undefined;
 
   // close on Esc while no other dialog is stacked above us — and while

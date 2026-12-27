@@ -79,7 +79,7 @@ fn named_merge_delta_drops_source_and_moves_faces() {
     let pre = db::person_face_clusters(&p, 10, 0.4).unwrap();
     assert!(!pre.is_empty(), "pre-merge the source has clusters");
 
-    let d = db::assign_person(&p, &[100, 101, 102], "Johan vd Walt", "").unwrap();
+    let d = db::assign_person(&p, &[100, 101, 102], "Johan vd Walt", "", &[]).unwrap();
     assert_eq!(d.removed, vec![10], "the emptied source rides `removed`");
     let persons = d.persons.as_ref().expect("persons delta present");
     assert_eq!(persons.len(), 1);
@@ -95,5 +95,61 @@ fn named_merge_delta_drops_source_and_moves_faces() {
     // the deleted source has no clusters any more — the empty-grid
     // symptom of the stale-snapshot race
     assert!(db::person_face_clusters(&p, 10, 0.4).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&p.root);
+}
+
+#[test]
+fn merge_deletes_named_faceless_shells_only() {
+    // §4.28/v34.1: a confirmed merge deletes the 0-face sources named
+    // in `shell_ids` (a ticked faceless member must not linger as a
+    // 0-face person) — verified in-transaction: a still-faced person,
+    // the target itself and a writer-owned RejectedN bin all survive.
+    let p = paths_for("shells");
+    let con = Connection::open(&p.db).unwrap();
+    for (id, name, seat) in [
+        (30, "Johan vd Walt 2", "Vriende|Sandrivier"),
+        (40, "Rejected1", "Rejected"),
+        (50, "Johan vd Walt 3", "Vriende|Sandrivier"),
+    ] {
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, 'created', ?)",
+            params![id, name, NOW],
+        ).unwrap();
+        con.execute(
+            "INSERT INTO person_groups(person_id, path) VALUES (?, ?)",
+            params![id, seat],
+        ).unwrap();
+    }
+    // person 50 still holds a non-discarded face — the guard keeps it
+    con.execute(
+        "INSERT INTO faces(id, image_id, x, y, w, h, person_id, name, seq, confidence,
+                           detected_in_import_id, created_at)
+         VALUES (300, 4, 500, 0, 10, 10, 50, 'Johan vd Walt 3-1', 1, 0.9, 1, ?)",
+        params![NOW],
+    ).unwrap();
+    drop(con);
+
+    // merge person 10 into person 20, naming 30/40/50 and the target
+    // 20 as shells — only 30 is a faceless named shell; 40 (Rejected1)
+    // is swept by §4.27 on ANY writer call, not by the shell path
+    let d = db::assign_person(&p, &[100, 101, 102], "Johan vd Walt", "", &[30, 40, 50, 20]).unwrap();
+    assert_eq!(d.removed, vec![10, 30, 40], "emptied source, faceless shell, swept bin ride `removed`");
+    let con = Connection::open(&p.db).unwrap();
+    let ids: Vec<i64> = con
+        .prepare("SELECT id FROM persons ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(ids, vec![20, 50], "the still-faced person and the target survive");
+    let groups: Vec<i64> = con
+        .prepare("SELECT person_id FROM person_groups ORDER BY person_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(!groups.contains(&30), "the shell's group rows go with it");
     let _ = std::fs::remove_dir_all(&p.root);
 }

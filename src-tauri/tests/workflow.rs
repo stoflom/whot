@@ -148,7 +148,7 @@ fn full_workflow() {
     assert_eq!(s.imports.len(), 1);
 
     // 1) rename the whole Unknown3 cluster in place
-    db::assign_person(&p, &[4, 5], "Carol", "family|test").unwrap();
+    db::assign_person(&p, &[4, 5], "Carol", "family|test", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let carol = s.persons.iter().find(|x| x.name == "Carol").unwrap();
     assert_eq!(carol.groups, vec!["family|test".to_string()]);
@@ -185,7 +185,7 @@ fn full_workflow() {
         "confirmed",
         "plain accept confirms a bin face (#480 D2)"
     );
-    db::assign_person(&p, &[5], "Carol", "family|test").unwrap(); // the claim
+    db::assign_person(&p, &[5], "Carol", "family|test", &[]).unwrap(); // the claim
     let s = db::snapshot(&p).unwrap();
     assert_eq!(
         s.faces.iter().find(|f| f.id == 5).unwrap().link_status,
@@ -209,7 +209,7 @@ fn full_workflow() {
     }
 
     // 5) name validation + no-op self rename
-    assert!(db::assign_person(&p, &[3], "Unknown99", "").is_err());
+    assert!(db::assign_person(&p, &[3], "Unknown99", "", &[]).is_err());
     assert!(db::set_person_name(&p, carol.id, "Carol").is_ok());
 
     // 6) settings round-trip
@@ -250,7 +250,7 @@ fn rejected_primary_reassigned() {
     // #480: reject is offered only on a KNOWN, named person — assign the
     // cluster to a real name (confirms the faces and renames Unknown1 →
     // Alice in one step), so the reject below has a known origin
-    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     assert_eq!(alice.primary_face_id, Some(1), "highest confidence (.90) wins");
@@ -265,9 +265,9 @@ fn rejected_primary_reassigned() {
 #[test]
 fn assign_existing_keeps_group() {
     let p = fixture_paths("group");
-    db::assign_person(&p, &[4, 5], "Alice", "family|test").unwrap();
+    db::assign_person(&p, &[4, 5], "Alice", "family|test", &[]).unwrap();
     // merge Unknown2's face into Alice with an EMPTY group argument
-    db::assign_person(&p, &[3], "Alice", "").unwrap();
+    db::assign_person(&p, &[3], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     assert_eq!(alice.groups, vec!["family|test".to_string()],
@@ -283,11 +283,11 @@ fn assign_existing_keeps_group() {
 #[test]
 fn seq_unique_after_move_out_and_in() {
     let p = fixture_paths("seq");
-    db::assign_person(&p, &[1, 2, 6], "Dave", "").unwrap();  // Unknown1 → Dave (seqs 1,2,3)
+    db::assign_person(&p, &[1, 2, 6], "Dave", "", &[]).unwrap();  // Unknown1 → Dave (seqs 1,2,3)
     let s = db::snapshot(&p).unwrap();
     let dave_id = s.persons.iter().find(|x| x.name == "Dave").unwrap().id;
-    db::assign_person(&p, &[2], "Bob", "").unwrap();        // move seq-2 face out → gap {1,3}
-    db::assign_person(&p, &[3], "Dave", "").unwrap();       // move Unknown2's face in
+    db::assign_person(&p, &[2], "Bob", "", &[]).unwrap();        // move seq-2 face out → gap {1,3}
+    db::assign_person(&p, &[3], "Dave", "", &[]).unwrap();       // move Unknown2's face in
     let s = db::snapshot(&p).unwrap();
     let names: Vec<String> = s.faces.iter()
         .filter(|f| f.person_id == Some(dave_id))
@@ -324,7 +324,7 @@ fn rename_unknown_keeps_group_rows() {
 #[test]
 fn duplicate_face_ids_accepted() {
     let p = fixture_paths("dup");
-    db::assign_person(&p, &[3, 3], "Alice", "").unwrap();
+    db::assign_person(&p, &[3, 3], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().any(|x| x.name == "Alice"));
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
@@ -742,7 +742,7 @@ fn writers_sweep_stale_unknown_shells_208() {
             params![NOW],
         ).unwrap();
     }
-    db::assign_person(&p, &[3], "Zed", "").unwrap();
+    db::assign_person(&p, &[3], "Zed", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().all(|x| x.name != "Unknown82"),
             "assign/merge sweeps too (§4.27)");
@@ -1099,7 +1099,7 @@ fn revert_restores_provisional_link_399() {
     }
     // reassign faces 1 + 3 to Alice → a real move (two owners ⇒ no
     // in-place Unknown rename), confirmed; the provisional stays
-    db::assign_person(&p, &[1, 3], "Alice", "").unwrap();
+    db::assign_person(&p, &[1, 3], "Alice", "", &[]).unwrap();
     {
         let con = db::connect(&p).unwrap();
         let (pid, prov): (i64, Option<i64>) = con
@@ -1154,7 +1154,7 @@ fn revert_reports_restored_and_unrestorable_495() {
         con.execute("UPDATE faces SET provisional_person_id = 1 WHERE id = 1", []).unwrap();
         con.execute("UPDATE faces SET provisional_person_id = NULL WHERE id = 2", []).unwrap();
     }
-    db::assign_person(&p, &[1], "Alice", "").unwrap(); // face 1 confirmed, off its provisional
+    db::assign_person(&p, &[1], "Alice", "", &[]).unwrap(); // face 1 confirmed, off its provisional
     db::set_link_status(&p, &[2], "confirmed").unwrap();
     let d = db::revert_faces(&p, &[1, 2]).unwrap();
     assert_eq!(d.restored, 1);
@@ -1209,7 +1209,7 @@ fn corrupt_embedding_blob_degrades_not_bails_320() {
     // #480: reject is offered only on a KNOWN, named person — give the
     // cluster a real name first (rename-in-place, which also confirms
     // the faces)
-    db::assign_person(&p, &[1, 2, 6], "Dave", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Dave", "", &[]).unwrap();
     {
         let con = db::connect(&p).unwrap();
         con.execute(
@@ -1540,7 +1540,7 @@ fn group_paths_normalised_on_write() {
         assert!(db::rename_group(&p, "family", &format!("x|{bad}")).is_err(), "{bad} must be reserved");
     }
     // the same normalisation applies through assign_person (new person)
-    db::assign_person(&p, &[3], "Gina", " x |  y | ").unwrap();
+    db::assign_person(&p, &[3], "Gina", " x |  y | ", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let gina = s.persons.iter().find(|x| x.name == "Gina").unwrap();
     assert_eq!(gina.groups, vec!["x|y".to_string()]);
@@ -1586,7 +1586,7 @@ fn rename_merge_claims_rejected() {
     db::set_link_status(&p, &[2], "rejected").unwrap();
 
     // 1) rename-in-place claims the rejected face from the selection
-    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     let f2 = s.faces.iter().find(|f| f.id == 2).unwrap();
@@ -1597,8 +1597,8 @@ fn rename_merge_claims_rejected() {
     assert_eq!(alice.counts.rejected, 0);
 
     // 2) merge into an existing person: the claimed face follows
-    db::assign_person(&p, &[3], "Carol", "").unwrap(); // Unknown2 → Carol (confirmed)
-    db::assign_person(&p, &[1, 2, 6], "Carol", "").unwrap(); // Alice merged into Carol
+    db::assign_person(&p, &[3], "Carol", "", &[]).unwrap(); // Unknown2 → Carol (confirmed)
+    db::assign_person(&p, &[1, 2, 6], "Carol", "", &[]).unwrap(); // Alice merged into Carol
     let s = db::snapshot(&p).unwrap();
     let carol = s.persons.iter().find(|x| x.name == "Carol").unwrap();
     assert!(s.persons.iter().all(|x| x.name != "Alice"), "emptied Alice shell deleted");
@@ -1629,25 +1629,25 @@ fn stale_empty_persons_are_deleted() {
     let p = fixture_paths("shell");
     // Unknown2 (id 2) owns exactly one face (3): renaming it in place keeps
     // the person (now Alice) — no shell involved
-    db::assign_person(&p, &[3], "Alice", "family|x").unwrap();
+    db::assign_person(&p, &[3], "Alice", "family|x", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     assert_eq!(alice.id, 2, "rename-in-place keeps the person row");
     assert_eq!(alice.groups, vec!["family|x".to_string()]);
     // merging other persons' faces into Alice empties those persons -> shells
-    db::assign_person(&p, &[4, 5], "Alice", "").unwrap();
+    db::assign_person(&p, &[4, 5], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().all(|x| x.id != 3), "Unknown3 shell must be deleted");
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
     assert_eq!(alice.counts.total, 3);
     assert_eq!(alice.groups, vec!["family|x".to_string()], "merge must not clobber the group");
     // renaming an UnknownN keeps its row (rename-in-place)…
-    db::assign_person(&p, &[1, 2, 6], "Bob", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Bob", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let bob = s.persons.iter().find(|x| x.name == "Bob").unwrap();
     assert_eq!(bob.id, 1, "Unknown1 renamed in place, not moved");
     // …but merging Bob's faces into an EXISTING person empties his row -> shell
-    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Alice", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().all(|x| x.id != 1), "emptied Bob must be deleted");
     let alice = s.persons.iter().find(|x| x.name == "Alice").unwrap();
@@ -1655,7 +1655,7 @@ fn stale_empty_persons_are_deleted() {
     // tree-rename semantics: assign ALL of Alice's faces to a corrected name
     // (new name ⇒ move to a fresh person; the emptied Alice shell must go)
     let ids: Vec<i64> = s.faces.iter().filter(|f| f.person_id == Some(alice.id)).map(|f| f.id).collect();
-    db::assign_person(&p, &ids, "Alicia", "family|x").unwrap();
+    db::assign_person(&p, &ids, "Alicia", "family|x", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().all(|x| x.name != "Alice"), "old shell must be gone");
     let alicia = s.persons.iter().find(|x| x.name == "Alicia").unwrap();
@@ -1741,8 +1741,8 @@ fn sweep_releases_provisional_refs_409() {
     // of Unknown3's faces to a fresh name would rename it in place);
     // then merging Unknown3's faces into her empties the shell — the
     // sweep rides this writer and must not trip the FK
-    db::assign_person(&p, &[6], "Alice", "").unwrap();
-    let d = db::assign_person(&p, &[4, 5], "Alice", "").unwrap();
+    db::assign_person(&p, &[6], "Alice", "", &[]).unwrap();
+    let d = db::assign_person(&p, &[4, 5], "Alice", "", &[]).unwrap();
     assert!(
         d.removed.contains(&3),
         "the delta reports the swept shell: {:?}",
@@ -1779,9 +1779,9 @@ fn sweep_releases_provisional_refs_409() {
 fn group_management() {
     let p = fixture_paths("groupmgmt");
     // seed groups: Carol family|test, Alice family|test|deep, Bob friends
-    db::assign_person(&p, &[4, 5], "Carol", "family|test").unwrap();
-    db::assign_person(&p, &[1, 2, 6], "Alice", "family|test|deep").unwrap();
-    db::assign_person(&p, &[3], "Bob", "friends").unwrap();
+    db::assign_person(&p, &[4, 5], "Carol", "family|test", &[]).unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Alice", "family|test|deep", &[]).unwrap();
+    db::assign_person(&p, &[3], "Bob", "friends", &[]).unwrap();
 
     let groups_of = |name: &str| -> Vec<String> {
         let s = db::snapshot(&p).unwrap();
@@ -1859,9 +1859,9 @@ fn rename_group_clash_merges_193() {
     let p = fixture_paths("groupclash193");
     // fixture ids: Unknown1=1 (faces 1,2,6), Unknown2=2 (face 3),
     // Unknown3=3 (faces 4,5)
-    db::assign_person(&p, &[1, 2, 6], "Alice", "family").unwrap();
-    db::assign_person(&p, &[3], "Bob", "friends").unwrap();
-    db::assign_person(&p, &[4, 5], "Carol", "family").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Alice", "family", &[]).unwrap();
+    db::assign_person(&p, &[3], "Bob", "friends", &[]).unwrap();
+    db::assign_person(&p, &[4, 5], "Carol", "family", &[]).unwrap();
     // Carol in BOTH branches: the branch-level clash is set
     db::move_persons_between_groups(&p, &[3], "", "friends").unwrap();
 
@@ -1883,7 +1883,7 @@ fn rename_group_clash_merges_193() {
 
     // 2) sub-branch clash: Carol holds old|test AND friends|test, Dora
     // holds old|test only
-    db::assign_person(&p, &[4], "Dora", "old|test").unwrap();
+    db::assign_person(&p, &[4], "Dora", "old|test", &[]).unwrap();
     db::move_persons_between_groups(&p, &[3], "", "old|test").unwrap();
     db::move_persons_between_groups(&p, &[3], "", "friends|test").unwrap();
     db::rename_group(&p, "old", "friends").unwrap();
@@ -1911,7 +1911,7 @@ fn rename_group_clash_merges_193() {
 fn status_seats_and_system_person_guards_165() {
     let p = fixture_paths("guards165");
     // reserved person names (target side of every name-writing path)
-    assert!(db::assign_person(&p, &[1, 2], "Rejected", "").is_err());
+    assert!(db::assign_person(&p, &[1, 2], "Rejected", "", &[]).is_err());
     assert!(db::set_person_name(&p, 1, "Rejected").is_err());
     assert!(
         db::set_person_name(&p, 1, "rejected").is_err(),
@@ -1922,7 +1922,7 @@ fn status_seats_and_system_person_guards_165() {
         "the family is reserved (#266)"
     );
     assert!(
-        db::assign_person(&p, &[1, 2], "Rejected7", "").is_err(),
+        db::assign_person(&p, &[1, 2], "Rejected7", "", &[]).is_err(),
         "the family is reserved (#266)"
     );
     assert!(
@@ -1964,7 +1964,7 @@ fn status_seats_and_system_person_guards_165() {
     db::set_link_status(&p, &[1], "confirmed").unwrap();
     let s = db::snapshot(&p).unwrap();
     assert_eq!(s.faces.iter().find(|f| f.id == 1).unwrap().link_status, "confirmed");
-    db::assign_person(&p, &[1], "Clara", "").unwrap();
+    db::assign_person(&p, &[1], "Clara", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let clara = s.persons.iter().find(|x| x.name == "Clara").unwrap();
     let f1 = s.faces.iter().find(|f| f.id == 1).unwrap();
@@ -1996,7 +1996,7 @@ fn rename_keeps_id_and_never_seats_the_caller_178() {
     let same_id = u1.id;
     // The rename sends "" — a seat is never passed (up-front validation
     // rejects 'New' before the in-place branch)
-    db::assign_person(&p, &[1, 2, 6], "Dave", "").unwrap();
+    db::assign_person(&p, &[1, 2, 6], "Dave", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let dave = s.persons.iter().find(|x| x.name == "Dave").unwrap();
     assert_eq!(dave.id, same_id, "rename in place keeps the id");
@@ -2004,9 +2004,9 @@ fn rename_keeps_id_and_never_seats_the_caller_178() {
     assert_eq!(dave.counts.provisional, 0, "all claimed");
     // the caller contract, backend side: a seat still errors, so every
     // caller must send ""; a merge with "" never applies the group
-    let err = db::assign_person(&p, &[3], "Dave", "Accepted").unwrap_err();
+    let err = db::assign_person(&p, &[3], "Dave", "Accepted", &[]).unwrap_err();
     assert!(err.to_string().contains("reserved group name"), "{err}");
-    db::assign_person(&p, &[3], "Dave", "").unwrap();
+    db::assign_person(&p, &[3], "Dave", "", &[]).unwrap();
     let s = db::snapshot(&p).unwrap();
     let dave = s.persons.iter().find(|x| x.name == "Dave").unwrap();
     assert_eq!(dave.counts.total, 4, "face 3 merged onto Dave");
@@ -2695,7 +2695,7 @@ fn snapshot_keeps_null_person_faces_402() {
 #[test]
 fn group_paths_reject_deleted_seat_404() {
     let p = fixture_paths("reserved404");
-    let err = db::assign_person(&p, &[1], "Dave", "Deleted").unwrap_err();
+    let err = db::assign_person(&p, &[1], "Dave", "Deleted", &[]).unwrap_err();
     assert!(err.to_string().contains("reserved group name"), "{err}");
     let err = db::set_person_group(&p, 1, "a|Deleted|b").unwrap_err();
     assert!(err.to_string().contains("reserved group name"), "{err}");
@@ -2709,7 +2709,7 @@ fn group_paths_reject_deleted_seat_404() {
 fn delta_assign_rederives_names_219() {
     let p = fixture_paths("delta219assign");
     // rename Unknown3 (faces 4,5) in place to Carol
-    let d = db::assign_person(&p, &[4, 5], "Carol", "family").unwrap();
+    let d = db::assign_person(&p, &[4, 5], "Carol", "family", &[]).unwrap();
     assert!(!d.drifted);
     assert_eq!(d.version, db::data_version(&p).unwrap());
     // the target person (renamed in place) is in the delta
@@ -2795,9 +2795,9 @@ fn swept_shells_ride_removed_281() {
     // swept): the swept id must be reported. (A claim of exactly the
     // bin's faces renames the bin in place instead — #480's assign-back
     // route — and empties nothing.)
-    db::assign_person(&p, &[4, 5], "Bob", "").unwrap(); // Unknown3 → Bob (#480 known origin)
+    db::assign_person(&p, &[4, 5], "Bob", "", &[]).unwrap(); // Unknown3 → Bob (#480 known origin)
     db::set_link_status(&p, &[4], "rejected").unwrap(); // homes onto Rejected2
-    db::assign_person(&p, &[1, 2, 6], "Carol", "").unwrap(); // Unknown1 → Carol (the claim target)
+    db::assign_person(&p, &[1, 2, 6], "Carol", "", &[]).unwrap(); // Unknown1 → Carol (the claim target)
     // #489: the first discard's bin (discarded-only) was swept, so the
     // reject of face 4 created the NEXT free bin — find it by face 4's
     // owner, not by a hard-coded number
@@ -2805,7 +2805,7 @@ fn swept_shells_ride_removed_281() {
         let con = db::connect(&p).unwrap();
         con.query_row("SELECT person_id FROM faces WHERE id = 4", [], |r| r.get(0)).unwrap()
     };
-    let d2 = db::assign_person(&p, &[4], "Carol", "").unwrap();
+    let d2 = db::assign_person(&p, &[4], "Carol", "", &[]).unwrap();
     assert!(d2.removed.contains(&rej2),
             "swept Rejected2 ({rej2}) reported: {:?}", d2.removed);
     // and the row itself is gone from the delta's persons — the GUI
@@ -3062,9 +3062,9 @@ fn reject_multigroup_seq_monotonic_220() {
     // #480: reject is offered only on a KNOWN, named person — give the
     // three clusters real names first (rename-in-place keeps the ids),
     // so the rejects below have known origins
-    db::assign_person(&p, &[1, 2, 6], "Alice", "").unwrap(); // Unknown1 → Alice
-    db::assign_person(&p, &[4, 5], "Bob", "").unwrap(); // Unknown3 → Bob
-    db::assign_person(&p, &[3], "Carol", "").unwrap(); // Unknown2 → Carol
+    db::assign_person(&p, &[1, 2, 6], "Alice", "", &[]).unwrap(); // Unknown1 → Alice
+    db::assign_person(&p, &[4, 5], "Bob", "", &[]).unwrap(); // Unknown3 → Bob
+    db::assign_person(&p, &[3], "Carol", "", &[]).unwrap(); // Unknown2 → Carol
     // pre-state: faces 1 (Alice) and 4 (Bob) already rejected —
     // dissimilar embeddings (cos 0) ⇒ TWO separate cluster bins
     db::set_link_status(&p, &[1, 4], "rejected").unwrap();

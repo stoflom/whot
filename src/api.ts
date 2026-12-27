@@ -200,8 +200,20 @@ export interface RematchResult extends Delta {
 export const getSnapshot = () => invoke<Snapshot>("get_snapshot");
 /** the cheap change stamp for the focus/visibility reload skip */
 export const getDataVersion = () => invoke<number>("get_data_version");
-export const assignPerson = (faceIds: number[], name: string, group: string) =>
-  invoke<Delta>("assign_person", { faceIds, name, group });
+export const assignPerson = (
+  faceIds: number[],
+  name: string,
+  group: string,
+  // §4.28/v34.1: faceless sources named by a confirmed merge —
+  // deleted with the move (verified in-transaction)
+  shellIds?: number[],
+) =>
+  invoke<Delta>(
+    "assign_person",
+    shellIds && shellIds.length > 0
+      ? { faceIds, name, group, shellIds }
+      : { faceIds, name, group },
+  );
 export const acceptFaces = (faceIds: number[]) =>
   invoke<Delta>("accept_faces", { faceIds });
 export const rejectFaces = (faceIds: number[]) =>

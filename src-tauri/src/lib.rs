@@ -425,10 +425,16 @@ async fn assign_person(
     face_ids: Vec<i64>,
     name: String,
     group: String,
+    // §4.28/v34.1: faceless sources named by a confirmed merge —
+    // deleted with the move (verified in-transaction); absent from
+    // the older call sites, so optional
+    shell_ids: Option<Vec<i64>>,
 ) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
+    let shell_ids = shell_ids.unwrap_or_default();
     run_blocking(move || {
-        db::assign_person(&paths, &face_ids, &name, &group).map_err(|e| e.to_string())
+        db::assign_person(&paths, &face_ids, &name, &group, &shell_ids)
+            .map_err(|e| e.to_string())
     })
     .await
 }

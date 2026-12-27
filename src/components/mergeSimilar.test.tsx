@@ -239,6 +239,46 @@ describe("per-group merge (#540)", () => {
     expect(box.checked).toBe(false);
   });
 
+  it("clusters holding a merged target leave the list (processed groups, v34.1)", () => {
+    const renderWith = (mergedTargetIds: number[]) =>
+      render(
+        <MergeSimilarDialog
+          persons={PERSONS}
+          settings={SETTINGS}
+          mergedTargetIds={mergedTargetIds}
+          onSaveSettings={vi.fn()}
+          onMergeGroups={vi.fn()}
+          onApplyGroup={vi.fn()}
+          onRename={vi.fn()}
+          onClose={vi.fn()}
+          escActive
+        />
+      );
+    const { container, rerender } = renderWith([]);
+    expect(memberNames(container).sort()).toEqual([
+      "jane doe",
+      "jane doe 2",
+      "john smite",
+      "john smith",
+    ]);
+    // the jane group was merged into id 1 — its cluster (target +
+    // residue) is gone, the john cluster stays
+    rerender(
+      <MergeSimilarDialog
+        persons={PERSONS}
+        settings={SETTINGS}
+        mergedTargetIds={[1]}
+        onSaveSettings={vi.fn()}
+        onMergeGroups={vi.fn()}
+        onApplyGroup={vi.fn()}
+        onRename={vi.fn()}
+        onClose={vi.fn()}
+        escActive
+      />,
+    );
+    expect(memberNames(container).sort()).toEqual(["john smite", "john smith"]);
+  });
+
   it("ticks are pruned to the current clusters when the rule changes (#540)", () => {
     const persons: Person[] = [
       P(1, "jane doe"),

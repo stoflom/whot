@@ -115,8 +115,9 @@ export default function MergeGroupsDialog({ rows, onConfirm, onCancel }: Props) 
           Each group merges into <b>its own</b> target — pick one per
           group; the target is a member of that group's ticked set, so a
           merge <b>never crosses groups</b>. Sources are emptied and
-          deleted once their last face moves; rejected faces keep their
-          status; <b>no undo</b> — faces themselves are never deleted.
+          deleted once their last face moves, and faceless sources are
+          removed with the merge; rejected faces keep their status;
+          <b>no undo</b> — faces themselves are never deleted.
           {mergeable.length < resolved.length && (
             <>
               {" "}
@@ -177,6 +178,8 @@ export default function MergeGroupsDialog({ rows, onConfirm, onCancel }: Props) 
                       <span className="dim merge-note">
                         {faceCount} face(s) across {moving.length} person(s)
                         move to {target?.name}
+                        {moving.filter((p) => p.counts.total === 0).length > 0 &&
+                          ` · ${moving.filter((p) => p.counts.total === 0).length} faceless source(s) removed`}
                       </span>
                     )}
                     {!ok && target != null && moving.length === 0 && (

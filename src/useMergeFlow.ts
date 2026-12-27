@@ -83,6 +83,11 @@ export function useMergeFlow(deps: MergeFlowDeps) {
   // `Merge into…` step; one row per participating cluster, each with
   // its own target (restricted to the cluster's members)
   const [mergeGroups, setMergeGroups] = useState<MergeGroupRow[] | null>(null);
+  // (#540/v34.1): the targets of the group merges confirmed THIS
+  // triage session — the triage list drops every cluster holding one
+  // of them, so a processed group (and its residue: target + unticked
+  // members) does not linger; reset when the triage opens
+  const [mergedTargetIds, setMergedTargetIds] = useState<number[]>([]);
   // (rule 34): a face drag dropped on a person row — face-level
   // merge confirmation (the §4.28 person-level dialog moves whole persons)
   const [faceMerge, setFaceMerge] = useState<
@@ -92,10 +97,12 @@ export function useMergeFlow(deps: MergeFlowDeps) {
   const openMergeDialog = useCallback(() => {
     setMergeAnchor(null);
     setMergeOpen(true);
+    setMergedTargetIds([]); // a fresh triage session — the list is clean
   }, []);
   const openMergeSimilar = useCallback((id: number) => {
     setMergeAnchor(id);
     setMergeOpen(true);
+    setMergedTargetIds([]);
   }, []);
   const closeMergeDialog = useCallback(() => {
     setMergeOpen(false);
@@ -197,8 +204,14 @@ export function useMergeFlow(deps: MergeFlowDeps) {
             .map((f) => f.id);
           if (faceIds.length === 0) continue; // faceless group — left as-is
           try {
-            // §4.1: the group part is "" — never the target's group
-            deltas.push(await api.assignPerson(faceIds, g.target.name, ""));
+            // §4.28/v34.1: faceless movers are deleted with the merge
+            // (the move above only deletes shells it empties; a 0-face
+            // source never enters old_persons) — §4.1: the group part
+            // is "" — never the target's group
+            const faceless = snap.persons
+              .filter((p) => g.sourceIds.includes(p.id) && p.counts.total === 0)
+              .map((p) => p.id);
+            deltas.push(await api.assignPerson(faceIds, g.target.name, "", faceless));
             done++;
           } catch (e) {
             // the app's error currency is the string (Tauri rejects
@@ -215,6 +228,9 @@ export function useMergeFlow(deps: MergeFlowDeps) {
         return deltas;
       });
       if (ok && resolved.length > 0) {
+        // (#540/v34.1): the processed groups leave the triage list —
+        // every cluster holding one of these targets is a residue
+        setMergedTargetIds((prev) => [...prev, ...plan.map((g) => g.targetId)]);
         setPersonId(resolved[0].target.id);
         setImageId(null);
         setMode("person");
@@ -238,11 +254,15 @@ export function useMergeFlow(deps: MergeFlowDeps) {
       }
       // one assign_person call = one transaction, §4.1 merge semantics
       // (claim on rejected, emptied shells deleted, derived state recomputed).
-      // §4.1: the group is never applied to an existing target
-      // pass "" so a STATUS SEAT can never reach assign_person's
-      // up-front path validation (an unfiled target's groups[0]
-      // IS their seat)
-      const ok = await mutate(() => api.assignPerson(faceIds, target.name, ""));
+      // §4.28/v34.1: faceless sources are deleted with the merge
+      // (see confirmMergeGroups). §4.1: the group is never applied to an
+      // existing target — pass "" so a STATUS SEAT can never reach
+      // assign_person's up-front path validation (an unfiled target's
+      // groups[0] IS their seat)
+      const faceless = snap.persons
+        .filter((p) => sourceIds.includes(p.id) && p.counts.total === 0)
+        .map((p) => p.id);
+      const ok = await mutate(() => api.assignPerson(faceIds, target.name, "", faceless));
       if (ok) {
         // (§4.28): the centre pane opens the merged target — all the
         // combined faces (a failed merge leaves the selection unchanged)
@@ -341,6 +361,7 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     setMergeInto,
     mergeGroups,
     setMergeGroups,
+    mergedTargetIds,
     openMergeGroups,
     confirmMergeGroups,
     faceMerge,

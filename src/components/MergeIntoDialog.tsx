@@ -99,7 +99,7 @@ export default function MergeIntoDialog({ sources, defaultTarget, persons, onCon
           <b>{faceCount}</b> face(s) across <b>{moving.length}</b> person(s) move to{" "}
           <b>{target ? target.name : "…"}</b> and become <b>confirmed</b> — rejected faces keep
           their status. Source persons are emptied and deleted once their last face moves;
-          {faceless > 0 && ` ${faceless} faceless source(s) are left as-is;`}
+          {faceless > 0 && ` ${faceless} faceless source(s) are removed with the merge;`}
           <br />
           {/* §4.13: faces move between persons, never deleted — the
               line stays reference-free (§4.43) */}

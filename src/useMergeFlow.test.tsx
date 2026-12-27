@@ -184,8 +184,9 @@ describe("confirmMerge (#178/§4.1/#133)", () => {
     act(() => result.current.openMergeInto([1, 2]));
     await act(async () => void (await result.current.confirmMerge(P.b)));
     // source 1's faces move; the target's own faces stay put (§4.28);
-    // the group part is "" — a status seat can never reach validation
-    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "");
+    // the group part is "" — a status seat can never reach validation;
+    // no faceless sources, so the shell list is empty
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "", []);
   });
 
   it("re-anchors the centre on the target — success only (#133)", async () => {
@@ -361,8 +362,8 @@ describe("openMergeGroups / confirmMergeGroups (#540)", () => {
       ])),
     );
     expect(assignPerson).toHaveBeenCalledTimes(2);
-    expect(assignPerson).toHaveBeenNthCalledWith(1, [10], "John Smith2", "");
-    expect(assignPerson).toHaveBeenNthCalledWith(2, [12], "John Doe2", "");
+    expect(assignPerson).toHaveBeenNthCalledWith(1, [10], "John Smith2", "", []);
+    expect(assignPerson).toHaveBeenNthCalledWith(2, [12], "John Doe2", "", []);
     expect(spies.setPersonId).toHaveBeenCalledWith(2); // the FIRST target
     expect(spies.setMode).toHaveBeenCalledWith("person" as Mode);
   });
@@ -380,7 +381,7 @@ describe("openMergeGroups / confirmMergeGroups (#540)", () => {
       void (await result.current.confirmMergeGroups([{ sourceIds: [1, 2], targetId: 2 }])),
     );
     expect(assignPerson).toHaveBeenCalledTimes(1);
-    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "");
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "", []);
   });
 
   it("a mid-plan failure reports how many groups merged before it and leaves the view", async () => {
@@ -412,5 +413,62 @@ describe("openMergeGroups / confirmMergeGroups (#540)", () => {
       "merged 1 of 2 group(s) before failure — db went away",
     );
     expect(spies.setPersonId).not.toHaveBeenCalled(); // a failed plan leaves the view
+  });
+
+  it("a faceless mover is passed as a shell to delete with the merge (v34.1)", async () => {
+    const faceless = {
+      ...person(3, "John Smith3"),
+      counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 },
+    } as Person;
+    const snap = snapWith([P.a, P.b, faceless], [face(10, 1), face(11, 2)]);
+    const { deps } = mkDeps(snap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() =>
+      result.current.openMergeGroups([
+        {
+          key: "k",
+          label: "John Smith",
+          sources: [P.a, P.b, faceless],
+          candidates: [P.a, P.b, faceless],
+        },
+      ]),
+    );
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([
+        { sourceIds: [1, 2, 3], targetId: 2 },
+      ])),
+    );
+    expect(assignPerson).toHaveBeenCalledTimes(1);
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "", [3]);
+  });
+
+  it("confirmMerge passes faceless sources as shells, too (v34.1)", async () => {
+    const faceless = {
+      ...person(3, "John Smith3"),
+      counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 },
+    } as Person;
+    const snap = snapWith([P.a, P.b, faceless], [face(10, 1)]);
+    const { deps } = mkDeps(snap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeInto([1, 3]));
+    await act(async () => void (await result.current.confirmMerge(P.b)));
+    expect(assignPerson).toHaveBeenCalledTimes(1);
+    expect(assignPerson).toHaveBeenCalledWith([10], "John Smith2", "", [3]);
+  });
+
+  it("processed groups leave the triage list — mergedTargetIds recorded on success, reset on open (v34.1)", async () => {
+    const { deps } = mkDeps(twoSnap);
+    const { result } = renderHook(() => useMergeFlow(deps));
+    expect(result.current.mergedTargetIds).toEqual([]);
+    act(() => result.current.openMergeGroups(twoGroups));
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([
+        { sourceIds: [1], targetId: 2 },
+        { sourceIds: [4], targetId: 5 },
+      ])),
+    );
+    expect(result.current.mergedTargetIds).toEqual([2, 5]);
+    act(() => result.current.openMergeDialog());
+    expect(result.current.mergedTargetIds).toEqual([]);
   });
 });
