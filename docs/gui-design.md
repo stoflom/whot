@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.4**
+**Version: 33.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1428,11 +1428,11 @@ Existing faces are never deleted or rewritten retroactively.
     context-menu entries carry it as their right-aligned hint, #437),
     **A**/**R** accept/reject the
     selection (the rule-bar buttons' scope); **E** opens Edit over the
-    same scope; **D** deletes the face scope (§4.58, like the RuleBar
-    🗑 — no confirmation, the §4.30 rule) and, with no face scope at
-    all, soft-deletes the open person; **Shift-D** hard-deletes the
-    open person (#494 — deleted persons only, confirmation as the
-    menu); **Alt-R** restores the face scope (§4.59/#495, including
+    same scope; **D** / **Del** deletes the face scope (§4.58, like the
+    RuleBar 🗑 — no confirmation, the §4.30 rule) and, with no face
+    scope at all, soft-deletes the open person; **Shift-D** /
+    **Shift-Del** hard-deletes the open person (#494 — deleted persons
+    only, confirmation as the menu); **Alt-R** restores the face scope (§4.59/#495, including
     its Accepted-count confirmation); **Alt-F** opens the hovered /
     last-selected card's full image; ←/→ step persons (**not in
     browsing Rolls**; with a full image open in any mode they step the
@@ -3231,7 +3231,8 @@ Three related changes to the top bar's right corner:
 - **Help screen**: a ghost **`?`** button sits in the top bar beside the
   ⚙ settings button and opens a dedicated modal **Shortcuts** dialog —
   the keyboard/mouse idiom list (`←`/`→`, `Ctrl-G`, `Space`, `Ctrl-A`,
-  `Ctrl-U`, `A`/`R`, click idioms, `Esc`, `Enter`, name-assign, double-click,
+  `Ctrl-U`, `A`/`R`, `E`, `D`/`Del`, `Shift-D`/`Shift-Del`, `Alt-R`,
+  `Alt-F`, click idioms, `Esc`, `Enter`, name-assign, double-click,
   right-click). The list moved **out of the settings popover**, which it
   crowded while the popover's job is value fields; the help screen owns
   that documentation now, and every other doc pointer to the "settings
