@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.5**
+**Version: 33.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -812,6 +812,18 @@ Existing faces are never deleted or rewritten retroactively.
      person-person merge confirmation and a pane/tree rename-merge
      (§4.38) are person actions, not face-card actions. The user
      follows the moved faces by hand (tree / ‹ › stepping).
+     **Full-image view (#539):** while a full image is open — the
+     focus split or the Rolls image detail, in **any** mode — the
+     person anchor follows the **acted face**, not the mode's rule:
+     an Edit commit anchors on the face's post-commit owner,
+     accept/reject anchor on the face's owner, and delete anchors on
+     the person the face belonged to (the face leaves the strip and
+     the selection clears, as §4.58). The drain-advance does not arm
+     for face-card actions while a full image is open, and closing
+     the image does not retroactively advance — the anchor simply
+     stays where the full-image actions left it, and the mode's rule
+     resumes for grid actions afterwards. Pane/tree rename-merge is
+     a person action and keeps its drain-advance survivor rule.
    - After any assignment the person enters the importer's *known corpus*
      automatically (name not `Unknown*` + confirmed faces); corpus entries
      are per `(person, description)` — see §4.12.
@@ -1996,7 +2008,9 @@ Existing faces are never deleted or rewritten retroactively.
       (‹ ›, the tree, a card). A partial act that leaves pending faces
       keeps the anchor — the section stays and nothing moves. The
       advance runs **only in Review**; Person and Rolls keep the strict
-      anchor contract (rule 57) untouched.
+      anchor contract (rule 57) untouched. While a full image is open,
+      face-card actions do not arm it at all — the anchor follows the
+      acted face instead (#539); pane/tree rename-merge still arms.
     - **An open modal owns the keyboard**: while any dialog, menu or
       settings layer is open, every other shortcut is suppressed.
       **One overlay registry instead of hand lists**: every modal
