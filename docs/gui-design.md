@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 34.0**
+**Version: 34.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1835,7 +1835,17 @@ Existing faces are never deleted or rewritten retroactively.
     and pre-validated in the UI, including on drop). Soft-deleted
     persons (§4.60) are out of sight and therefore never offered as
     merge targets: the typeahead, the drop targets and the context menu
-    all exclude them.
+    all exclude them. **Faceless sources are deleted with the merge**:
+    a named source with 0 non-discarded faces named by a confirmed
+    merge (per group, or in the single-target dialog) is deleted in
+    the same transaction as its group's move — the move already
+    deletes shells it empties, and a 0-face source is a shell the user
+    merged away; without this, a ticked faceless member would linger
+    as a 0-face person. A group whose movers hold no faces has
+    nothing to move and is left alone. The `assign_person` call
+    carries the explicit shell ids (verified in-transaction: still
+    faceless, not the target, not a `RejectedN` bin); the deletion
+    rides the same delta's `removed`.
 
 
     **Pane UX**: the dialog is **viewport-capped** — the member
@@ -1854,7 +1864,13 @@ Existing faces are never deleted or rewritten retroactively.
     The selection is **pruned to the current clusters** — changing the
     distance/suffix aliases drops ticks that no longer belong to a
     listed cluster, so a stale tick can never ride along as an
-    unrelated source (#540). Member rows carry an explicit checkbox in
+    unrelated source (#540). Groups that have been **processed leave
+    the triage list**: after a successful per-group merge, every
+    cluster holding one of the merge targets (the target plus any
+    unticked members that cluster with it) is dropped from the list
+    and its ticks are pruned with it — the user works through the
+    list top to bottom instead of re-scanning processed groups;
+    opening the triage again shows the full list. Member rows carry an explicit checkbox in
     a plain row — never a label-wrapped checkbox (label activation on a
     right-button press is engine-dependent; a right-click that toggled
     a tick was reported) — and a right-click opens the row's menu
