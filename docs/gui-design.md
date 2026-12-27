@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 34.1**
+**Version: 34.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -810,15 +810,22 @@ Existing faces are never deleted or rewritten retroactively.
      a drained person arms only in Review (§4.30), never in Person
      mode. Person-level navigation still opens its target — a
      person-person merge confirmation and a pane/tree rename-merge
-     (§4.38) are person actions, not face-card actions. The user
+     (§4.38) are person actions, not face-card actions — **except
+     in Person mode**, where the strict rule above also holds for
+     merge confirmations: the anchor stays on the person in focus
+     and the merged faces simply leave its grid (§4.28). The user
      follows the moved faces by hand (tree / ‹ › stepping).
      **Full-image view (#539):** while a full image is open — the
-     focus split or the Rolls image detail, in **any** mode — the
-     person anchor follows the **acted face**, not the mode's rule:
-     an Edit commit anchors on the face's post-commit owner,
+     focus split or the Rolls image detail, in **Review and Rolls** —
+     the person anchor follows the **acted face**, not the mode's
+     rule: an Edit commit anchors on the face's post-commit owner,
      accept/reject anchor on the face's owner, and delete anchors on
      the person the face belonged to (the face leaves the strip and
-     the selection clears, as §4.58). The drain-advance does not arm
+     the selection clears, as §4.58). **Person mode stays strict
+     even with a full image open** (#532): the follow applies only
+     in Review and Rolls, and in Person mode the anchor never moves
+     for a face-card action — the acted faces simply leave the
+     anchored person's grid. The drain-advance does not arm
      for face-card actions while a full image is open, and closing
      the image does not retroactively advance — the anchor simply
      stays where the full-image actions left it, and the mode's rule
@@ -1817,7 +1824,10 @@ Existing faces are never deleted or rewritten retroactively.
     **Post-merge focus**: after a successful merge the centre pane
     opens the **merged target** person — the selection moves there, showing
     all the combined faces (sources are emptied/deleted server-side); a
-    failed merge leaves the selection unchanged.
+    failed merge leaves the selection unchanged. **Except in Person
+    mode**, where the anchor stays on the person in focus and the
+    merged faces simply leave its grid (#532) — the target opens
+    only from Review and Rolls.
 
     **Execution = existing §4 commands, zero new SQL paths**: the
     triage merge is one `assign_person` **per group** — each group's
