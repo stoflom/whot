@@ -432,6 +432,39 @@ describe("useAppKeys (#498) — E/D/Alt-R/Alt-F", () => {
     expect(input2.hardDeleteOpenPerson).not.toHaveBeenCalled();
   });
 
+  it("Del deletes the face scope (selection, else hovered card) — the D twin (#538)", () => {
+    const { input } = mount();
+    key(document.body, "Delete");
+    expect(input.doDelete).toHaveBeenCalledWith([5]);
+    expect(input.removeOpenPerson).not.toHaveBeenCalled();
+    const { input: input2 } = mount({
+      input: { sel: new Set(), openPersonId: 9 },
+      internals: { hoverRef: { current: 42 } },
+    });
+    key(document.body, "Delete");
+    expect(input2.doDelete).toHaveBeenCalledWith([42]);
+  });
+
+  it("Del with no face scope soft-deletes the open person (#538)", () => {
+    const { input } = mount({
+      input: { sel: new Set(), openPersonId: 9 },
+      internals: { hoverRef: { current: null }, lastSelRef: { current: null } },
+    });
+    key(document.body, "Delete");
+    expect(input.doDelete).not.toHaveBeenCalled();
+    expect(input.removeOpenPerson).toHaveBeenCalledTimes(1);
+  });
+
+  it("Shift-Del hard-deletes the open person only (#538)", () => {
+    const { input } = mount({ input: { openPersonId: 9 } });
+    key(document.body, "Delete", { shiftKey: true });
+    expect(input.hardDeleteOpenPerson).toHaveBeenCalledTimes(1);
+    expect(input.doDelete).not.toHaveBeenCalled();
+    const { input: input2 } = mount(); // no open person
+    key(document.body, "Delete", { shiftKey: true });
+    expect(input2.hardDeleteOpenPerson).not.toHaveBeenCalled();
+  });
+
   it("Alt-R reverts the face scope; Alt-F opens the hovered card's image", () => {
     const { input } = mount();
     key(document.body, "r", { altKey: true });
@@ -457,17 +490,23 @@ describe("useAppKeys (#498) — E/D/Alt-R/Alt-F", () => {
     expect(input.changeSel).toHaveBeenCalledWith(new Set([1, 2, 3]));
     key(btn, "d");
     expect(input.doDelete).toHaveBeenCalledWith([1, 2, 3]);
+    // #538: the Del twin rides the same branch — not swallowed by the
+    // focused-button bail either
+    key(btn, "Delete");
+    expect(input.doDelete).toHaveBeenCalledWith([1, 2, 3]);
   });
 
   it("the new chords bail behind overlays and in inputs", () => {
     const { input } = mount({ input: { overlayCount: 1 } });
     key(document.body, "d");
+    key(document.body, "Delete");
     key(document.body, "r", { altKey: true });
     expect(input.doDelete).not.toHaveBeenCalled();
     expect(input.doRevert).not.toHaveBeenCalled();
     const field = document.createElement("input");
     document.body.appendChild(field);
     key(field, "d");
+    key(field, "Delete");
     expect(input.doDelete).not.toHaveBeenCalled();
   });
 });

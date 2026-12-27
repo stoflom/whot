@@ -118,6 +118,18 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("HelpDialog: the shortcut map carries the Del twin and the refreshed Enter/arrow entries (#538)", () => {
+    const { container } = render(<HelpDialog onClose={vi.fn()} onError={vi.fn()} />);
+    const text = container.textContent ?? "";
+    // the Del twin of D / Shift-D
+    expect(text).toContain("D / Del");
+    expect(text).toContain("Shift-D / Shift-Del");
+    // Enter also accepts & next in Review (no field focused)
+    expect(text).toContain("accept & next");
+    // arrows step the person's clusters in the person view
+    expect(text).toContain("the person's clusters");
+  });
+
   // #458 — the detection gate sits next to the match threshold and is
   // saved independently (clamped, like all popover value fields)
   it("SettingsPopover: detection threshold renders and saves", () => {
