@@ -893,16 +893,21 @@ def main(argv=None) -> int:
     # file is an error, never silently ignored
     path_map: list = []
     path_excludes: list[str] = []
+    loaded_maps: list[tuple[str, list, list[str]]] = []
     try:
         for spec in [*args.path_map,
                      *[s for s in (env.get("PATH_MAP") or "").split(os.pathsep)
                        if s]]:
-            rules, excl = pathmap.load_path_map(Path(spec.strip()).expanduser())
+            src = Path(spec.strip()).expanduser()
+            rules, excl = pathmap.load_path_map(src)
+            loaded_maps.append((str(src), rules, excl))
             path_map += rules
             path_excludes += excl
     except (OSError, ValueError) as e:
         ui.error(f"error: path map: {e}")
         return 1
+    # effective map, before any work — always printed, even -q (§8.6, #537)
+    ui.always(*pathmap.format_path_map_report(loaded_maps))
 
     if not args.staging.exists():
         ui.error(f"error: staging DB not found: {args.staging}")

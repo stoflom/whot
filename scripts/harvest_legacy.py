@@ -133,27 +133,10 @@ def log(msg: str) -> None:
     _CONSOLE.status(msg)
 
 
-def format_path_map_report(
-        loaded: list[tuple[str, list, list[str]]]) -> list[str]:
-    """Startup block for the effective path map (§8.6, #535).
-
-    `loaded` is `[(source file, rules, excludes), ...]` in load order
-    (--path-map flags, then PATH_MAP); rules keep their per-file
-    longest-prefix-first order. Excludes print in their stored
-    (normalised, case-folded) form — matching is case-insensitive.
-    """
-    if not loaded:
-        return ["  path map (effective): (none)"]
-    n_rules = sum(len(rules) for _src, rules, _ex in loaded)
-    n_excl = sum(len(excl) for _src, _rules, excl in loaded)
-    lines = [f"  path map (effective) — {n_rules} rule(s), "
-             f"{n_excl} exclude(s):"]
-    for src, rules, excl in loaded:
-        for _old_n, old_d, new_d in rules:
-            lines.append(f"    {old_d} = {new_d}   [from {src}]")
-        for e in excl:
-            lines.append(f"    !{e}   [from {src}]")
-    return lines
+# Effective path-map startup block (§8.6, #535): canonical home is
+# pathmap.py (shared with import_harvested, #537); kept here as an
+# alias so existing callers/tests keep the `hl.` spelling.
+format_path_map_report = pathmap.format_path_map_report
 
 
 def now() -> str:

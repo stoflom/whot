@@ -108,3 +108,28 @@ def apply_path_map(path: str, rules: list[Rule]) -> str | None:
 def local_roots(rules: list[Rule]) -> list[Path]:
     """The NEW sides of the map — trees the harvester may index."""
     return [Path(new) for _old_n, _old_d, new in rules]
+
+
+def format_path_map_report(
+        loaded: list[tuple[str, list[Rule], list[str]]]) -> list[str]:
+    """Startup block for the effective path map (§8.6, #535, #537).
+
+    `loaded` is `[(source file, rules, excludes), ...]` in load order
+    (--path-map flags, then PATH_MAP); rules keep their per-file
+    longest-prefix-first order. Excludes print in their stored
+    (normalised, case-folded) form — matching is case-insensitive.
+    Shared by `harvest_legacy` and `import_harvested` so the two
+    startup blocks cannot drift apart.
+    """
+    if not loaded:
+        return ["  path map (effective): (none)"]
+    n_rules = sum(len(rules) for _src, rules, _ex in loaded)
+    n_excl = sum(len(excl) for _src, _rules, excl in loaded)
+    lines = [f"  path map (effective) — {n_rules} rule(s), "
+             f"{n_excl} exclude(s):"]
+    for src, rules, excl in loaded:
+        for _old_n, old_d, new_d in rules:
+            lines.append(f"    {old_d} = {new_d}   [from {src}]")
+        for e in excl:
+            lines.append(f"    !{e}   [from {src}]")
+    return lines
