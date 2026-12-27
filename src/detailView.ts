@@ -68,6 +68,19 @@ export function fullImageOpenFor(
   return splitRow != null || (mode === "rolls" && imageId != null && imgRow != null);
 }
 
+/** #539 — the event-time counterpart of `fullImageOpenFor` (ids, not
+    rows): handlers gate on the open surface through refs, where the
+    rows are not handy. A stale `imageId` with no row renders no
+    surface, but anchoring on the acted face's owner is harmless
+    either way, so the id alone decides. */
+export function fullImageOpenForIds(
+  splitImageId: number | null,
+  mode: Mode,
+  imageId: number | null,
+): boolean {
+  return splitImageId != null || (mode === "rolls" && imageId != null);
+}
+
 /** The roll the open image is filed in (#486, rule 46): every image
     whose `primary_path` sits in that image's own parent-directory
     branch, in filename order. Independent of the selected Rolls branch,

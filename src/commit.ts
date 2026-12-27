@@ -245,6 +245,33 @@ export function paneFollowAfterEdit(
   return null;
 }
 
+/** #539 — the post-commit owner of the first acted face, for the
+    full-image anchor rule (gui-design: while a full image is open
+    the person anchor follows the acted face, in any mode). The
+    commit's deltas carry the authoritative post-commit owner
+    (latest delta wins); a face with no delta row kept its owner
+    (group/note-only commits), so the pre-commit `facesById` map
+    answers. Returns null when there is no acted face or its owner
+    is null — the caller then leaves the anchor alone. The first
+    acted face in stage order decides (one assign stage has one
+    target, so a commit never splits its faces across owners). */
+export function ownerAfterEdit(
+  stages: Stage[],
+  deltas: Delta[],
+  facesById: Map<number, Face>,
+): number | null {
+  for (const st of stages) {
+    for (const id of st.faceIds) {
+      for (let i = deltas.length - 1; i >= 0; i--) {
+        const f = deltas[i].faces?.find((x) => x.id === id);
+        if (f) return f.person_id;
+      }
+      return facesById.get(id)?.person_id ?? null;
+    }
+  }
+  return null;
+}
+
 /** §4.30 + §4.40 — where an ACCEPT leaves the
     context. `plain`: outside Review there is no any-view widening — the
     verdict applies with focus following (#189) and no advance; `review`:

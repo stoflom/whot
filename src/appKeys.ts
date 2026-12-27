@@ -34,7 +34,7 @@ export interface AppKeysInput {
   toggle: (id: number) => void;
   toggleMany: (ids: number[], on: boolean) => void;
   changeSel: (next: Set<number>) => void;
-  acceptAndNext: (ids: number[], claimed?: boolean) => unknown;
+  acceptAndNext: (ids: number[], opts?: { anchor?: boolean }) => unknown;
   doReject: (ids: number[]) => void;
   /** #498/#538 — D / Del deletes the face scope (§4.58) */
   doDelete: (ids: number[]) => void;

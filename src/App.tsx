@@ -35,6 +35,7 @@ import { useFaceDrag } from "./useFaceDrag";
 import {
   followAfterEditMode,
   ownersForGroupOps,
+  ownerAfterEdit,
   paneFollowAfterEdit,
   planEditCommit,
   planNoteOps,
@@ -139,6 +140,7 @@ import { returnViewLive, validateReturnView, type ReturnView } from "./returnVie
 import {
   facesOfImage,
   fullImageOpenFor,
+  fullImageOpenForIds,
   imageRollStepFor,
   imageRowFor,
   stepIndexIn,
@@ -1063,24 +1065,62 @@ export default function App() {
     useReviewVerdicts({
       verdictMutate,
     });
+  // #539: whether a full image is open, at event time (the render-time
+  // fullImageOpen reads the rows; handlers gate through the id refs).
+  // While one is open the person anchor follows the acted face, in
+  // any mode — the drain-advance (Review's context advance) does not
+  // arm for face-card actions, and closing the image does not
+  // retroactively advance. Pane/tree rename-merge is a person action
+  // and keeps arming.
+  const isFullImageOpen = useCallback(
+    () =>
+      fullImageOpenForIds(
+        splitImageIdRef.current,
+        modeRef.current,
+        imageIdRef.current,
+      ),
+    [],
+  );
+  // #539: anchor the person tree/detail on the acted face's owner
+  // while a full image is open. Verdicts never change person_id, so
+  // the pre-mutation owner read is the owner; delete anchors on the
+  // previous owner (the face leaves the strip, the selection clears
+  // — the anchor simply stays). The first acted face decides (one
+  // assign stage has one target). A no-op outside a full image and
+  // when the face has no owner.
+  const anchorOnActedFace = useCallback(
+    (ids: number[]) => {
+      if (ids.length === 0 || !isFullImageOpen()) return;
+      const owner = facesByIdRef.current.get(ids[0])?.person_id;
+      if (owner != null && owner !== personIdRef.current) setPersonId(owner);
+    },
+    [isFullImageOpen],
+  );
   // #459: every verdict can drain the anchor — arm the drain advance
-  // around both (the resolve effect moves the anchor only when it left
-  // the step list; a partial verdict disarms without moving). The
-  // wrappers keep the verdict chain's identity rule — their deps are
-  // stable, so doAccept/doReject → faceMenu → gridHandlers stay put.
+  // around the face-card actions (the resolve effect moves the anchor
+  // only when it left the step list; a partial verdict disarms without
+  // moving) — except while a full image is open (#539), where
+  // anchorOnActedFace owns the anchor instead. The wrappers keep the
+  // verdict chain's identity rule — their deps are stable, so
+  // doAccept/doReject → faceMenu → gridHandlers stay put.
+  const armDrainAdvanceForFaceAction = useCallback(() => {
+    if (!isFullImageOpen()) armDrainAdvance();
+  }, [isFullImageOpen, armDrainAdvance]);
   const doAccept = useCallback(
     (ids: number[]) => {
-      armDrainAdvance();
+      armDrainAdvanceForFaceAction();
+      anchorOnActedFace(ids);
       return verdictAccept(ids);
     },
-    [verdictAccept, armDrainAdvance]
+    [verdictAccept, armDrainAdvanceForFaceAction, anchorOnActedFace]
   );
   const doReject = useCallback(
     (ids: number[]) => {
-      armDrainAdvance();
+      armDrainAdvanceForFaceAction();
+      anchorOnActedFace(ids);
       return verdictReject(ids);
     },
-    [verdictReject, armDrainAdvance]
+    [verdictReject, armDrainAdvanceForFaceAction, anchorOnActedFace]
   );
   // §4.58: Delete is PERMANENT — one command discards the scope
   // (state='discarded' + the reject half's re-home, one transaction);
@@ -1093,10 +1133,13 @@ export default function App() {
     (ids: number[]) => {
       if (ids.length === 0) return Promise.resolve(false);
       // #459: a discard can drain the anchor — arm the drain advance
-      armDrainAdvance();
+      // (not while a full image is open: the anchor stays on the
+      // previous owner, #539)
+      armDrainAdvanceForFaceAction();
+      anchorOnActedFace(ids);
       return mutate(() => api.discardFaces(ids), true);
     },
-    [mutate, armDrainAdvance]
+    [mutate, armDrainAdvanceForFaceAction, anchorOnActedFace]
   );
   // §4.59/#495: Restore (Revert) is the general undo — one command
   // restores the scope's import-time link (person_id →
@@ -2697,8 +2740,14 @@ export default function App() {
   // routeAccept/reviewScope (commit.ts, co-tested); App binds the mark,
   // the verdict mutate and the focus follow in the same order.
   const acceptAndNext = useCallback(
-    async (ids: number[]) => {
+    async (ids: number[], opts?: { anchor?: boolean }) => {
       if (!snap) return;
+      // #539: while a full image is open the anchor follows the acted
+      // face (the verdicts never change person_id, so the pre-mutation
+      // owner read is the owner); commitEdit passes anchor: false —
+      // its follow block already anchored on the post-commit owner,
+      // and this read would see the stale pre-commit owner map.
+      if (opts?.anchor !== false) anchorOnActedFace(ids);
       const route = routeAccept(
         mode,
         ids,
@@ -2742,8 +2791,9 @@ export default function App() {
       // this — each its own mutate; a mid-run failure just toasts.)
       // #459: a full accept can drain the anchor — arm the drain
       // advance (the resolve effect lands the anchor on the same
-      // hand-over target)
-      armDrainAdvance();
+      // hand-over target); #539: not while a full image is open —
+      // anchorOnActedFace above owns the anchor there instead.
+      armDrainAdvanceForFaceAction();
       const ok = await verdictMutate(
         () => api.acceptFaces(ids),
         ids,
@@ -2774,7 +2824,8 @@ export default function App() {
       // (a stable useState setter)
       lastSelRef,
       setSel,
-      armDrainAdvance,
+      armDrainAdvanceForFaceAction,
+      anchorOnActedFace,
     ]
   );
 
@@ -2889,7 +2940,14 @@ export default function App() {
       // `facesById` is still the pre-commit map here (the flush's
       // setSnap has not re-rendered yet) — exactly what the follow
       // decision needs to tell pre-commit from post-commit owners.
-      if (followAfterEditMode(modeRef.current)) {
+      if (isFullImageOpen()) {
+        // #539: a full image is open — the anchor follows the acted
+        // face (any mode), not the mode's follow rule; the post-commit
+        // owner comes from the commit deltas (latest wins) or the
+        // pre-commit map when the commit left the owner untouched.
+        const owner = ownerAfterEdit(stages, deltas, facesById);
+        if (owner != null && owner !== personIdRef.current) setPersonId(owner);
+      } else if (followAfterEditMode(modeRef.current)) {
         const follow = paneFollowAfterEdit(personIdRef.current, stages, deltas, facesById);
         if (follow != null) setPersonId(follow);
       }
@@ -2905,7 +2963,10 @@ export default function App() {
         const st = stages.find((s) => s.desc !== undefined);
         if (st != null && st.faceIds[0] != null) setRevealFace(st.faceIds[0]);
       }
-      await acceptAndNext(acceptScope);
+      // anchor: false — the follow block above already anchored on
+      // the post-commit owner (#539); acceptAndNext's own anchoring
+      // would read the stale pre-commit owner map.
+      await acceptAndNext(acceptScope, { anchor: false });
       // (§4.24): signal the stay-open rebase — the effect below
       // recomputes the (still-mounted) dialog's prefills from the fresh
       // snapshot; a no-op when the dialog closed (the Accept button)
@@ -2914,7 +2975,7 @@ export default function App() {
     // refresh removed — the body only lands deltas locally (flush)
     // and through acceptAndNext's mutate
     [acceptAndNext, stageOps, applyDeltas, facesById, personsById,
-     mode, clusterGroup]
+     mode, clusterGroup, isFullImageOpen]
   );
 
   // (§4.24): the accept-but-stay-open rebase. Runs after the render
