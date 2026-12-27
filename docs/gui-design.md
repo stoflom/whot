@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 33.6**
+**Version: 34.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1775,50 +1775,91 @@ Existing faces are never deleted or rewritten retroactively.
       distinguish person vs branch unambiguously.
 
     **Confirmation is mandatory for every merge path** — menu, dialog
-    and especially DnD (an accidental drop must not silently destroy):
-    one shared dialog spelling `N person(s), M face(s) → <target>`,
-    sources emptied and deleted, **no undo** (faces themselves are never
-    deleted; §4.13). Branch drops stay dialog-free — moving
-    between groups is reversible. The chip row above the dialog's
-    **Merge into** input is **selectable** — each source person is a
-    chip *button* (hover + selected styling, distinct from the passive
-    chip look): clicking a chip prefills the input with that person's
-    name and takes the **same target resolution** as the typeahead (the
-    summary line and the face math are identical to typing it), the
-    resolved target's chip carries the **selected state**, and clicking
-    another chip or typing another name moves the target. The row
-    always lists **every** source — the target's chip stays, selected,
-    and is not counted as a source.
+    and especially DnD (an accidental drop must not silently destroy).
+    There are TWO confirmations, one per merge scope (#540):
+    - *per-group (the triage route)* — the review dialog's footer
+      `Merge into…`, the cluster-header menu's `Merge all N into…` and
+      the member-row menu's `Merge into…` all feed the **per-group
+      confirmation**: one scrollable row per participating cluster (a
+      cluster with ≥2 ticked members takes part; fewer ticks have
+      nothing to move into and are left out, counted in the footer). A
+      menu entry on ONE cluster or ONE person feeds the same dialog
+      with a single row (the person's sources; candidates = that
+      cluster's members). Each row carries the cluster label, its
+      ticked members as **source chips**, and a **target picker
+      restricted to that cluster's ticked members** — a merge can NEVER
+      cross clusters, so dissimilar names never land in one merge
+      (`John1` combines with `John2`, never with `Peter1`). The default
+      target is the ticked member with the most faces (tie: the lowest
+      id); clicking a source chip moves that row's target — the same
+      resolution as the picker. The row spells `n face(s) → <target>`;
+      a row whose movers hold no faces is skipped with a note.
+      **Merge** confirms every row at once.
+    - *single-target (the manual tree paths)* — the person context
+      menu's `Merge into…` and the drag-onto-person-row drop keep the
+      shared one-target dialog spelling `N person(s), M face(s) →
+      <target>`: a deliberate manual merge of an arbitrary selection,
+      pre-validated (no `UnknownN` target, no self-drop).
+    Both spell sources emptied and deleted, **no undo** (faces
+    themselves are never deleted; §4.13). Branch drops stay
+    dialog-free — moving between groups is reversible. In the
+    single-target dialog the chip row above the **Merge into** input is
+    **selectable** — each source person is a chip *button* (hover +
+    selected styling, distinct from the passive chip look): clicking a
+    chip prefills the input with that person's name and takes the
+    **same target resolution** as the typeahead (the summary line and
+    the face math are identical to typing it), the resolved target's
+    chip carries the **selected state**, and clicking another chip or
+    typing another name moves the target. The row always lists
+    **every** source — the target's chip stays, selected, and is not
+    counted as a source.
 
     **Post-merge focus**: after a successful merge the centre pane
     opens the **merged target** person — the selection moves there, showing
     all the combined faces (sources are emptied/deleted server-side); a
     failed merge leaves the selection unchanged.
 
-    **Execution = existing §4 commands, zero new SQL paths**: merge is
-    one `assign_person(face_ids_of_all_sources, target.name,
-    target.group)` (§4.1 semantics: claim on rejected, emptied shells
-    deleted, derived state recomputed); bulk group is
-    `move_persons_to_group` (§4.16); bulk rename is the rename-merge
-    helper (§4.1) — identical resulting names merge. Self-merge is a
-    no-op; `UnknownN` targets are refused (server-side and pre-validated
-    in the UI, including on drop). Soft-deleted persons (§4.60) are out
-    of sight and therefore never offered as merge targets: the
-    typeahead, the drop targets and the context menu all exclude them.
+    **Execution = existing §4 commands, zero new SQL paths**: the
+    triage merge is one `assign_person` **per group** — each group's
+    mover faces move to that group's target (§4.1 semantics: claim on
+    rejected, emptied shells deleted, derived state recomputed). The
+    calls run in plan order inside the shared `mutate`, which applies
+    the deltas in order; up-front validation (every target exists, is a
+    cluster member, is not a system person) keeps the failure window
+    narrow, and a mid-plan failure reports how many groups merged
+    before it. The manual paths remain one
+    `assign_person(face_ids_of_all_sources, target.name, …)`. Bulk
+    group is `move_persons_to_group` (§4.16); bulk rename is the
+    rename-merge helper (§4.1) — identical resulting names merge.
+    Self-merge is a no-op; `UnknownN` targets are refused (server-side
+    and pre-validated in the UI, including on drop). Soft-deleted
+    persons (§4.60) are out of sight and therefore never offered as
+    merge targets: the typeahead, the drop targets and the context menu
+    all exclude them.
 
 
     **Pane UX**: the dialog is **viewport-capped** — the member
     list scrolls, while the title/intro and the action row (`apply
     group`, `rename to…`, `Merge into…`) stay visible (action row
-    pinned at the bottom). The row ends with a visible **cancel**
-    button (Esc and an overlay click close the dialog too — a visible
-    escape is still required): same dismiss as Esc, the `⊘` cancel
-    glyph (§4.61), styled like every other dialog's cancel
-    (`secondary`). The intro states the contract: tick the
-    persons to combine — **they may come from different clusters** (a
-    neighbour beyond the distance can be the same person) — and
-    **everything ticked merges into ONE target person, picked in the
-    next step**. Affordances: a **cluster-header click toggles all its
+    pinned at the bottom); the per-group confirmation scrolls the same
+    way (the group list can be long). The triage row ends with a
+    visible **cancel** button (Esc and an overlay click close the
+    dialog too — a visible escape is still required): same dismiss as
+    Esc, the `⊘` cancel glyph (§4.61), styled like every other
+    dialog's cancel (`secondary`). The intro states the contract: tick,
+    **in each cluster**, the persons that are the same person — ticks
+    may span clusters, but **a merge never crosses clusters**: every
+    cluster with ≥2 ticked members is merged on its own, into its own
+    target picked in the next step, so dissimilar names never combine.
+    The selection is **pruned to the current clusters** — changing the
+    distance/suffix aliases drops ticks that no longer belong to a
+    listed cluster, so a stale tick can never ride along as an
+    unrelated source (#540). Member rows carry an explicit checkbox in
+    a plain row — never a label-wrapped checkbox (label activation on a
+    right-button press is engine-dependent; a right-click that toggled
+    a tick was reported) — and a right-click opens the row's menu
+    WITHOUT toggling; typeahead suggestions pick on the primary button
+    only. Affordances: a **cluster-header click toggles all its
     members**; the buttons stay visible (disabled + explanatory title)
     when nothing is selected; every member row and cluster header offers
     a **context menu** with the finalise actions (*Merge into…* — the
