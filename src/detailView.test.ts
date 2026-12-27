@@ -11,6 +11,7 @@ import type { Face, ImageRow, Snapshot } from "./api";
 import {
   facesOfImage,
   fullImageOpenFor,
+  fullImageOpenForIds,
   imageRollOf,
   imageRollStepFor,
   imageRowFor,
@@ -158,6 +159,31 @@ describe("fullImageOpenFor (rule 46/#275 — one bar above the image)", () => {
 
   it("a full image is not open outside Rolls without a split", () => {
     expect(fullImageOpenFor(null, "person", 1, undefined)).toBe(false);
+  });
+});
+
+// ------------------------------------- fullImageOpenForIds
+
+describe("fullImageOpenForIds (#539 — the event-time full-image gate)", () => {
+  it("the card-double-click split is a full-image surface (any mode)", () => {
+    expect(fullImageOpenForIds(3, "person", null)).toBe(true);
+    expect(fullImageOpenForIds(3, "review", null)).toBe(true);
+    expect(fullImageOpenForIds(3, "rolls", null)).toBe(true);
+  });
+
+  it("the Rolls image detail is a full-image surface", () => {
+    expect(fullImageOpenForIds(null, "rolls", 1)).toBe(true);
+  });
+
+  it("Rolls browsing (no image open) and the grids are not", () => {
+    expect(fullImageOpenForIds(null, "rolls", null)).toBe(false);
+    expect(fullImageOpenForIds(null, "person", null)).toBe(false);
+    expect(fullImageOpenForIds(null, "review", null)).toBe(false);
+  });
+
+  it("an imageId outside Rolls is not a full-image surface (no split)", () => {
+    expect(fullImageOpenForIds(null, "person", 1)).toBe(false);
+    expect(fullImageOpenForIds(null, "review", 1)).toBe(false);
   });
 });
 

@@ -13,6 +13,7 @@ import type { Face, Person } from "./api";
 import {
   ownersForGroupOps,
   followAfterEditMode,
+  ownerAfterEdit,
   paneFollowAfterEdit,
   planEditCommit,
   planNoteOps,
@@ -235,6 +236,43 @@ describe("paneFollowAfterEdit (#499) — the right pane follows faces-grid edits
   it("an unowned post-commit face keeps the anchor (defensive)", () => {
     const fs = faces([face(1, 7)]);
     expect(paneFollowAfterEdit(7, [{ faceIds: [1], name: "Alice" }], [moved(1, null)] as never, fs)).toBeNull();
+  });
+});
+
+describe("ownerAfterEdit (#539) — the full-image anchor follows the acted face", () => {
+  const moved = (id: number, owner: number | null) => ({ faces: [{ id, person_id: owner }] });
+
+  it("assign to a known person returns the post-commit owner (any prior anchor)", () => {
+    const fs = faces([face(1, 7), face(2, 7)]);
+    expect(ownerAfterEdit([{ faceIds: [1, 2], name: "Alice" }], [moved(1, 9), moved(2, 9)] as never, fs)).toBe(9);
+  });
+
+  it("an in-place rename returns the (unchanged) owner — the pane shows the renamed person", () => {
+    const fs = faces([face(1, 7)]);
+    expect(ownerAfterEdit([{ faceIds: [1], name: "Alice" }], [moved(1, 7)] as never, fs)).toBe(7);
+  });
+
+  it("group/note-only commits return the pre-commit owner (no face delta row)", () => {
+    const fs = faces([face(1, 7)]);
+    expect(ownerAfterEdit([{ faceIds: [1], group: "family|smiths" }], [] as never, fs)).toBe(7);
+    expect(ownerAfterEdit([{ faceIds: [1], note: "hi" }], [{ persons: [{ id: 7 }] }] as never, fs)).toBe(7);
+  });
+
+  it("the latest delta wins when a face moves twice in one commit", () => {
+    const fs = faces([face(1, 7)]);
+    expect(ownerAfterEdit([{ faceIds: [1], name: "Alice" }], [moved(1, 9), moved(1, 13)] as never, fs)).toBe(13);
+  });
+
+  it("the first acted face in stage order decides", () => {
+    const fs = faces([face(1, 7), face(2, 8)]);
+    expect(ownerAfterEdit([{ faceIds: [2], name: "Bob" }], [moved(2, 9)] as never, fs)).toBe(9);
+  });
+
+  it("no acted face, or an unowned post-commit face, returns null (leave the anchor alone)", () => {
+    expect(ownerAfterEdit([], [], faces([]))).toBeNull();
+    expect(ownerAfterEdit([{ faceIds: [] }], [], faces([]))).toBeNull();
+    const fs = faces([face(1, 7)]);
+    expect(ownerAfterEdit([{ faceIds: [1], name: "Alice" }], [moved(1, null)] as never, fs)).toBeNull();
   });
 });
 
