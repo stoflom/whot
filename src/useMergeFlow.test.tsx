@@ -216,6 +216,18 @@ describe("confirmMerge (#178/§4.1/#133)", () => {
       "nothing to merge — the selected persons have no faces"
     );
   });
+
+  it("in Person mode the anchor stays — the merged faces simply leave its grid (#532)", async () => {
+    const { deps, spies } = mkDeps();
+    deps.modeRef.current = "person";
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeInto([1]));
+    await act(async () => void (await result.current.confirmMerge(P.b)));
+    expect(assignPerson).toHaveBeenCalledTimes(1); // the merge itself runs
+    expect(spies.setPersonId).not.toHaveBeenCalled(); // but no jump to the target
+    expect(spies.setImageId).not.toHaveBeenCalled();
+    expect(spies.setMode).not.toHaveBeenCalled();
+  });
 });
 
 // -------------------------------------------------- the face-level path
@@ -366,6 +378,24 @@ describe("openMergeGroups / confirmMergeGroups (#540)", () => {
     expect(assignPerson).toHaveBeenNthCalledWith(2, [12], "John Doe2", "", []);
     expect(spies.setPersonId).toHaveBeenCalledWith(2); // the FIRST target
     expect(spies.setMode).toHaveBeenCalledWith("person" as Mode);
+  });
+
+  it("in Person mode the anchor stays, but processed groups still leave the list (#532)", async () => {
+    const { deps, spies } = mkDeps(twoSnap);
+    deps.modeRef.current = "person";
+    const { result } = renderHook(() => useMergeFlow(deps));
+    act(() => result.current.openMergeGroups(twoGroups));
+    await act(async () =>
+      void (await result.current.confirmMergeGroups([
+        { sourceIds: [1], targetId: 2 },
+        { sourceIds: [4], targetId: 5 },
+      ])),
+    );
+    expect(assignPerson).toHaveBeenCalledTimes(2); // both groups merged
+    expect(result.current.mergedTargetIds).toEqual([2, 5]); // triage bookkeeping runs
+    expect(spies.setPersonId).not.toHaveBeenCalled(); // no jump to a target
+    expect(spies.setImageId).not.toHaveBeenCalled();
+    expect(spies.setMode).not.toHaveBeenCalled();
   });
 
   it("a group whose movers hold no faces is skipped, not merged", async () => {

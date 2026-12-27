@@ -1068,10 +1068,11 @@ export default function App() {
   // #539: whether a full image is open, at event time (the render-time
   // fullImageOpen reads the rows; handlers gate through the id refs).
   // While one is open the person anchor follows the acted face, in
-  // any mode — the drain-advance (Review's context advance) does not
-  // arm for face-card actions, and closing the image does not
-  // retroactively advance. Pane/tree rename-merge is a person action
-  // and keeps arming.
+  // Review and Rolls — Person mode stays strict (#532), and the
+  // drain-advance (Review's context advance) does not arm for
+  // face-card actions, and closing the image does not retroactively
+  // advance. Pane/tree rename-merge is a person action and keeps
+  // arming.
   const isFullImageOpen = useCallback(
     () =>
       fullImageOpenForIds(
@@ -1087,10 +1088,11 @@ export default function App() {
   // previous owner (the face leaves the strip, the selection clears
   // — the anchor simply stays). The first acted face decides (one
   // assign stage has one target). A no-op outside a full image and
-  // when the face has no owner.
+  // when the face has no owner. Person mode stays strict (#532):
+  // the follow applies only in Review and Rolls.
   const anchorOnActedFace = useCallback(
     (ids: number[]) => {
-      if (ids.length === 0 || !isFullImageOpen()) return;
+      if (ids.length === 0 || modeRef.current === "person" || !isFullImageOpen()) return;
       const owner = facesByIdRef.current.get(ids[0])?.person_id;
       if (owner != null && owner !== personIdRef.current) setPersonId(owner);
     },
@@ -2940,11 +2942,12 @@ export default function App() {
       // `facesById` is still the pre-commit map here (the flush's
       // setSnap has not re-rendered yet) — exactly what the follow
       // decision needs to tell pre-commit from post-commit owners.
-      if (isFullImageOpen()) {
+      if (modeRef.current !== "person" && isFullImageOpen()) {
         // #539: a full image is open — the anchor follows the acted
-        // face (any mode), not the mode's follow rule; the post-commit
+        // face, not the mode's follow rule; the post-commit
         // owner comes from the commit deltas (latest wins) or the
         // pre-commit map when the commit left the owner untouched.
+        // Person mode stays strict (#532): no follow at all.
         const owner = ownerAfterEdit(stages, deltas, facesById);
         if (owner != null && owner !== personIdRef.current) setPersonId(owner);
       } else if (followAfterEditMode(modeRef.current)) {

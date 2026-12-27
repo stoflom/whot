@@ -176,7 +176,9 @@ export function useMergeFlow(deps: MergeFlowDeps) {
       inside the shared `mutate`, which applies the deltas in order.
       A mid-plan failure reports how many groups merged before it;
       faceless groups are skipped (the dialog already marks them).
-      Post-merge focus (§4.28): the centre opens the FIRST target. */
+      Post-merge focus (§4.28): the centre opens the FIRST target —
+      except in Person mode (#532): the anchor stays on the person
+      in focus and the merged faces simply leave its grid. */
   const confirmMergeGroups = useCallback(
     async (plan: MergeGroupPlan[]) => {
       if (!snap || !mergeGroups || plan.length === 0) return;
@@ -231,12 +233,15 @@ export function useMergeFlow(deps: MergeFlowDeps) {
         // (#540/v34.1): the processed groups leave the triage list —
         // every cluster holding one of these targets is a residue
         setMergedTargetIds((prev) => [...prev, ...plan.map((g) => g.targetId)]);
-        setPersonId(resolved[0].target.id);
-        setImageId(null);
-        setMode("person");
+        // §4.28 post-merge focus — except in Person mode (#532)
+        if (modeRef.current !== "person") {
+          setPersonId(resolved[0].target.id);
+          setImageId(null);
+          setMode("person");
+        }
       }
     },
-    [snap, mergeGroups, personsById, mutate, setError, setPersonId, setImageId, setMode],
+    [snap, mergeGroups, personsById, mutate, setError, setPersonId, setImageId, setMode, modeRef],
   );
 
   const confirmMerge = useCallback(
@@ -265,13 +270,18 @@ export function useMergeFlow(deps: MergeFlowDeps) {
       const ok = await mutate(() => api.assignPerson(faceIds, target.name, "", faceless));
       if (ok) {
         // (§4.28): the centre pane opens the merged target — all the
-        // combined faces (a failed merge leaves the selection unchanged)
-        setPersonId(target.id);
-        setImageId(null);
-        setMode("person");
+        // combined faces (a failed merge leaves the selection
+        // unchanged) — except in Person mode (#532): the anchor stays
+        // on the person in focus and the merged faces simply leave
+        // its grid
+        if (modeRef.current !== "person") {
+          setPersonId(target.id);
+          setImageId(null);
+          setMode("person");
+        }
       }
     },
-    [snap, mergeInto, mutate, setInfo, setPersonId, setImageId, setMode],
+    [snap, mergeInto, mutate, setInfo, setPersonId, setImageId, setMode, modeRef],
   );
 
   // (rule 34): a face drag dropped on a person row — the same
@@ -319,12 +329,13 @@ export function useMergeFlow(deps: MergeFlowDeps) {
     // the up-front validation refuses)
     const ok = await mutate(() => api.assignPerson(faceIds, target.name, ""));
     if (ok) {
-      setImageId(null);
       // (rule 34): the centre pane opens the merged target — except
       // in Person mode (#532): a face-card action that moves the
-      // card elsewhere never re-anchors, so the person in focus
-      // stays the person in focus and the moved faces leave its grid
+      // card elsewhere never re-anchors (and never closes the full
+      // image), so the person in focus stays the person in focus
+      // and the moved faces leave its grid
       if (modeRef.current !== "person") {
+        setImageId(null);
         setPersonId(target.id);
         setMode("person");
       }
