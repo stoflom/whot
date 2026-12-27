@@ -34,7 +34,11 @@ export const deltaStale = (d: Delta, since: number): boolean =>
  * snapshot state.
  */
 export function applyDeltaToSnapshot(s: Snapshot, d: Delta): Snapshot {
-  const next: Snapshot = { ...s };
+  // the state carries the stamp it has applied (api.ts: the GUI
+  // compares deltas against `Snapshot.version` or the previous
+  // delta's version in a plan) — a delta that left it behind would
+  // make the snapshot lie about its own freshness
+  const next: Snapshot = { ...s, version: d.version };
   if (d.persons != null || d.removed.length > 0) {
     const byId = new Map(next.persons.map((p) => [p.id, p]));
     for (const p of d.persons ?? []) byId.set(p.id, p);

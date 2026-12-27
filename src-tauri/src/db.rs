@@ -2466,93 +2466,74 @@ pub fn assign_person(
     }
 
     refresh_person_names(&tx, target)?;
-    // §4.1/§4.13 housekeeping: a person left with zero faces by this move is
-    // a stale shell — delete it (groups/refcrops with it) so merges and
-    // whole-group moves don't leave the old person behind in the tree.
-    // the per-pid COUNT loop is one IN-cluster fetch plus
-    // one statement per deletion target-set.
+    // §4.1/§4.13 housekeeping: a person left with zero VISIBLE faces
+    // by this move is a stale shell — delete it (groups/refcrops with
+    // it) so merges don't leave the old person behind in the tree.
+    // "Visible" = non-discarded (PersonCounts.total's predicate): the
+    // GUI merges from the snapshot, which excludes discarded faces, so
+    // a source left with only discarded faces would otherwise survive
+    // as a 0-face tree row (#534, re-opened). Its discarded faces are
+    // re-homed to the target first, so no face row is orphaned.
+    // Candidates are the move's old owners plus the explicit
+    // `shell_ids` (§4.28/v34.1: faceless sources that never enter
+    // `old_persons`, derived from the selected faces' owners) — one
+    // rule, verified in-transaction.
     let mut removed: Vec<i64> = Vec::new();
-    if !old_persons.is_empty() {
-        let mut pids: Vec<i64> = old_persons.iter().copied().collect();
-        pids.sort();
-        let p_list = ids_list(&pids);
-        // §4.35: writer-owned persons are never deleted here — the
-        // legacy `Rejected` is handled by the split, and an emptied
-        // `RejectedN` is swept by §4.27, not deleted by a merge
-        let sys: HashSet<i64> = {
-            let mut st = tx.prepare(&format!(
-                "SELECT id FROM persons WHERE id IN ({p_list})
-                  AND (name = 'Rejected' OR name GLOB 'Rejected[0-9]*')"
-            ))?;
-            st.query_map([], |r| r.get::<_, i64>(0))?
-                .collect::<std::result::Result<HashSet<_>, _>>()?
-        };
-        // delete dependents explicitly instead of trusting the FK
-        // cascade — a connection opened without foreign_keys=ON would
-        // otherwise orphan these rows
-        let mut st = tx.prepare(&format!(
-            "SELECT person_id, COUNT(*) FROM faces
-              WHERE person_id IN ({p_list}) GROUP BY person_id"
-        ))?;
-        let counts: HashMap<i64, i64> = st
-            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
-            .collect::<std::result::Result<HashMap<_, _>, _>>()?;
-        for pid in &pids {
-            if !sys.contains(pid) && counts.get(pid).copied().unwrap_or(0) == 0 {
-                removed.push(*pid);
-            }
-        }
-        if !removed.is_empty() {
-            release_provisional_refs(&tx, &removed)?;
-            let r_list = ids_list(&removed);
-            tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
-            tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;
-            tx.execute(&format!("DELETE FROM persons WHERE id IN ({r_list})"), [])?;
-        }
-    }
-    // §4.28/v34.1: faceless sources named by a confirmed merge are
-    // deleted with it — the move above deletes shells it empties, but
-    // a 0-face source never enters `old_persons` (derived from the
-    // selected faces' owners), so it would linger as a 0-face person.
-    // Verified in-transaction: still faceless (0 non-discarded faces,
-    // matching PersonCounts.total), not the target, not a RejectedN
-    // bin (§4.35 writer-owned), not already deleted.
-    if !shell_ids.is_empty() {
-        let mut shell_ids: Vec<i64> = shell_ids.to_vec();
-        shell_ids.sort_unstable();
-        shell_ids.dedup();
-        shell_ids.retain(|pid| *pid != target && !removed.contains(pid));
-        if !shell_ids.is_empty() {
-            let s_list = ids_list(&shell_ids);
-            let sys: HashSet<i64> = {
+    {
+        let mut candidates: HashSet<i64> = old_persons.clone();
+        candidates.extend(shell_ids.iter().copied());
+        candidates.remove(&target);
+        if !candidates.is_empty() {
+            let mut pids: Vec<i64> = candidates.into_iter().collect();
+            pids.sort();
+            let p_list = ids_list(&pids);
+            // §4.35/§4.60: writer-owned persons are never deleted here
+            // — the legacy `Rejected` is handled by the split, an
+            // emptied `RejectedN` is swept by §4.27, and a soft-deleted
+            // row is a deliberate state (restore keeps its groups)
+            let excluded: HashSet<i64> = {
                 let mut st = tx.prepare(&format!(
-                    "SELECT id FROM persons WHERE id IN ({s_list})
-                      AND (name = 'Rejected' OR name GLOB 'Rejected[0-9]*')"
+                    "SELECT id FROM persons WHERE id IN ({p_list})
+                      AND (state = 'deleted' OR name = 'Rejected' OR name GLOB 'Rejected[0-9]*')"
                 ))?;
                 st.query_map([], |r| r.get::<_, i64>(0))?
                     .collect::<std::result::Result<HashSet<_>, _>>()?
             };
-            let mut st = tx.prepare(&format!(
-                "SELECT id FROM persons WHERE id IN ({s_list})
-                  AND state != 'deleted'
-                  AND NOT EXISTS (SELECT 1 FROM faces
-                                   WHERE faces.person_id = persons.id
-                                     AND faces.state != 'discarded')"
-            ))?;
-            let live: HashSet<i64> = st
-                .query_map([], |r| r.get::<_, i64>(0))?
-                .collect::<std::result::Result<HashSet<_>, _>>()?;
-            let shells: Vec<i64> = shell_ids
+            // still holding a visible (non-discarded) face ⇒ not a shell
+            let live: HashSet<i64> = {
+                let mut st = tx.prepare(&format!(
+                    "SELECT DISTINCT person_id FROM faces
+                      WHERE person_id IN ({p_list}) AND state != 'discarded'"
+                ))?;
+                st.query_map([], |r| r.get::<_, i64>(0))?
+                    .collect::<std::result::Result<HashSet<_>, _>>()?
+            };
+            let shells: Vec<i64> = pids
                 .into_iter()
-                .filter(|pid| live.contains(pid) && !sys.contains(pid))
+                .filter(|pid| !excluded.contains(pid) && !live.contains(pid))
                 .collect();
             if !shells.is_empty() {
-                release_provisional_refs(&tx, &shells)?;
                 let r_list = ids_list(&shells);
+                // the discarded faces follow the merge (they stay
+                // discarded; only the ownership changes)
+                let rehomed = tx.execute(
+                    &format!(
+                        "UPDATE faces SET person_id = ?1
+                          WHERE person_id IN ({r_list}) AND state = 'discarded'"
+                    ),
+                    params![target],
+                )?;
+                release_provisional_refs(&tx, &shells)?;
+                // delete dependents explicitly instead of trusting
+                // the FK cascade — a connection opened without
+                // foreign_keys=ON would otherwise orphan these rows
                 tx.execute(&format!("DELETE FROM person_groups WHERE person_id IN ({r_list})"), [])?;
                 tx.execute(&format!("DELETE FROM person_refcrops WHERE person_id IN ({r_list})"), [])?;
                 tx.execute(&format!("DELETE FROM persons WHERE id IN ({r_list})"), [])?;
                 removed.extend(shells);
+                if rehomed > 0 {
+                    refresh_person_names(&tx, target)?;
+                }
             }
         }
     }

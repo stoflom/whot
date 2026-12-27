@@ -99,6 +99,46 @@ fn named_merge_delta_drops_source_and_moves_faces() {
 }
 
 #[test]
+fn merge_drops_source_with_only_discarded_faces_left() {
+    // #534 (re-opened): the GUI merges from the snapshot, which
+    // excludes discarded faces — so a source whose remaining faces
+    // are ALL discarded never enters the faceIds list, and the
+    // shell-deletion COUNT(*) (which counts discarded rows) keeps
+    // the person alive as a 0-face tree row. The merge must drop
+    // the source (its discarded faces follow it to the target).
+    let p = paths_for("discarded-src");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute("UPDATE faces SET state = 'discarded' WHERE id = 102", []).unwrap();
+    }
+    // confirmMerge sends only the visible faces (100, 101)
+    let d = db::assign_person(&p, &[100, 101], "Johan vd Walt", "", &[]).unwrap();
+    assert_eq!(d.removed, vec![10], "the source rides `removed` even with a discarded face left");
+    let con = Connection::open(&p.db).unwrap();
+    let owner: i64 = con
+        .query_row("SELECT person_id FROM faces WHERE id = 102", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(owner, 20, "the discarded face follows the merge to the target");
+    let n: i64 = con.query_row("SELECT COUNT(*) FROM persons WHERE id = 10", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0, "the source person row is gone");
+    let _ = std::fs::remove_dir_all(&p.root);
+}
+
+#[test]
+fn move_persons_between_groups_delta_carries_new_groups() {
+    // #534 (re-opened): a branch drag must move the person in the
+    // GUI tree — the delta's person row has to carry the NEW groups
+    // (the frontend upserts touched persons only).
+    let p = paths_for("move-delta");
+    let d = db::move_persons_between_groups(&p, &[10], "Vriende|Sandrivier", "Family|Moved").unwrap();
+    let persons = d.persons.as_ref().expect("person row delta present");
+    assert_eq!(persons.len(), 1);
+    assert_eq!(persons[0].id, 10);
+    assert_eq!(persons[0].groups, vec!["Family|Moved".to_string()]);
+    let _ = std::fs::remove_dir_all(&p.root);
+}
+
+#[test]
 fn merge_deletes_named_faceless_shells_only() {
     // §4.28/v34.1: a confirmed merge deletes the 0-face sources named
     // in `shell_ids` (a ticked faceless member must not linger as a
