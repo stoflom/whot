@@ -245,6 +245,29 @@ export function paneFollowAfterEdit(
   return null;
 }
 
+/** #547 — the surviving person after a rename-merge. A rename
+    moves ALL of the person's faces, so the origin becomes invisible
+    and the anchor shifts to the survivor — but the survivor is
+    never guessed from pre-commit state: `assign_person` renames
+    in place only for `Unknown*`/`RejectedN` single owners, so a
+    named person renamed to a fresh name is re-created under a new
+    id and the origin shell is swept. The commit delta's person
+    rows are the affected persons (old owners + target) as they
+    stand after the write, swept rows absent — the survivor is
+    the row now bearing the new name (in-place rename, fresh
+    person, or the existing person the name was taken by).
+    Falls back to `fallback` (the pre-commit guess: the taken
+    person's id, else the origin) when the delta carries no such
+    row (no delta, or a drifted refresh instead). */
+export function renameSurvivorId(
+  delta: Delta | null,
+  name: string,
+  fallback: number | null,
+): number | null {
+  const hit = delta?.persons?.find((p) => p.name === name);
+  return hit != null ? hit.id : fallback;
+}
+
 /** #539 — the post-commit owner of the first acted face, for the
     full-image anchor rule (gui-design: while a full image is open
     the person anchor follows the acted face, in any mode). The

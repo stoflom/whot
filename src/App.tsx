@@ -40,6 +40,7 @@ import {
   planEditCommit,
   planNoteOps,
   planStageOps,
+  renameSurvivorId,
   reviewScope,
   routeAccept,
 } from "./commit";
@@ -824,9 +825,14 @@ export default function App() {
   // a mutating command returns a `Delta` — apply it locally
   // instead of a full re-fetch (a `void` result, e.g. set_settings, and
   // a drifted delta fall back to the full refresh).
-  const mutate = useCallback(
-    async (fn: () => Promise<unknown>, clearSel = false): Promise<boolean> => {
-      if (mutatingRef.current) return false;  // #521: already in flight
+  // runMutation is mutate's engine: it returns the applied
+  // deltas too, so a caller that must learn WHO a write created
+  // (the rename survivor, #547) can read the commit delta instead
+  // of guessing from pre-commit state. `mutate` keeps the plain
+  // boolean contract every other caller uses.
+  const runMutation = useCallback(
+    async (fn: () => Promise<unknown>, clearSel = false): Promise<{ ok: boolean; deltas: Delta[] }> => {
+      if (mutatingRef.current) return { ok: false, deltas: [] };  // #521: already in flight
       mutatingRef.current = true;
       setBusy(true);
       setError(null);
@@ -842,10 +848,10 @@ export default function App() {
           await refresh(); // non-delta command (settings) / void result
         }
         if (clearSel) setSel(new Set());
-        return true;
+        return { ok: true, deltas };
       } catch (e) {
         setError(String(e));
-        return false;
+        return { ok: false, deltas: [] };
       } finally {
         mutatingRef.current = false;
         setBusy(false);
@@ -853,6 +859,11 @@ export default function App() {
     },
     // setSel is a stable useState setter
     [refresh, applyDeltas, setSel]
+  );
+  const mutate = useCallback(
+    async (fn: () => Promise<unknown>, clearSel = false): Promise<boolean> =>
+      (await runMutation(fn, clearSel)).ok,
+    [runMutation]
   );
 
   // rotations are server state — command, then refresh
@@ -929,10 +940,14 @@ export default function App() {
 
   // ------------------------------------------------------------ mutations
 
+  // returns the applied commit delta (#547): the rename survivor
+  // is resolved from it (renameSurvivorId), never guessed pre-commit
   const doAssign = useCallback(
-    (ids: number[], name: string, group: string) =>
-      mutate(() => api.assignPerson(ids, name, group), true),
-    [mutate]
+    async (ids: number[], name: string, group: string): Promise<Delta | null> => {
+      const r = await runMutation(() => api.assignPerson(ids, name, group), true);
+      return r.ok ? r.deltas[0] ?? null : null;
+    },
+    [runMutation]
   );
   // (§4.18 semantics): ADD a membership — from='' deletes
   // nothing, INSERT OR IGNORE files them, every current group is kept —
@@ -1318,9 +1333,10 @@ export default function App() {
   // rename-merge: EVERY GUI rename (tree, context menu,
   // detail pane) routes through assign over all the person's faces — a
   // colliding name merges; the 'person already exists' error is
-  // unreachable from the GUI. Returns the SURVIVING person's id — the
-  // merge target when the name was taken — or null on failure, so the
-  // pane can re-anchor on who the faces now belong to (§4.38)
+  // unreachable from the GUI. Returns the SURVIVING person's id —
+  // resolved from the commit delta (#547), not guessed pre-commit —
+  // or null on failure, so the pane can re-anchor on who the faces
+  // now belong to (§4.38)
   const renameMerge = useCallback(
     async (id: number, n: string): Promise<number | null> => {
       if (!snap) return null;
@@ -1330,8 +1346,11 @@ export default function App() {
       const taken = snap.persons.find((x) => x.id !== id && x.name === name);
       // #460: a rename routes over ALL the person's faces, so it always
       // drains the anchor — in Review arm the drain advance around the
-      // commit (the survivor is the merge target when the name was
-      // taken, else the person itself). A no-op above never arms.
+      // commit (the survivor guess is the merge target when the name
+      // was taken, else the origin — correct for an in-place rename,
+      // a swept id for a re-created person, which drainLanding falls
+      // through from to the next pending holder). A no-op above
+      // never arms.
       armDrainAdvance(id, taken?.id ?? id);
       const ids = snap.faces.filter((f) => f.person_id === id).map((f) => f.id);
       if (ids.length === 0) {
@@ -1341,8 +1360,13 @@ export default function App() {
           : await mutate(() => api.setPersonName(id, name), false);
         return ok ? (taken?.id ?? id) : null;
       }
-      const ok = await doAssign(ids, name, renameGroup(p));
-      return ok ? (taken?.id ?? id) : null;
+      const delta = await doAssign(ids, name, renameGroup(p));
+      if (delta == null) return null;
+      // #547: the survivor is the person now bearing the new name
+      // in the commit delta — the origin renamed in place, a fresh
+      // person, or the existing person the name was taken by. The
+      // pre-commit guess (taken?.id ?? id) is only the fallback.
+      return renameSurvivorId(delta, name, taken?.id ?? id);
     },
     [snap, personsById, mutate, doAssign, armDrainAdvance]
   );
