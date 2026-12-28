@@ -168,8 +168,21 @@ export default function GroupListEditor({
                 <button
                   type="button"
                   className="dp-group-x"
-                  title="remove this membership (staged — commit with Update person)"
+                  // blur-proof (the §4.38 idiom): the row's inline
+                  // edit commits on blur, so without this guard the
+                  // input unmounts before mouseup and the × moves
+                  // out from under the pointer (#543)
+                  onMouseDown={(e) => e.preventDefault()}
+                  title={
+                    onAddCommit
+                      ? "remove this membership (staged — commit with Update person)"
+                      : "remove this membership (staged — commit with Accept)"
+                  }
                   onClick={() => {
+                    // a pending inline-edit draft for THIS row dies
+                    // with the removal — flush() must not re-add a
+                    // re-homed path for a membership just removed
+                    if (editing?.path === g) setEditing(null);
                     const next = stageRemove(ops, display, g);
                     if (next) onOps(next);
                   }}
