@@ -13,6 +13,7 @@
 // affordance, never an error screen.
 
 import type { Mode } from "./sections";
+import { parseStoredScoreFilter, type ScoreFilter } from "./scoreFilter";
 
 export const SESSION_STORAGE_KEY = "whot.session.v1";
 export const SESSION_SCHEMA = 1;
@@ -40,6 +41,9 @@ export interface SessionBlob {
   scroll?: Partial<Record<Mode, number>>;
   paneLeft?: number;
   paneRight?: number;
+  /** #548 — the last-used cluster score filter (enabled state is
+      not persisted; every cluster starts disabled after a restart) */
+  scoreFilter?: ScoreFilter;
 }
 
 /** the safe, per-field-typed read of a blob — every field falls back to
@@ -61,6 +65,7 @@ export interface SessionInitial {
   scroll: Partial<Record<Mode, number>>;
   paneLeft: number;
   paneRight: number;
+  scoreFilter: ScoreFilter;
 }
 
 const MODES: readonly Mode[] = ["review", "rolls", "person"];
@@ -136,6 +141,8 @@ export function sessionInitial(blob: SessionBlob | null): SessionInitial {
       b.paneRight >= MIN_PANE
         ? b.paneRight
         : 290,
+    // #548: absent/corrupt falls back to the pass-all default
+    scoreFilter: parseStoredScoreFilter(b?.scoreFilter),
   };
 }
 

@@ -161,7 +161,12 @@ import { useSelectionState } from "./useSelectionState";
 import { useSnapshotSync } from "./useSnapshotSync";
 // (rule 50): session persistence — the synchronous seed + the
 // restore/save effects (App keeps only setter bindings)
-import { useSessionInitial, useSessionPersistence } from "./useSessionState";
+import {
+  persistSessionPatch,
+  useSessionInitial,
+  useSessionPersistence,
+} from "./useSessionState";
+import type { ScoreFilter } from "./scoreFilter";
 // §4.44 round 2 stage 5: the merge engine — triage + §4.28
 // confirmation + the face-level path, co-tested
 import { useMergeFlow } from "./useMergeFlow";
@@ -203,6 +208,14 @@ export default function App() {
   // (rule 50): the synchronous session seed (localStorage needs no
   // snapshot — the ids are reconciled by useSessionPersistence below)
   const sessionInitial = useSessionInitial();
+  // #548: the last-used cluster score filter (rule 50, localStorage)
+  const [scoreFilter, setScoreFilter] = useState<ScoreFilter>(
+    () => sessionInitial.scoreFilter,
+  );
+  const handleScoreFilterChange = useCallback((filter: ScoreFilter) => {
+    setScoreFilter(filter);
+    persistSessionPatch({ scoreFilter: filter });
+  }, []);
   const [mode, setMode] = useState<Mode>(() => sessionInitial.mode);
   const [personId, setPersonId] = useState<number | null>(() => sessionInitial.personId);
   // the WebKitGTK right-click/left-click synthetic pair guard
@@ -3728,6 +3741,13 @@ export default function App() {
               // person view only (the grid's flat film rolls never
               // get it: their cards span persons)
               matchAcc={matchAcc ?? undefined}
+              // #548: the cluster-heading score filter — last-used
+              // setting from rule 50; similarity exists only in the
+              // person view (per-section availability is the grid's)
+              scoreFilter={scoreFilter}
+              onScoreFilterChange={handleScoreFilterChange}
+              similarityAvailable={mode === "person"}
+              filterScope={mode === "person" ? `person:${personId ?? "none"}` : mode}
               emptyHint={emptyHint} // guidance instead of bare "nothing to show"
               // windowed on every centre surface — the
               // thousands-of-cards surfaces mount only the window

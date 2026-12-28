@@ -3,9 +3,12 @@
 
 import {
   memo,
+  useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import type { Face, MatchAcc, Person } from "../api";
@@ -14,6 +17,13 @@ import FaceCard from "./FaceCard";
 import { firstRealGroup } from "../groupList";
 import { isKnownPersonName } from "../personNames";
 import { rematchableFaceIds } from "../rematch";
+import {
+  DEFAULT_SCORE_FILTER,
+  effectiveScoreFilter,
+  filterFaceIds,
+  hasSimilarityScores,
+  type ScoreFilter,
+} from "../scoreFilter";
 
 export interface Section {
   key: string;
@@ -103,6 +113,19 @@ interface GridProps extends GridShared {
   /** #431: the section the person view's cluster stepper points at —
       that section renders with the `current` marker (null = none) */
   currentKey?: string | null;
+  /** #548: the last-used cluster score filter (App-owned, persisted
+      via rule 50) — the preview a disabled cluster shows and the
+      setting an enable loads */
+  scoreFilter?: ScoreFilter;
+  /** #548: an enabled cluster's edit saved as the new last-used setting */
+  onScoreFilterChange?: (filter: ScoreFilter) => void;
+  /** #548: similarity scores exist in principle (person view —
+      per-section availability still depends on the loaded scores) */
+  similarityAvailable?: boolean;
+  /** #548: scopes per-cluster filter state (`st-*`/`rejected` keys
+      carry no person id, so the same key must not leak across
+      persons) — App passes the anchored person in the person view */
+  filterScope?: string;
   /** the App-owned prefix sums — (measured ?? estimated) section
       heights; the spacer height and the window offsets both derive
       from it (one mapping, never two) */
@@ -137,6 +160,114 @@ export interface SectionViewProps {
   /** #431: this section is the person view's current cluster — the
       stepper's ‹ n/m › points at it (renders the `current` marker) */
   current?: boolean;
+  /** #548: this section's score filter is enabled — the header and
+      group actions act on `visibleSig` (the matching subset) */
+  scoreFilterEnabled: boolean;
+  /** #548: the filter to show (applied when enabled, last-used
+      preview when disabled) */
+  scoreFilter: ScoreFilter;
+  /** #548: this section carries similarity scores (person view,
+      loaded, at least one face scored) — else Similarity falls
+      back to Confidence */
+  similarityAvailable: boolean;
+  /** #548: the ids to render / act on — `section.faceIds` while the
+      filter is off, the matching subset while it is on */
+  visibleSig: string;
+  /** #548: the scoped filter key (filterScope + section.key) */
+  filterKey: string;
+  /** #548: enable/disable this cluster's score filter */
+  onScoreFilterToggle: (key: string, enabled: boolean) => void;
+  /** #548: edit this enabled cluster's filter (also saves last-used) */
+  onScoreFilterChange: (key: string, filter: ScoreFilter) => void;
+}
+
+/** #548 — the cluster-heading score filter control: enable switch,
+    metric and operator toggles, percent threshold. Disabled clusters
+    show the last-used setting greyed out as a preview; enabling
+    applies it (the parent seeds the entry from last-used). */
+function ScoreFilterControl({
+  enabled,
+  filter,
+  similarityAvailable,
+  onToggle,
+  onChange,
+}: {
+  enabled: boolean;
+  filter: ScoreFilter;
+  similarityAvailable: boolean;
+  onToggle: (enabled: boolean) => void;
+  onChange: (filter: ScoreFilter) => void;
+}) {
+  const eff = effectiveScoreFilter(filter, similarityAvailable);
+  const set = (patch: Partial<ScoreFilter>) =>
+    onChange({ ...eff, ...patch });
+  return (
+    <span className={`score-filter${enabled ? " on" : ""}`}>
+      <label className="score-filter-enable" title="Filter this cluster by score">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => onToggle(e.target.checked)}
+        />
+        Filter
+      </label>
+      <span className="score-filter-seg">
+        <button
+          disabled={!enabled || !similarityAvailable}
+          title={
+            !similarityAvailable
+              ? "Similarity filter is available in the person view"
+              : "Filter by match accuracy (⬆ best match)"
+          }
+          className={eff.metric === "similarity" ? "active" : ""}
+          onClick={() => set({ metric: "similarity" })}
+        >
+          Similarity
+        </button>
+        <button
+          disabled={!enabled}
+          title="Filter by detection confidence (◉)"
+          className={eff.metric === "confidence" ? "active" : ""}
+          onClick={() => set({ metric: "confidence" })}
+        >
+          Confidence
+        </button>
+      </span>
+      <span className="score-filter-seg">
+        <button
+          disabled={!enabled}
+          className={eff.op === ">" ? "active" : ""}
+          onClick={() => set({ op: ">" })}
+          aria-label="greater than"
+        >
+          &gt;
+        </button>
+        <button
+          disabled={!enabled}
+          className={eff.op === "<" ? "active" : ""}
+          onClick={() => set({ op: "<" })}
+          aria-label="less than"
+        >
+          &lt;
+        </button>
+      </span>
+      <input
+        className="score-filter-value"
+        type="number"
+        min={0}
+        max={100}
+        disabled={!enabled}
+        value={eff.value}
+        onChange={(e) => {
+          if (e.target.value === "") return;
+          const v = Number.parseInt(e.target.value, 10);
+          if (Number.isNaN(v)) return;
+          set({ value: Math.min(100, Math.max(0, v)) });
+        }}
+      />
+      <span className="score-filter-pct">%</span>
+    </span>
+  );
 }
 
 const SectionView = memo(
@@ -173,6 +304,13 @@ const SectionView = memo(
     onFaceDropOnCard,
     descTargetId,
     current,
+    scoreFilterEnabled,
+    scoreFilter,
+    similarityAvailable,
+    visibleSig,
+    filterKey,
+    onScoreFilterToggle,
+    onScoreFilterChange,
   }: SectionViewProps & GridShared) {
     // rebuild this section's selection from its signature — the
     // body runs only when the memo lets the section through
@@ -181,8 +319,20 @@ const SectionView = memo(
       if (selSig) for (const t of selSig.split(",")) s.add(Number(t));
       return s;
     }, [selSig]);
+    // #548: the render/action scope — section.faceIds while the
+    // score filter is off, the matching subset while it is on
+    const visible = useMemo(
+      () => (visibleSig ? visibleSig.split(",").map(Number) : []),
+      [visibleSig],
+    );
     const allSelected =
-      section.faceIds.length > 0 && section.faceIds.every((id) => sel.has(id));
+      visible.length > 0 && visible.every((id) => sel.has(id));
+    const someSelected = visible.some((id) => sel.has(id));
+    const selectAllRef = useRef<HTMLInputElement | null>(null);
+    useEffect(() => {
+      if (selectAllRef.current)
+        selectAllRef.current.indeterminate = someSelected && !allSelected;
+    }, [someSelected, allSelected]);
     // (rule 45): rebuild this section's in-flight set from its
     // signature — the body runs only when the memo lets the section
     // through
@@ -195,12 +345,12 @@ const SectionView = memo(
     // §4.62/#446: the cluster header's ⇄ appears only when this sub-cluster
     // holds eligible pending faces — UnknownN or named (the backend filters
     // the rest of the scope)
-    const rematchable = rematchableFaceIds(section.faceIds, faces, persons);
+    const rematchable = rematchableFaceIds(visible, faces, persons);
     // #480 (§4.2): the header's ✕ acts on the group's rejectable faces —
     // only faces on a KNOWN, named person carry an identity claim to
     // reject; greyed with copy when none of the group's faces qualify
     // (the backend skips the rest per face — defence in depth)
-    const rejectable = section.faceIds.some((id) => {
+    const rejectable = visible.some((id) => {
       const f = faces.get(id);
       const p = f?.person_id != null ? persons.get(f.person_id) : undefined;
       return p != null && isKnownPersonName(p.name); // personless faces carry no claim either
@@ -223,17 +373,29 @@ const SectionView = memo(
         <div className="face-section-header">
           <label className="select-all" title="Select whole group">
             <input
+              ref={selectAllRef}
               type="checkbox"
               title="Select the whole group"
               checked={allSelected}
-              onChange={(e) => onToggleMany(section.faceIds, e.target.checked)}
+              onChange={(e) => onToggleMany(visible, e.target.checked)}
             />
           </label>
           <span className="face-section-title">{section.title}</span>
-          <span className="face-section-count">{section.faceIds.length} face(s)</span>
+          <span className="face-section-count">
+            {scoreFilterEnabled
+              ? `${visible.length} of ${section.faceIds.length} face(s)`
+              : `${section.faceIds.length} face(s)`}
+          </span>
           {section.subtitle && (
             <span className="face-section-sub">{section.subtitle}</span>
           )}
+          <ScoreFilterControl
+            enabled={scoreFilterEnabled}
+            filter={scoreFilter}
+            similarityAvailable={similarityAvailable}
+            onToggle={(on) => onScoreFilterToggle(filterKey, on)}
+            onChange={(f) => onScoreFilterChange(filterKey, f)}
+          />
           <span className="rule">
             {/* (§4.24): the heading edits via one dialog — the
                 labels show the committed values (v27.0/#396: no staged
@@ -261,16 +423,16 @@ const SectionView = memo(
                 dialog at scope Group */}
             <button
               className={`sec-accept${groupInFlight ? " in-flight" : ""}`}
-              disabled={groupInFlight} // (rule 45)
-              onClick={() => onAcceptGroup(section.faceIds)}
-              title={`Accept all ${section.faceIds.length} face(s) of this group as-is`}
+              disabled={groupInFlight || visible.length === 0} // (rule 45; #548 — empty match)
+              onClick={() => onAcceptGroup(visible)}
+              title={`Accept all ${visible.length} face(s) of this group as-is`}
             >
               ✓
             </button>
             <button
               className={`sec-reject${groupInFlight ? " in-flight" : ""}`}
               disabled={groupInFlight || !rejectable} // (rule 45; #480 — no identity claim in the group)
-              onClick={() => rejectable && onRejectGroup(section.faceIds)}
+              onClick={() => rejectable && onRejectGroup(visible)}
               title={
                 !rejectable
                   ? // #480 (§4.2): reject applies only to a known-person
@@ -280,7 +442,7 @@ const SectionView = memo(
                     // onto rejected cluster persons and stay recoverable;
                     // Delete is the faces' own permanent discard. Reference-
                     // free (§4.43).
-                    `Reject all ${section.faceIds.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
+                    `Reject all ${visible.length} face(s) of this group — rejects their links: the faces move onto rejected cluster persons and stay recoverable`
               }
             >
               ✕
@@ -290,8 +452,9 @@ const SectionView = memo(
                 confirmation dialog (§4.30) */}
             <button
               className="ghost sec-delete"
-              onClick={() => onDeleteGroup(section.faceIds)}
-              title={`Delete all ${section.faceIds.length} face(s) of this group — permanently discards them; they leave every view, count and corpus for good`}
+              disabled={visible.length === 0} // #548 — empty match
+              onClick={() => onDeleteGroup(visible)}
+              title={`Delete all ${visible.length} face(s) of this group — permanently discards them; they leave every view, count and corpus for good`}
             >
               🗑
             </button>
@@ -300,7 +463,8 @@ const SectionView = memo(
             {rematchable.length > 0 && (
               <button
                 className="ghost rematch"
-                onClick={() => onRematchGroup(section.faceIds)}
+                disabled={visible.length === 0}
+                onClick={() => onRematchGroup(visible)}
                 title={`Rematch the ${rematchable.length} pending face(s) of this group onto the known persons — unmatched faces stay put`}
               >
                 ⇄
@@ -308,15 +472,19 @@ const SectionView = memo(
             )}
             <button
               className="ghost edit"
-              onClick={() => onEditGroup(section.faceIds)}
+              disabled={visible.length === 0} // #548 — empty match
+              onClick={() => onEditGroup(visible)}
               title="Edit name/group/description — dialog, scope Group"
             >
               ✎
             </button>
           </span>
         </div>
+        {scoreFilterEnabled && visible.length === 0 ? (
+          <div className="score-filter-empty">no faces match this filter</div>
+        ) : (
         <div className="face-grid">
-          {section.faceIds.map((id) => {
+          {visible.map((id) => {
             const face = faces.get(id);
             if (!face) return null;
             const selected = sel.has(id);
@@ -365,6 +533,7 @@ const SectionView = memo(
             );
           })}
         </div>
+        )}
       </section>
     );
   },
@@ -415,7 +584,14 @@ export function sectionPropsEqual(
     a.onFaceDragLeave === b.onFaceDragLeave &&
     a.onFaceDropOnCard === b.onFaceDropOnCard &&
     a.descTargetId === b.descTargetId &&
-    a.current === b.current
+    a.current === b.current &&
+    a.scoreFilterEnabled === b.scoreFilterEnabled &&
+    a.scoreFilter === b.scoreFilter &&
+    a.similarityAvailable === b.similarityAvailable &&
+    a.visibleSig === b.visibleSig &&
+    a.filterKey === b.filterKey &&
+    a.onScoreFilterToggle === b.onScoreFilterToggle &&
+    a.onScoreFilterChange === b.onScoreFilterChange
   );
 }
 
@@ -430,8 +606,49 @@ function FaceGrid({
   prefix,
   onMeasure,
   currentKey,
+  scoreFilter,
+  onScoreFilterChange,
+  similarityAvailable = false,
+  filterScope = "",
   ...shared
 }: GridProps) {
+  // #548: per-cluster score-filter state, held above memo(SectionView)
+  // (keyed by scope + section key so same-shaped keys never leak
+  // across persons). Only enabled entries exist — disabling drops
+  // the entry, so a re-enable pulls the latest last-used setting.
+  const [clusterFilters, setClusterFilters] = useState<
+    Record<string, { enabled: boolean; filter: ScoreFilter }>
+  >({});
+  const handleScoreFilterToggle = useCallback(
+    (key: string, enabled: boolean, lastUsed: ScoreFilter, similarity: boolean) => {
+      setClusterFilters((prev) => {
+        if (!enabled) {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        }
+        const current = prev[key];
+        if (current?.enabled) return prev;
+        return {
+          ...prev,
+          [key]: { enabled: true, filter: effectiveScoreFilter(lastUsed, similarity) },
+        };
+      });
+    },
+    [],
+  );
+  const handleScoreFilterChange = useCallback(
+    (key: string, filter: ScoreFilter, lastUsed: ScoreFilter) => {
+      setClusterFilters((prev) => {
+        const current = prev[key];
+        if (!current?.enabled || current.filter === filter) return prev;
+        return { ...prev, [key]: { enabled: true, filter } };
+      });
+      if (lastUsed !== filter) onScoreFilterChange?.(filter);
+    },
+    [onScoreFilterChange],
+  );
   // the bounded window (gui-design rule 31) — the grid mounts only
   // the sections in [win.start, win.end) (unset = everything); the
   // spacer gives the container its estimated total height and the window
@@ -535,6 +752,23 @@ function FaceGrid({
               faceDropTarget != null && s.faceIds.includes(faceDropTarget)
                 ? faceDropTarget
                 : undefined;
+            // #548: the cluster's score-filter state — the last-used
+            // setting is the preview while disabled; the entry's own
+            // filter applies while enabled
+            const filterKey = `${filterScope}|${s.key}`;
+            const entry = clusterFilters[filterKey];
+            const filterEnabled = entry?.enabled ?? false;
+            const shownFilter = entry?.filter ?? scoreFilter ?? DEFAULT_SCORE_FILTER;
+            const sectionSimilarity =
+              similarityAvailable && hasSimilarityScores(s.faceIds, shared.matchAcc);
+            const visibleIds = filterEnabled
+              ? filterFaceIds(
+                  s.faceIds,
+                  shared.faces,
+                  shared.matchAcc,
+                  effectiveScoreFilter(shownFilter, sectionSimilarity),
+                )
+              : s.faceIds;
             return (
               <SectionView
                 key={s.key}
@@ -544,6 +778,17 @@ function FaceGrid({
                 selSize={selSig ? sel.size : undefined}
                 descTargetId={descTargetId}
                 current={s.key === currentKey}
+                scoreFilterEnabled={filterEnabled}
+                scoreFilter={shownFilter}
+                similarityAvailable={sectionSimilarity}
+                visibleSig={visibleIds.join(",")}
+                filterKey={filterKey}
+                onScoreFilterToggle={(k, on) =>
+                  handleScoreFilterToggle(k, on, scoreFilter ?? DEFAULT_SCORE_FILTER, sectionSimilarity)
+                }
+                onScoreFilterChange={(k, f) =>
+                  handleScoreFilterChange(k, f, scoreFilter ?? DEFAULT_SCORE_FILTER)
+                }
                 {...shared}
               />
             );
