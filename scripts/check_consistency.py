@@ -12,11 +12,17 @@ the safety net. Read-only by default — it closes with SQLite integrity
 and FK checks plus a dry-run/backup reminder; `--fix` reclaims stale
 shells only (the §4.27 sweep predicate), backup first, VACUUM before
 and after; `--purge-deleted` hard-deletes the soft-deleted persons
-(state='deleted', the §4.60 zombies), backup first, VACUUM before
-and after, combinable with `--fix` in one pass.
+(state='deleted', the §4.60 zombies) — #549: their owned faces become
+discarded residue; `--recover-person-refs` / `--discard-person-refs`
+(#550) clean the faces whose person references are invalid (personless
+or dangling owner): recover mints a fresh `UnknownN` (or a `RejectedN`
+bin for rejected faces) per face, discard marks the faces discarded —
+all write flags backup first, VACUUM before and after, combinable in
+one pass.
 
 Usage:
   python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix] [--purge-deleted]
+       [--recover-person-refs | --discard-person-refs]
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
 `dbutil.resolve_env`), falling back to `data/faces.db`.
@@ -29,8 +35,8 @@ the final summary. `-q/--quiet` hides only status lines: the header,
 every finding row, errors (stderr) and the final summary are always
 printed (§10.5/§10.6). Findings are the requested data (§10.6).
 The unmodified run is the read-only dry run — every offending row is
-printed; `--fix` and `--purge-deleted` are the only write paths
-(stale shells / zombies, backup first).
+printed; `--fix`, `--purge-deleted`, `--recover-person-refs` and
+`--discard-person-refs` are the only write paths (backup first).
 stdlib only (+ `cli_console` and `dbutil`).
 """
 from __future__ import annotations
@@ -123,34 +129,188 @@ def stale_shell_ids(con: sqlite3.Connection) -> list[int]:
 
 def deleted_person_ids(con: sqlite3.Connection) -> list[int]:
     """Ids of every soft-deleted person (`state = 'deleted'`, §4.60) —
-    the `--purge-deleted` target set. A hard delete: the row, its
-    person_groups/person_refcrops and its face links go; the faces
-    themselves stay, unowned."""
+    the `--purge-deleted` target set. A hard delete (#549): the row and
+    its person_groups/person_refcrops go, and its owned faces become
+    discarded residue (`state='discarded'`, links released)."""
     return [r[0] for r in con.execute(
         "SELECT id FROM persons WHERE state = 'deleted' ORDER BY id")]
 
 
-def _release_refs(con: sqlite3.Connection, ids: list[int],
-                  owners: bool | str) -> None:
+def _release_refs(con: sqlite3.Connection, ids: list[int], owners: bool) -> None:
     """Release the NO ACTION FK edges into the given persons before the
     delete (Rust `release_provisional_refs`, mirrored): every face's
-    `provisional_person_id`. `owners` also unlinks `faces.person_id`:
-    `'all'` for a zombie purge (every face it owned), `'discarded'` for
-    the stale-shell sweep (visible shells have no faces by definition;
-    a discarded-only bin's faces still name it as owner), `False` for
-    neither."""
+    `provisional_person_id`. `owners` also unlinks the discarded faces'
+    `person_id` — the stale-shell sweep (visible shells have no faces
+    by definition; a discarded-only bin's faces still name it as owner).
+    The zombie purge no longer uses this: #549 — its owned faces become
+    discarded residue, handled by `purge_zombies`."""
     marks = ",".join("?" * len(ids))
     con.execute(
         f"UPDATE faces SET provisional_person_id = NULL"
         f" WHERE provisional_person_id IN ({marks})", ids)
-    if owners == "all":
-        con.execute(
-            f"UPDATE faces SET person_id = NULL"
-            f" WHERE person_id IN ({marks})", ids)
-    elif owners == "discarded":
+    if owners:
         con.execute(
             f"UPDATE faces SET person_id = NULL"
             f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
+
+
+def purge_zombies(con: sqlite3.Connection, ids: list[int]) -> int:
+    """Hard-delete the zombies (#493, semantics #549): their owned faces
+    become discarded residue — `state='discarded'` with `person_id` and
+    `provisional_person_id` released before the row delete (the
+    §4.27/#542 pattern: historical `name`/`seq` labels kept invisibly),
+    so no unowned visible face is left behind; groups and refcrops go
+    with the row (explicitly, not via the FK cascade). Returns the
+    number of faces discarded."""
+    if not ids:
+        return 0
+    marks = ",".join("?" * len(ids))
+    con.execute(
+        f"UPDATE faces SET provisional_person_id = NULL"
+        f" WHERE provisional_person_id IN ({marks})", ids)
+    cur = con.execute(
+        f"UPDATE faces SET state = 'discarded', person_id = NULL"
+        f" WHERE person_id IN ({marks})", ids)
+    discarded = cur.rowcount
+    con.execute(f"DELETE FROM person_groups WHERE person_id IN ({marks})", ids)
+    con.execute(f"DELETE FROM person_refcrops WHERE person_id IN ({marks})", ids)
+    con.execute(f"DELETE FROM persons WHERE id IN ({marks})", ids)
+    return discarded
+
+
+def _family_max(con: sqlite3.Connection, prefix: str) -> int:
+    """The max numeric suffix among existing family names, mirroring the
+    Rust next-number rules (`next_unknown_number` / `next_rejected_number`):
+    a case-sensitive `GLOB prefix*` pre-filter, then a case-folded
+    prefix strip + all-digit parse; a non-numeric tail or an out-of-i64-range
+    number is ignored. Gaps left by swept persons are harmless."""
+    m = 0
+    rows = con.execute(
+        "SELECT name FROM persons WHERE name GLOB ?", (prefix + "*",)).fetchall()
+    for (name,) in rows:
+        rest = name.lower()[len(prefix):]
+        if rest.isascii() and rest.isdigit() and len(rest) <= 19:
+            v = int(rest)
+            if v <= I64_MAX:
+                m = max(m, v)
+    return m
+
+
+def _mint_person(con: sqlite3.Connection, name: str, seat: str) -> int:
+    """Insert a person row + its one group row (the ≥1-row invariant,
+    §4.35) and return its id — the mint shared by the recover paths."""
+    con.execute(
+        "INSERT INTO persons (name, state, created_at)"
+        " VALUES (?, 'created', datetime('now'))", (name,))
+    pid = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+    con.execute("INSERT INTO person_groups (person_id, path) VALUES (?, ?)", (pid, seat))
+    return pid
+
+
+def _assign_seq(con: sqlite3.Connection, person_id: int, description_key: str) -> int:
+    """Next seq for one `(person, description_key)` group — MAX-based,
+    mirroring import_roll.assign_seq (the §4.7 derived-name rule)."""
+    row = con.execute(
+        "SELECT COALESCE(MAX(seq), 0) FROM faces"
+        " WHERE person_id = ? AND description_key = ?",
+        (person_id, description_key)).fetchone()
+    return row[0] + 1
+
+
+def _ref_targets(con: sqlite3.Connection) -> tuple[int, int, int]:
+    """Counts of what the person-refs pass would act on: visible faces
+    with an invalid owner, discarded faces with a dangling `person_id`,
+    stale provisional refs (dangling or soft-deleted target)."""
+    invalid = con.execute(
+        "SELECT COUNT(*) FROM faces WHERE state != 'discarded'"
+        "   AND (person_id IS NULL"
+        "        OR NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id))"
+    ).fetchone()[0]
+    dangling = con.execute(
+        "SELECT COUNT(*) FROM faces WHERE state = 'discarded'"
+        "   AND person_id IS NOT NULL"
+        "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id)"
+    ).fetchone()[0]
+    stale = con.execute(
+        "SELECT COUNT(*) FROM faces WHERE provisional_person_id IS NOT NULL"
+        "   AND (NOT EXISTS (SELECT 1 FROM persons p"
+        "                     WHERE p.id = faces.provisional_person_id)"
+        "        OR (SELECT p.state FROM persons p"
+        "            WHERE p.id = faces.provisional_person_id) = 'deleted')"
+    ).fetchone()[0]
+    return invalid, dangling, stale
+
+
+def clean_person_refs(con: sqlite3.Connection, recover: bool) -> tuple[int, int, int]:
+    """(#550) Clean the invalid person references — faces whose owner
+    link is broken: `person_id IS NULL` while visible (the
+    `personless-visible` WARN, #542) or naming a person that does not
+    exist (`dangling-person-id` FAIL). Returns
+    `(recovered, refs_discarded, released_provisional)`.
+
+    Owner invalid and face visible (`state != 'discarded'`):
+      recover — mint a fresh owner per face: a new `UnknownN`
+        (max-based numbering, `New` seat) for provisional/confirmed
+        faces, one new `RejectedN` bin for the run for rejected faces
+        (§4.35: a rejected face lives on a bin); move the face there
+        (`person_id` = `provisional_person_id` = the mint, `seq`/`name`
+        re-derived MAX-based per `(person, description_key)`, mirroring
+        the importer's `assign_seq`/label rule and Revert's mint,
+        §4.59).
+      discard — `state='discarded'`, links released.
+    Both also release stale provisional refs (dangling or soft-deleted
+    target) and NULL a dangling `person_id` on discarded faces
+    (invisible-residue hygiene). Discarded faces are never re-owned."""
+    invalid = con.execute(
+        "SELECT id, link_status, description_key FROM faces"
+        " WHERE state != 'discarded'"
+        "   AND (person_id IS NULL"
+        "        OR NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id))"
+        " ORDER BY id").fetchall()
+    recovered = refs_discarded = 0
+    if recover:
+        unk_max = _family_max(con, "Unknown")
+        rej_max = _family_max(con, "Rejected")
+        bin_id: int | None = None
+        bin_name = ""
+        for fid, status, dkey in invalid:
+            if status == "rejected":
+                if bin_id is None:
+                    rej_max += 1
+                    bin_name = f"Rejected{rej_max}"
+                    bin_id = _mint_person(con, bin_name, "Rejected")
+                target, tname = bin_id, bin_name
+            else:
+                unk_max += 1
+                tname = f"Unknown{unk_max}"
+                target = _mint_person(con, tname, "New")
+            seq = _assign_seq(con, target, dkey)
+            name = f"{tname}-{dkey}-{seq}" if dkey else f"{tname}-{seq}"
+            con.execute(
+                "UPDATE faces SET person_id = ?, provisional_person_id = ?, seq = ?, name = ?"
+                " WHERE id = ?", (target, target, seq, name, fid))
+            recovered += 1
+    else:
+        for fid, _status, _dkey in invalid:
+            con.execute(
+                "UPDATE faces SET state = 'discarded', person_id = NULL,"
+                " provisional_person_id = NULL WHERE id = ?", (fid,))
+            refs_discarded += 1
+    # invisible-residue hygiene: a dangling person_id on a discarded face
+    con.execute(
+        "UPDATE faces SET person_id = NULL WHERE state = 'discarded'"
+        "   AND person_id IS NOT NULL"
+        "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id)")
+    # stale provisional refs: dangling or soft-deleted target
+    released = con.execute(
+        "UPDATE faces SET provisional_person_id = NULL"
+        " WHERE provisional_person_id IS NOT NULL"
+        "   AND (NOT EXISTS (SELECT 1 FROM persons p"
+        "                     WHERE p.id = faces.provisional_person_id)"
+        "        OR (SELECT p.state FROM persons p"
+        "            WHERE p.id = faces.provisional_person_id) = 'deleted')"
+    ).rowcount
+    return recovered, refs_discarded, released
 
 
 def collect_checks(con: sqlite3.Connection) -> list[Finding]:
@@ -400,47 +560,65 @@ def vacuum(con: sqlite3.Connection, ui: cli_console.Console, when: str) -> None:
 
 
 def do_fix(db: Path, ui: cli_console.Console,
-           fix: bool = False, purge_deleted: bool = False) -> dict[str, object]:
+           fix: bool = False, purge_deleted: bool = False,
+           recover_refs: bool = False, discard_refs: bool = False) -> dict[str, object]:
     """Write path: reclaim stale shells (`--fix`, the §4.27 sweep,
-    #489) and/or hard-delete zombies (`--purge-deleted`, §4.60).
-    Backup first, VACUUM before and after, one transaction, integrity
-    + FK verification after. With neither target present, writes
+    #489), hard-delete zombies (`--purge-deleted`, §4.60 — #549: their
+    owned faces become discarded residue), and/or clean invalid person
+    references (`--recover-person-refs` / `--discard-person-refs`,
+    #550). Backup first, VACUUM before and after, one transaction,
+    integrity + FK verification after. With no target present, writes
     nothing."""
     con = sqlite3.connect(db, timeout=5.0, isolation_level=None)  # explicit BEGIN only
     try:
         con.execute("PRAGMA busy_timeout = 5000")
         con.execute("PRAGMA foreign_keys = ON")
+        # FK violations present BEFORE the write — pre-existing damage the
+        # write did not cause (e.g. a dangling person_id the cleanup flags
+        # have not been run for yet). The verification below only fails on
+        # violations the write INTRODUCED, so an unrelated pre-existing
+        # dangling ref does not make a successful purge look like a failure.
+        fk_before = len(con.execute("PRAGMA foreign_key_check").fetchall())
         shells = stale_shell_ids(con) if fix else []
         zombies = deleted_person_ids(con) if purge_deleted else []
-        if not shells and not zombies:
-            return {"stale_shells": 0, "purged": 0}
+        refs = recover_refs or discard_refs
+        ref_invalid, ref_dangling, ref_stale = _ref_targets(con) if refs else (0, 0, 0)
+        if not shells and not zombies and not (refs and (ref_invalid or ref_dangling or ref_stale)):
+            return {"stale_shells": 0, "purged": 0, "discarded_faces": 0,
+                    "recovered": 0, "refs_discarded": 0, "released_provisional": 0}
         dest = backup(con, db, ui)
         vacuum(con, ui, "before")
         con.execute("BEGIN")
         try:
-            for ids, owners in ((shells, "discarded"), (zombies, "all")):
-                if not ids:
-                    continue
-                _release_refs(con, ids, owners)
-                marks = ",".join("?" * len(ids))
+            if shells:
+                _release_refs(con, shells, True)
+                marks = ",".join("?" * len(shells))
                 # dependents explicitly, not only via the FK cascade —
                 # a connection without foreign_keys=ON would orphan
                 # these rows (Rust delete paths, mirrored)
-                con.execute(f"DELETE FROM person_groups WHERE person_id IN ({marks})", ids)
-                con.execute(f"DELETE FROM person_refcrops WHERE person_id IN ({marks})", ids)
-                con.execute(f"DELETE FROM persons WHERE id IN ({marks})", ids)
+                con.execute(f"DELETE FROM person_groups WHERE person_id IN ({marks})", shells)
+                con.execute(f"DELETE FROM person_refcrops WHERE person_id IN ({marks})", shells)
+                con.execute(f"DELETE FROM persons WHERE id IN ({marks})", shells)
+            # purge first, so its discarded debris is never re-owned (#550)
+            discarded_faces = purge_zombies(con, zombies)
+            recovered = refs_discarded = released_prov = 0
+            if refs:
+                recovered, refs_discarded, released_prov = clean_person_refs(con, recover=recover_refs)
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
             raise
         vacuum(con, ui, "after")
         integ = con.execute("PRAGMA integrity_check").fetchone()[0]
-        fk = len(con.execute("PRAGMA foreign_key_check").fetchall())
-        if integ != "ok" or fk:
+        fk_after = len(con.execute("PRAGMA foreign_key_check").fetchall())
+        if integ != "ok" or fk_after > fk_before:
             raise RuntimeError(
                 f"post-fix verification failed after commit: integrity={integ}, "
-                f"fk_violations={fk}; backup: {dest.name}")
+                f"fk_violations={fk_after} (was {fk_before} before the write); "
+                f"backup: {dest.name}")
         return {"stale_shells": len(shells), "purged": len(zombies),
+                "discarded_faces": discarded_faces, "recovered": recovered,
+                "refs_discarded": refs_discarded, "released_provisional": released_prov,
                 "backup": dest.name}
     finally:
         con.close()
@@ -454,18 +632,31 @@ def main(argv: list[str] | None = None) -> int:
         description="read-only consistency audit of a faces.db (#491) — "
                     "the default run is a dry run that prints all findings; "
                     "--fix reclaims stale shells, --purge-deleted hard-deletes "
-                    "zombies (soft-deleted persons), both backup first")
+                    "zombies (soft-deleted persons), --recover-person-refs / "
+                    "--discard-person-refs clean invalid person references, "
+                    "all backup first")
     ap.add_argument("db", nargs="?", type=Path, default=None,
                     help="database to check (default: FACES_DB from .env)")
     ap.add_argument("--fix", action="store_true",
                     help="reclaim stale shells (§4.27), backup first")
     ap.add_argument("--purge-deleted", action="store_true",
                     help="hard delete zombies — persons with state='deleted' "
-                         "(§4.60), backup first; combinable with --fix")
+                         "(§4.60); their owned faces become discarded residue "
+                         "(#549); backup first; combinable with --fix")
+    ap.add_argument("--recover-person-refs", action="store_true",
+                    help="recover faces with invalid person references "
+                         "(personless-visible / dangling-person-id, #550): "
+                         "mint a fresh UnknownN (or a RejectedN bin for "
+                         "rejected faces) per face; backup first")
+    ap.add_argument("--discard-person-refs", action="store_true",
+                    help="discard the faces with invalid person references "
+                         "(#550); backup first")
     ap.add_argument("-q", "--quiet", action="store_true",
                     help="hide only status lines; header, all findings, "
                          "errors and final summary are still printed")
     args = ap.parse_args(argv)
+    if args.recover_person_refs and args.discard_person_refs:
+        ap.error("--recover-person-refs and --discard-person-refs are mutually exclusive")
     ui = cli_console.Console(quiet=args.quiet)
 
     db = args.db if args.db is not None else default_db()
@@ -474,7 +665,9 @@ def main(argv: list[str] | None = None) -> int:
               f"mode      : " + (" ".join(
                   flag for flag, on in (
                       ("--fix (stale shells, backup first)", args.fix),
-                      ("--purge-deleted (zombies, backup first)", args.purge_deleted))
+                      ("--purge-deleted (zombies, backup first)", args.purge_deleted),
+                      ("--recover-person-refs (mint owners, backup first)", args.recover_person_refs),
+                      ("--discard-person-refs (discard faces, backup first)", args.discard_person_refs))
                       if on) or "read-only"))
     if not db.is_file():
         ui.error(f"no database at {db}")
@@ -501,21 +694,42 @@ def main(argv: list[str] | None = None) -> int:
     print_findings(findings)
     fails, warns = _tally(findings)
 
-    write_path = args.fix or args.purge_deleted
+    # #550: the invalid-person-reference findings state their clean-up
+    # path — the flag pair is the remediation (always printed, -q or not)
+    ref_keys = ("personless-visible", "dangling-person-id",
+                "dangling-provisional-id", "provisional-to-deleted")
+    if any(f.count and f.key in ref_keys for f in findings):
+        ui.always("invalid person references — clean up with "
+                  "--recover-person-refs (mint fresh owners) or "
+                  "--discard-person-refs (discard the faces), backup first")
+
+    write_path = (args.fix or args.purge_deleted
+                  or args.recover_person_refs or args.discard_person_refs)
     if write_path:
         try:
-            stats = do_fix(db, ui, fix=args.fix, purge_deleted=args.purge_deleted)
+            stats = do_fix(db, ui, fix=args.fix, purge_deleted=args.purge_deleted,
+                           recover_refs=args.recover_person_refs,
+                           discard_refs=args.discard_person_refs)
         except (sqlite3.Error, RuntimeError, OSError) as exc:
             ui.error(f"write path FAILED: {exc} — pre-commit errors roll back; "
                      "post-commit verification failures keep the backup")
             ui.summary(f"{db}: write path failed")
             return 1
-        if stats["stale_shells"] or stats["purged"]:
+        if (stats["stale_shells"] or stats["purged"] or stats["recovered"]
+                or stats["refs_discarded"] or stats["released_provisional"]):
             parts = []
             if stats["stale_shells"]:
                 parts.append(f"swept {stats['stale_shells']} stale shell(s)")
             if stats["purged"]:
                 parts.append(f"purged {stats['purged']} deleted person(s)")
+            if stats["discarded_faces"]:
+                parts.append(f"discarded {stats['discarded_faces']} face(s) with the purge")
+            if stats["recovered"]:
+                parts.append(f"recovered {stats['recovered']} face(s)")
+            if stats["refs_discarded"]:
+                parts.append(f"discarded {stats['refs_discarded']} invalid-person face(s)")
+            if stats["released_provisional"]:
+                parts.append(f"released {stats['released_provisional']} stale provisional ref(s)")
             ui.status(", ".join(parts) + " — re-checking …")
             con = dbutil.open_ro(db)
             try:
@@ -534,6 +748,8 @@ def main(argv: list[str] | None = None) -> int:
                 nothing.append("no stale shells")
             if args.purge_deleted:
                 nothing.append("no deleted persons")
+            if args.recover_person_refs or args.discard_person_refs:
+                nothing.append("no invalid person references")
             ui.summary(f"{db}: nothing to write ({', '.join(nothing)}) "
                        f"({fails} FAIL, {warns} WARN)")
 
@@ -546,7 +762,8 @@ def main(argv: list[str] | None = None) -> int:
     if not write_path:
         ui.summary(
             "this is a dry run only — consider making a backup "
-            "before rerunning with --fix / --purge-deleted")
+            "before rerunning with a write flag "
+            "(--fix / --purge-deleted / --recover-person-refs / --discard-person-refs)")
     return rc
 
 

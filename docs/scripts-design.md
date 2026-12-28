@@ -842,8 +842,14 @@ zombies, then the person-refs pass (purge first, so its discarded
 debris is never re-owned): one backup, one VACUUM before and one
 after, one transaction, one post-write verification and re-check. A
 write pass with nothing to write takes no backup and does not
-VACUUM. Findings outside these write paths are report-only: fixing
-them needs a writer, not a sweep.
+VACUUM. The post-write verification fails on an `integrity_check`
+that is not `ok`, or on FK violations the write **introduced** — it
+counts `foreign_key_check` rows before and after and only fails when
+the count grew, so an unrelated pre-existing dangling `person_id`
+(the cleanup flags have not been run for yet) does not make a
+successful purge look like a failure; the re-check still reports it.
+Findings outside these write paths are report-only: fixing them
+needs a writer, not a sweep.
 
 ## 12. Test-database seed — `scripts/seed_test_db.py`
 
