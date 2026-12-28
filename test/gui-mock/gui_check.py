@@ -2011,57 +2011,48 @@ def drag_face(t, src_sel, dst_sel):
 
 
 def c12_face_drag_merges_into_person(t):
+    """face-card drag-merge (#135) in Person mode (#532).
+
+    Candidates come from window.__MOCK_SNAP alone — the windowed
+    tree only ever mounts a slice of rows, so a DOM scan misses every
+    named person (the check was vacuous on both dev and main, #541).
+    The source keeps >= 3 visible faces so the merge leaves it alive
+    and the anchor has somewhere to stay: Person mode never
+    re-anchors on a face-card move, so the post-merge anchor must
+    still be the SOURCE. Vacuity is a FAIL here, not a pass."""
     fresh(t)
     set_show_filter(t, "all")
-    # status-aware subjects — only faces the CURRENT centre view
-    # renders may back the drag (a fully reviewed dump hides most faces
-    # from the review grouping). The check runs the PERSON view below:
-    # a tree click alone only re-anchors Review (§4.40 sticky), the
-    # Person tab is the way out — so candidates must hold >= 2 faces
-    # the person view renders under the live Show value.
     cands = js(t, _VIS_JS + r"""
       const snap = window.__MOCK_SNAP;
-      const rows = [...document.querySelectorAll('.tree-person')].map(n => ({
-        name: n.querySelector('.tree-name')?.textContent.trim() ?? '',
-        total: Number(n.querySelector('.tree-count.total')?.textContent ?? 0),
-      })).filter(r => r.name && !/^unknown/i.test(r.name) && r.total > 0);
-      if (rows.length < 2) return [];
-      rows.sort((a, b) => b.total - a.total);
-      const out = [];
-      for (const r of rows) {
-        const p = snap.persons.find(x => x.name === r.name);
-        if (!p) continue;
-        const fs = snap.faces.filter(f => f.person_id === p.id && vis(f));
-        if (fs.length < 2) continue;
-        const tgt = rows.find(x => x.name !== r.name);
-        const tp = snap.persons.find(x => x.name === tgt.name);
-        if (!tp) continue;
-        out.push({pid: p.id, source: p.name, sourceBefore: r.total,
-                  target: tp.name, targetPid: tp.id, targetBefore: tgt.total,
-                  want: fs.slice(0, 2).map(f => f.id)});
-        if (out.length >= 3) break;
-      }
-      return out;
-    """, "all")
+      const named = snap.persons
+        .filter(p => p.state !== 'deleted'
+          && !/^unknown/i.test(p.name) && !/^rejected/i.test(p.name))
+        .map(p => ({p, fs: snap.faces.filter(f => f.person_id === p.id && vis(f))}))
+        .filter(x => x.fs.length >= 3)
+        .sort((a, b) => b.fs.length - a.fs.length || a.p.id - b.p.id);
+      if (named.length < 2) return [];
+      const src = named[0], tgt = named[1];
+      return [{
+        pid: src.p.id, source: src.p.name, sourceBefore: src.p.counts.total,
+        target: tgt.p.name, targetPid: tgt.p.id, targetBefore: tgt.p.counts.total,
+        want: src.fs.slice(0, 2).map(f => f.id),
+      }];
+    """)
     if not cands:
-        record("C12 face-drag merge (#135)", True,
-               "need two named persons with >= 2 renderable faces — vacuous")
+        record("C12 face-drag merge (#135)", False,
+               "no two named persons with >= 3 visible faces in the seeded corpus")
         return
     pick = None
     for cand in cands:
-        row = t.find_element(By.CSS_SELECTOR,
-                             f".tree-person[data-person-id='{cand['pid']}']")
-        js(t, "arguments[0].scrollIntoView({block: 'center'})", row)
-        time.sleep(0.3)
-        row.click()  # anchors the person (in Review: re-anchor only)
+        select_tree_person(t, cand["pid"])
         time.sleep(0.8)
         go_person_mode(t)  # §4.40: the Person tab is the only way out
         if person_grid_ready(t, cand["pid"], cand["want"]):
             pick = cand
             break
     if pick is None:
-        record("C12 face-drag merge (#135)", True,
-               "no candidate rendered its cards in the person view — vacuous")
+        record("C12 face-drag merge (#135)", False,
+               "no candidate rendered its cards in the person view")
         return
     fid1, fid2 = str(pick["want"][0]), str(pick["want"][1])
     t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid1}']").click()
@@ -2069,7 +2060,11 @@ def c12_face_drag_merges_into_person(t):
     modclick(t, Keys.CONTROL,
              t.find_element(By.CSS_SELECTOR, f".face-card[data-face-id='{fid2}']"))
     time.sleep(0.6)
-    # tag the target row for a reliable selector
+    # mount the target row (the windowed tree may not carry it) and tag it
+    if not reveal_tree_person(t, pick["targetPid"]):
+        record("C12 face-drag merge (#135)", False,
+               f"target row for {pick['target']} would not mount")
+        return
     js(t, "document.querySelector(arguments[0])?.setAttribute('data-gc', '1')",
        f".tree-person[data-person-id='{pick['targetPid']}']")
     drag = drag_face(t, f".face-card[data-face-id='{fid1}']", ".tree-person[data-gc='1']")
@@ -2112,17 +2107,17 @@ def c12_face_drag_merges_into_person(t):
         bothMoved: f1?.person_id === target?.id && f2?.person_id === target?.id,
         targetCount: target ? target.counts.total : null,
         sourceAfter: source ? source.counts.total : null,
-        centerHasTarget: sections.includes(arguments[0]),
+        centerShowsSource: sections.includes(arguments[1]),
         selectedPerson: selPerson ? selPerson.name : null,
       };
     """, pick["target"], pick["source"], fid1, fid2)
-    source_ok = (rep["sourceAfter"] is None if pick["sourceBefore"] == 2
-                 else rep["sourceAfter"] == pick["sourceBefore"] - 2)
     ok = (not rep["dialog"] and rep["bothMoved"]
-          and rep["targetCount"] == pick["targetBefore"] + 2 and source_ok
-          and rep["centerHasTarget"] and rep["selectedPerson"] == pick["target"])
+          and rep["targetCount"] == pick["targetBefore"] + 2
+          and rep["sourceAfter"] == pick["sourceBefore"] - 2
+          and rep["centerShowsSource"] and rep["selectedPerson"] == pick["source"])
     record("C12 face-drag merge (#135)", ok,
-           f"{pick['source']} -> {pick['target']}: dialog={dlg['h3']}, {rep}")
+           f"{pick['source']} -> {pick['target']}: dialog={dlg['h3']}, {rep} "
+           "(Person mode: anchor stays on the source, #532)")
 
 
 def c14_drag_sources(t):
