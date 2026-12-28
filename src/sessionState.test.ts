@@ -81,6 +81,7 @@ describe("sessionInitial (the safe per-field read)", () => {
       scroll: {},
       paneLeft: 250,
       paneRight: 290,
+      scoreFilter: { metric: "similarity", op: ">", value: 0 },
     });
   });
   it("reads every well-formed field", () => {
@@ -121,6 +122,29 @@ describe("sessionInitial (the safe per-field read)", () => {
     expect(i.scroll).toEqual({ person: 7, review: 0 });
     expect(i.paneLeft).toBe(300);
     expect(i.paneRight).toBe(400);
+  });
+  it("#548: scoreFilter round-trips, falls back and clamps", () => {
+    const stored = sessionInitial(
+      parseSession(
+        serializeSession({
+          v: SESSION_SCHEMA,
+          scoreFilter: { metric: "confidence", op: "<", value: 30 },
+        }),
+      ),
+    );
+    expect(stored.scoreFilter).toEqual({ metric: "confidence", op: "<", value: 30 });
+    // corrupt / out-of-range falls back per-field (no schema bump)
+    const bad = sessionInitial(
+      parseSession(
+        JSON.stringify({
+          v: SESSION_SCHEMA,
+          scoreFilter: { metric: "mean", op: ">", value: 250 },
+        }),
+      ),
+    );
+    expect(bad.scoreFilter).toEqual({ metric: "similarity", op: ">", value: 100 });
+    const missing = sessionInitial(parseSession(serializeSession({ v: SESSION_SCHEMA })));
+    expect(missing.scoreFilter).toEqual({ metric: "similarity", op: ">", value: 0 });
   });
   it("rejects wrong-shaped fields, keeps the rest", () => {
     const i = sessionInitial(

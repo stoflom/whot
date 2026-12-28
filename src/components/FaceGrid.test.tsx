@@ -11,6 +11,7 @@
 // Run: npm test (vitest run)
 import { describe, expect, it } from "vitest";
 import { sectionPropsEqual } from "./FaceGrid";
+import { DEFAULT_SCORE_FILTER } from "../scoreFilter";
 import type { Face, Person } from "../api";
 
 const noop = () => {};
@@ -50,6 +51,13 @@ interface SectionViewOnly {
   selSize?: number;
   inFlightSig: string;
   descTargetId?: number;
+  scoreFilterEnabled: boolean;
+  scoreFilter: unknown;
+  similarityAvailable: boolean;
+  visibleSig: string;
+  filterKey: string;
+  onScoreFilterToggle: unknown;
+  onScoreFilterChange: unknown;
 }
 const section = {
   key: "rev-1",
@@ -62,6 +70,13 @@ const props = (): SectionProps => ({
   selSize: 1,
   inFlightSig: "",
   descTargetId: undefined,
+  scoreFilterEnabled: false,
+  scoreFilter: DEFAULT_SCORE_FILTER,
+  similarityAvailable: false,
+  visibleSig: "1,2",
+  filterKey: "rev-1",
+  onScoreFilterToggle: noop,
+  onScoreFilterChange: noop,
   ...shared,
 });
 
