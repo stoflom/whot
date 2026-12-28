@@ -3962,9 +3962,13 @@ pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
         st.query_map([], |r| r.get::<_, i64>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
+    // provisional pointers at the zombies go on every face (owner
+    // or not); the discard below also releases the provisional
+    // pointer of every owned face — it may name a live person, not
+    // only the zombie (#551)
     release_provisional_refs(&tx, &zombies)?;
     tx.execute(
-        &format!("UPDATE faces SET state = 'discarded', person_id = NULL WHERE person_id IN ({z_list})"),
+        &format!("UPDATE faces SET state = 'discarded', person_id = NULL, provisional_person_id = NULL WHERE person_id IN ({z_list})"),
         [],
     )?;
     tx.execute(

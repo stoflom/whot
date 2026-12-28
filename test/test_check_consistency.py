@@ -344,13 +344,15 @@ class CheckConsistencyTest(unittest.TestCase):
         face(self.con, 1, 1, "provisional", provisional=1)
         person(self.con, 2, "Alice")
         face(self.con, 2, 2, "confirmed", provisional=1)  # provisional = zombie
+        # #551: owned by the zombie, but the provisional target is live
+        face(self.con, 3, 1, "confirmed", provisional=2)
         person(self.con, 3, "Bob")
         self.con.execute("INSERT INTO person_refcrops VALUES (1, 1, '', 0, 1)")
         self.con.commit()
         rc, out, err = self.run_main(str(self.db), "--purge-deleted", "-q")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("purged 1 deleted person", out)
-        self.assertIn("discarded 1 face", out)
+        self.assertIn("discarded 2 face", out)
         self.assertEqual(
             self.q("SELECT id, name, state FROM persons ORDER BY id"),
             [(2, "Alice", "created"), (3, "Bob", "created")])
@@ -359,7 +361,9 @@ class CheckConsistencyTest(unittest.TestCase):
         # Alice's face lost only the provisional pointer (owner untouched)
         self.assertEqual(
             self.q("SELECT person_id, provisional_person_id, state FROM faces ORDER BY id"),
-            [(None, None, "discarded"), (2, None, "detected")])
+            [(None, None, "discarded"), (2, None, "detected"), (None, None, "discarded")])
+        # #551: face 3's live-provisional pointer is released with the
+        # discard, not kept on discarded residue
         self.assertEqual(self.q("SELECT * FROM person_groups WHERE person_id = 1"), [])
         self.assertEqual(self.q("SELECT * FROM person_refcrops"), [])
         self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)

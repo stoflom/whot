@@ -1015,6 +1015,14 @@ fn hard_delete_persons_purges_zombies_494() {
     // #549: the confirmation count — the visible faces person 1 owns
     assert_eq!(db::count_person_faces(&p, &[1]).unwrap(), 3);
     db::remove_persons(&p, &[1]).unwrap(); // soft-delete first
+    // #551: divergent provisional pointers — face 1 is owned by the
+    // zombie but its provisional target is live person 3; face 4 is
+    // owned by live person 3 but its provisional target is the zombie
+    {
+        let con = db::connect(&p).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = 3 WHERE id = 1", []).unwrap();
+        con.execute("UPDATE faces SET provisional_person_id = 1 WHERE id = 4", []).unwrap();
+    }
     // a live person is refused, an empty selection is refused
     assert!(db::hard_delete_persons(&p, &[3]).is_err());
     assert!(db::hard_delete_persons(&p, &[]).is_err());
@@ -1047,6 +1055,17 @@ fn hard_delete_persons_purges_zombies_494() {
         .unwrap();
     assert_eq!(links, vec![(None, None, "discarded".to_string()); 3],
         "owner released, face discarded (#549)");
+    // #551: the live-provisional pointer on the discarded face is
+    // released too; the live-owned face keeps its owner and only
+    // loses the zombie provisional pointer
+    assert_eq!(
+        con.query_row(
+            "SELECT person_id, provisional_person_id, state FROM faces WHERE id = 4",
+            [],
+            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?)),
+        ).unwrap(),
+        (Some(3), None, "detected".to_string()),
+        "live-owned face stays visible, zombie provisional released");
     drop(con); // the pooled DbConn holds the pool lock — release it
                // before the next connect-based call
     // a second purge of the same id finds nothing deleted

@@ -168,8 +168,11 @@ def purge_zombies(con: sqlite3.Connection, ids: list[int]) -> int:
     con.execute(
         f"UPDATE faces SET provisional_person_id = NULL"
         f" WHERE provisional_person_id IN ({marks})", ids)
+    # the discard releases the provisional pointer of every owned
+    # face too — it may name a live person, not only the zombie (#551)
     cur = con.execute(
-        f"UPDATE faces SET state = 'discarded', person_id = NULL"
+        f"UPDATE faces SET state = 'discarded', person_id = NULL,"
+        f" provisional_person_id = NULL"
         f" WHERE person_id IN ({marks})", ids)
     discarded = cur.rowcount
     con.execute(f"DELETE FROM person_groups WHERE person_id IN ({marks})", ids)
@@ -437,9 +440,9 @@ def collect_checks(con: sqlite3.Connection) -> list[Finding]:
     # #542 — a VISIBLE face with no person is debris worth
     # surfacing (no writer legitimately leaves one: import_roll
     # always supplies an owner, the harvest relabel assigns a
-    # non-NULL target). WARN, not FAIL: a deliberate zombie purge
-    # unlinks every face the purged person owned (owners='all'),
-    # and --fix must leave a clean re-check. Discarded personless
+    # non-NULL target). WARN, not FAIL: since #549 a zombie purge
+    # discards the faces it owned, so this surfaces only legacy
+    # orphans / FKs-off damage. Discarded personless
     # rows are the historical sweep residue above and stay silent.
     findings.append(_finding(
         "personless-visible", "WARN",
