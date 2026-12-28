@@ -127,6 +127,23 @@ similarity to the winning reference set. Same selection and actions
 as Review, minus the automatic hand-over. The toolbar's `‹ n/m ›` steps
 through that person's sections and scrolls each into view.
 
+**Filtering a cluster by score.** Every cluster heading has a small
+filter: an on/off switch, a choice of **Similarity** (the ⬆ match
+accuracy) or **Confidence** (the ◉ detection confidence), a `>` or `<`
+choice, and a percentage. Turn it on and the cluster shows only the
+faces on one side of the threshold — for example **Similarity > 50%**
+to work through the faces that match well, or **Confidence < 30%** to
+find shaky detections. The heading's ✓/✕/🗑/⇄/✎ and Select-all then
+act on just the faces shown, so you can accept a whole run of strong
+matches in one go, or discard the weak ones without touching the rest
+of the cluster. The switch is off by default (the whole cluster shows
+and the heading acts on all of it); the last setting you used is
+remembered and offered in every cluster — turning one on applies the
+setting you last used, and editing one saves it for the next. Turning
+a cluster's filter off shows all its faces again. Similarity filtering
+needs the person view's match scores; in Review and the other views
+the Confidence filter works the same way.
+
 **Double-click** a face card or thumbnail anywhere to open the annotated
 full-size view. Double-clicking a face card also selects that face — the
 horizontal strip of face cards below the picture scrolls to its card —

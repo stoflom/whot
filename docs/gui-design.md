@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.1**
+**Version: 35.2**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1054,6 +1054,39 @@ Existing faces are never deleted or rewritten retroactively.
    accepted values `description` | `status`) — a legacy stored `accuracy`
    loads as `description` (serde alias, #544: no migration, no drop &
    recreate).
+   **Cluster-heading score filter** (#548): every centre-grid section
+   header carries a compact filter — an enable switch, a metric toggle
+   (**Similarity** = the card's ⬆ match accuracy, `MatchAcc.sim`; **Confidence**
+   = `face.confidence` ◉), an operator toggle (`>` / `<`, strict), and a
+   percent threshold (`0–100`). The switch is **off by default** for every
+   cluster: all faces render and the header acts on the whole section;
+   the metric/operator/value controls are greyed out, showing the
+   **last-used setting** as a preview. Enabling loads the last-used
+   setting into that cluster and applies it immediately; editing an
+   enabled cluster updates its filter live **and** saves it as the new
+   last-used setting (rule 50, `localStorage`) — other already-enabled
+   clusters keep the values they were enabled/edited with, and a
+   re-enable pulls the latest last-used setting. Enabled state is
+   per-cluster session UI state only (keyed by person/mode scope +
+   section key, above `memo(FaceGridSection)`); after a restart every
+   switch is off while the preview comes from the persisted last-used
+   setting (default `{similarity, >, 0}`). While enabled, the header's
+   select-all (with indeterminate state), ✓/✕/🗑/⇄/✎ and the
+   `n of m face(s)` count act on the **visible (matching) subset** only
+   (0 matches disables the group buttons and shows a dimmed *no faces
+   match this filter* line); filtering never wipes the global selection.
+   Comparison uses the same rounded integer percent the card displays
+   (`Math.round(score * 100)`) so a card showing `50%` never satisfies
+   `> 50%`. A face with **no score** for the metric passes (non-excluding)
+   — e.g. rejected faces, which `person_face_clusters` excludes, and
+   scores still loading. **Similarity** is available only in the person
+   view (where `matchAcc` exists); elsewhere — or while scores load, or
+   in a section with no scored faces — the Similarity option is disabled
+   and enabling applies the stored operator/value as **Confidence**
+   instead (the preview shows the Confidence fallback), so enabling
+   never blanks a cluster for lack of scores. Confidence filtering
+   works in every grid mode. No backend change: both scores are already
+   on the snapshot/cards.
 10. **Status filter — tree + centre grid** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
     **left pane's pinned header** (the tree's own filter):
@@ -1192,7 +1225,7 @@ Existing faces are never deleted or rewritten retroactively.
     |---|---|
     | Card glyph (✓ ✕ 🗑) | the card itself — immediate |
     | Card ★ / ◈ | one face — gated (disabled inside a multi-selection) |
-    | Cluster header glyph (✓ ✕ 🗑 ⇄) | the whole cluster (sub-cluster) |
+    | Cluster header glyph (✓ ✕ 🗑 ⇄) | the whole cluster (sub-cluster) — or the score-filtered subset while that cluster's score filter is enabled (#548) |
     | Bottom bar (✓ ✕ 🗑 ✎ ⇄ Revert, clear) | the selection |
     | Face context menu | the whole selection when the card is part of it, else the card only |
     | Edit dialog | the scope its opener chose — the card's ✎ opens **Card** scope, the menu's *Edit…* keeps selection-wins (§4.24) |
@@ -3408,7 +3441,10 @@ thin hook (`useSessionState.ts`); App keeps only setter bindings.
   and recursive toggles (the §4.39 re-validation rules apply
   unchanged); the import pane's directory; the tree's text filter;
   the person tree's collapsed set (lifted to App — the component
-  keeps its transient keyboard focus local); the centre grid's
+  keeps its transient keyboard focus local); the last-used cluster
+  score filter (#548: `{metric, op, value}` — the **enabled** state
+  itself is not persisted; every cluster starts disabled after a
+  restart); the centre grid's
   scroll place **per mode** together with the mount window (a
   restored `scrollTop` beyond the mounted window clamps — the window
   restores so the place is reachable; the window is a window, not a
