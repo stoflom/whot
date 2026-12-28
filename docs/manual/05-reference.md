@@ -58,6 +58,15 @@ matching Ch. 0.3's tour.*
   rejected face counts, always the true numbers.
 - **Click / Ctrl-click / Shift-click** — select, add to selection, select a
   range. **Double-click a row** to rename it in place.
+- **Keyboard** — `Tab` reaches the tree (one stop, on the row already
+  focused); `↑` / `↓` move focus to the previous / next visible row —
+  person rows and group branches alike. `Enter` / `Space` activate the
+  focused row: a person row selects that person, a branch toggles its
+  expand/collapse. `→` expands a collapsed branch; `←` collapses an
+  expanded branch, otherwise moves to its parent group. While a tree
+  row (or a Rolls branch header, or a pane divider) has keyboard focus,
+  those keys belong to that control — the global shortcuts below do not
+  fire behind it.
 - **Following the focus** — when the person you are working on changes (a
   card click, the `‹ ›` step, an accept-and-next), this list scrolls to
   their row and opens a collapsed group if they sit inside one. It never

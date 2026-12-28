@@ -130,6 +130,21 @@ describe("overlay Esc (#248) — the topmost overlay owns the keyboard", () => {
     expect(text).toContain("the person's clusters");
   });
 
+  it("HelpDialog: the map documents person-tree keyboard navigation (#545)", () => {
+    const { container } = render(<HelpDialog onClose={vi.fn()} onError={vi.fn()} />);
+    const text = container.textContent ?? "";
+    // tree roving + activation + branch arrows
+    expect(text).toContain("move focus through the visible rows of the person tree");
+    expect(text).toContain("select the focused person or toggle a group branch");
+    expect(text).toContain("collapses an expanded branch");
+    // focused controls own the global keys instead of double-firing
+    expect(text).toContain("belong to that control instead");
+    expect(text).toContain("Space activates the row instead");
+    // divider resize + Rolls header behaviour
+    expect(text).toContain("resize by 20px");
+    expect(text).toContain("toggle and select");
+  });
+
   // #458 — the detection gate sits next to the match threshold and is
   // saved independently (clamped, like all popover value fields)
   it("SettingsPopover: detection threshold renders and saves", () => {

@@ -33,9 +33,11 @@ export default function HelpDialog({ onClose, onError }: Props) {
         <h3>Shortcuts</h3>
         <div className="shortcuts">
           <ul>
-            <li><b>←</b> / <b>→</b> — previous / next person (Review, from the person under the cursor if none is selected); in the person view, the person's clusters; with a full image open in any view, the open image's roll images</li>
+            <li><b>←</b> / <b>→</b> — previous / next person (Review, from the person under the cursor if none is selected); in the person view, the person's clusters; with a full image open in any view, the open image's roll images — except when a person-tree row, Rolls branch header or pane divider has keyboard focus, where they belong to that control instead</li>
             <li><b>Ctrl-G</b> — select/deselect the group under the cursor (else the hovered or last-selected card's section)</li>
-            <li><b>Space</b> — toggle selection of the hovered / last-selected card</li>
+            <li><b>Space</b> — toggle selection of the hovered / last-selected card (with a tree row focused, Space activates the row instead)</li>
+            <li><b>↑</b> / <b>↓</b> — move focus through the visible rows of the person tree (person rows and group branches alike; Tab reaches the tree first)</li>
+            <li><b>person tree</b> — Enter / Space select the focused person or toggle a group branch; → expands a collapsed branch; ← collapses an expanded branch, otherwise moves to its parent group. Rolls branch headers: Enter / Space toggle and select. Pane dividers: ← / → resize by 20px</li>
             <li><b>Ctrl-A</b> — select all displayed faces of the open image in full view (the status filter applies), otherwise all cards in the current view</li>
             <li><b>Ctrl-U</b> — clear the selection</li>
             <li><b>A</b> / <b>R</b> — accept / reject the selection (the hovered card if nothing is selected)</li>
