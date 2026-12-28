@@ -15,6 +15,7 @@ import {
   followAfterEditMode,
   ownerAfterEdit,
   paneFollowAfterEdit,
+  renameSurvivorId,
   planEditCommit,
   planNoteOps,
   planStageOps,
@@ -194,6 +195,34 @@ describe("followAfterEditMode (#532) — Person mode never re-anchors on an Edit
 
   it("Rolls / full-image: the #499 follow still applies", () => {
     expect(followAfterEditMode("rolls")).toBe(true);
+  });
+});
+
+describe("renameSurvivorId (#547) — the rename survivor comes from the commit delta", () => {
+  const delta = (persons: Person[] | null | undefined) =>
+    ({ version: 2, base: 1, drifted: false, persons, removed: [] }) as never;
+
+  it("a fresh name: the newly created person (not the swept origin)", () => {
+    // named origin id 7 renamed to Bob — assign INSERTed id 42 and
+    // swept 7, so the pre-commit guess (7) is a dead id
+    expect(renameSurvivorId(delta([person(42, "Bob")]), "Bob", 7)).toBe(42);
+  });
+
+  it("a taken name: the merge target, even when other persons ride the delta", () => {
+    expect(
+      renameSurvivorId(delta([person(9, "Alice"), person(13, "Bob")]), "Bob", 9),
+    ).toBe(13);
+  });
+
+  it("an in-place rename (UnknownN): the same id, now bearing the new name", () => {
+    expect(renameSurvivorId(delta([person(7, "Alice")]), "Alice", 7)).toBe(7);
+  });
+
+  it("no matching row (drifted refresh / persons absent): the pre-commit fallback", () => {
+    expect(renameSurvivorId(delta([person(7, "Unknown3")]), "Alice", 7)).toBe(7);
+    expect(renameSurvivorId(delta(null), "Alice", 9)).toBe(9);
+    expect(renameSurvivorId(delta(undefined), "Alice", 9)).toBe(9);
+    expect(renameSurvivorId(null, "Alice", 9)).toBe(9);
   });
 });
 
