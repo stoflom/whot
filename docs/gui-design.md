@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 34.3**
+**Version: 35.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -95,7 +95,7 @@ first use — and the machine's environment keys ride the same file's
 `env` untouched; the environment dialog (rule 52) edits it:
 
 ```json
-{ "cluster_threshold": 0.40, "det_threshold": 0.51, "refcrop_n": 5, "face_filter": "all", "cluster_group": "accuracy", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
+{ "cluster_threshold": 0.40, "det_threshold": 0.51, "refcrop_n": 5, "face_filter": "all", "cluster_group": "description", "merge_name_distance": 2, "merge_suffix_aliases": [], "image_viewer": "", "directory_viewer": "" }
 ```
 
 `face_filter` is the **status filter** (§4.10): it prunes the
@@ -317,7 +317,7 @@ Existing faces are never deleted or rewritten retroactively.
   **left pane's header** as the tree's own filter (§4.10) — the top bar
   keeps only the whot mark, the mode selector, the status totals and
   the help/settings buttons. The center pane's toolbar right side carries the
-  persons-mode cluster-group toggle `[Description | Similarity | Status]`, and
+  persons-mode cluster-group toggle `[Description | Status]`, and
   **only in the person view**: `cluster_group` shapes only how
 
   the person view forms its sections (§4.9), so the seg is hidden in
@@ -378,7 +378,7 @@ Existing faces are never deleted or rewritten retroactively.
   (×/Esc on the split, *← rolls* on the detail) — the only way back to
   the grid, which returns at its saved scroll place. The path is the
   original file's location — never the `/tmp` viewer-fallback copy
-  (above). The Description/Similarity/Status seg stays with the **Person
+  (above). The Description/Status seg stays with the **Person
   grid** toolbar only — it does not move into the full-image bar.
 - **Card double-click — full-image focus** (§4.19): double-clicking a
   face card opens the center pane's **focus mode**: the annotated full
@@ -630,11 +630,9 @@ Existing faces are never deleted or rewritten retroactively.
   centre starts at the left pane's width, drags clamp 10%..70% of the
   window, double-click returns to the left-following default).
 - **Person view**: clicking a person in the tree shows *that person's* faces
-  in the center pane, **grouped by best-matching reference set** — each
-  `(person, description)` reference set of top-N clearly-detected faces
-  (§4.9), max cosine at `cluster_threshold`, the No-match section last —
-  so impostors and mis-described faces stand out and can be triaged in
-  batches. **The status filter prunes the person's cards** (#471,
+  in the center pane, **grouped by description or by verdict** — the
+  `[Description | Status]` toggle (§4.9) picks the section key, and faces
+  order by similarity to the primary within each section. **The status filter prunes the person's cards** (#471,
   §4.10): under `All` every face renders — rejected faces sit in the
   person's Rejected section (greyed); under `New`/`Accepted`/`Rejected`
   only the matching cards render and the Rejected section appears only
@@ -959,9 +957,11 @@ Existing faces are never deleted or rewritten retroactively.
    via a **manual refresh button** in the top bar and an automatic re-fetch
    when the window regains focus/visibility; focus-refetch errors are
    ignored so they cannot stomp the current view.
-9. **Reference-set grouping** (person view only) — the `Similarity`
-   mode (default; the persisted value stays `accuracy`, #463) clusters
-   a person's faces by their **best-matching reference set** (#457). A **reference set** is one
+9. **Reference-set scoring** (person view only) — the
+   reference-set computation (#457) scores a person's faces against
+   their **best-matching reference set**, feeding the face cards' match
+   accuracy row only — the person view's sections are formed by the
+   Description/Status toggle below, not by reference sets. A **reference set** is one
    `(person, description)` group's **top `refcrop_n` (default 5)
    clearly-detected faces** — ranked by the `faces.confidence`
    detection score, the #456 gate the importer's corpora (§4.12) and
@@ -985,9 +985,8 @@ Existing faces are never deleted or rewritten retroactively.
    **wins** — the face clusters under that set, its section titled by
    the winning description. A face that clears no set, or has no usable
    embedding (missing/empty/corrupt vector, non-finite cosine → `0.0`),
-   lands in the single trailing **No-match section** — the suspected-
-   impostor pile the section-header batch actions (§4.14) clear in one
-   go.
+   has no winning set — its card shows no match accuracy for that set
+   (the confidence alone, §Face card).
    The IPC `person_face_clusters(person_id, threshold)` returns one
    entry per winning reference set plus the no-match entry — each with
    its description (`null` for no-match), its faces ordered by **best
@@ -1010,34 +1009,20 @@ Existing faces are never deleted or rewritten retroactively.
    **only** there (hidden in Review and Rolls, where it changes
    nothing) — hugging its right edge. (The status filter prunes the
    person view's cards — §4.10/#471.) Its values:
-   `Similarity` (default) keeps the rule above — **and orders the faces
-   within each cluster by state (#454): New (`provisional`) first, then
-   Accepted (`confirmed`), any other link status after; within a state
-   the faces order by similarity descending and equal scores tie-break
-   by detection confidence, descending (rule 64, #467), then face id**.
-   Rejected faces never
-   enter a similarity cluster — the IPC excludes them and the appended
-   Rejected section carries them. `Description`
-   collapses each appearance to **one section per distinct description**
-   over the visible faces — no similarity split: the threshold is not
-   consulted and `person_face_clusters` is not called (no IPC). The
-   grouping is always the **committed** description: an Edit-dialog
-   Accept writes the DB directly and the grid regroups on the refreshed
-   snapshot (no staged preview).
-   Sections
-   are ordered by first appearance with the empty description last,
-   titled `(no description)`, and make no
-   similarity claims in this mode. **Within each section the faces order
-   by detection confidence, descending (rule 64, #467), ties by face id**
-   — as does the appended Rejected section. `Status` (#429) groups the person's
+   `Description` (default) groups the person's faces into **one section
+   per distinct description** over the visible faces — the grouping is
+   always the **committed** description: an Edit-dialog Accept writes
+   the DB directly and the grid regroups on the refreshed snapshot (no
+   staged preview). Sections are ordered by first appearance with the
+   empty description last, titled `(no description)`. `Status` (#429) groups the person's
    faces by their **effective verdict** — one section each for **New**
    (`provisional`), **Accepted** (`confirmed`) and **Rejected**
    (`rejected`), in that fixed order; empty verdict groups are omitted,
    and discarded faces stay out of every view (§4.58). **Within each
    verdict section the faces are ordered by accuracy (#454) — similarity
    to the primary face, descending — primary-based, as `face_similarities`
-   always was; the Similarity grouping's reference-set scores do not feed
-   it**: faces without similarity evidence
+   always was; the reference-set scores do not feed it. Description
+   sections order the same way (#544)**: faces without similarity evidence
    (missing embedding, non-finite cosine → `0.0`) sort last within their
    section, and equal scores tie-break by detection confidence,
    descending (rule 64, #467), then face id. The
@@ -1049,23 +1034,23 @@ Existing faces are never deleted or rewritten retroactively.
    highest-confidence face) and the same clean rules as
    `person_face_clusters`. It is uncached: one O(n) pass against the
    reference vector (the cluster cache exists for the O(n²) linkage),
-   and no verdict or description edit changes a similarity value. While
-   the IPC is in flight the sections render in snapshot order and
-   re-sort when the similarities land; Description mode still makes no
-   IPC call. Every visible face lands in exactly one section, and the
-   section headers' ✓/✕/🗑 actions act on that verdict group.
+   and no verdict or description edit changes a similarity value. Both
+   Description and Status fetch it, and while the IPC is in flight the
+   sections render in the rule-64 default order (confidence descending,
+   ties by face id) and re-sort when the similarities land. Every visible
+   face lands in exactly one section, and the section headers' ✓/✕/🗑 actions act on that verdict group.
    **Match accuracy on the cards** (#457): in the person view — in
-   **every** cluster-group mode, not just Similarity — the face cards
+   **every** cluster-group mode — the face cards
    carry the match accuracy (best + mean against the winning reference
    set, §Face card) beside the detection confidence, so the number on
    the card is the number that drove the grouping; the App therefore
    fetches `person_face_clusters` for the whole person view. The
    full-image card strip shows detection confidence only (its cards span
    persons; the IPC is per-person). The choice
-   persists as `cluster_group` in `whotrc.json` (`accuracy` default;
-   accepted values `accuracy` | `description` | `status`) — the seg
-   LABELS the `accuracy` value `Similarity` (#463); the internal value
-   and the persisted config key are unchanged.
+   persists as `cluster_group` in `whotrc.json` (`description` default;
+   accepted values `description` | `status`) — a legacy stored `accuracy`
+   loads as `description` (serde alias, #544: no migration, no drop &
+   recreate).
 10. **Status filter — tree + centre grid** (`face_filter`) ⇒ the
     `[All | New | Accepted | Rejected]` segmented control in the
     **left pane's pinned header** (the tree's own filter):
@@ -4105,11 +4090,9 @@ paragraph and above the action row.
     Rejected section, the image-detail / film-roll per-person groups and
     the full-image bar's Person-mode face list. Section/cluster order is
     **not** affected: Review keeps the tree display order (#464),
-    Similarity keeps best-matching-first clusters with No-match last
-    (#457), Status keeps New → Accepted → Rejected (#429). Where a
-    section already has an explicit secondary key — Similarity (state
-    rank #454, then the IPC's similarity order) and Status (accuracy,
-    #454) — that key keeps precedence and confidence is the
+    Status keeps New → Accepted → Rejected (#429). Where a
+    section already has an explicit secondary key — Description and
+    Status (accuracy, #454) — that key keeps precedence and confidence is the
     deterministic **tie-break below it** (equal scores fall to
     confidence desc, then face id), so the #454 rules are preserved.
 
