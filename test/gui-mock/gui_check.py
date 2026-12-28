@@ -9725,6 +9725,82 @@ def c101_person_rename_keeps_anchor(t):
            f"pane {landed['paneName']!r}, info={landed['info']!r}")
 
 
+def c111_named_rename_fresh_547(t):
+    """ (#547/#555): renaming a NAMED person to a fresh name via the
+    detail pane re-creates the person under a new id (the origin shell
+    is swept) — the anchor, pane and tree selection must land on the
+    new id, not the dead origin, and the edited note must land on the
+    survivor. C101 pins the UnknownN in-place case; this pins the
+    fresh-rename case the pre-#547 guess stranded."""
+    fresh(t)
+    set_show_filter(t, "all")
+    go_person_mode(t)
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const taken = new Set(snap.persons.map(x => x.name));
+      let nm = 'Ck111Renamed';
+      for (let k = 2; taken.has(nm); k++) nm = 'Ck111Renamed' + k;
+      let best = null;
+      for (const p of snap.persons) {
+        if (/^unknown/i.test(p.name) || p.name === 'Rejected'
+            || /^Rejected\d+$/i.test(p.name) || p.state === 'deleted'
+            || !(p.counts?.total > 0)) continue;
+        if (!best || p.counts.total < best.total)
+          best = {id: p.id, name: p.name, total: p.counts.total, new: nm};
+      }
+      return best;
+    """)
+    if not pick:
+        record("C111 named→fresh rename anchors on the new person (#547)", True,
+               "no named person with faces in the seed — vacuous")
+        return
+    select_tree_person(t, pick["id"])
+    time.sleep(1.0)
+    js(t, r"""
+      const el = document.querySelector('.dp-person .typeahead input');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(el, arguments[0]);
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    """, pick["new"])
+    time.sleep(0.4)
+    ta = t.find_element(By.CSS_SELECTOR, ".dp-person textarea")
+    ta.click()
+    ta.clear()
+    ta.send_keys("Ck111 note")
+    time.sleep(0.3)
+    js(t, r"""
+      document.querySelector('.dp-person textarea')
+        ?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    """)
+    def landed_on_new():
+        return js(t, r"""
+          const snap = window.__MOCK_SNAP;
+          const p = snap.persons.find(x => x.name === arguments[1]);
+          const gone = !snap.persons.some(x => String(x.id) === arguments[0]);
+          const anchor = document.querySelector('.tree-scroll')
+            ?.getAttribute('data-selected-person');
+          return !!p && gone && anchor !== null && Number(anchor) === p.id
+            && p.note === 'Ck111 note';
+        """, str(pick["id"]), pick["new"])
+    ok = False
+    for _ in range(25):
+        if landed_on_new():
+            ok = True
+            break
+        time.sleep(0.3)
+    state = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const p = snap.persons.find(x => x.name === arguments[1]);
+      return {newId: p?.id ?? null, note: p?.note ?? null,
+              originGone: !snap.persons.some(x => String(x.id) === arguments[0]),
+              anchor: document.querySelector('.tree-scroll')
+                ?.getAttribute('data-selected-person') ?? null,
+              paneName: document.querySelector('.dp-person .typeahead input')?.value ?? null};
+    """, str(pick["id"]), pick["new"])
+    record("C111 named→fresh rename anchors on the new person (#547)", bool(ok),
+           f"{pick['name']!r} (id {pick['id']}) → {pick['new']!r}: {state}")
+
+
 def c102_pane_fields_draft_until_apply(t):
     """ (#461, §4.38): the person pane's fields are draft-only until
     an explicit apply — type a new name and note, stage a group removal
@@ -12339,7 +12415,7 @@ def main():
       c96_branch_badge_right_aligns, c97_dblclick_selects_and_reveals,
       c98_flip_left_right_and_top_bottom,
       c99_match_accuracy_row, c100_review_rename_advances_anchor,
-      c101_person_rename_keeps_anchor, c102_pane_fields_draft_until_apply,
+      c101_person_rename_keeps_anchor, c111_named_rename_fresh_547, c102_pane_fields_draft_until_apply,
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,

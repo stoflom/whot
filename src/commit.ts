@@ -257,8 +257,11 @@ export function paneFollowAfterEdit(
     the row now bearing the new name (in-place rename, fresh
     person, or the existing person the name was taken by).
     Falls back to `fallback` (the pre-commit guess: the taken
-    person's id, else the origin) when the delta carries no such
-    row (no delta, or a drifted refresh instead). */
+    person's id, else the origin) only when the delta carries no
+    such row (e.g. a failed write). `runMutation` still returns
+    the commit delta when `applyDeltas` fell back to a full refresh
+    on a drifted/base-stale delta, so the survivor resolves from
+    that post-commit delta in that case too (#557). */
 export function renameSurvivorId(
   delta: Delta | null,
   name: string,

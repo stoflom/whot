@@ -1689,7 +1689,14 @@ fn stale_empty_persons_are_deleted() {
     // tree-rename semantics: assign ALL of Alice's faces to a corrected name
     // (new name ⇒ move to a fresh person; the emptied Alice shell must go)
     let ids: Vec<i64> = s.faces.iter().filter(|f| f.person_id == Some(alice.id)).map(|f| f.id).collect();
-    db::assign_person(&p, &ids, "Alicia", "family|x", &[]).unwrap();
+    // #556: the commit delta itself must carry the survivor under
+    // the new name and the origin in `removed` — the frontend's
+    // renameSurvivorId resolves from exactly this
+    let d = db::assign_person(&p, &ids, "Alicia", "family|x", &[]).unwrap();
+    assert!(d.removed.contains(&alice.id), "origin rides removed: {:?}", d.removed);
+    let survivor = d.persons.as_ref().unwrap().iter().find(|x| x.name == "Alicia");
+    assert!(survivor.is_some(), "delta carries the survivor: {:?}", d.persons);
+    assert_ne!(survivor.unwrap().id, alice.id, "fresh person, not the origin");
     let s = db::snapshot(&p).unwrap();
     assert!(s.persons.iter().all(|x| x.name != "Alice"), "old shell must be gone");
     let alicia = s.persons.iter().find(|x| x.name == "Alicia").unwrap();

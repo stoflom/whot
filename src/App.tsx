@@ -1356,11 +1356,14 @@ export default function App() {
       armDrainAdvance(id, taken?.id ?? id);
       const ids = snap.faces.filter((f) => f.person_id === id).map((f) => f.id);
       if (ids.length === 0) {
-        // faceless person: rename, or merge-by-deletion when the name is taken
-        const ok = taken
-          ? await mutate(() => api.removePersons([id]), false)
-          : await mutate(() => api.setPersonName(id, name), false);
-        return ok ? (taken?.id ?? id) : null;
+        // faceless person: merge-by-deletion when the name is taken
+        // (the survivor is the pre-existing taken person — nothing is
+        // created, so its id needs no delta lookup), or a rename
+        // resolved from the set_person_name delta (#557)
+        if (taken) return (await mutate(() => api.removePersons([id]), false)) ? taken.id : null;
+        const r = await runMutation(() => api.setPersonName(id, name), false);
+        if (!r.ok) return null;
+        return renameSurvivorId(r.deltas[0] ?? null, name, id);
       }
       const delta = await doAssign(ids, name, renameGroup(p));
       if (delta == null) return null;
@@ -1370,7 +1373,7 @@ export default function App() {
       // pre-commit guess (taken?.id ?? id) is only the fallback.
       return renameSurvivorId(delta, name, taken?.id ?? id);
     },
-    [snap, personsById, mutate, doAssign, armDrainAdvance]
+    [snap, personsById, mutate, runMutation, doAssign, armDrainAdvance]
   );
   const renameOrMerge = useCallback(
     (id: number, n: string) => {
@@ -1544,12 +1547,15 @@ export default function App() {
         // refresh per user action); a failure still aborts what follows
         // (a failed name/note never lets the ops land on a person the
         // merge just deleted)
+        // #555: the note lands on the SURVIVOR, not the pre-rename
+        // origin — after a fresh rename or merge the origin row is
+        // swept and a write to `id` silently affects 0 rows
         const noteChanged =
-          note.trim() !== (personsById.get(id)?.note ?? "").trim();
+          note.trim() !== (personsById.get(target)?.note ?? "").trim();
         if (noteChanged || ops.length > 0) {
           const ok = await mutate(async () => {
             const ds: Delta[] = [];
-            if (noteChanged) ds.push(await api.setPersonNote(id, note));
+            if (noteChanged) ds.push(await api.setPersonNote(target, note));
             for (const op of ops)
               ds.push(await api.movePersonsBetweenGroups([target], op.from, op.to));
             return ds;
