@@ -32,7 +32,7 @@ const settings = (env: Record<string, string> = {}): Settings => ({
   det_threshold: 0.51,
   refcrop_n: 5,
   face_filter: "all",
-  cluster_group: "accuracy",
+  cluster_group: "description",
   merge_name_distance: 1,
   merge_suffix_aliases: [],
   image_viewer: "",

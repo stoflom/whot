@@ -416,23 +416,30 @@ fn settings_face_filter_and_cluster_group_defaults_and_roundtrip() {
         db::FaceFilter::All,
         "missing key must default to all; the legacy key must be ignored"
     );
-    assert_eq!(s.cluster_group, db::ClusterGroup::Accuracy);
+    assert_eq!(s.cluster_group, db::ClusterGroup::Description);
     assert_eq!(s.refcrop_n, 3, "unrelated keys keep loading");
+    // #544: a legacy stored "accuracy" loads as Description (no migration)
+    std::fs::write(&p.config, r#"{ "cluster_group": "accuracy" }"#).unwrap();
+    assert_eq!(
+        db::get_settings(&p).unwrap().cluster_group,
+        db::ClusterGroup::Description,
+        "legacy accuracy must alias to Description"
+    );
     let mut s2 = s;
     s2.face_filter = db::FaceFilter::Confirmed;
-    s2.cluster_group = db::ClusterGroup::Description;
+    s2.cluster_group = db::ClusterGroup::Status;
     db::set_settings(&p, s2).unwrap();
     let s3 = db::get_settings(&p).unwrap();
     assert_eq!(s3.face_filter, db::FaceFilter::Confirmed, "must round-trip");
-    assert_eq!(s3.cluster_group, db::ClusterGroup::Description, "must round-trip");
-    // #429: the third cluster group persists as "status"
+    assert_eq!(s3.cluster_group, db::ClusterGroup::Status, "must round-trip");
+    // Description persists as "description" (the default group)
     let mut s4 = s3;
-    s4.cluster_group = db::ClusterGroup::Status;
+    s4.cluster_group = db::ClusterGroup::Description;
     db::set_settings(&p, s4).unwrap();
     assert_eq!(
         db::get_settings(&p).unwrap().cluster_group,
-        db::ClusterGroup::Status,
-        "status must round-trip"
+        db::ClusterGroup::Description,
+        "description must round-trip"
     );
     // UI vocabulary alias: a hand-edited "accepted" parses as Confirmed
     std::fs::write(

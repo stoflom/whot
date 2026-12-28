@@ -13,7 +13,7 @@
 // per render in App and handed to the grid through sectionsRef; the
 // latest-value refs stay App-owned.
 
-import type { Face, FaceCluster, Person, Snapshot } from "./api";
+import type { Face, Person, Snapshot } from "./api";
 import {
   groupByDescription,
   groupByStatus,
@@ -39,12 +39,10 @@ export interface SectionInputs {
   personId: number | null;
   /** personsById.get(personId) ?? null — App's `selectedPerson` */
   selectedPerson: Person | null;
-  /** §4.9 (#457) reference-set clusters (App's IPC state — fetched
-      for the whole person view: the Accuracy mode groups by it, and
-      every cluster-group mode feeds the cards' match accuracy) */
-  clusters: FaceCluster[] | null;
-  /** §4.9 (#454) status-mode face → similarity map (App's IPC state;
-      null while the IPC is in flight or outside Status mode) */
+  /** §4.9 (#454) face → similarity-to-primary map (App's IPC state;
+      null while the IPC is in flight or outside the person view).
+      The reference-set clusters (#457) feed only the cards' match
+      accuracy, so they stay App-local. */
   faceSims: Map<number, number> | null;
   /** #464: the person tree's display order over EVERY person — the
       review branch orders its sections by it (the grid's cluster
@@ -197,18 +195,11 @@ export function reviewSwitchNeeded(mode: Mode, next: FaceFilter): boolean {
     appended Rejected section carries them), and a legacy link status
     lands last. The sort over a cluster is stable, so the IPC's
     similarity order holds within a rank. */
-function stateRank(linkStatus: string | undefined): number {
-  if (linkStatus === "provisional") return 0;
-  if (linkStatus === "confirmed") return 1;
-  if (linkStatus === "rejected") return 2;
-  return 3;
-}
-
 /** the centre pane's sections for the CURRENT view — one call per
     render-time memo in App; every branch is deterministic over the
     snapshot and the screen state. */
 export function buildSections(inp: SectionInputs): Section[] {
-  const { snap, mode, imageId, personId, selectedPerson, clusters,
+  const { snap, mode, imageId, personId, selectedPerson,
           faceSims, facesById, clusterGroup, treeOrder, faceFilter,
           sectionsForImage } = inp;
   if (!snap) return [];
@@ -223,10 +214,13 @@ export function buildSections(inp: SectionInputs): Section[] {
     const pname = selectedPerson?.name ?? "";
     const rg = renameGroupFor(selectedPerson ?? undefined);
     if (clusterGroup === "description") {
-      // Description mode: one section per distinct description over
-      // the visible faces — no similarity split, no clusters IPC.
-      // the grouping reads the COMMITTED descriptions — a direct
-      // commit regroups the grid on the fresh snapshot
+      // Description mode (#544): one section per distinct description
+      // over the visible faces. The grouping reads the COMMITTED
+      // descriptions — a direct commit regroups the grid on the fresh
+      // snapshot. Within each section faces order by primary
+      // similarity, like Status (#454); while the IPC is in flight
+      // (faceSims null) the rule-64 default holds and re-sorts on
+      // landing.
       const visible = snap.faces.filter(
         (f) =>
           f.person_id === personId &&
@@ -244,9 +238,15 @@ export function buildSections(inp: SectionInputs): Section[] {
           key: `pd-${personId}-${g.description}`,
           title: g.description || "(no description)",
           description: g.description || undefined,
-          // #467 (rule 64): the default order — confidence desc, ties
-          // by id (the grouping itself stays first-appearance)
-          faceIds: byConfidence(g.faceIds, facesById),
+          faceIds: faceSims
+            ? [...g.faceIds].sort(
+                (a, b) =>
+                  (faceSims.get(b) ?? 0) - (faceSims.get(a) ?? 0) ||
+                  (facesById.get(b)?.confidence ?? 0) -
+                    (facesById.get(a)?.confidence ?? 0) ||
+                  a - b,
+              )
+            : byConfidence(g.faceIds, facesById),
           ruleDefaultName: pname,
           // the rename keeps the person's current group path
           ruleDefaultGroup: rg,
@@ -257,7 +257,8 @@ export function buildSections(inp: SectionInputs): Section[] {
       // effective verdict — New / Accepted / Rejected, in that order.
       // Discarded faces leave every view (§4.58); rejected faces live
       // in the Rejected section here, so the appended section below is
-      // skipped (one section per face). No similarity IPC runs.
+      // skipped (one section per face). The similarity IPC runs for
+      // the within-section order (#454, #544).
       const visible = snap.faces.filter(
         (f) =>
           f.person_id === personId &&
@@ -297,66 +298,6 @@ export function buildSections(inp: SectionInputs): Section[] {
           });
         });
       return out;
-    } else {
-      // #457: one section per winning reference set — titled by the
-      // winning description (the Description mode's "(no description)"
-      // convention for the empty group), the No-match entry last.
-      // Entries arrive best-matching-first from the IPC; a stale entry
-      // (face gone from the snapshot) is dropped and the similarity
-      // claim recomputed over the faces that survive. (#471, §4.10):
-      // the status filter prunes the cluster's cards below — the IPC
-      // itself excludes rejected faces, which live in the Rejected
-      // section below (decision 6)
-      const groups = clusters ?? [];
-      groups.forEach((cl, ci) => {
-        const ids = cl.faces
-          .map((c) => c.face_id)
-          .filter((id) => {
-            const f = facesById.get(id);
-            // #471 (§4.10): the status filter prunes the cluster's
-            // cards too — a face whose status does not match leaves
-            // the section (an emptied section is dropped below)
-            return f != null && matchesStatusFilter(f.link_status, faceFilter);
-          });
-        if (ids.length === 0) return;
-        // #454: within the cluster, faces order by state — New before
-        // Accepted; within a state by the IPC's similarity descending,
-        // and equal scores tie-break by detection confidence desc, then
-        // face id (#467, rule 64 — the state/similarity keys keep
-        // precedence, confidence is the deterministic fallback).
-        // Rejected faces never reach here (the IPC excludes them — the
-        // appended Rejected section carries them)
-        const simByFace = new Map(cl.faces.map((c) => [c.face_id, c.sim]));
-        ids.sort(
-          (a, b) =>
-            stateRank(facesById.get(a)?.link_status) -
-              stateRank(facesById.get(b)?.link_status) ||
-            (simByFace.get(b) ?? 0) - (simByFace.get(a) ?? 0) ||
-            (facesById.get(b)?.confidence ?? 0) -
-              (facesById.get(a)?.confidence ?? 0) ||
-            a - b,
-        );
-        const kept = new Set(ids);
-        const minSim = Math.min(
-          ...cl.faces.filter((c) => kept.has(c.face_id)).map((c) => c.sim)
-        );
-        const noMatch = cl.description == null;
-        out.push({
-          key: `cl-${ci}`,
-          title: noMatch
-            ? "No-match"
-            : cl.description === ""
-              ? "(no description)"
-              : cl.description!,
-          subtitle: noMatch
-            ? "below the match threshold"
-            : `≥ ${Math.round(minSim * 100)}% match`,
-          faceIds: ids,
-          ruleDefaultName: pname,
-          // the rename keeps the person's current group path
-          ruleDefaultGroup: rg,
-        });
-      });
     }
     // (master decision 6, §4.9): the Rejected section renders whenever
     // rejected faces live here (greyed, no toggle) — #471 (§4.10): the

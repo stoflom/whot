@@ -79,8 +79,9 @@ export interface Settings {
   /** (§4.10, #471): the status filter — it prunes the tree's person
       list and the centre grid's cards; replaces show_rejected */
   face_filter: "all" | "provisional" | "confirmed" | "rejected";
-  /** (§4.9): persons-view cluster grouping (status #429) */
-  cluster_group: "accuracy" | "description" | "status";
+  /** (§4.9): persons-view cluster grouping — description (default)
+      or status (#429); legacy "accuracy" loads as description (#544) */
+  cluster_group: "description" | "status";
   /** Merge Similar Persons: max Damerau-Levenshtein distance, 1..3 */
   merge_name_distance: number;
   /** generational-suffix alias groups, e.g. [["J","Jr","Junior"]] */

@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { buildSections, pendingByPerson, pendingPersonIds, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey } from "./sections";
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
-import type { Face, FaceCluster, ImageRow, Person, Snapshot } from "./api";
+import type { Face, ImageRow, Person, Snapshot } from "./api";
 
 describe("reviewSwitchNeeded (#478/rule 40, §4.30)", () => {
   // Review is the provisional set by definition: clicking Accepted or
@@ -115,7 +115,7 @@ function snap(persons: Person[], faces: Face[]): Snapshot {
       det_threshold: 0.51,
       refcrop_n: 5,
       face_filter: "all",
-      cluster_group: "accuracy",
+      cluster_group: "description",
       merge_name_distance: 1,
       merge_suffix_aliases: [],
     image_viewer: "",
@@ -149,9 +149,8 @@ function build(over: Partial<SectionInputs> = {}) {
     imageId: null,
     personId: null,
     selectedPerson: null,
-    clusters: null,
     faceSims: null,
-    clusterGroup: "accuracy",
+    clusterGroup: "description",
     // #471 (§4.10): the status filter defaults to 'all' — the grid
     // renders every face; the filter tests override it
     faceFilter: "all",
@@ -393,171 +392,6 @@ describe("the system person's rule defaults (§4.35)", () => {
 });
 
 // ---------------------------------------------------------------- §4.9
-
-describe("person view — accuracy mode (§4.9)", () => {
-  // #457: one entry per winning reference set — titled by the winning
-  // description, the No-match entry (description: null) last
-  const twoSets: FaceCluster[] = [
-    {
-      description: "beard",
-      faces: [
-        { face_id: 11, sim: 0.9, mean: 0.8 },
-        { face_id: 12, sim: 0.5, mean: 0.4 },
-      ],
-    },
-    { description: null, faces: [{ face_id: 13, sim: 0.2, mean: 0.1 }] },
-  ];
-
-  it("reference-set clusters become sections: titled by the winning description, No-match last", () => {
-    resetFixtures(
-      [person(1, "Anna", { total: 3 })],
-      [
-        face({ id: 11, person: 1, status: "confirmed" }),
-        face({ id: 12, person: 1, status: "confirmed" }),
-        face({ id: 13, person: 1, status: "confirmed" }),
-      ],
-    );
-    const out = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters: twoSets,
-    });
-    expect(out.map((x) => [x.key, x.title])).toEqual([
-      ["cl-0", "beard"],
-      ["cl-1", "No-match"],
-    ]);
-    expect(out[0].subtitle).toBe("≥ 50% match");
-    expect(out[1].subtitle).toBe("below the match threshold");
-    // the winning description titles the section; it is not also an
-    // appearance label (§4.9 — the Description mode owns those)
-    expect(out[0].description).toBeUndefined();
-    expect(out[1].description).toBeUndefined();
-  });
-
-  it("a stale cluster entry (face gone from the snapshot) is dropped; the empty-description group keeps its title", () => {
-    resetFixtures(
-      [person(1, "Anna", { total: 3 })],
-      [
-        face({ id: 12, person: 1, status: "confirmed" }),
-        face({ id: 13, person: 1, status: "confirmed" }),
-      ],
-    );
-    const single: FaceCluster[] = [
-      { description: "x", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },  // not in the snapshot → drops
-      {
-        description: "",
-        faces: [
-          { face_id: 12, sim: 0.7, mean: 0.6 },
-          { face_id: 13, sim: 0.8, mean: 0.7 },
-        ],
-      },
-    ];
-    const out = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters: single,
-    });
-    // §4.9: the stale entry leaves; the survivor keeps its set's title.
-    // #467 (rule 64): within the cluster, similarity descending is the
-    // explicit key — 13 (0.8) leads 12 (0.7) whatever the IPC's row
-    // order was
-    expect(out).toHaveLength(1);
-    expect(out[0].title).toBe("(no description)");
-    expect(out[0].faceIds).toEqual([13, 12]);
-    expect(out[0].subtitle).toBe("≥ 70% match");
-  });
-
-  it("the Rejected section ALWAYS renders — rejected faces live here, greyed (#389, decision 6)", () => {
-    resetFixtures(
-      [person(1, "Anna", { total: 2 })],
-      [
-        face({ id: 11, person: 1, status: "confirmed" }),
-        face({ id: 14, person: 1, status: "rejected" }),
-      ],
-    );
-    const clusters: FaceCluster[] = [
-      { description: "", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },
-    ];
-    // (§4.9): every build appends the Rejected section last; the
-    // tree's filter prunes the tree, nothing here
-    const out = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
-    });
-    expect(out.map((x) => x.key)).toEqual(["cl-0", "rejected"]);
-    expect(out[1].faceIds).toEqual([14]);
-  });
-
-  it("a person without clusters state gets no similarity sections (IPC still loading)", () => {
-    resetFixtures(
-      [person(1, "Anna", { total: 1 })],
-      [face({ person: 1, status: "confirmed" })],
-    );
-    const out = build({ mode: "person", personId: 1, selectedPerson: personsByIdFixture.get(1)! });
-    expect(out).toEqual([]);
-  });
-
-  it("#454: within a cluster, faces order by state — New before Accepted, stable within a state", () => {
-    // IPC order within the cluster: 11 (confirmed), 12 (provisional),
-    // 13 (confirmed), 14 (provisional) — the state sort puts the two
-    // New faces first (12, 14 keeping their relative order), then the
-    // two Accepted (11, 13)
-    resetFixtures(
-      [person(1, "Anna", { total: 4 })],
-      [
-        face({ id: 11, person: 1, status: "confirmed" }),
-        face({ id: 12, person: 1, status: "provisional" }),
-        face({ id: 13, person: 1, status: "confirmed" }),
-        face({ id: 14, person: 1, status: "provisional" }),
-      ],
-    );
-    const clusters: FaceCluster[] = [
-      {
-        description: "beard",
-        faces: [
-          { face_id: 11, sim: 0.9, mean: 0.9 },
-          { face_id: 12, sim: 0.8, mean: 0.8 },
-          { face_id: 13, sim: 0.7, mean: 0.7 },
-          { face_id: 14, sim: 0.6, mean: 0.6 },
-        ],
-      },
-    ];
-    const out = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
-    });
-    expect(out[0].faceIds).toEqual([12, 14, 11, 13]);
-  });
-
-  it("#454: the state sort never touches the section order or the Rejected section", () => {
-    resetFixtures(
-      [person(1, "Anna", { total: 3 })],
-      [
-        face({ id: 11, person: 1, status: "confirmed" }),
-        face({ id: 12, person: 1, status: "provisional" }),
-        face({ id: 14, person: 1, status: "rejected" }),
-      ],
-    );
-    const clusters: FaceCluster[] = [
-      { description: "beard", faces: [{ face_id: 11, sim: 0.9, mean: 0.9 }] },
-      { description: "", faces: [{ face_id: 12, sim: 0.5, mean: 0.5 }] },
-    ];
-    const out = build({
-      mode: "person",
-      personId: 1,
-      selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
-    });
-    expect(out.map((x) => x.key)).toEqual(["cl-0", "cl-1", "rejected"]);
-    expect(out[2].faceIds).toEqual([14]); // snapshot order, no state sort
-  });
-});
 
 describe("person view — description mode (§4.9)", () => {
   it("one section per distinct COMMITTED description (v27.0/#396: no staged overlay)", () => {
@@ -984,35 +818,47 @@ describe("#467 (rule 64) — the default within-section card order is detection 
     expect(out[0].faceIds).toEqual([12, 11, 13]);
   });
 
-  it("Similarity clusters: the state rank and similarity keep precedence; confidence is the tie-break", () => {
+  it("Description groups: primary similarity keeps precedence; equal scores fall to confidence, then id (#544)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
-        face({ id: 11, person: 1, status: "provisional", conf: 0.9 }),
-        face({ id: 12, person: 1, status: "confirmed", conf: 0.1 }),
-        face({ id: 13, person: 1, status: "provisional", conf: 0.2 }),
+        face({ id: 11, person: 1, status: "provisional", desc: "beard", conf: 0.9 }),
+        face({ id: 12, person: 1, status: "confirmed", desc: "beard", conf: 0.1 }),
+        face({ id: 13, person: 1, status: "provisional", desc: "beard", conf: 0.2 }),
       ],
     );
-    // one cluster, one state each: 11/13 New (sim ties at 0.6 — 11's
-    // higher confidence leads), 12 Accepted behind them despite its
-    // low confidence (the state rank keeps precedence)
-    const clusters: FaceCluster[] = [
-      {
-        description: "beard",
-        faces: [
-          { face_id: 12, sim: 0.6, mean: 0.6 },
-          { face_id: 11, sim: 0.6, mean: 0.6 },
-          { face_id: 13, sim: 0.6, mean: 0.6 },
-        ],
-      },
-    ];
+    // all in one description group; 11 and 13 tie at 0.6 — 11's
+    // higher confidence leads; 12 (0.7) leads regardless of its low
+    // confidence (similarity keeps precedence over status, #544)
+    const faceSims = new Map<number, number>([
+      [12, 0.7], [11, 0.6], [13, 0.6],
+    ]);
     const out = build({
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
-      clusters,
+      clusterGroup: "description",
+      faceSims,
     });
-    expect(out[0].faceIds).toEqual([11, 13, 12]);
+    expect(out[0].faceIds).toEqual([12, 11, 13]);
+  });
+
+  it("Description groups: while the similarity IPC is in flight, the rule-64 default holds", () => {
+    resetFixtures(
+      [person(1, "Anna", { total: 2 })],
+      [
+        face({ id: 11, person: 1, status: "confirmed", desc: "beard", conf: 0.1 }),
+        face({ id: 12, person: 1, status: "provisional", desc: "beard", conf: 0.9 }),
+      ],
+    );
+    const out = build({
+      mode: "person",
+      personId: 1,
+      selectedPerson: personsByIdFixture.get(1)!,
+      clusterGroup: "description",
+      faceSims: null,
+    });
+    expect(out[0].faceIds).toEqual([12, 11]); // confidence desc, no sims yet
   });
 
   it("the Rejected section orders by confidence desc", () => {
@@ -1027,7 +873,7 @@ describe("#467 (rule 64) — the default within-section card order is detection 
       mode: "person",
       personId: 1,
       selectedPerson: personsByIdFixture.get(1)!,
-      clusters: [],
+      clusterGroup: "description",
     });
     expect(out.map((x) => x.key)).toEqual(["rejected"]);
     expect(out[0].faceIds).toEqual([15, 14]);
@@ -1094,56 +940,47 @@ describe("#471 (§4.10) — the status filter prunes the centre grid", () => {
     ).toEqual([["New", [11]]]);
   });
 
-  it("Accuracy mode prunes the clusters' cards and gates the Rejected section", () => {
+  it("Description mode prunes cards by the status filter and gates the Rejected section (#544)", () => {
     resetFixtures(
       [person(1, "Anna", { total: 3 })],
       [
-        face({ id: 11, person: 1, status: "confirmed" }),
-        face({ id: 12, person: 1, status: "provisional" }),
-        face({ id: 14, person: 1, status: "rejected" }),
+        face({ id: 11, person: 1, status: "confirmed", desc: "hat" }),
+        face({ id: 12, person: 1, status: "provisional", desc: "hat" }),
+        face({ id: 14, person: 1, status: "rejected", desc: "x" }),
       ],
     );
-    const clusters: FaceCluster[] = [
-      {
-        description: "beard",
-        faces: [
-          { face_id: 11, sim: 0.9, mean: 0.8 },
-          { face_id: 12, sim: 0.6, mean: 0.5 },
-        ],
-      },
-    ];
-    // New: only the provisional card survives in the cluster; the
-    // rejected face's Rejected section is gated out
+    const faceSims = new Map<number, number>([[11, 0.9], [12, 0.6]]);
+    // New: only the provisional card survives; the rejected face's
+    // Rejected section is gated out
     expect(
-      personView({ clusters, faceFilter: "provisional" }).map((x) => [x.title, x.faceIds]),
-    ).toEqual([["beard", [12]]]);
+      personView({ clusterGroup: "description", faceFilter: "provisional", faceSims }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["hat", [12]]]);
     // Accepted: only the confirmed card; no Rejected section
     expect(
-      personView({ clusters, faceFilter: "confirmed" }).map((x) => [x.title, x.faceIds]),
-    ).toEqual([["beard", [11]]]);
-    // Rejected: the cluster empties out (the IPC excludes rejected
-    // faces) and the Rejected section carries them
+      personView({ clusterGroup: "description", faceFilter: "confirmed", faceSims }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["hat", [11]]]);
+    // Rejected: the description grouping holds nothing (rejected
+    // never groups here) and the Rejected section carries them
     expect(
-      personView({ clusters, faceFilter: "rejected" }).map((x) => [x.title, x.faceIds]),
+      personView({ clusterGroup: "description", faceFilter: "rejected", faceSims }).map((x) => [x.title, x.faceIds]),
     ).toEqual([["Rejected", [14]]]);
-    // All: everything renders — the cluster (New first, #454) plus the
-    // Rejected section
+    // All: everything renders — the group (similarity order, #544)
+    // plus the Rejected section
     expect(
-      personView({ clusters, faceFilter: "all" }).map((x) => [x.title, x.faceIds]),
-    ).toEqual([["beard", [12, 11]], ["Rejected", [14]]]);
+      personView({ clusterGroup: "description", faceFilter: "all", faceSims }).map((x) => [x.title, x.faceIds]),
+    ).toEqual([["hat", [11, 12]], ["Rejected", [14]]]);
   });
 
-  it("an emptied cluster section drops out entirely", () => {
+  it("an emptied description section drops out entirely", () => {
     resetFixtures(
       [person(1, "Anna", { total: 1 })],
-      [face({ id: 11, person: 1, status: "confirmed" })],
+      [face({ id: 11, person: 1, status: "confirmed", desc: "beard" })],
     );
-    const clusters: FaceCluster[] = [
-      { description: "beard", faces: [{ face_id: 11, sim: 0.9, mean: 0.8 }] },
-    ];
-    // the only card is confirmed — under New the cluster empties and
+    // the only card is confirmed — under New the group empties and
     // the section is gone (no empty heading renders)
-    expect(personView({ clusters, faceFilter: "provisional" })).toEqual([]);
+    expect(
+      personView({ clusterGroup: "description", faceFilter: "provisional" }),
+    ).toEqual([]);
   });
 
   it("Review is empty under Accepted/Rejected; unchanged under New/All", () => {

@@ -562,13 +562,13 @@ pub enum FaceFilter {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ClusterGroup {
-    /// similarity clusters within each description (§4.9, default)
+    /// one section per description (default) — within-section order
+    /// by primary similarity (#544)
     #[default]
-    Accuracy,
-    /// one section per description — no similarity split, no IPC
+    #[serde(alias = "accuracy")] // legacy stored value → Description
     Description,
-    /// one section per verdict (New / Accepted / Rejected) — no
-    /// similarity split, no IPC (#429)
+    /// one section per verdict (New / Accepted / Rejected) — within-
+    /// section order by primary similarity (#429, #454)
     Status,
 }
 
@@ -590,9 +590,9 @@ pub struct Settings {
     /// status. Unknown keys in whotrc.json are ignored.
     #[serde(default)]
     pub face_filter: FaceFilter,
-    /// persons-view cluster grouping: Accuracy (default), Description
-    /// (one section per distinct description) or Status (one section
-    /// per verdict).
+    /// persons-view cluster grouping: Description (default, one
+    /// section per distinct description) or Status (one section per
+    /// verdict).
     #[serde(default)]
     pub cluster_group: ClusterGroup,
     /// Merge Similar Persons (§4.28): max Damerau-Levenshtein
@@ -640,7 +640,7 @@ impl Default for Settings {
             det_threshold: DEFAULT_DET_THRESHOLD,
             refcrop_n: DEFAULT_REFCROP_N,
             face_filter: FaceFilter::All,
-            cluster_group: ClusterGroup::Accuracy,
+            cluster_group: ClusterGroup::Description,
             merge_name_distance: default_merge_name_distance(),
             merge_suffix_aliases: Vec::new(),
             image_viewer: String::new(),

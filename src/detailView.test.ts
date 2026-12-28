@@ -60,7 +60,7 @@ const snapWith = (images: ImageRow[], faces: Face[]): Snapshot => ({
   imports: [],
   settings: {
     face_filter: "all",
-    cluster_group: "accuracy",
+    cluster_group: "description",
     cluster_threshold: 0.4,
     det_threshold: 0.51,
   } as Snapshot["settings"],

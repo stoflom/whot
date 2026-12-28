@@ -161,19 +161,13 @@ export default function CenterToolbar({
         <span className="toolbar-right">
           <span
             className="seg"
-            title="Person view: how faces form sections — Similarity = similarity clusters over the whole face set (no description partition); Description = one section per description (threshold ignored); Status = one section per verdict (New / Accepted / Rejected)"
+            title="Person view: how faces form sections — Description = one section per description; Status = one section per verdict (New / Accepted / Rejected). Faces order by similarity to the primary within each section"
           >
             <button
               className={clusterGroup === "description" ? "active" : ""}
               onClick={() => setClusterGroup("description")}
             >
               Description
-            </button>
-            <button
-              className={clusterGroup === "accuracy" ? "active" : ""}
-              onClick={() => setClusterGroup("accuracy")}
-            >
-              Similarity
             </button>
             <button
               className={clusterGroup === "status" ? "active" : ""}

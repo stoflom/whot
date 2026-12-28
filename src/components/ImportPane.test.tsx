@@ -53,7 +53,7 @@ function program(statuses: ImportStatus[]) {
 
 const SETTINGS = {
   env: {}, cluster_threshold: 0.4, det_threshold: 0.62, refcrop_n: 3,
-  face_filter: "all", cluster_group: "accuracy", merge_name_distance: 2,
+  face_filter: "all", cluster_group: "description", merge_name_distance: 2,
   merge_suffix_aliases: [], image_viewer: "", directory_viewer: "",
 };
 const answerOther = (cmd: string) =>

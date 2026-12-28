@@ -617,7 +617,7 @@ export default function App() {
     setImageId,
     setSplitImageId,
   });
-  const clusterGroup = snap?.settings.cluster_group ?? "accuracy";
+  const clusterGroup = snap?.settings.cluster_group ?? "description";
   const clusterThreshold = snap?.settings.cluster_threshold ?? 0.4;
   // → (§4.10); scoped tree-local by
   // the status filter decides the tree's person presence — All means
@@ -724,9 +724,9 @@ export default function App() {
     [displayPerson, snap]
   );
 
-  // #457: the reference-set clusters for the WHOLE person view — the
-  // Accuracy mode groups by them, and every cluster-group mode feeds
-  // the cards' match accuracy row (the IPC is a linear pass, uncached)
+  // #457: the reference-set clusters for the WHOLE person view —
+  // they feed only the cards' match accuracy row (the IPC is a linear
+  // pass, uncached); the sections group by description/verdict (§4.9)
   useEffect(() => {
     let live = true;                  // the fetch dies with the deps
     if (mode === "person" && personId != null && personSig) {
@@ -758,18 +758,13 @@ export default function App() {
     return m;
   }, [mode, clusters]);
 
-  // §4.9 (#454): the Status grouping's within-section accuracy
-  // ordering — every face's similarity to the primary (rejected
-  // included). Keyed on the same person-data signature as the cluster
-  // fetch; Description mode needs no similarity data (§4.9).
+  // §4.9 (#454): the within-section accuracy ordering — every
+  // face's similarity to the primary (rejected included), for both
+  // Description and Status (#544). Keyed on the same person-data
+  // signature as the cluster fetch.
   useEffect(() => {
     let live = true;                  // the fetch dies with the deps
-    if (
-      mode === "person" &&
-      personId != null &&
-      personSig &&
-      clusterGroup === "status"
-    ) {
+    if (mode === "person" && personId != null && personSig) {
       api
         .faceSimilarities(personId)
         .then((rows) => {
@@ -784,7 +779,7 @@ export default function App() {
     return () => {      // a person switch / view change revokes any
       live = false;     // in-flight fetch — person A's similarities can
     };                  // never render in person B's view
-  }, [mode, personId, personSig, clusterGroup]);
+  }, [mode, personId, personSig]);
 
   // refcrops for the detail pane. keyed on the person-data
   // signature + the pin epoch (pin changes are invisible to the
@@ -2673,7 +2668,6 @@ export default function App() {
         imageId,
         personId: sectionsPerson,
         selectedPerson: sectionsPersonObj,
-        clusters,
         faceSims,
         facesById,
         clusterGroup,
@@ -2681,7 +2675,7 @@ export default function App() {
         faceFilter,
         sectionsForImage,
       }),
-    [snap, mode, imageId, sectionsPerson, sectionsPersonObj, clusters, faceSims,
+    [snap, mode, imageId, sectionsPerson, sectionsPersonObj, faceSims,
      facesById, clusterGroup, gridTreeOrder, faceFilter, sectionsForImage]
   );
   sectionsRef.current = sections;

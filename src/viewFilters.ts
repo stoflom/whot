@@ -15,9 +15,12 @@ import type { Face } from "./api";
 /** whotrc `face_filter` — 'confirmed' is labelled **Accepted** in the UI */
 export type FaceFilter = "all" | "provisional" | "confirmed" | "rejected";
 /** whotrc `cluster_group` — how the person view forms sections.
-    #429: `status` groups by the face's verdict (new / accepted /
-    rejected) instead of description or similarity. */
-export type ClusterGroup = "accuracy" | "description" | "status";
+    `description` (default) groups by description, `status` (#429) by
+    the face's verdict (new / accepted / rejected); both order faces
+    within a section by primary similarity (#544). The former
+    `accuracy` (Similarity) mode is gone — legacy stored values load
+    as `description`. */
+export type ClusterGroup = "description" | "status";
 
 /** does a face of this link_status pass the status filter?
     `all` means every face, including `rejected` (#305/§4.10). #471:

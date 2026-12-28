@@ -45,7 +45,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   det_threshold: 0.51,
   refcrop_n: 5,
   face_filter: "all",
-  cluster_group: "accuracy",
+  cluster_group: "description",
   merge_name_distance: 2,
   merge_suffix_aliases: [],
   image_viewer: "",
@@ -91,7 +91,7 @@ describe("personDataSig (#213)", () => {
       personDataSig(person(1, { primary_pinned: 1 }), faces, settings()),
       personDataSig(p1, faces, settings({ refcrop_n: 9 })),
       personDataSig(p1, faces, settings({ cluster_threshold: 0.6 })),
-      personDataSig(p1, faces, settings({ cluster_group: "description" })),
+      personDataSig(p1, faces, settings({ cluster_group: "status" })),
     ];
     for (const sig of changed) expect(sig).not.toBe(base);
   });
