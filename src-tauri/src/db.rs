@@ -3920,13 +3920,17 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
 
 /// #494 (gui-design §4.60) — hard delete of zombies: purge the
 /// `state='deleted'` person rows. Only deleted persons are eligible;
-/// a selection naming none is refused. The faces they hid stay in
-/// the database, unowned: `person_id` and `provisional_person_id`
-/// are released before the delete (both NO ACTION FKs) and the
-/// `person_groups`/`person_refcrops` dependents go explicitly,
-/// mirroring the other delete paths — the script's
-/// `--purge-deleted` (`scripts-design` §11, #493) is the same
-/// transaction off-line.
+/// a selection naming none is refused. The faces they hid become
+/// **discarded residue** (#549): `state='discarded'` with
+/// `person_id`/`provisional_person_id` released before the delete
+/// (both NO ACTION FKs) — the §4.27/#542 discarded-residue pattern
+/// (historical `name`/`seq` labels kept invisibly), so the purge
+/// leaves no unowned visible faces behind. The visible faces it
+/// discards leave the GUI via `removed_faces`; the already-discarded
+/// ones are invisible either way. The `person_groups`/
+/// `person_refcrops` dependents go explicitly, mirroring the other
+/// delete paths — the script's `--purge-deleted` (`scripts-design`
+/// §11, #493) is the same transaction off-line.
 pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     let ids: HashSet<i64> = person_ids.iter().copied().collect();
     if ids.is_empty() {
@@ -3949,18 +3953,18 @@ pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
         bail!("none of the selected persons are deleted");
     }
     let z_list = ids_list(&zombies);
-    // the faces whose owner pointer is about to be released — they
-    // stay, unowned, so their refreshed rows ride the delta
-    let unlinked_faces: Vec<i64> = {
+    // the faces the purge discards (#549): the visible ones leave the
+    // client via removed_faces; already-discarded ones stay invisible
+    let discarded_faces: Vec<i64> = {
         let mut st = tx.prepare(&format!(
-            "SELECT id FROM faces WHERE person_id IN ({z_list}) ORDER BY id"
+            "SELECT id FROM faces WHERE person_id IN ({z_list}) AND state != 'discarded' ORDER BY id"
         ))?;
         st.query_map([], |r| r.get::<_, i64>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?
     };
     release_provisional_refs(&tx, &zombies)?;
     tx.execute(
-        &format!("UPDATE faces SET person_id = NULL WHERE person_id IN ({z_list})"),
+        &format!("UPDATE faces SET state = 'discarded', person_id = NULL WHERE person_id IN ({z_list})"),
         [],
     )?;
     tx.execute(
@@ -3973,7 +3977,25 @@ pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     )?;
     tx.execute(&format!("DELETE FROM persons WHERE id IN ({z_list})"), [])?;
     tx.commit()?;
-    delta_after(paths, &con, v1, &[], &[], &unlinked_faces, &[], zombies)
+    let mut delta = delta_after(paths, &con, v1, &[], &[], &[], &[], zombies)?;
+    delta.removed_faces = discarded_faces;
+    Ok(delta)
+}
+
+/// #549 (gui-design §4.60) — the read-only count the hard-delete
+/// confirmation states: the visible (non-discarded) faces owned by the
+/// given persons — the faces a purge would discard. Never mutates.
+pub fn count_person_faces(paths: &Paths, person_ids: &[i64]) -> Result<i64> {
+    if person_ids.is_empty() {
+        return Ok(0);
+    }
+    let con = connect(paths)?;
+    let id_list: Vec<i64> = person_ids.to_vec();
+    Ok(con.query_row(
+        &format!("SELECT COUNT(*) FROM faces WHERE person_id IN ({}) AND state != 'discarded'", ids_list(&id_list)),
+        [],
+        |r| r.get::<_, i64>(0),
+    )?)
 }
 
 /// #449 (gui-design §4.63) — the hard delete: Remove takes the targeted

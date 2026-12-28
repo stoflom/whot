@@ -642,10 +642,19 @@ async fn remove_persons(state: State<'_, AppState>, person_ids: Vec<i64>) -> Res
 }
 
 /// #494 — hard delete zombies: purge `state='deleted'` person rows.
+/// #549: their visible faces become discarded residue.
 #[tauri::command]
 async fn hard_delete_persons(state: State<'_, AppState>, person_ids: Vec<i64>) -> Result<Delta, String> {
     let paths = state.paths()?.clone();
     run_blocking(move || db::hard_delete_persons(&paths, &person_ids).map_err(|e| e.to_string())).await
+}
+
+/// #549 — the read-only count the hard-delete confirmation states:
+/// the visible faces owned by the given persons.
+#[tauri::command]
+async fn count_person_faces(state: State<'_, AppState>, person_ids: Vec<i64>) -> Result<i64, String> {
+    let paths = state.paths()?.clone();
+    run_blocking(move || db::count_person_faces(&paths, &person_ids).map_err(|e| e.to_string())).await
 }
 
 /// #449 (gui-design §4.63) — the hard delete: the targeted images leave
@@ -805,6 +814,7 @@ pub fn run() {
             delete_group,
             remove_persons,
             hard_delete_persons,
+            count_person_faces,
             remove_images,
             add_refcrop,
             remove_refcrop,

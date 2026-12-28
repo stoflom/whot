@@ -93,8 +93,10 @@ interface Props {
   error: string | null;
   info: string | null;
   confirmRemove: number[] | null;
-  /** #494 (§4.60): the deleted-person ids pending the hard-delete confirmation */
-  confirmHardDelete: number[] | null;
+  /** #494 (§4.60): the deleted-person ids pending the hard-delete
+      confirmation, plus the discarded-face count the dialog states
+      (#549; null = unavailable) */
+  confirmHardDelete: { ids: number[]; faceCount: number | null } | null;
   /** #495 (§4.59): the Restore scope pending the single Accepted-count confirmation */
   confirmRestore: { ids: number[]; accepted: number } | null;
   /** #495: faces the last Restore could not restore (no import-time link) */
@@ -157,7 +159,7 @@ interface Props {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setEnvOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmRemove: Dispatch<SetStateAction<number[] | null>>;
-  setConfirmHardDelete: Dispatch<SetStateAction<number[] | null>>;
+  setConfirmHardDelete: Dispatch<SetStateAction<{ ids: number[]; faceCount: number | null } | null>>;
   setConfirmRestore: Dispatch<SetStateAction<{ ids: number[]; accepted: number } | null>>;
   setRestoreError: Dispatch<SetStateAction<number | null>>;
   /** #495: run a Restore scope (already confirmation-cleared) */
@@ -473,7 +475,8 @@ export default function DialogHost(p: Props) {
         // purged persons leave the person selection and the anchor
         // drops when it was one of them (they are gone for good)
         <ConfirmHardDeleteDialog
-          ids={confirmHardDelete}
+          ids={confirmHardDelete.ids}
+          faceCount={confirmHardDelete.faceCount}
           onConfirm={(ids) => {
             setConfirmHardDelete(null);
             setSelPersons((prev) => {

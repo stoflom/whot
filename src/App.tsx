@@ -278,8 +278,9 @@ export default function App() {
   const [importPaneHidden, setImportPaneHidden] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<number[] | null>(null);
   // #494 (§4.60) — the hard-delete confirmation: the deleted-person
-  // ids whose zombie purge is pending confirmation
-  const [confirmHardDelete, setConfirmHardDelete] = useState<number[] | null>(null);
+  // ids whose zombie purge is pending confirmation, plus the face
+  // count the dialog states (#549; null = the count is unavailable)
+  const [confirmHardDelete, setConfirmHardDelete] = useState<{ ids: number[]; faceCount: number | null } | null>(null);
   // #495 (§4.59): the single Restore confirmation — the scope and its
   // Accepted-face count pending the "must they also be restored?" ask
   const [confirmRestore, setConfirmRestore] = useState<{ ids: number[]; accepted: number } | null>(null);
@@ -1316,9 +1317,14 @@ export default function App() {
     if (ids.length > 0) setConfirmRemove(ids);
   }, []);
   // #494 (§4.60) — hard delete of zombies: the tree's Deleted-seat /
-  // deleted-person menu asks; the confirmation lives in DialogHost
+  // deleted-person menu asks; the confirmation lives in DialogHost.
+  // #549: the confirmation states how many faces will be discarded —
+  // a read-only count; a failed count falls back to the generic body.
   const doHardDeletePersons = useCallback((ids: number[]) => {
-    if (ids.length > 0) setConfirmHardDelete(ids);
+    if (ids.length === 0) return;
+    api.countPersonFaces(ids)
+      .then((faceCount) => setConfirmHardDelete({ ids, faceCount }))
+      .catch(() => setConfirmHardDelete({ ids, faceCount: null }));
   }, []);
 
   // renameGroup — the rule now lives in
