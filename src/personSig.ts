@@ -36,6 +36,9 @@ export function personDataSig(
   // signature must not depend on that)
   rows.sort((a, b) => a[0] - b[0]);
   for (const [, row] of rows) out.push(row);
-  out.push(`s:${settings.refcrop_n}:${settings.cluster_threshold}:${settings.cluster_group}`);
+  // cluster_group is deliberately absent (#544/#554): neither
+  // command reads it — the sections memo keys on it separately, so
+  // toggling Description/Status must not refetch clusters/refcrops
+  out.push(`s:${settings.refcrop_n}:${settings.cluster_threshold}`);
   return out.join("|");
 }

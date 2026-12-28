@@ -1,6 +1,6 @@
 # WhoT Backend Design — Rust / Tauri
 
-**Version: 6.2**
+**Version: 6.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -166,7 +166,7 @@ in installed mode)
 (`{cluster_threshold, det_threshold, refcrop_n, face_filter, cluster_group,
 merge_name_distance, merge_suffix_aliases, image_viewer,
 directory_viewer}` with defaults
-`0.40 / 0.51 / 5 / "all" / "accuracy" / 2 / [] / "" / ""`), creating it on
+`0.40 / 0.51 / 5 / "all" / "description" / 2 / [] / "" / ""`), creating it on
 first write. `det_threshold` is the detector-confidence gate at import
 time (gui-design §4.12): a serde default keeps configs written before
 it exists loading with `0.51`; hand-edited values clamp to `[0,1]` on
@@ -403,12 +403,12 @@ arbitrary face-id scope (§6).
 - `face_similarities` returns one row per **non-discarded** face of a
   person — every link status, **rejected included** — with its cosine
   similarity against the primary-face reference (gui-design §4.9, #454:
-  the Status grouping's within-section accuracy ordering). Reference
-  selection (primary, else highest confidence) and clean rules
+  the Description and Status groupings' within-section ordering).
+  Reference selection (primary, else highest confidence) and clean rules
   (primary `1.0`; missing/empty embedding and non-finite cosine `0.0`),
   one O(n) pass against the reference vector. **Unchanged by #457**: the
-  Status grouping's within-section ordering stays primary-based; the
-  Accuracy grouping's reference-set scores do not feed it.
+  within-section ordering stays primary-based; the reference-set
+  scores (formerly the Accuracy grouping, removed #544) do not feed it.
 
 ## 6. Embeddings math
 

@@ -165,8 +165,9 @@ export interface FaceCluster {
   description: string | null;
   faces: ClusterFace[];
 }
-/** §4.9 (#454) — one face's similarity to the primary face, for the
-    Status grouping's within-section accuracy ordering. Every
+/** §4.9 (#454) — one face's similarity to the primary face, for
+    the Description and Status groupings' within-section ordering.
+    Every
     non-discarded face of the person is covered — rejected included. */
 export interface FaceSim {
   face_id: number;
@@ -345,8 +346,8 @@ export const openImageFile = (path: string) =>
 export const personFaceClusters = (personId: number, threshold: number) =>
   invoke<FaceCluster[]>("person_face_clusters", { personId, threshold });
 /** §4.9 (#454) — every non-discarded face's similarity to the primary
-    face (rejected included): the Status grouping's within-section
-    accuracy ordering. Uncached backend, one O(n) pass. */
+    face (rejected included): the Description and Status groupings'
+    within-section ordering. Uncached backend, one O(n) pass. */
 export const faceSimilarities = (personId: number) =>
   invoke<FaceSim[]>("face_similarities", { personId });
 export const getSettings = () => invoke<Settings>("get_settings");

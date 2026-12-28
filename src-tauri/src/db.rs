@@ -4432,8 +4432,8 @@ pub struct FaceSim {
     pub sim: f64,
 }
 
-/// §4.9 (#454) — the Status grouping's within-section accuracy
-/// ordering: one row per **non-discarded** face of the person, every
+/// §4.9 (#454) — the Description and Status groupings' within-
+/// section ordering: one row per **non-discarded** face of the person, every
 /// link status included (**rejected too** — a rejected face still
 /// carries its embedding and scores against the primary), each with its
 /// cosine similarity to the primary-face reference. Same reference

@@ -68,6 +68,9 @@ describe("personDataSig (#213)", () => {
     expect(personDataSig(p1, [face(10, 1), face(11, 1), face(20, 2, { link_status: "confirmed" })], settings())).toBe(base);
     // the Show filter (a display concern — not read by either command)
     expect(personDataSig(p1, faces, settings({ face_filter: "rejected" }))).toBe(base);
+    // the cluster-group toggle (#544/#554): neither command reads
+    // it — the sections memo keys on it separately
+    expect(personDataSig(p1, faces, settings({ cluster_group: "status" }))).toBe(base);
     // face rotation (display-only; refcrop crops and vectors are pixels-fixed)
     expect(personDataSig(p1, [face(10, 1, { rotation: 90 }), face(11, 1), face(20, 2)], settings())).toBe(base);
     // group membership (neither command reads person_groups)
@@ -91,7 +94,6 @@ describe("personDataSig (#213)", () => {
       personDataSig(person(1, { primary_pinned: 1 }), faces, settings()),
       personDataSig(p1, faces, settings({ refcrop_n: 9 })),
       personDataSig(p1, faces, settings({ cluster_threshold: 0.6 })),
-      personDataSig(p1, faces, settings({ cluster_group: "status" })),
     ];
     for (const sig of changed) expect(sig).not.toBe(base);
   });

@@ -25,7 +25,8 @@
 //   - face_similarities (#454) returns one row per NON-DISCARDED face
 //     (every link status, rejected included) with synthetic scores
 //     0.1*(id % 10) — no embedding math; the varying values let C94
-//     pin the Status mode's within-section accuracy ordering.
+//     pin the Status mode's and C110 the Description mode's
+//     within-section similarity ordering.
 //   - assign_person emulates §4.1/#165: rename-in-place when the whole
 //     scope is one person with that name, otherwise move/create; the CLAIM
 //     rule (an assignment always confirms what it touches, incl. rejected

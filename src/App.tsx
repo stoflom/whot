@@ -418,9 +418,10 @@ export default function App() {
     setPaneSizes((s) => ({ ...s, right: Math.min(Math.max(s.right + (right ? -20 : 20), 200), 560) }));
   };
   const [clusters, setClusters] = useState<FaceCluster[] | null>(null);
-  // §4.9 (#454): the Status grouping's within-section accuracy
-  // ordering — face → similarity to the primary (rejected included);
-  // null while the IPC is in flight or outside Status mode
+  // §4.9 (#454): the within-section accuracy ordering for the
+  // Description and Status groupings — face → similarity to the
+  // primary (rejected included); null while the IPC is in flight
+  // or outside the person view
   const [faceSims, setFaceSims] = useState<Map<number, number> | null>(null);
   const [refcrops, setRefcrops] = useState<Refcrop[]>([]);
   // (§4.17): most recently selected card — Ctrl-G's fallback target
@@ -2032,8 +2033,9 @@ export default function App() {
   // snapRef is useSnapshotSync's stable mirror ref; centerScroll.ref is
   // a stable ref object — deps for lint only
   }, [focusFace, win, personId, snap, snapRef, applyWindow, centerScroll.ref]);
-  // (§4.9): persons-view cluster grouping — accuracy (default) or one
-  // section per description; display-only, the selection is untouched
+  // (§4.9): persons-view cluster grouping — one section per
+  // description (default) or per verdict (Status); display-only,
+  // the selection is untouched
   const setClusterGroup = (next: ClusterGroup) => {
     if (!snap || next === snap.settings.cluster_group) return;
     mutate(() => api.setSettings({ ...snap.settings, cluster_group: next }));

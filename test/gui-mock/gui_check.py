@@ -11624,6 +11624,93 @@ def c94_status_cluster_mode(t):
            f"(want {want}); cards={ui['cards']} (want {want_total})")
 
 
+def c110_description_similarity_544(t):
+    """ (#544): Description sections order faces by similarity to
+    the primary (the mock scores 0.1*(id % 10)) — similarity desc,
+    then confidence desc, then face id; in-flight fallback is
+    confidence order, so this asserts the landed order. Also pins
+    the two-button seg (Description / Status — no Similarity)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const alive = new Set(snap.persons.filter(p => p.state !== 'deleted').map(p => p.id));
+      let best = null;
+      for (const p of snap.persons) {
+        if (!alive.has(p.id)) continue;
+        const byDesc = new Map();
+        for (const f of snap.faces) {
+          if (f.person_id !== p.id || f.state === 'discarded'
+              || f.link_status === 'rejected') continue;
+          const d = f.description ?? '';
+          if (!byDesc.has(d)) byDesc.set(d, []);
+          byDesc.get(d).push(f);
+        }
+        for (const [desc, faces] of byDesc) {
+          // need >=2 faces with distinct sims, so similarity (not
+          // the confidence tie-break) decides the order
+          if (faces.length < 2
+              || new Set(faces.map(f => f.id % 10)).size < 2) continue;
+          const total = snap.faces.filter(f => f.person_id === p.id
+            && f.state !== 'discarded').length;
+          if (best === null || total < best.total)
+            best = {pid: p.id, desc, faces: faces.map(f => ({id: f.id, conf: f.confidence})), total};
+        }
+      }
+      return best;
+    """)
+    if pick is None:
+        record("C110 Description sections order by primary similarity (#544)", True,
+               "no person with a 2+-face description group — vacuous")
+        return
+    js(t, "document.querySelectorAll('.topbar nav button')[2]?.click();")  # Person
+    time.sleep(0.8)
+    reveal_tree_person(t, pick["pid"])
+    t.find_element(By.CSS_SELECTOR,
+                   f".tree-person[data-person-id='{pick['pid']}']").click()
+    time.sleep(0.8)
+    seg = js(t, r"""
+      const s = document.querySelector('.center-toolbar .seg')
+             ?? document.querySelector('.seg');
+      const btn = [...(s?.querySelectorAll('button') ?? [])]
+        .find(b => b.textContent.trim() === 'Description');
+      if (!btn) return {found: false, labels: []};
+      if (!btn.classList.contains('active')) btn.click();
+      return {found: true,
+              labels: [...s.querySelectorAll('button')].map(b => b.textContent.trim())};
+    """)
+    time.sleep(1.0)
+    if not seg.get("found"):
+        record("C110 Description sections order by primary similarity (#544)", False,
+               "the cluster-group seg has no 'Description' button")
+        return
+    ui = js(t, r"""
+      return {
+        active: document.querySelector('.center-toolbar .seg button.active')
+          ?.textContent.trim() ?? null,
+        persisted: window.__MOCK_SNAP.settings?.cluster_group ?? null,
+        sections: [...document.querySelectorAll('.face-section')].map(s => ({
+          title: s.querySelector('.face-section-title')?.textContent.trim() ?? '',
+          cardIds: [...s.querySelectorAll('.face-card')]
+            .map(c => Number(c.getAttribute('data-face-id'))),
+        })),
+      };
+    """)
+    want = sorted(pick["faces"],
+                  key=lambda f: (-(0.1 * (f["id"] % 10)), -f["conf"], f["id"]))
+    want_ids = [f["id"] for f in want]
+    title = pick["desc"] or "(no description)"
+    got = next((s["cardIds"] for s in ui["sections"] if s["title"] == title), None)
+    ok = (seg.get("labels") == ["Description", "Status"]
+          and ui["active"] == "Description"
+          and ui["persisted"] == "description"
+          and got == want_ids)
+    record("C110 Description sections order by primary similarity (#544)", ok,
+           f"person={pick['pid']} desc={pick['desc']!r} seg={seg.get('labels')} "
+           f"active={ui['active']!r} persisted={ui['persisted']!r} "
+           f"got={got} want={want_ids}")
+
+
 def c95_branch_face_totals(t):
     """ (#433): branch rows badge accumulated face totals — the
     provisional count (shown only above zero) + the total, summed over
@@ -12256,7 +12343,7 @@ def main():
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
-      c109_shortcut_keys_498,
+      c109_shortcut_keys_498, c110_description_similarity_544,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

@@ -80,7 +80,7 @@ export function sectionsPersonKey(
     confidence (`faces.confidence`) DESCENDING, ties by face id
     ascending (deterministic, no jitter across renders). Every section
     that simply used snapshot (id) order runs its faceIds through this;
-    sections with an explicit secondary key (Similarity #454/#457,
+    sections with an explicit secondary key (Description and
     Status #454) keep that key first and use confidence as the
     deterministic tie-break below it. */
 function byConfidence(
@@ -189,12 +189,6 @@ export function reviewSwitchNeeded(mode: Mode, next: FaceFilter): boolean {
   return mode === "review" && (next === "confirmed" || next === "rejected");
 }
 
-/** #454 — the within-cluster state rank for the Accuracy grouping:
-    New (provisional) first, then Accepted (confirmed); rejected faces
-    never enter an accuracy cluster (the IPC excludes them, and the
-    appended Rejected section carries them), and a legacy link status
-    lands last. The sort over a cluster is stable, so the IPC's
-    similarity order holds within a rank. */
 /** the centre pane's sections for the CURRENT view — one call per
     render-time memo in App; every branch is deterministic over the
     snapshot and the screen state. */
