@@ -230,8 +230,9 @@ class CheckConsistencyTest(unittest.TestCase):
         findings = {f.key: f for f in cc.collect_checks(self.con)}
         self.assertEqual(findings["duplicate-seq"].count, 0)
         self.assertEqual(findings["personless-visible"].count, 2)
-        # WARN: a deliberate zombie purge also unlinks visible faces,
-        # and --fix must leave a clean re-check
+        # WARN: since #549 a zombie purge discards the faces it owned, so
+        # this check surfaces only legacy orphans / FKs-off damage — the
+        # cleanup path is --recover-person-refs / --discard-person-refs
         self.assertEqual(findings["personless-visible"].severity, "WARN")
         self.assertIn("visible with no person", findings["personless-visible"].rows[0])
 
@@ -337,7 +338,7 @@ class CheckConsistencyTest(unittest.TestCase):
 
     # ---------------------------------------------------- --purge-deleted
 
-    def test_purge_deleted_hard_deletes_zombies_releasing_refs(self):
+    def test_purge_deleted_hard_deletes_zombies_discarding_faces_549(self):
         # a zombie hiding a visible face + a provisional pointer to it
         person(self.con, 1, "Ghost", state="deleted")
         face(self.con, 1, 1, "provisional", provisional=1)
@@ -349,21 +350,22 @@ class CheckConsistencyTest(unittest.TestCase):
         rc, out, err = self.run_main(str(self.db), "--purge-deleted", "-q")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("purged 1 deleted person", out)
+        self.assertIn("discarded 1 face", out)
         self.assertEqual(
             self.q("SELECT id, name, state FROM persons ORDER BY id"),
             [(2, "Alice", "created"), (3, "Bob", "created")])
-        # the zombie's face stays, unowned; Alice's face lost only the
-        # provisional pointer (its owner is untouched)
+        # #549: the zombie's owned face becomes discarded residue (owner
+        # + provisional released, historical name/seq kept invisibly);
+        # Alice's face lost only the provisional pointer (owner untouched)
         self.assertEqual(
-            self.q("SELECT person_id, provisional_person_id FROM faces ORDER BY id"),
-            [(None, None), (2, None)])
+            self.q("SELECT person_id, provisional_person_id, state FROM faces ORDER BY id"),
+            [(None, None, "discarded"), (2, None, "detected")])
         self.assertEqual(self.q("SELECT * FROM person_groups WHERE person_id = 1"), [])
         self.assertEqual(self.q("SELECT * FROM person_refcrops"), [])
         self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
-        # the re-check no longer reports the zombie; the one WARN
-        # left is the intentionally released visible face (#542)
-        self.assertIn("re-check: 0 FAIL, 1 WARN", out)
-        self.assertIn("WARN: personless-visible — 1", out)
+        # the re-check is clean: the zombie's face is now discarded
+        # residue, so no deleted-persons / personless-visible WARN remains
+        self.assertIn("re-check: 0 FAIL, 0 WARN", out)
 
     def test_purge_deleted_with_no_zombies_writes_nothing(self):
         self.seed_clean()
@@ -403,6 +405,108 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertIn("write path FAILED: boom", err)
         self.assertIn("pre-commit errors roll back", err)
         self.assertNotIn("rolled back or left unchanged", err)
+
+    # ------------------------------------------------- #550 person-refs
+
+    def test_recover_person_refs_mints_fresh_owners_550(self):
+        # personless provisional + dangling confirmed faces get fresh
+        # UnknownN owners; a personless rejected face lands on a RejectedN
+        # bin; a dangling person_id on a discarded face is NULLed
+        self.con.execute("PRAGMA foreign_keys = OFF")  # an FK-off writer
+        person(self.con, 1, "Ghost", state="deleted")
+        self.con.commit()  # close the tx so the pragma above stays OFF
+        face(self.con, 1, None, "provisional")                  # personless visible
+        face(self.con, 2, 999, "confirmed")                     # dangling owner
+        face(self.con, 3, None, "rejected")                     # personless rejected
+        face(self.con, 4, 999, "confirmed", state="discarded")  # dangling discarded
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--recover-person-refs", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("recovered 3 face", out)
+        # faces 1-3 moved to fresh mints (Ghost=1, then Unknown1=2,
+        # Unknown2=3, Rejected1=4); face 4's dangling owner NULLed
+        self.assertEqual(
+            self.q("SELECT person_id, provisional_person_id, state FROM faces ORDER BY id"),
+            [(2, 2, "detected"), (3, 3, "detected"), (4, 4, "detected"),
+             (None, None, "discarded")])
+        self.assertEqual(
+            self.q("SELECT name, state FROM persons ORDER BY id"),
+            [("Ghost", "deleted"), ("Unknown1", "created"),
+             ("Unknown2", "created"), ("Rejected1", "created")])
+        self.assertEqual(
+            self.q("SELECT person_id, path FROM person_groups"
+                   " WHERE person_id > 1 ORDER BY person_id, path"),
+            [(2, "New"), (3, "New"), (4, "Rejected")])
+        self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
+
+    def test_recover_person_refs_numbering_is_max_based_550(self):
+        # numbering continues from the existing family max; one RejectedN
+        # bin per run serves every rejected face of the run. Unknown5 and
+        # Rejected3 each keep a visible face so they are not stale shells.
+        person(self.con, 1, "Unknown5")
+        person(self.con, 2, "Rejected3")
+        face(self.con, 4, 1, "confirmed")     # keeps Unknown5 off the shell list
+        face(self.con, 5, 2, "rejected")      # keeps Rejected3 off the shell list
+        face(self.con, 1, None, "confirmed")        # -> Unknown6
+        face(self.con, 2, None, "rejected")         # -> Rejected4
+        face(self.con, 3, None, "rejected")         # -> same Rejected4 bin
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--recover-person-refs", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            [name for (name,) in self.q("SELECT name FROM persons ORDER BY id")],
+            ["Unknown5", "Rejected3", "Unknown6", "Rejected4"])
+        # the two personless rejected faces share the one new bin; seq/name
+        # re-derived MAX-based per (person, description_key)
+        self.assertEqual(
+            self.q("SELECT person_id, seq, name FROM faces"
+                   " WHERE id IN (2, 3) ORDER BY id"),
+            [(4, 1, "Rejected4-1"), (4, 2, "Rejected4-2")])
+
+    def test_discard_person_refs_discards_invalid_faces_550(self):
+        self.con.execute("PRAGMA foreign_keys = OFF")
+        person(self.con, 1, "Ghost", state="deleted")
+        self.con.commit()
+        face(self.con, 1, None, "provisional")             # personless visible
+        face(self.con, 2, 999, "confirmed")                # dangling owner
+        face(self.con, 3, 1, "confirmed", provisional=1)   # owner valid, provisional stale
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--discard-person-refs", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("discarded 2 invalid-person face", out)
+        # the two invalid-owner faces are discarded; face 3 keeps its
+        # valid owner but loses the stale (deleted) provisional pointer
+        self.assertEqual(
+            self.q("SELECT person_id, provisional_person_id, state FROM faces ORDER BY id"),
+            [(None, None, "discarded"), (None, None, "discarded"), (1, None, "detected")])
+        self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
+
+    def test_recover_and_discard_are_mutually_exclusive_550(self):
+        self.seed_clean()
+        with self.assertRaises(SystemExit) as cm, \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.run_main(str(self.db), "--recover-person-refs",
+                          "--discard-person-refs")
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_person_ref_findings_print_cleanup_path_550(self):
+        face(self.con, 1, None, "provisional")  # personless-visible
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("invalid person references", out)
+        self.assertIn("--recover-person-refs", out)
+        self.assertIn("--discard-person-refs", out)
+
+    def test_recover_person_refs_with_no_invalid_refs_writes_nothing_550(self):
+        self.seed_clean()
+        with mock.patch.object(cc, "vacuum") as vacuum:
+            rc, out, _err = self.run_main(str(self.db), "--recover-person-refs")
+        self.assertEqual(rc, 0)
+        self.assertIn("nothing to write", out)
+        self.assertEqual(list(self.dir.glob("*.pre-consistency-*")), [])
+        vacuum.assert_not_called()
 
 
 if __name__ == "__main__":

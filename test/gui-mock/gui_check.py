@@ -12083,9 +12083,9 @@ def c109_shortcut_keys_498(t):
 
 def c106_hard_delete_zombie(t):
     """#494 (§4.60): hard delete of zombies. Phase A — a soft-deleted
-    person's row menu offers Hard delete; confirming purges the row
-    while its faces stay, unowned. Phase B — the Deleted seat's branch
-    menu purges every deleted person in the subtree."""
+    person's row menu offers Hard delete; confirming purges the row and
+    its faces become discarded residue (#549). Phase B — the Deleted
+    seat's branch menu purges every deleted person in the subtree."""
     fresh(t)
     set_show_filter(t, "all")
 
@@ -12154,15 +12154,15 @@ def c106_hard_delete_zombie(t):
     hd[0].click()
     confirm_hard_delete()
     gone = state_of(pid) is None
-    unowned = js(t, """
+    discarded = js(t, """
       return arguments[0].every(id => {
         const f = window.__MOCK_SNAP.faces.find(x => x.id === id);
-        return f && f.person_id == null;
+        return f && f.person_id == null && f.state === 'discarded';
       });
     """, fids)
-    record("C106 hard delete via person menu purges the zombie, faces stay unowned (#494)",
-           gone and unowned,
-           f"{pname} id={pid} row gone={gone} faces {fids} unowned={unowned}")
+    record("C106 hard delete via person menu purges the zombie, faces become discarded residue (#494/#549)",
+           gone and discarded,
+           f"{pname} id={pid} row gone={gone} faces {fids} discarded+unowned={discarded}")
 
     # ── phase B: the Deleted seat's branch menu purges the subtree
     pick2 = pick_person(exclude=(pid,))

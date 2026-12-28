@@ -1004,26 +1004,33 @@ fn remove_persons_soft_deletes_400() {
 
 /// #494 (§4.60) — hard_delete_persons purges zombie rows: the
 /// `state='deleted'` person is gone, its groups/refcrops go with it,
-/// and its faces stay in the database unowned (person_id and
-/// provisional_person_id released). Only deleted persons purge — a
-/// live person is refused.
+/// and its owned faces become discarded residue (#549):
+/// `state='discarded'`, person_id and provisional_person_id released.
+/// Only deleted persons purge — a live person is refused.
 #[test]
 fn hard_delete_persons_purges_zombies_494() {
     let p = fixture_paths("hard-delete");
     db::set_link_status(&p, &[1, 2, 6], "confirmed").unwrap(); // person 1
     db::add_refcrop(&p, 1, 2).unwrap();
+    // #549: the confirmation count — the visible faces person 1 owns
+    assert_eq!(db::count_person_faces(&p, &[1]).unwrap(), 3);
     db::remove_persons(&p, &[1]).unwrap(); // soft-delete first
     // a live person is refused, an empty selection is refused
     assert!(db::hard_delete_persons(&p, &[3]).is_err());
     assert!(db::hard_delete_persons(&p, &[]).is_err());
     let d = db::hard_delete_persons(&p, &[1]).unwrap();
     assert_eq!(d.removed, vec![1], "the purged row rides the delta");
-    let mut unlinked: Vec<i64> = d.faces.as_ref().map(|fs| fs.iter().map(|f| f.id).collect()).unwrap_or_default();
-    unlinked.sort_unstable();
-    assert_eq!(unlinked, vec![1, 2, 6], "unlinked faces ride the delta");
+    assert!(d.faces.is_none(), "discarded faces do not ride the delta as rows");
+    let mut discarded: Vec<i64> = d.removed_faces.clone();
+    discarded.sort_unstable();
+    assert_eq!(discarded, vec![1, 2, 6], "the discarded faces leave the client");
     let s = db::snapshot(&p).unwrap();
     assert!(!s.persons.iter().any(|x| x.id == 1), "zombie row gone");
     assert!(s.persons.iter().any(|x| x.id == 3), "other persons untouched");
+    assert!(!s.faces.iter().any(|f| f.id == 1 || f.id == 2 || f.id == 6),
+        "the discarded faces leave the snapshot");
+    // #549: after the purge person 1 owns nothing
+    assert_eq!(db::count_person_faces(&p, &[1]).unwrap(), 0);
     let con = db::connect(&p).unwrap();
     assert_eq!(
         con.query_row("SELECT COUNT(*) FROM person_groups WHERE person_id = 1", [], |r| r.get::<_, i64>(0)).unwrap(),
@@ -1031,14 +1038,15 @@ fn hard_delete_persons_purges_zombies_494() {
     assert_eq!(
         con.query_row("SELECT COUNT(*) FROM person_refcrops WHERE person_id = 1", [], |r| r.get::<_, i64>(0)).unwrap(),
         0, "refcrops go with the row");
-    let links: Vec<(Option<i64>, Option<i64>)> = con
-        .prepare("SELECT person_id, provisional_person_id FROM faces WHERE id IN (1, 2, 6) ORDER BY id")
+    let links: Vec<(Option<i64>, Option<i64>, String)> = con
+        .prepare("SELECT person_id, provisional_person_id, state FROM faces WHERE id IN (1, 2, 6) ORDER BY id")
         .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
-    assert_eq!(links, vec![(None, None); 3], "owner + provisional released");
+    assert_eq!(links, vec![(None, None, "discarded".to_string()); 3],
+        "owner released, face discarded (#549)");
     drop(con); // the pooled DbConn holds the pool lock — release it
                // before the next connect-based call
     // a second purge of the same id finds nothing deleted

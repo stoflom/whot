@@ -672,9 +672,10 @@
     },
     hard_delete_persons: ({ personIds }) => {
       // #494 (§4.60): hard delete of zombies — the `state='deleted'`
-      // person rows go for good; their faces stay, unowned
-      // (person_id and provisional_person_id released, like the Rust
-      // delete). Only deleted persons are eligible.
+      // person rows go for good; their owned faces become discarded
+      // residue (#549): state='discarded', person_id/provisional_person_id
+      // released (like the Rust delete). Only deleted persons are
+      // eligible.
       const gone = new Set(
         SNAP.persons
           .filter((p) => p.state === "deleted" && personIds.includes(p.id))
@@ -683,11 +684,23 @@
       if (gone.size === 0) throw new Error("none of the selected persons are deleted");
       SNAP.persons = SNAP.persons.filter((p) => !gone.has(p.id));
       for (const f of SNAP.faces) {
-        if (gone.has(f.person_id)) f.person_id = null;
+        if (gone.has(f.person_id)) {
+          f.state = "discarded";
+          f.person_id = null;
+        }
         if (gone.has(f.provisional_person_id)) f.provisional_person_id = null;
       }
       recount();
     },
+    // #549 (§4.60): the read-only count the hard-delete confirmation
+    // states — the visible faces owned by the given persons.
+    count_person_faces: ({ personIds }) =>
+      SNAP.faces.filter(
+        (f) =>
+          f.person_id != null &&
+          (personIds ?? []).includes(f.person_id) &&
+          f.state !== "discarded",
+      ).length,
     // v14.0 (#288): the pane's reference faces — the §4.6 machine rule
     // derived live (the mock has no person_refcrops table): per
     // description group of the person's confirmed faces, the top
@@ -959,7 +972,21 @@
                     f.state !== "discarded",
                 )
                 .map((f) => f.id)
-            : [];
+            : name === "hard_delete_persons"
+              ? SNAP.faces
+                  .filter((f) => {
+                    // #549: the purge discards the visible faces owned
+                    // by the selected ZOMBIES — they leave via removedFaces
+                    if (f.state === "discarded" || f.person_id == null) return false;
+                    return (
+                      (args?.personIds ?? []).includes(f.person_id) &&
+                      SNAP.persons.some(
+                        (p) => p.id === f.person_id && p.state === "deleted",
+                      )
+                    );
+                  })
+                  .map((f) => f.id)
+              : [];
       const base = stampOf(snapText()); // #281: pre-write stamp
       // #407 (§4.27): Delete/Revert/Rematch sweep emptied family shells
       // in the same write — the swept ids ride `removed` so the GUI drops
