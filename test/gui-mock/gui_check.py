@@ -11852,6 +11852,8 @@ def c112_cluster_score_filter_548(t):
       sec.querySelector('.score-filter-enable input').click();
       const seg = sec.querySelectorAll('.score-filter-seg')[0];
       [...seg.querySelectorAll('button')].find(b => b.textContent.trim() === 'Confidence').click();
+      [...sec.querySelectorAll('.score-filter-seg')[1].querySelectorAll('button')]
+        .find(b => b.textContent.trim() === '<').click();
       const inp = sec.querySelector('.score-filter-value');
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
       setter.call(inp, '60');
