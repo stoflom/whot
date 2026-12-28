@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.16**
+**Version: 7.17**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -750,6 +750,7 @@ and `dbutil`, §10.7/§10.8).
 
 ```
 python3 scripts/check_consistency.py [db] [-q/--quiet] [--fix] [--purge-deleted]
+       [--recover-person-refs | --discard-person-refs]
 ```
 
 `db` defaults to `FACES_DB` from `.env` (else the user whotrc,
@@ -767,13 +768,13 @@ Checks (FAIL unless noted):
 | groupless persons | a person with no `person_groups` row — the §4.35 group invariant |
 | stale primaries | `primary_face_id` naming a missing face, a face of another person, or a discarded/rejected face — §4.5 |
 | ineligible refcrops | a `person_refcrops` row whose face is missing, belongs to another person, is discarded, or is not `confirmed` — §4.6 |
-| dangling person links | `faces.person_id` / `provisional_person_id` naming a missing person — FK invariant; a `provisional_person_id` naming a soft-deleted person is a **WARN** (Revert handles it by minting a fresh `UnknownN`, §4.59) |
+| dangling person links | `faces.person_id` / `provisional_person_id` naming a missing person — FK invariant (an FKs-off external writer can produce these); `--recover-person-refs` / `--discard-person-refs` clean the owner links and release a stale provisional (#550); a `provisional_person_id` naming a soft-deleted person is a **WARN** (Revert handles it by minting a fresh `UnknownN`, §4.59) |
 | rejected faces off a bin | a non-discarded `rejected` face not on a `Rejected`/`RejectedN` person — §4.35 |
 | soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
 | reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
 | duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
 | duplicate seq | **FAIL**: two or more **owned** faces share one `(person_id, description_key, seq)` — the derived-name invariant the DDL does not enforce (#520). Scoped to `person_id IS NOT NULL` (#542): a NULL owner has no person namespace, and discarded faces released by a stale-shell sweep keep their historical `name`/`seq` labels invisibly — grouping them in one `(NULL, '', seq)` bucket is not a collision |
-| personless visible faces | **WARN**: a `state != 'discarded'` face with `person_id IS NULL` (#542) — no writer legitimately leaves one; a deliberate zombie purge unlinks every face its person owned, so this surfaces (never fails) the orphans a purge or a lost owner leaves behind |
+| personless visible faces | **WARN**: a `state != 'discarded'` face with `person_id IS NULL` (#542) — no writer legitimately leaves one; since #549 a zombie purge discards the faces it owned, so this surfaces (never fails) only legacy orphans and FKs-off external-writer damage — clean them up with `--recover-person-refs` / `--discard-person-refs` (#550) |
 | description_key divergence | **FAIL**: `description_key != COALESCE(description, '')` — the writer-maintained mirror is stale (#520) |
 | SQLite integrity | **FAIL**: the final `PRAGMA integrity_check` (anything but `ok`) and `PRAGMA foreign_key_check` (any row) on every run, including the after-`--fix` recheck |
 
@@ -783,8 +784,9 @@ order; nothing is written. `-q/--quiet` suppresses only progress/status
 lines — the header, every finding, errors (stderr) and the final
 summary are always printed (§10.5/§10.6). A dry run closes with the
 SQLite integrity/FK gate above and the reminder *this is a dry run
-only — consider making a backup before rerunning with `--fix`*.
-`--fix` and `--purge-deleted` are the only write paths.
+only — consider making a backup before rerunning with a write flag*.
+`--fix`, `--purge-deleted`, `--recover-person-refs` and
+`--discard-person-refs` are the only write paths.
 
 Recorded run against `data/faces.db` on 2026-12-21 (after the #489
 writer-side sweep landed): **0 FAIL, 69 WARN** — 68
@@ -797,18 +799,51 @@ that database.
 `--fix` reclaims **stale shells only** — exactly the §4.27 sweep
 predicate, including the canonical `RejectedN` matcher and the
 release of `provisional_person_id` and discarded-face `person_id`
-references before the delete. `--purge-deleted` (#493) hard-deletes
-**zombies**: every person with `state = 'deleted'` (§4.60). The
-faces they hide stay in the database, unowned — `person_id` and
-`provisional_person_id` are NULLed before the delete, and the
-`person_groups`/`person_refcrops` dependents are removed explicitly
-(mirroring the Rust delete paths; the FK cascade alone is not
-trusted). The two flags are combinable and run as one pass: one
-backup, one VACUUM before and one after, one transaction, one
-post-write verification and re-check. A write pass with no stale
-shells and no zombies writes nothing, takes no backup and does not
-VACUUM. All other findings are report-only: fixing them needs a
-writer, not a sweep.
+references before the delete. `--purge-deleted` (#493, semantics
+#549) hard-deletes **zombies**: every person with `state = 'deleted'`
+(§4.60). The faces they hide become **discarded residue** —
+`state = 'discarded'` with `person_id` and `provisional_person_id`
+released before the delete (the §4.27/#542 pattern: historical
+`name`/`seq` labels kept invisibly), so the purge leaves no unowned
+visible faces behind; the `person_groups`/`person_refcrops`
+dependents are removed explicitly (mirroring the Rust delete paths;
+the FK cascade alone is not trusted).
+
+`--recover-person-refs` / `--discard-person-refs` (#550) are the
+remediation for the audit's **invalid person references** — faces
+whose owner link is broken: `person_id IS NULL` while visible (the
+`personless-visible` WARN, #542) or naming a person that does not
+exist (`dangling-person-id` FAIL). When any of the four
+person-reference findings (`personless-visible`, `dangling-person-id`,
+`dangling-provisional-id`, `provisional-to-deleted`) fires, the run
+prints the flag pair as the clean-up path. The two flags are mutually
+exclusive; both act on every visible face with an invalid owner:
+
+- **recover** mints a fresh owner per face — a new `UnknownN`
+  (max-based numbering, `New` seat) for provisional/confirmed faces,
+  one new `RejectedN` bin for the run for rejected faces (§4.35: a
+  rejected face lives on a bin) — and moves the face there
+  (`person_id` = `provisional_person_id` = the mint, `seq`/`name`
+  re-derived MAX-based per `(person, description_key)`, mirroring the
+  importer's `assign_seq`/label rule and Revert's mint, §4.59).
+- **discard** sets those faces `state = 'discarded'` and releases
+  their links.
+
+Both flags also release stale **provisional** references on faces
+whose owner is valid (`provisional_person_id` dangling or naming a
+soft-deleted person — the §4.59 Revert mint is the GUI route, the
+release is the script's hygiene) and NULL a dangling `person_id` on
+discarded faces (invisible-residue hygiene). Discarded faces are
+never re-owned — recovery must leave a face visible, and a discarded
+one stays out of every view.
+
+All write flags are combinable and run as one pass — shells, then
+zombies, then the person-refs pass (purge first, so its discarded
+debris is never re-owned): one backup, one VACUUM before and one
+after, one transaction, one post-write verification and re-check. A
+write pass with nothing to write takes no backup and does not
+VACUUM. Findings outside these write paths are report-only: fixing
+them needs a writer, not a sweep.
 
 ## 12. Test-database seed — `scripts/seed_test_db.py`
 

@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.6**
+**Version: 3.7**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -51,7 +51,11 @@ One line each; the DDL carries the columns.
   `state='deleted'` is the soft-delete marker: the row,
   groups, refcrops and faces survive, working queries use the
   `v_persons_active` view (or the same `state != 'deleted'` filter), and
-  the tree owns the derived `Deleted` seat (gui-design §4.60).
+  the tree owns the derived `Deleted` seat (gui-design §4.60). The hard
+  delete (purge, gui-design §4.60 / #549) takes the row out for good:
+  its owned faces become discarded residue (`state='discarded'`,
+  `person_id`/`provisional_person_id` released) and the groups and
+  refcrops die with the row.
 - `person_groups` — `|`-paths, one row per membership; the person tree
   is *derived* from these paths (gui-design §3), never stored. **At least
   one row per person is invariant** (gui-design §4.35): the three
@@ -258,6 +262,7 @@ in the row's existence.
 | `created`, `imported` | any | `deleted` | unchanged | **Remove person** (§4.13/§4.60) — soft delete; faces, groups and refcrops stay for an undelete |
 | `deleted` | any | `created` | unchanged | **deliberate resurrection** — an explicit assignment/rename to the deleted person's name (§4.60) |
 | `created`, `imported` | any | — | — | **row physically deleted** — source emptied by assign/merge (§4.1 shell rule), sweeps (§4.27 `UnknownN`, harvest §9.8 `imported` shells, restore-end) |
+| `deleted` | any | — | — | **Hard delete (purge)** (#493/#494, semantics #549) — `hard_delete_persons` / `--purge-deleted`: the row goes; its owned faces become discarded residue (`state='discarded'`, `person_id`/`provisional_person_id` released); groups and refcrops die with the row |
 | `created` | seat `Rejected` | — row deleted | — | **emptied by claims** — swept (§4.27 extends to the family), invisible outside `Show → Rejected`; the number is free again once the row is gone |
 | ✗ `created`, `imported` | ∅ (no rows) | — | — | **✗ NOT LOGICAL** — group invariant: ≥ 1 `person_groups` row (writer-enforced) |
 | ✗ — | a path on nobody | — | — | **✗ NOT LOGICAL** — orphan group row (FK `person_id → persons`) |

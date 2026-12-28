@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.0**
+**Version: 35.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -513,9 +513,12 @@ Existing faces are never deleted or rewritten retroactively.
   re-matched or cleared in one go (#462); the **`Deleted`** seat
   opens it too (#494): its bulk section carries only **Hard delete**
   (every other entry is gated by the deleted gate) — the purge is
-  confirmed, takes the deleted person rows out for good and leaves
-  their faces in the database, unowned (`hard_delete_persons`;
-  off-line parity: `check_consistency.py --purge-deleted`); the
+  confirmed (the dialog states how many faces will be discarded,
+  #549), takes the deleted person rows out for good and discards
+  their hidden faces — `state='discarded'` with `person_id` /
+  `provisional_person_id` released, the §4.27/#542 discarded-residue
+  pattern (`hard_delete_persons`; off-line parity:
+  `check_consistency.py --purge-deleted`); the
   virtual `Unknown`/`Ungrouped` fallback branches stay menu-free
   (fail-visible fallback), and the root's empty-space menu goes with
   its only item. A deleted person's **row menu** offers the same
@@ -1177,9 +1180,10 @@ Existing faces are never deleted or rewritten retroactively.
     clustering never homes a face onto a soft-deleted bin (§4.35).
     Available from the person-tile context menu (also for a
     multi-selection), the reference-set pane and — batched — from tree
-    branch menus (§3). There is no removal path that discards faces —
-    faces are only ever rejected/claimed through the face actions
-    (§4.2/§4.58).
+    branch menus (§3). The soft-delete never discards faces — they
+    are only ever rejected/claimed through the face actions
+    (§4.2/§4.58); the hard delete (purge, rule 60 / #549) is the one
+    removal path that discards them.
 14. **The face-action scope model** ⇒ every face action has one
     *effective scope*, and the scope follows the **surface that invokes
     it** — never the selection alone:
@@ -3855,11 +3859,23 @@ paragraph and above the action row.
       name of a deleted person (`assign_person`, the rename-merge helper)
       flips it back to `created` and merges — reusing the reserved name
       is a deliberate user act, like the claim rule.
-    - **Follow-up (not this pass)**: a `Deleted`-person context menu with
-      **Undelete** (`state='created'`, groups and faces return) and
-      **Remove** (the old hard delete: reject-and-rehome every face to
-      its `RejectedN`, then delete the row). No code is added for those
-      two entries now.
+    - **Hard delete (purge)** — #494, semantics #549: the `Deleted`
+      seat's bulk menu and a deleted person's row menu offer
+      **Hard delete** (confirmed; the dialog states how many faces
+      will be discarded, counted over the persons being purged).
+      `hard_delete_persons` takes the `state='deleted'` rows out for
+      good and **discards their hidden faces** — `state='discarded'`
+      with `person_id` / `provisional_person_id` released before the
+      delete (the §4.27/#542 discarded-residue pattern: historical
+      `name`/`seq` labels kept invisibly); `person_groups` /
+      `person_refcrops` go with the row. Off-line parity:
+      `check_consistency.py --purge-deleted` (scripts-design §11).
+      The purge makes the deletion final — no unowned visible debris
+      is left behind, so the `personless-visible` audit (#542) no
+      longer fires from a purge.
+    - **Follow-up (not this pass)**: a `Deleted`-person context menu
+      with **Undelete** (`state='created'`, groups and faces return).
+      No code is added for that entry now.
     - **gui-mock/tests** pin: delete → the person appears under
       `Deleted`, its faces vanish from grids/counts/Review, the
       `v_persons_active` view excludes it, and assigning its name
