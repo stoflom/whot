@@ -428,19 +428,27 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         self.assertIn("recovered 3 face", out)
         # faces 1-3 moved to fresh mints (Ghost=1, then Unknown1=2,
-        # Unknown2=3, Rejected1=4); face 4's dangling owner NULLed
+        # Unknown2=3, Rejected1=4); face 4's dangling owner NULLed.
+        # #552: provisional_person_id is the import-time link and is
+        # never overwritten (all three started NULL, so they stay NULL)
         self.assertEqual(
             self.q("SELECT person_id, provisional_person_id, state FROM faces ORDER BY id"),
-            [(2, 2, "detected"), (3, 3, "detected"), (4, 4, "detected"),
+            [(2, None, "detected"), (3, None, "detected"), (4, None, "detected"),
              (None, None, "discarded")])
         self.assertEqual(
             self.q("SELECT name, state FROM persons ORDER BY id"),
             [("Ghost", "deleted"), ("Unknown1", "created"),
              ("Unknown2", "created"), ("Rejected1", "created")])
+        # #552: seats re-derive from the moved faces' statuses — a
+        # confirmed-only Unknown is Accepted, not New
         self.assertEqual(
             self.q("SELECT person_id, path FROM person_groups"
                    " WHERE person_id > 1 ORDER BY person_id, path"),
-            [(2, "New"), (3, "New"), (4, "Rejected")])
+            [(2, "New"), (3, "Accepted"), (4, "Rejected")])
+        # #552: primaries backfill (rejected faces are ineligible)
+        self.assertEqual(
+            self.q("SELECT id, primary_face_id FROM persons ORDER BY id"),
+            [(1, None), (2, 1), (3, 2), (4, None)])
         self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
 
     def test_recover_person_refs_numbering_is_max_based_550(self):
@@ -466,6 +474,59 @@ class CheckConsistencyTest(unittest.TestCase):
             self.q("SELECT person_id, seq, name FROM faces"
                    " WHERE id IN (2, 3) ORDER BY id"),
             [(4, 1, "Rejected4-1"), (4, 2, "Rejected4-2")])
+
+    def test_recover_preserves_valid_provisional_552(self):
+        # a valid live provisional pointer survives a recover; a
+        # dangling one is released by the stale-provisional pass
+        self.con.execute("PRAGMA foreign_keys = OFF")
+        person(self.con, 1, "Alice")
+        self.con.commit()
+        face(self.con, 1, 999, "confirmed", provisional=1)   # valid provisional
+        face(self.con, 2, None, "provisional", provisional=1)  # valid provisional
+        face(self.con, 3, 999, "confirmed", provisional=999)  # dangling provisional
+        self.con.commit()
+        rc, out, err = self.run_main(str(self.db), "--recover-person-refs", "-q")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            self.q("SELECT person_id, provisional_person_id FROM faces ORDER BY id"),
+            [(2, 1), (3, 1), (4, None)])
+        # the minted confirmed person is Accepted-seated, the
+        # provisional one New-seated
+        self.assertEqual(
+            self.q("SELECT person_id, path FROM person_groups"
+                   " WHERE person_id > 1 ORDER BY person_id"),
+            [(2, "Accepted"), (3, "New"), (4, "Accepted")])
+
+    def test_recover_and_discard_drop_dangling_refcrops_553(self):
+        # a refcrop on a dangling owner is an FK violation the pass
+        # must not leave behind; a valid refcrop is untouched
+        for flag in ("--recover-person-refs", "--discard-person-refs"):
+            with self.subTest(flag=flag):
+                d = Path(tempfile.mkdtemp(prefix="whot-refcrop553-"))
+                try:
+                    db = d / "faces.db"
+                    con = make_db(db)
+                    con.commit()  # close the tx so the pragma takes effect
+                    con.execute("PRAGMA foreign_keys = OFF")
+                    person(con, 1, "Alice")
+                    con.commit()
+                    face(con, 1, 999, "confirmed", provisional=1)
+                    face(con, 2, 1, "confirmed")
+                    con.execute(
+                        "INSERT INTO person_refcrops VALUES (999, 1, '', 0, 1)")
+                    con.execute(
+                        "INSERT INTO person_refcrops VALUES (1, 2, '', 0, 1)")
+                    con.commit()
+                    rc, out, err = self.run_main(str(db), flag, "-q")
+                    self.assertEqual(rc, 0, out + err)
+                    self.assertEqual(
+                        con.execute(
+                            "SELECT person_id, face_id FROM person_refcrops").fetchall(),
+                        [(1, 2)], "only the valid refcrop survives")
+                    self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+                finally:
+                    con.close()
+                    shutil.rmtree(d, ignore_errors=True)
 
     def test_discard_person_refs_discards_invalid_faces_550(self):
         self.con.execute("PRAGMA foreign_keys = OFF")

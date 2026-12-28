@@ -220,6 +220,22 @@ def _assign_seq(con: sqlite3.Connection, person_id: int, description_key: str) -
     return row[0] + 1
 
 
+def _backfill_primary(con: sqlite3.Connection, pid: int) -> None:
+    """Machine primary, mirroring db.rs backfill_primary (and
+    annotation_snapshot's Python copy): the highest-confidence
+    non-discarded, non-rejected face, only when the person has none."""
+    con.execute(
+        "UPDATE persons SET primary_face_id = ("
+        "  SELECT f.id FROM faces f"
+        "  WHERE f.person_id = persons.id"
+        "    AND f.state != 'discarded' AND f.link_status != 'rejected'"
+        "  ORDER BY f.confidence DESC, f.id LIMIT 1)"
+        " WHERE id = ? AND primary_face_id IS NULL"
+        "   AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id"
+        "               AND f.state != 'discarded' AND f.link_status != 'rejected')",
+        (pid,))
+
+
 def _ref_targets(con: sqlite3.Connection) -> tuple[int, int, int]:
     """Counts of what the person-refs pass would act on: visible faces
     with an invalid owner, discarded faces with a dangling `person_id`,
@@ -253,16 +269,21 @@ def clean_person_refs(con: sqlite3.Connection, recover: bool) -> tuple[int, int,
 
     Owner invalid and face visible (`state != 'discarded'`):
       recover — mint a fresh owner per face: a new `UnknownN`
-        (max-based numbering, `New` seat) for provisional/confirmed
-        faces, one new `RejectedN` bin for the run for rejected faces
-        (§4.35: a rejected face lives on a bin); move the face there
-        (`person_id` = `provisional_person_id` = the mint, `seq`/`name`
+        (max-based numbering) for provisional/confirmed faces, one
+        new `RejectedN` bin for the run for rejected faces (§4.35: a
+        rejected face lives on a bin); move the face there (`seq`/`name`
         re-derived MAX-based per `(person, description_key)`, mirroring
-        the importer's `assign_seq`/label rule and Revert's mint,
-        §4.59).
+        the importer's `assign_seq`/label rule). `provisional_person_id`
+        is the import-time link (§4.59) and is NEVER overwritten — a
+        valid live pointer survives; a dangling/soft-deleted one is
+        released by the stale-provisional pass below (#552). Minted
+        persons are then re-seated (§4.35) and their primary backfilled
+        (§4.5). Each mint holds a single face, which is its primary,
+        so no refcrops arise (§4.6 excludes the primary).
       discard — `state='discarded'`, links released.
-    Both also release stale provisional refs (dangling or soft-deleted
-    target) and NULL a dangling `person_id` on discarded faces
+    Both also drop the affected faces' `person_refcrops` rows (#553),
+    release stale provisional refs (dangling or soft-deleted target)
+    and NULL a dangling `person_id` on discarded faces
     (invisible-residue hygiene). Discarded faces are never re-owned."""
     invalid = con.execute(
         "SELECT id, link_status, description_key FROM faces"
@@ -271,6 +292,7 @@ def clean_person_refs(con: sqlite3.Connection, recover: bool) -> tuple[int, int,
         "        OR NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id))"
         " ORDER BY id").fetchall()
     recovered = refs_discarded = 0
+    minted: list[int] = []
     if recover:
         unk_max = _family_max(con, "Unknown")
         rej_max = _family_max(con, "Rejected")
@@ -282,28 +304,50 @@ def clean_person_refs(con: sqlite3.Connection, recover: bool) -> tuple[int, int,
                     rej_max += 1
                     bin_name = f"Rejected{rej_max}"
                     bin_id = _mint_person(con, bin_name, "Rejected")
+                    minted.append(bin_id)
                 target, tname = bin_id, bin_name
             else:
                 unk_max += 1
                 tname = f"Unknown{unk_max}"
                 target = _mint_person(con, tname, "New")
+                minted.append(target)
             seq = _assign_seq(con, target, dkey)
             name = f"{tname}-{dkey}-{seq}" if dkey else f"{tname}-{seq}"
+            # provisional_person_id is the import-time link (§4.59) —
+            # never rewritten here (#552); the stale-provisional pass
+            # below releases it only when its target is dangling/deleted
             con.execute(
-                "UPDATE faces SET person_id = ?, provisional_person_id = ?, seq = ?, name = ?"
-                " WHERE id = ?", (target, target, seq, name, fid))
+                "UPDATE faces SET person_id = ?, seq = ?, name = ?"
+                " WHERE id = ?", (target, seq, name, fid))
             recovered += 1
+        # derived state for the mints: seats re-derive from the moved
+        # faces' statuses (§4.35) and the primary backfills (§4.5)
+        dbutil.reseat_persons(con, minted)
+        for pid in set(minted):
+            _backfill_primary(con, pid)
     else:
         for fid, _status, _dkey in invalid:
             con.execute(
                 "UPDATE faces SET state = 'discarded', person_id = NULL,"
                 " provisional_person_id = NULL WHERE id = ?", (fid,))
             refs_discarded += 1
+    # #553: a moved/discarded face takes its refcrop rows with it — a
+    # refcrop still pointing at the (missing) old owner is an FK
+    # violation the write must not leave behind
+    if invalid:
+        marks = ",".join("?" * len(invalid))
+        con.execute(f"DELETE FROM person_refcrops WHERE face_id IN ({marks})",
+                    [fid for fid, _s, _d in invalid])
     # invisible-residue hygiene: a dangling person_id on a discarded face
     con.execute(
         "UPDATE faces SET person_id = NULL WHERE state = 'discarded'"
         "   AND person_id IS NOT NULL"
         "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = faces.person_id)")
+    # #553: refcrop rows whose person_id dangles are broken the same
+    # way — drop them (the face rows themselves are residue hygiene)
+    con.execute(
+        "DELETE FROM person_refcrops WHERE person_id IS NOT NULL"
+        "   AND NOT EXISTS (SELECT 1 FROM persons p WHERE p.id = person_refcrops.person_id)")
     # stale provisional refs: dangling or soft-deleted target
     released = con.execute(
         "UPDATE faces SET provisional_person_id = NULL"

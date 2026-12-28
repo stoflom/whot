@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.17**
+**Version: 7.18**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -820,22 +820,29 @@ prints the flag pair as the clean-up path. The two flags are mutually
 exclusive; both act on every visible face with an invalid owner:
 
 - **recover** mints a fresh owner per face — a new `UnknownN`
-  (max-based numbering, `New` seat) for provisional/confirmed faces,
-  one new `RejectedN` bin for the run for rejected faces (§4.35: a
-  rejected face lives on a bin) — and moves the face there
-  (`person_id` = `provisional_person_id` = the mint, `seq`/`name`
+  (max-based numbering) for provisional/confirmed faces, one new
+  `RejectedN` bin for the run for rejected faces (§4.35: a rejected
+  face lives on a bin) — and moves the face there (`seq`/`name`
   re-derived MAX-based per `(person, description_key)`, mirroring the
-  importer's `assign_seq`/label rule and Revert's mint, §4.59).
+  importer's `assign_seq`/label rule). `provisional_person_id` is
+  the import-time link (§4.59) and is **never overwritten**: a valid
+  live pointer survives; a dangling/soft-deleted one is released by
+  the stale-provisional pass below. Minted persons are then
+  re-seated (§4.35, from the moved faces' statuses) and their
+  primary backfilled (§4.5); each mint holds a single face, which
+  is its primary, so no refcrops arise (§4.6 excludes the primary).
 - **discard** sets those faces `state = 'discarded'` and releases
   their links.
 
-Both flags also release stale **provisional** references on faces
-whose owner is valid (`provisional_person_id` dangling or naming a
-soft-deleted person — the §4.59 Revert mint is the GUI route, the
-release is the script's hygiene) and NULL a dangling `person_id` on
-discarded faces (invisible-residue hygiene). Discarded faces are
-never re-owned — recovery must leave a face visible, and a discarded
-one stays out of every view.
+Both flags also drop the affected faces' `person_refcrops` rows and
+any refcrop row whose `person_id` dangles (#553 — a moved/discarded
+face takes its refcrops with it), release stale **provisional**
+references on faces whose owner is valid (`provisional_person_id`
+dangling or naming a soft-deleted person — the §4.59 Revert mint is
+the GUI route, the release is the script's hygiene) and NULL a
+dangling `person_id` on discarded faces (invisible-residue hygiene).
+Discarded faces are never re-owned — recovery must leave a face
+visible, and a discarded one stays out of every view.
 
 All write flags are combinable and run as one pass — shells, then
 zombies, then the person-refs pass (purge first, so its discarded
