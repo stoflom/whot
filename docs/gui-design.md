@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 34.2**
+**Version: 34.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -788,7 +788,27 @@ Existing faces are never deleted or rewritten retroactively.
      possible. A **detail-pane rename-merge**
      re-anchors the right pane on the surviving person — the merge
      target when the name was taken (§4.38: the pane must keep
-     showing the person the faces now belong to). The same
+     showing the person the faces now belong to). **The survivor is
+     resolved from the commit delta** (#547): the delta's person
+     rows are the affected persons (old owners + target) as they
+     stand after the write, swept shells absent — the survivor is
+     the row now bearing the new name, whether that is the origin
+     renamed in place, a fresh person the assignment created, or an
+     existing person the name was taken by. The survivor is never
+     guessed from pre-commit state: `assign_person` renames in
+     place only for `Unknown*`/`RejectedN` single owners, so a
+     named person renamed to a fresh name is re-created under a
+     new id and the origin shell is swept — anchoring on the
+     origin id would strand the tree selection and degrade the
+     pane. A rename moves **all** of the person's faces, so the
+     origin is invisible after the commit and the anchor shifts
+     to the survivor in every mode except Review (the drain
+     advance owns the anchor there, §4.30 — the next `New` in
+     the queue; the pre-commit survivor guess is either correct
+     or a swept id, which `drainLanding` falls through from).
+     Moving only **some** faces is not a rename: the origin
+     keeps faces, so the anchor stays with the origin (§4.30
+     drain in Review, #532 strictness in Person mode). The same
      re-anchoring applies to a **faces-grid Edit commit** (§4.24): when
      the commit moves the anchored person's faces to a different
      person (assign to a known/new person, merge), the right pane
