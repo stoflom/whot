@@ -260,13 +260,34 @@ def collect_checks(con: sqlite3.Connection) -> list[Finding]:
     # per (person, description_key) and description_key must mirror
     # COALESCE(description, ''). No UNIQUE/trigger by design
     # (schema-design §4); the audit is where a writer bug shows up.
+    # #542 — scoped to OWNED faces: a NULL owner has no person
+    # namespace, so grouping personless faces (discarded debris
+    # released by a stale-shell sweep, which keeps its historical
+    # name/seq labels) in one bucket is not a collision. Visible
+    # personless faces are debris of their own (below).
     findings.append(_finding(
         "duplicate-seq", "FAIL",
         [f"person #{pid} description_key={dk!r} seq={seq} — {n} faces"
          for pid, dk, seq, n in con.execute(
             "SELECT person_id, description_key, seq, COUNT(*) FROM faces"
+            " WHERE person_id IS NOT NULL"
             " GROUP BY person_id, description_key, seq"
             " HAVING COUNT(*) > 1 ORDER BY person_id, description_key, seq").fetchall()],
+        ))
+    # #542 — a VISIBLE face with no person is debris worth
+    # surfacing (no writer legitimately leaves one: import_roll
+    # always supplies an owner, the harvest relabel assigns a
+    # non-NULL target). WARN, not FAIL: a deliberate zombie purge
+    # unlinks every face the purged person owned (owners='all'),
+    # and --fix must leave a clean re-check. Discarded personless
+    # rows are the historical sweep residue above and stay silent.
+    findings.append(_finding(
+        "personless-visible", "WARN",
+        [f"face #{fid} — visible with no person ({name}, {status})"
+         for fid, name, status in con.execute(
+            "SELECT id, name, link_status FROM faces"
+            " WHERE person_id IS NULL AND state != 'discarded'"
+            " ORDER BY id").fetchall()],
         ))
     findings.append(_finding(
         "description-key-divergence", "FAIL",

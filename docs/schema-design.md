@@ -1,6 +1,6 @@
 # WhoT Database Schema Design
 
-**Version: 3.5**
+**Version: 3.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -111,7 +111,11 @@ No stored triggers — and no UNIQUE on `(person_id, description_key, seq)`:
 the seq invariant and the `description_key` mirror are writer-maintained
 only, and `check_consistency.py` audits both (`duplicate-seq`,
 `description-key-divergence`) so a writer bug shows up instead of
-silently forking derived names (#520). A UNIQUE constraint would
+silently forking derived names (#520). The `duplicate-seq` audit is
+scoped to **owned** faces (#542): a NULL owner has no person namespace,
+and discarded faces released by a stale-shell sweep keep their
+historical `name`/`seq` as invisible provenance; visible personless
+faces are surfaced separately (`personless-visible`, WARN). A UNIQUE constraint would
 require a schema bump and drop & recreate; the audit was chosen first.
 (`src-tauri/src/db.rs` for the GUI, `import_roll.py`/`import_harvested.py`
 for the scripts), so the rules in gui-design §4 stay single-sourced in

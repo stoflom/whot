@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.14**
+**Version: 7.15**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -761,7 +761,8 @@ Checks (FAIL unless noted):
 | soft-deleted persons | **WARN**: `state='deleted'` persons and how many faces each hides (§4.60 — legal, but the snapshot reports their counts as 0) |
 | reserved names | **WARN**: a non-numeric `Unknown*` name, or the legacy exact name `Rejected` (pre-split leftover) |
 | duplicate names | **WARN**: two or more persons with the same case-folded name (the importer's `X 2` generations are distinct names) |
-| duplicate seq | **FAIL**: two or more faces share one `(person_id, description_key, seq)` — the derived-name invariant the DDL does not enforce (#520) |
+| duplicate seq | **FAIL**: two or more **owned** faces share one `(person_id, description_key, seq)` — the derived-name invariant the DDL does not enforce (#520). Scoped to `person_id IS NOT NULL` (#542): a NULL owner has no person namespace, and discarded faces released by a stale-shell sweep keep their historical `name`/`seq` labels invisibly — grouping them in one `(NULL, '', seq)` bucket is not a collision |
+| personless visible faces | **WARN**: a `state != 'discarded'` face with `person_id IS NULL` (#542) — no writer legitimately leaves one; a deliberate zombie purge unlinks every face its person owned, so this surfaces (never fails) the orphans a purge or a lost owner leaves behind |
 | description_key divergence | **FAIL**: `description_key != COALESCE(description, '')` — the writer-maintained mirror is stale (#520) |
 | SQLite integrity | **FAIL**: the final `PRAGMA integrity_check` (anything but `ok`) and `PRAGMA foreign_key_check` (any row) on every run, including the after-`--fix` recheck |
 

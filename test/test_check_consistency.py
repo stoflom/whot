@@ -208,6 +208,33 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(findings["duplicate-seq"].count, 1)
         self.assertEqual(findings["description-key-divergence"].count, 1)
 
+    def test_duplicate_seq_scoped_to_owned_faces_542(self):
+        # discarded personless debris (stale-shell sweep residue) keeps
+        # historical name/seq labels — sharing a (NULL, '', seq) bucket
+        # is not a collision and must not FAIL (#542)
+        face(self.con, 1, None, "rejected", state="discarded")
+        face(self.con, 2, None, "rejected", state="discarded")
+        self.con.execute("UPDATE faces SET seq = 1 WHERE id = 2")
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["duplicate-seq"].count, 0)
+        self.assertEqual(findings["personless-visible"].count, 0)
+
+    def test_personless_visible_face_is_debris_542(self):
+        # a VISIBLE face with no person is genuine debris — surfaced
+        # by its own check, still not a duplicate-seq (#542)
+        face(self.con, 1, None, "provisional")
+        face(self.con, 2, None, "provisional")
+        self.con.execute("UPDATE faces SET seq = 1 WHERE id = 2")
+        self.con.commit()
+        findings = {f.key: f for f in cc.collect_checks(self.con)}
+        self.assertEqual(findings["duplicate-seq"].count, 0)
+        self.assertEqual(findings["personless-visible"].count, 2)
+        # WARN: a deliberate zombie purge also unlinks visible faces,
+        # and --fix must leave a clean re-check
+        self.assertEqual(findings["personless-visible"].severity, "WARN")
+        self.assertIn("visible with no person", findings["personless-visible"].rows[0])
+
     def test_dangling_and_deleted_provisional(self):
         # FK pragma is a no-op inside a transaction — toggle between inserts
         self.con.execute("PRAGMA foreign_keys = OFF")  # an FK-off writer
@@ -333,8 +360,10 @@ class CheckConsistencyTest(unittest.TestCase):
         self.assertEqual(self.q("SELECT * FROM person_groups WHERE person_id = 1"), [])
         self.assertEqual(self.q("SELECT * FROM person_refcrops"), [])
         self.assertEqual(len(list(self.dir.glob("*.pre-consistency-*"))), 1)
-        # the re-check no longer reports the zombie
-        self.assertIn("re-check: 0 FAIL, 0 WARN", out)
+        # the re-check no longer reports the zombie; the one WARN
+        # left is the intentionally released visible face (#542)
+        self.assertIn("re-check: 0 FAIL, 1 WARN", out)
+        self.assertIn("WARN: personless-visible — 1", out)
 
     def test_purge_deleted_with_no_zombies_writes_nothing(self):
         self.seed_clean()
