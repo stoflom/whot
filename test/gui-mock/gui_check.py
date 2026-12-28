@@ -11787,6 +11787,86 @@ def c110_description_similarity_544(t):
            f"got={got} want={want_ids}")
 
 
+def c112_cluster_score_filter_548(t):
+    """ (#548): the cluster-heading score filter — enabling a
+    section's Filter switch seeds from the last-used setting and
+    narrows its cards; switching the metric to Confidence and the
+    threshold to < 60% shows only low-confidence faces, with the
+    header count as `n of m face(s)`."""
+    fresh(t)
+    set_show_filter(t, "all")
+    go_person_mode(t)
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      let best = null;
+      for (const p of snap.persons) {
+        if (p.state === 'deleted') continue;
+        const byDesc = new Map();
+        for (const f of snap.faces) {
+          if (f.person_id !== p.id || f.state === 'discarded'
+              || f.link_status === 'rejected') continue;
+          const d = f.description ?? '';
+          if (!byDesc.has(d)) byDesc.set(d, []);
+          byDesc.get(d).push(f);
+        }
+        for (const [desc, faces] of byDesc) {
+          const low = faces.filter(f => Math.round(f.confidence * 100) < 60);
+          if (faces.length >= 2 && low.length >= 1 && low.length < faces.length
+              && (best === null || faces.length < best.total))
+            best = {pid: p.id, desc, total: faces.length, lowIds: low.map(f => f.id)};
+        }
+      }
+      return best;
+    """)
+    if not pick:
+        record("C112 cluster-heading score filter (#548)", True,
+               "no mixed-confidence description group — vacuous")
+        return
+    select_tree_person(t, pick["pid"])
+    time.sleep(1.0)
+    # ensure Description mode (the dump's persisted cluster_group is
+    # `status` — the section keying differs, so click Description)
+    js(t, r"""
+      const btn = [...document.querySelectorAll('.center-toolbar .seg button')]
+        .find(b => b.textContent.trim() === 'Description');
+      if (btn && !btn.classList.contains('active')) btn.click();
+    """)
+    time.sleep(0.8)
+    title = pick["desc"] or "(no description)"
+    def section_state():
+        return js(t, r"""
+          const sec = [...document.querySelectorAll('.face-section')].find(
+            s => s.querySelector('.face-section-title')?.textContent.trim()
+              === arguments[0]);
+          if (!sec) return null;
+          return {count: sec.querySelector('.face-section-count')?.textContent,
+                  cards: [...sec.querySelectorAll('.face-card')]
+                    .map(c => Number(c.getAttribute('data-face-id'))) };
+        """, title)
+    before = section_state()
+    # enable the switch, then switch metric to Confidence and value to 60
+    js(t, r"""
+      const sec = [...document.querySelectorAll('.face-section')].find(
+        s => s.querySelector('.face-section-title')?.textContent.trim()
+          === arguments[0]);
+      sec.querySelector('.score-filter-enable input').click();
+      const seg = sec.querySelectorAll('.score-filter-seg')[0];
+      [...seg.querySelectorAll('button')].find(b => b.textContent.trim() === 'Confidence').click();
+      const inp = sec.querySelector('.score-filter-value');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      setter.call(inp, '60');
+      inp.dispatchEvent(new Event('input', {bubbles: true}));
+    """, title)
+    time.sleep(0.6)
+    after = section_state()
+    ok = (before and len(before["cards"]) == pick["total"]
+          and after and sorted(after["cards"]) == sorted(pick["lowIds"])
+          and after["count"] == f"{len(pick['lowIds'])} of {pick['total']} face(s)")
+    record("C112 cluster-heading score filter (#548)", bool(ok),
+           f"person={pick['pid']} desc={pick['desc']!r} before={before} after={after} "
+           f"want low={pick['lowIds']}")
+
+
 def c95_branch_face_totals(t):
     """ (#433): branch rows badge accumulated face totals — the
     provisional count (shown only above zero) + the total, summed over
@@ -12419,7 +12499,7 @@ def main():
       c103_filter_prunes_grid, c104_pane_leave_dialog,
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
-      c109_shortcut_keys_498, c110_description_similarity_544,
+      c109_shortcut_keys_498, c110_description_similarity_544, c112_cluster_score_filter_548,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
