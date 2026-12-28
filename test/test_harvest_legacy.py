@@ -692,7 +692,8 @@ class EffectivePathMapTests(unittest.TestCase):
         finally:
             hl._CONSOLE = saved
             cli_console.BEAT_INTERVAL = old
-        self.assertIn("… scanning sources — 2 images scanned", out.getvalue())
+        import re
+        self.assertRegex(out.getvalue(), r"… scanning sources — \d+s, 2 images scanned")
 
     def test_main_broken_path_map_header_first_no_map_block(self):
         with tempfile.TemporaryDirectory() as d:

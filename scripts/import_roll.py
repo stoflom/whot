@@ -450,7 +450,8 @@ class PersonStub:
 
 
 def load_known_corpus(con: sqlite3.Connection,
-                      refcrop_n: int = REFCROP_N_DEFAULT) -> list[PersonStub]:
+                      refcrop_n: int = REFCROP_N_DEFAULT,
+                      ui: "cli_console.Console | None" = None) -> list[PersonStub]:
     """Confirmed-face vectors keyed per (person, appearance group) — the
     matching corpus (design 3.8, OQ-3; §4.12). The groups *partition* the
     person's pooled vectors, so the winning person and match/no-match are
@@ -476,6 +477,8 @@ def load_known_corpus(con: sqlite3.Connection,
     groups: dict[tuple[int, str], PersonStub] = {}
     kept: dict[tuple[int, str], int] = {}
     for pid, name, vec, desc, _conf in rows:
+        if ui is not None:
+            ui.tick_beat()   # heartbeat: corpus faces (#546)
         n = kept.get((pid, desc), 0)
         if n >= refcrop_n:
             continue  # #456 gate: the rest of the group never teaches
@@ -490,7 +493,8 @@ def _vec(blob: bytes) -> np.ndarray:
 
 
 def load_unknown_corpus(con: sqlite3.Connection,
-                        refcrop_n: int = REFCROP_N_DEFAULT) -> list[PersonStub]:
+                        refcrop_n: int = REFCROP_N_DEFAULT,
+                        ui: "cli_console.Console | None" = None) -> list[PersonStub]:
     """Existing UnknownN vectors, keyed per (person, appearance group) (§4.12)
     new faces may match them. #456 — the same top-`refcrop_n`
     detection-confidence gate as the known corpus."""
@@ -507,6 +511,8 @@ def load_unknown_corpus(con: sqlite3.Connection,
     groups: dict[tuple[int, str], PersonStub] = {}
     kept: dict[tuple[int, str], int] = {}
     for pid, name, vec, desc, _conf in rows:
+        if ui is not None:
+            ui.tick_beat()   # heartbeat: corpus faces (#546)
         n = kept.get((pid, desc), 0)
         if n >= refcrop_n:
             continue  # #456 gate: the rest of the group never teaches
@@ -1032,9 +1038,9 @@ def main(argv: list[str] | None = None) -> int:
     ui.stop_beat()
     ui.status("face model ready")
     ui.status("loading match corpus from database...")
-    ui.start_beat("loading match corpus")
-    unknowns = load_unknown_corpus(con, args.refcrop_n)   # existing UnknownN are matchable (design 3.2)
-    corpus = load_known_corpus(con, args.refcrop_n)
+    ui.start_beat("loading match corpus", count_unit="face")
+    unknowns = load_unknown_corpus(con, args.refcrop_n, ui=ui)   # existing UnknownN are matchable (design 3.2)
+    corpus = load_known_corpus(con, args.refcrop_n, ui=ui)
     # every UnknownN name owns its number, incl. faceless/rejected-only
     numbering_names = load_unknown_numbering_names(con)
     ui.stop_beat()
@@ -1054,10 +1060,12 @@ def main(argv: list[str] | None = None) -> int:
     n_new = n_existing = n_noface = n_faces = 0
     n_reworked = 0
     re_counts = {"kept": 0, "relinked": 0, "new": 0, "orphaned": 0}
-    ui.start_beat("importing")          # a single slow image must not go silent
+    ui.start_beat("importing", count_unit="image")          # a single slow image must not go silent
     for i, path in enumerate(files, 1):
         n_stub = len(unknowns)     # run-created stubs before this file (dropped on failure)
         ui.set_phase(f"importing [{i}/{len(files)}]")
+        # set_phase resets the count — restore it: i-1 files done (#546)
+        ui.set_beat_count(i - 1)
         ui.status(f"[{i}/{len(files)}] {path}")
         try:
             hash_ = blake3_hex(path)

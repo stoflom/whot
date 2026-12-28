@@ -20,9 +20,9 @@ One contract, four scripts:
     only when nothing else was printed in that interval, so a script
     inside one long silent operation still proves it is alive. When
     the phase ticks a count (``tick_beat()``/``set_beat_count()``),
-    the heartbeat prints the count instead: ``… <phase> — <N>
-    <unit>(s) scanned`` (§10.3). Suppressed by ``-q``; always stopped
-    before the summary.
+    the heartbeat prints elapsed seconds *and* the count: ``… <phase>
+    — <N>s, <M> <unit>(s) scanned`` (§10.3). Suppressed by ``-q``;
+    always stopped before the summary.
   * ``summary()`` — the final result block; always printed, whatever the
     exit code.
   * ``error()`` — diagnostics on **stderr**; never suppressed by
@@ -143,7 +143,9 @@ class Console:
 
         `count_unit` is the singular noun for `tick_beat()` progress
         (e.g. ``"image"``); when set and the phase ticks, the heartbeat
-        prints ``<N> <unit>(s) scanned`` instead of elapsed seconds.
+        prints elapsed seconds *and* the count (``<N>s, <M> <unit>(s)
+        scanned``) so throughput is judgeable (#546). Phases that never
+        tick keep the plain seconds form.
         """
         if self.quiet or self._beat_stop is not None:
             return
@@ -167,6 +169,7 @@ class Console:
                         if self._beat_count != 1:
                             noun += "s"
                         print(f"… {self._beat_phase} — "
+                              f"{int(now - self._beat_t0)}s, "
                               f"{self._beat_count:,} {noun} scanned",
                               file=self.out, flush=True)
                     else:
@@ -176,15 +179,18 @@ class Console:
 
         threading.Thread(target=run, daemon=True, name="cli-beat").start()
 
-    def set_phase(self, phase: str) -> None:
+    def set_phase(self, phase: str, *, count_unit: str | None = None) -> None:
         """Rename the heartbeat's phase without restarting it.
 
         The scanned count belongs to the phase, so it resets: a new
         phase that never ticks falls back to the seconds form instead
-        of showing the previous phase's stale count.
+        of showing the previous phase's stale count. `count_unit`
+        (when given) re-labels the unit for this phase's ticks.
         """
         self._beat_phase = phase
         self._beat_count = None
+        if count_unit:
+            self._beat_count_unit = count_unit
 
     def set_beat_count(self, count: int) -> None:
         """Set the current phase's progress count (see start_beat)."""

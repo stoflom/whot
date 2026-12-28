@@ -829,6 +829,7 @@ def harvest_recognition(st: Staging, db_path: Path, src_id: int,
         by_uuid: dict[int, set[str]] = {}
         for r in con2.execute(
                 "SELECT id, attribute, value FROM IdentityAttributes"):
+            _CONSOLE.tick_beat()   # heartbeat: identity attributes (#546)
             iid, attr, val = r[0], r[1], r[2]
             if iid not in ids or not val:
                 continue
@@ -874,6 +875,7 @@ def harvest_digikam_core(st: Staging, db_path: Path, stats: dict,
         known_l = {n.lower() for n in known}
         n_tags = 0
         for p in set(paths.values()):
+            _CONSOLE.tick_beat()   # heartbeat: tag paths (#546)
             leaf = p.rsplit(TAG_SEP, 1)[-1]
             if leaf.lower() in known_l:
                 st.group(st.person(leaf), p, src_id)
@@ -912,6 +914,7 @@ def harvest_digikam_faces(st: Staging, db_path: Path, src_id: int,
                 "FROM ImageTagProperties itp "
                 "JOIN Tags t ON t.id = itp.tagid "
                 "WHERE itp.property = 'tagRegion'"):
+            _CONSOLE.tick_beat()   # heartbeat: face regions (#546)
             img_id, tname, val = r[0], r[1], r[2]
             m = DK_RECT_PAT.search(val or "")
             if not m:
@@ -1017,6 +1020,7 @@ def harvest_lightroom_catalog(st: Staging, catalog: Path,
                 "JOIN AgLibraryKeywordFace kf ON kf.face = fa.id_local "
                 "JOIN AgLibraryKeyword k ON k.id_local = kf.tag "
                 "AND k.keywordType = 'person'"):
+            _CONSOLE.tick_beat()   # heartbeat: face regions (#546)
             (W, H, tlx, tly, trx, bly, name, pick, fid, kwd,
              ap, pfr, fn) = (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7],
                              r[8], r[9], r[10], r[11], r[12])
@@ -1255,22 +1259,22 @@ def harvest(st: Staging | None, *, images_dirs: list[Path],
         known |= harvest_sidecars(st, images_dirs, src, stats, enabled, hasher)
 
     if "digikam-recognition" in sources:
-        _CONSOLE.set_phase("digikam recognition")
+        _CONSOLE.set_phase("digikam recognition", count_unit="identity")
         known |= harvest_recognition(st, recognition_db,
                                      src["digikam-recognition"], stats)
 
     if "digikam-core" in sources:
-        _CONSOLE.set_phase("digikam core")
+        _CONSOLE.set_phase("digikam core", count_unit="tag")
         harvest_digikam_core(st, digikam_db, stats, known,
                              src["digikam-core"])
 
     if "digikam-faces" in sources:
-        _CONSOLE.set_phase("digikam faces")
+        _CONSOLE.set_phase("digikam faces", count_unit="face")
         harvest_digikam_faces(st, digikam_db, src["digikam-faces"], stats,
                               index, hasher, path_map=pm)
 
     if "lightroom-catalog" in sources:
-        _CONSOLE.set_phase("lightroom catalog")
+        _CONSOLE.set_phase("lightroom catalog", count_unit="face")
         log(f"  lightroom catalog: {lightroom_catalog}")
         known |= harvest_lightroom_catalog(
             st, lightroom_catalog, roots,

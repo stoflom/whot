@@ -298,18 +298,28 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
             return None
         return h.hexdigest()
 
+    n_noted = 0
+
     def _note(kind: str, iid: int, where: str, digest: str) -> None:
+        nonlocal n_noted
         rescued[iid] = digest
         if rep is not None:
             rep.add(kind)
             rep.details.append(f"{kind}: image {where} -> hash {digest[:12]}…")
         if ui is not None:
-            ui.status(f"  rescued {where} -> {digest[:12]}…")
+            # throttle: every status line resets the heartbeat's
+            # silence window, so only the first few and every 100th
+            # rescue print a line — the beat carries the count (#546)
+            n_noted += 1
+            if n_noted <= 5 or n_noted % 100 == 0:
+                ui.status(f"  rescued {where} -> {digest[:12]}…")
 
     # 1) stated paths (original, then through the path map); excluded
     # prefixes are never rescued
     n_walk = 0
     for iid, path, name, size in rows:
+        if ui is not None:
+            ui.tick_beat()   # heartbeat: staging images examined (#546)
         if path is None:
             n_walk += 1
             continue
@@ -332,6 +342,8 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
                 continue
             for dirpath, _dirs, files in os.walk(root):
                 for fn in files:
+                    if ui is not None:
+                        ui.tick_beat()   # heartbeat: files indexed (#546)
                     fp = str(Path(dirpath) / fn)
                     try:
                         sz = os.stat(fp).st_size
@@ -352,7 +364,8 @@ def rescue_hashes(stcon: sqlite3.Connection, rules: list,
 def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
                 min_overlap: float, overwrite: bool,
                 rep: Report,
-                rescues: dict[int, str] | None = None) -> dict:
+                rescues: dict[int, str] | None = None,
+                ui: "cli_console.Console | None" = None) -> dict:
     """Match + resolve everything read-only; returns the execution plan.
 
     Nothing here writes: the plan is executed against the target copy (or
@@ -389,6 +402,8 @@ def plan_import(stcon: sqlite3.Connection, dbcon: sqlite3.Connection,
     rotations: list[tuple[int, int]] = []             # landed at execution
     for sf in sfaces:
         rep.add("staging_faces")
+        if ui is not None:
+            ui.tick_beat()   # heartbeat: staging faces planned (#546)
         img_row = images.get(sf["image_id"])
         ch = (img_row or {}).get("content_hash")
         if not ch:
@@ -662,21 +677,23 @@ def _release_person_refs(dbcon: sqlite3.Connection, ids: list[int],
             f" WHERE person_id IN ({marks}) AND state = 'discarded'", ids)
 
 
-def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
+def execute_plan(dbcon: sqlite3.Connection, plan: dict, rep: Report,
+                 ui: "cli_console.Console | None" = None) -> None:
     """Run the plan against the (copy of the) faces DB, one explicit
     transaction (#516): the caller connects with isolation_level=None,
     so BEGIN/COMMIT/ROLLBACK here are the only transaction boundaries —
     a mid-plan failure rolls back instead of relying on close()."""
     dbcon.execute("BEGIN")
     try:
-        _execute_plan_body(dbcon, plan, rep)
+        _execute_plan_body(dbcon, plan, rep, ui)
     except BaseException:
         dbcon.execute("ROLLBACK")
         raise
     dbcon.execute("COMMIT")
 
 
-def _execute_plan_body(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> None:
+def _execute_plan_body(dbcon: sqlite3.Connection, plan: dict, rep: Report,
+                       ui: "cli_console.Console | None" = None) -> None:
     """The plan body inside execute_plan's transaction."""
     now_ts = now()
     person_id_of: dict[tuple, int] = {}
@@ -749,6 +766,8 @@ def _execute_plan_body(dbcon: sqlite3.Connection, plan: dict, rep: Report) -> No
     moved_to: dict[int, int] = {}
     claim_origins: set[int] = set()      # §4.35: origins lose faces → re-seat
     for mv in plan["moves"]:
+        if ui is not None:
+            ui.tick_beat()   # heartbeat: moves executed (#546)
         kind, key = mv["person"]
         pid = resolve_person(kind, key)
         person_name = dbcon.execute("SELECT name FROM persons WHERE id=?",
@@ -943,18 +962,18 @@ def main(argv=None) -> int:
             if path_map:
                 ui.status("rescue pass: re-hashing reachable staging images"
                           " (§8.6, #85) ...")
-                ui.start_beat("rescue pass")
+                ui.start_beat("rescue pass", count_unit="image")
                 rescues = rescue_hashes(stcon, path_map, ui, rep,
                                         excludes=path_excludes)
                 ui.stop_beat()
                 ui.status(f"rescued {len(rescues)} staging image(s)")
-            ui.start_beat("planning import")
+            ui.start_beat("planning import", count_unit="face")
             plan = plan_import(stcon, dbcon, args.min_overlap,
-                               args.overwrite, rep, rescues=rescues)
+                               args.overwrite, rep, rescues=rescues, ui=ui)
             ui.stop_beat()
             if not args.dry_run:
-                ui.start_beat("executing plan")
-                execute_plan(dbcon, plan, rep)
+                ui.start_beat("executing plan", count_unit="move")
+                execute_plan(dbcon, plan, rep, ui=ui)
                 ui.stop_beat()
         except Exception as e:
             # #516: execute_plan rolled back; remove the unfinished

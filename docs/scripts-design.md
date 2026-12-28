@@ -1,6 +1,6 @@
 # WhoT Scripts Design — Python tooling
 
-**Version: 7.15**
+**Version: 7.16**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -602,15 +602,26 @@ even under `-q`, but not part of the banner.
   `-q`. The ticker is a daemon thread, stopped before the summary.
   When a phase reports progress (`start_beat(..., count_unit=...)`,
   then `tick_beat()` / `set_beat_count(n)` — the count belongs to the
-  phase: `start_beat` and `set_phase` reset it), the ticker prints the
-  count instead of the seconds: `… <phase> — <N> <unit>(s) scanned`
-  (#536). Phases that never tick keep the seconds form, so a count is
-  never shown stale from a previous phase. `harvest_legacy` ticks in
-  its filesystem walks (index build, both sidecar loaders, dry-run
-  scan) per image file seen — cumulative, with no denominator, since
-  the archive total is not known before the walk; database loaders
-  do not tick and keep the seconds form. The count is files *seen*,
-  independent of hashing (`--no-hash`, resume seeding).
+  phase: `start_beat` and `set_phase` reset it; `set_phase` may also
+  re-label the unit with `count_unit=...`), the ticker prints elapsed
+  seconds *and* the count: `… <phase> — <N>s, <M> <unit>(s) scanned`
+  (#536, #546) — so throughput is judgeable. Phases that never tick
+  keep the plain seconds form, so a count is never shown stale from a
+  previous phase. `harvest_legacy` ticks in its filesystem walks
+  (index build, both sidecar loaders, dry-run scan) per image file
+  seen — cumulative, with no denominator, since the archive total is
+  not known before the walk — and in its database loaders per row
+  examined (`digikam-recognition` per identity attribute, `digikam-core`
+  per tag path, `digikam-faces` / `lightroom-catalog` per face region).
+  The count is files/rows *seen*, independent of hashing (`--no-hash`,
+  resume seeding). `import_harvested` ticks the rescue pass per staging
+  image (and per file indexed), planning per staging face, and execution
+  per move; `vacuuming copy of faces.db` is seconds-only (no countable
+  unit). Per-rescue status lines are throttled (first five, then every
+  100th) so the heartbeat can surface. `import_roll` ticks the match-
+  corpus load per face row and the import loop per file (the phase label
+  keeps `[i/N]`, the count is restored after `set_phase` resets it);
+  model load stays seconds-only.
 
 ### 10.4 Errors and warnings
 

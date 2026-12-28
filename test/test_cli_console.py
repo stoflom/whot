@@ -153,8 +153,9 @@ class ConsoleTests(unittest.TestCase):
         finally:
             cli_console.BEAT_INTERVAL = old
 
-    def test_heartbeat_reports_ticked_count_instead_of_seconds(self):
-        """#536: once a phase ticks, the beat shows the count."""
+    def test_heartbeat_reports_elapsed_and_count(self):
+        """#546: a ticking phase shows elapsed seconds AND the count."""
+        import re
         old = cli_console.BEAT_INTERVAL
         cli_console.BEAT_INTERVAL = 0.1
         try:
@@ -166,8 +167,7 @@ class ConsoleTests(unittest.TestCase):
                 time.sleep(0.35)
                 ui.stop_beat()
             text = buf.getvalue()
-            self.assertIn("… scanning sources — 3 images scanned", text)
-            self.assertNotIn("images scanned —", text)  # count, not seconds
+            self.assertRegex(text, r"… scanning sources — \d+s, 3 images scanned")
         finally:
             cli_console.BEAT_INTERVAL = old
 
@@ -182,7 +182,8 @@ class ConsoleTests(unittest.TestCase):
                 import time
                 time.sleep(0.25)
                 ui.stop_beat()
-            self.assertIn("… scanning sidecars — 1 image scanned", buf.getvalue())
+            self.assertIn(", 1 image scanned", buf.getvalue())
+            self.assertRegex(buf.getvalue(), r"… scanning sidecars — \d+s, 1 image scanned")
         finally:
             cli_console.BEAT_INTERVAL = old
 
@@ -205,6 +206,24 @@ class ConsoleTests(unittest.TestCase):
             self.assertTrue(any(l.startswith("… digikam faces — ")
                                 and l.rstrip().endswith("s")
                                 for l in text.splitlines()), text)
+        finally:
+            cli_console.BEAT_INTERVAL = old
+
+    def test_set_phase_count_unit_relabels_ticks(self):
+        """#546: set_phase(count_unit=…) re-labels the phase's ticks."""
+        import re
+        old = cli_console.BEAT_INTERVAL
+        cli_console.BEAT_INTERVAL = 0.1
+        try:
+            ui = cli_console.Console()
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                ui.start_beat("scanning sources", count_unit="image")
+                ui.set_phase("digikam faces", count_unit="face")
+                ui.tick_beat(2)
+                import time
+                time.sleep(0.35)
+                ui.stop_beat()
+            self.assertRegex(buf.getvalue(), r"… digikam faces — \d+s, 2 faces scanned")
         finally:
             cli_console.BEAT_INTERVAL = old
 

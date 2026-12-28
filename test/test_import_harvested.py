@@ -349,6 +349,34 @@ class LifecycleTests(Fixture):
 # ---------------------------------------------------------------- scenarios
 
 class ScenarioTests(Fixture):
+    def test_plan_and_execute_tick_the_heartbeat_546(self):
+        """#546: planning ticks once per staging face, execution once
+        per move; ui=None (library callers) stays safe."""
+        class Counter:
+            def __init__(self):
+                self.n = 0
+            def tick_beat(self, by=1):
+                self.n += by
+        img = self.s_image(H1)
+        self.s_face(img, "John Smith", 10, 10, 20, 20)
+        self.s_face(img, "John Smith", 50, 50, 20, 20)
+        self.con.commit()
+        plan_ui, exec_ui = Counter(), Counter()
+        stcon = dbutil.open_ro(self.staging)
+        try:
+            dbcon = sqlite3.connect(self.faces_db, isolation_level=None)
+            dbcon.row_factory = sqlite3.Row
+            try:
+                plan = ih.plan_import(stcon, dbcon, 0.50, False, ih.Report(),
+                                      ui=plan_ui)
+                ih.execute_plan(dbcon, plan, ih.Report(), ui=exec_ui)
+            finally:
+                dbcon.close()
+        finally:
+            stcon.close()
+        self.assertEqual(plan_ui.n, 2)          # one tick per staging face
+        self.assertEqual(exec_ui.n, 3)          # one tick per move (incl. the unmatched cluster face, §9.5)
+
     def test_cluster_merge_unanimous(self):
         img = self.s_image(H1)
         self.s_face(img, "John Smith", 10, 10, 20, 20,
