@@ -3547,3 +3547,143 @@ fn remove_reject_bin_soft_deletes_and_is_not_reused_490() {
     assert_ne!(owner_id, bin_id, "clustering skips the soft-deleted bin");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
+
+/// #562 — the §4.27 sweep spares soft-deleted shells: a deliberate
+/// Remove is a soft-delete, not an emptying. A deleted `RejectedN`
+/// with only discarded faces and a deleted `UnknownN` with no faces
+/// survive a sweep writer, while an *active* discarded-only bin is
+/// still reclaimed.
+#[test]
+fn sweep_spares_soft_deleted_shells_562() {
+    let p = fixture_paths("sweep562-deleted");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        for (id, name, state) in [
+            (77, "Rejected77", "deleted"),
+            (78, "Unknown77", "deleted"),
+            (79, "Rejected78", "created"),
+        ] {
+            con.execute(
+                "INSERT INTO persons(id, name, state, created_at) VALUES (?, ?, ?, ?)",
+                params![id, name, state, NOW],
+            ).unwrap();
+            con.execute(
+                "INSERT INTO person_groups(person_id, path) VALUES (?, 'Rejected')",
+                params![id],
+            ).unwrap();
+        }
+        add_face(&con, 90, 1, 77, 200, 1, None, "rejected", "discarded", [0.0, 1.0, 0.0, 0.0]);
+        add_face(&con, 91, 1, 79, 240, 1, None, "rejected", "discarded", [0.0, 1.0, 0.0, 0.0]);
+    }
+    let d = db::set_link_status(&p, &[1], "confirmed").unwrap();
+    assert!(d.removed.contains(&79), "active discarded-only bin sweeps: {:?}", d.removed);
+    assert!(!d.removed.contains(&77) && !d.removed.contains(&78),
+            "soft-deleted shells are spared: {:?}", d.removed);
+    let s = db::snapshot(&p).unwrap();
+    for id in [77, 78] {
+        let row = s.persons.iter().find(|x| x.id == id).expect("deleted shell survives");
+        assert_eq!(row.state, "deleted");
+    }
+    assert!(!s.persons.iter().any(|x| x.id == 79), "the active bin is gone");
+    let con = Connection::open(&p.db).unwrap();
+    let owner: i64 = con.query_row("SELECT person_id FROM faces WHERE id = 90", [], |r| r.get(0)).unwrap();
+    assert_eq!(owner, 77, "the deleted bin keeps its discarded face's owner pointer");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #562 — rematch emptying a `RejectedN` bin sweeps it (§4.62/§4.27):
+/// a rejected face that rematches onto a confirmed named corpus
+/// un-rejects and moves, and the emptied bin rides the delta's
+/// `removed`.
+#[test]
+fn rematch_emptying_a_rejected_bin_sweeps_it_562() {
+    let p = fixture_paths("rematch-bin562");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        add_named_person(&con, 10, "Alice", "Accepted");
+        add_face(&con, 100, 3, 10, 100, 1, None, "confirmed", "detected", [1.0, 0.0, 0.0, 0.0]);
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (99, 'Rejected1', 'created', ?)",
+            params![NOW],
+        ).unwrap();
+        con.execute("INSERT INTO person_groups(person_id, path) VALUES (99, 'Rejected')", []).unwrap();
+        add_face(&con, 90, 3, 99, 200, 1, None, "rejected", "detected", [1.0, 0.0, 0.0, 0.0]);
+    }
+    let r = db::rematch_faces(&p, &[90]).unwrap();
+    assert_eq!((r.considered, r.matched), (1, 1));
+    assert!(r.delta.removed.contains(&99), "emptied bin rides removed: {:?}", r.delta.removed);
+    let s = db::snapshot(&p).unwrap();
+    assert!(!s.persons.iter().any(|x| x.id == 99), "the emptied bin is swept");
+    let f = s.faces.iter().find(|x| x.id == 90).unwrap();
+    assert_eq!(f.person_id, Some(10), "the face rematched onto Alice");
+    assert_eq!(f.link_status, "provisional", "a rematch is a proposal, not a verdict");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #562 — reverting a bin's last face away sweeps the `RejectedN`
+/// (§4.59/§4.27), like an `UnknownN` shell.
+#[test]
+fn revert_emptying_a_rejected_bin_sweeps_it_562() {
+    let p = fixture_paths("revert-bin562");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (99, 'Rejected1', 'created', ?)",
+            params![NOW],
+        ).unwrap();
+        con.execute("INSERT INTO person_groups(person_id, path) VALUES (99, 'Rejected')", []).unwrap();
+        add_face(&con, 90, 3, 99, 200, 1, None, "rejected", "detected", [1.0, 0.0, 0.0, 0.0]);
+        con.execute("UPDATE faces SET provisional_person_id = 1 WHERE id = 90", []).unwrap();
+    }
+    let r = db::revert_faces(&p, &[90]).unwrap();
+    assert_eq!(r.restored, 1);
+    assert!(r.delta.removed.contains(&99), "emptied bin rides removed: {:?}", r.delta.removed);
+    let s = db::snapshot(&p).unwrap();
+    assert!(!s.persons.iter().any(|x| x.id == 99), "the emptied bin is swept");
+    let f = s.faces.iter().find(|x| x.id == 90).unwrap();
+    assert_eq!((f.person_id, f.link_status.as_str()), (Some(1), "provisional"));
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #562 — `remove_images` emptying a `RejectedN` bin sweeps it
+/// (§4.63/§4.27), like an `UnknownN` shell.
+#[test]
+fn remove_images_emptying_a_rejected_bin_sweeps_it_562() {
+    let p = fixture_paths("remove-bin562");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (99, 'Rejected1', 'created', ?)",
+            params![NOW],
+        ).unwrap();
+        con.execute("INSERT INTO person_groups(person_id, path) VALUES (99, 'Rejected')", []).unwrap();
+        add_face(&con, 90, 2, 99, 200, 1, None, "rejected", "detected", [1.0, 0.0, 0.0, 0.0]);
+    }
+    let d = db::remove_images(&p, &[2]).unwrap();
+    assert!(d.removed.contains(&99), "emptied bin rides removed: {:?}", d.removed);
+    assert!(d.removed_faces.contains(&90) && d.removed_faces.contains(&3));
+    let s = db::snapshot(&p).unwrap();
+    assert!(!s.persons.iter().any(|x| x.id == 99), "the emptied bin is swept");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #562 — a faceless `RejectedN` named as a merge `shell_id` is
+/// deleted by the sweep (the inline shell deletion excludes the
+/// family, so only §4.27 can reclaim it).
+#[test]
+fn faceless_rejected_bin_in_shell_ids_is_swept_562() {
+    let p = fixture_paths("shellids-bin562");
+    {
+        let con = Connection::open(&p.db).unwrap();
+        con.execute(
+            "INSERT INTO persons(id, name, state, created_at) VALUES (55, 'Rejected55', 'created', ?)",
+            params![NOW],
+        ).unwrap();
+        con.execute("INSERT INTO person_groups(person_id, path) VALUES (55, 'Rejected')", []).unwrap();
+    }
+    let d = db::assign_person(&p, &[3], "Bob", "", &[55]).unwrap();
+    assert!(d.removed.contains(&55), "faceless bin rides removed: {:?}", d.removed);
+    let s = db::snapshot(&p).unwrap();
+    assert!(!s.persons.iter().any(|x| x.id == 55), "the faceless bin is swept");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
