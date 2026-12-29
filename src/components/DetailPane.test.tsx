@@ -380,6 +380,90 @@ describe("DetailPane draft-only fields (#461)", () => {
   });
 });
 
+// #560 — a RejectedN bin has no primary face (rejected faces are
+// primary-ineligible, §4.5) yet its faces show in the centre grid;
+// the pane's avatar falls back to the highest-confidence
+// non-discarded face (display-only) instead of the ▢ placeholder.
+describe("DetailPane RejectedN avatar fallback (#560)", () => {
+  const face = (
+    id: number,
+    confidence: number,
+    over: Record<string, unknown> = {},
+  ) =>
+    ({
+      id,
+      image_id: 1,
+      person_id: 3,
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      name: `Rejected1-${id}`,
+      seq: id,
+      description: null,
+      confidence,
+      link_status: "rejected",
+      state: "live",
+      rotation: 0,
+      inversion: "none",
+      import_id: null,
+      created_at: "",
+      ...over,
+    }) as unknown as Snapshot["faces"][number];
+  const mount = (person: Person, faces: Snapshot["faces"]) => {
+    const onOpenPrimary = vi.fn();
+    const utils = render(
+      <DetailPane
+        person={person}
+        refcrops={[]}
+        snapshot={{ persons: [person], faces, images: [], imports: [] } as unknown as Snapshot}
+        onOpenPrimary={onOpenPrimary}
+        onRemoveRefcrop={() => {}}
+      />,
+    );
+    return { ...utils, onOpenPrimary };
+  };
+  const BIN: Person = {
+    ...PERSON,
+    name: "Rejected1",
+    primary_face_id: null,
+    counts: { total: 2, provisional: 0, confirmed: 0, rejected: 2 },
+  };
+
+  it("shows the highest-confidence non-discarded rejected face and opens it", () => {
+    const { container, onOpenPrimary } = mount(BIN, [
+      face(11, 0.7),
+      face(12, 0.9),
+      face(13, 0.99, { state: "discarded" }), // discarded never wins
+    ]);
+    const av = container.querySelector(".dp-avatar") as HTMLButtonElement;
+    expect(av.disabled).toBe(false);
+    expect(av.title).toBe("Open the person's face's full image (focus mode)");
+    fireEvent.click(av);
+    expect(onOpenPrimary).toHaveBeenCalledWith(12);
+  });
+
+  it("a real primary wins over the fallback", () => {
+    const { container, onOpenPrimary } = mount(
+      { ...PERSON, primary_face_id: 7 },
+      [face(8, 0.99, { link_status: "confirmed" })],
+    );
+    const av = container.querySelector(".dp-avatar") as HTMLButtonElement;
+    expect(av.title).toBe("Open the primary face's full image (focus mode)");
+    fireEvent.click(av);
+    expect(onOpenPrimary).toHaveBeenCalledWith(7);
+  });
+
+  it("stays inert when the person holds no non-discarded face", () => {
+    const { container, onOpenPrimary } = mount(BIN, [face(13, 0.99, { state: "discarded" })]);
+    const av = container.querySelector(".dp-avatar") as HTMLButtonElement;
+    expect(av.disabled).toBe(true);
+    expect(av.title).toBe("");
+    fireEvent.click(av);
+    expect(onOpenPrimary).not.toHaveBeenCalled();
+  });
+});
+
 describe("DetailPane action grid (#496)", () => {
   it("pairs the action buttons in a grid, DOM order unchanged", () => {
     const { container } = renderPane(7, () => {});
