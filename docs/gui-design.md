@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.3**
+**Version: 35.4**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3016,6 +3016,13 @@ Existing faces are never deleted or rewritten retroactively.
      **Person** — the ordinary immediate switch; nothing else
      fires on exit (the right pane keeps its
      anchored person, rule 57, or shows the status Overview).
+   - **Entry resets the filter to New (#559)**: switching into Review
+     from another mode sets the status filter to **New** automatically
+     (persisted like any other filter change) — Review's own set, so
+     the tree and the grid agree on entry. The initial session restore
+     is not a switch and leaves the filter as restored; re-clicking
+     Review while already in Review leaves the filter alone, and
+     leaving Review never forces the filter back.
    - **The switch offer (#478, #558)**: in Review mode, changing the
      status filter to **All**, **Accepted** or **Rejected** leaves the
      provisional set Review is limited to — Accepted/Rejected would
