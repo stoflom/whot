@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.5**
+**Version: 35.6**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1762,8 +1762,9 @@ Existing faces are never deleted or rewritten retroactively.
       operations, backend exceptions) keep the copyable red toast with ×
       — the copyability rule above applies to them only.
 27. **Stale-shell sweep** ⇒ every **writer that can empty a person** —
-    the §4.1 assign/merge and the v2.0
-    §4.58 Delete / §4.59 Revert — deletes
+    the §4.1 assign/merge, the v2.0
+    §4.58 Delete / §4.59 Revert, §4.62 rematch and §4.63
+    `remove_images` — deletes
     persons matching `name LIKE 'Unknown%'` **or a `RejectedN`**
     (`^Rejected\d+$`) with **zero visible faces** (no face row with
     `state != 'discarded'`) in its transaction (leftovers
@@ -1779,7 +1780,13 @@ Existing faces are never deleted or rewritten retroactively.
     `provisional_person_id` references before the delete, like the
     provisional release). The read path is pure: `get_snapshot()` never writes.
     Named persons are never swept: an empty *named* person is a
-    legitimate future assignment target. The sweep is one statement, cheap and
+    legitimate future assignment target. **Soft-deleted persons
+    (`state='deleted'`) are never swept either**: a deliberate Remove
+    (§4.13/§4.60) is a soft-delete, not an emptying — including of a
+    `RejectedN`/`UnknownN` bin, whose faces stay linked (the `Deleted`
+    seat's zero is a *visible* count, §4.60). Only a writer that empties
+    an *active* family person sweeps it; an emptied bin never lands in
+    the `Deleted` seat. The sweep is one statement, cheap and
     idempotent. `scripts/check_consistency.py` (#491) reports and, with
     `--fix`, reclaims the same shells on demand.
 28. **Merge Similar Persons** ⇒ a triage workflow for same-name
@@ -3907,6 +3914,13 @@ paragraph and above the action row.
       candidates, person stepping, the Edit dialog's name suggestions,
       the tree's normal branches and all working queries. Their
       `person_groups`/`person_refcrops` rows survive.
+    - **Deliberate Remove vs emptied shell (#562)**: removing a
+      `RejectedN`/`UnknownN` bin is the same soft-delete as any other
+      person — faces stay linked and hidden, the bin files under
+      `Deleted` and is restorable by name-assignment. An *emptied*
+      bin is the opposite case: a writer that takes its last face
+      sweeps the row outright (§4.27), so it never appears in
+      `Deleted` at all.
     - **Deliberate resurrection**: an explicit assignment/rename to the
       name of a deleted person (`assign_person`, the rename-merge helper)
       flips it back to `created` and merges — reusing the reserved name
