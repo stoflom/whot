@@ -37,7 +37,8 @@ matching Ch. 0.3's tour.*
 - **`All | New | Accepted | Rejected`** — the status filter, a
   control in the pane's header: it narrows the list to persons holding a
   face of that status (Ch. 1.2), and narrows the center face-card grid to
-  the cards of that status. The count badges always show true totals;
+  the cards of that status. Switching to Review sets it to **New**
+  automatically. The count badges always show true totals;
   everything outside the tree and the grid (rectangles, roll thumbnails,
   the detail pane) keeps showing every face.
 - **`⌃` / `⌄`** — roll every group up / down.
