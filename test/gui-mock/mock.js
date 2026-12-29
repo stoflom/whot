@@ -200,14 +200,13 @@
 
   const recount = () => {
     for (const p of SNAP.persons) {
-      // §4.58 (#397): a discarded face counts nowhere; §4.60 (#400): a
-      // soft-deleted person counts zero — its faces are hidden with it
-      const fs =
-        p.state === "deleted"
-          ? []
-          : SNAP.faces.filter(
-              (f) => f.person_id === p.id && f.state !== "discarded"
-            );
+      // §4.58 (#397): a discarded face counts nowhere. #563 (§4.60): a
+      // soft-deleted person's counts RETAIN its linked faces (the
+      // faces stay hidden from working views — visibleFaces — but
+      // the Deleted seat shows the linked count)
+      const fs = SNAP.faces.filter(
+        (f) => f.person_id === p.id && f.state !== "discarded"
+      );
       p.counts = {
         total: fs.length,
         provisional: fs.filter((f) => f.link_status === "provisional").length,
@@ -683,8 +682,8 @@
       // §4.60/§4.13 (#400): SOFT delete — the person row becomes
       // state='deleted'; its faces stay linked (not re-homed, not
       // rejected, not discarded) and its person_groups rows survive for
-      // an undelete. The snapshot hides the faces (visibleFaces) and
-      // recount zeroes the person's counts. gui-design 32.13: a
+      // an undelete. The snapshot hides the faces (visibleFaces) while
+      // the person's counts retain them (#563). gui-design 32.13: a
       // RejectedN bin is removable like any other person — ensureRejectedBin
       // already skips deleted bins, so reject clustering never homes a
       // face onto one (parity with the backend's remove_persons).
@@ -693,7 +692,19 @@
         if (!p) continue;
         p.state = "deleted";
       }
-      recount(); // deleted persons now count zero (§4.60)
+      recount(); // #563: counts retain the linked faces
+    },
+    restore_persons: ({ personIds }) => {
+      // #563 (§4.60): Undelete — flip state='deleted' rows back to
+      // 'created'; groups and linked faces return unchanged (the
+      // delta wrapper re-serializes the now-visible faces).
+      const restored = SNAP.persons.filter(
+        (p) => p.state === "deleted" && personIds.includes(p.id),
+      );
+      if (restored.length === 0)
+        throw new Error("none of the selected persons are deleted");
+      for (const p of restored) p.state = "created";
+      recount();
     },
     hard_delete_persons: ({ personIds }) => {
       // #494 (§4.60): hard delete of zombies — the `state='deleted'`

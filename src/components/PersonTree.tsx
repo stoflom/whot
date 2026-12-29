@@ -97,6 +97,9 @@ interface Props {
   /** #495 (§4.59) — Restore: a person selection merely selects the
       faces associated with the persons (App expands the scope) */
   onRestorePersons?: (ids: number[]) => void;
+  /** #563 (§4.60) — Undelete: Restore Person on an all-deleted
+      scope flips the rows back to `created` */
+  onUndeletePersons?: (ids: number[]) => void;
   /** §4.16 — rename/move a whole branch (prefix rewrite) */
   onRenameGroup: (oldPath: string, newPath: string) => void;
   /** §4.16 — delete a branch; its persons fall to their status
@@ -344,7 +347,7 @@ function PersonRow({
 // own values moved
 const MemoPersonRow = memo(PersonRow);
 
-function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onHardDeletePersons, onRestorePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
+function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, onFaceFilterChange, onSelect, selectedIds, onRename, onSelectPending, onRematchPersons, onRemovePersons, onHardDeletePersons, onRestorePersons, onUndeletePersons, onRenameGroup, onDeleteGroup, onMovePersons, onAddGroup, onError, onOpenMerge, onMergeInto, onRenameSelection, primaryRot, faceDragIds, faceDragRef, onDropFaces, collapsed, onSetCollapsed }: Props) {
   // a face drag ending without a drop (Esc, drop outside) must
   // clear the merge-target highlight — the drag state itself lives in
   // App, only the highlight is ours
@@ -751,6 +754,56 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
   // (now a soft-delete), except that a single bin with no visible
   // faces greys Rename… (the assign route needs faces).
   const deletedInMenu = menuTargets.some((id) => byId.get(id)?.state === "deleted");
+  // Restore splits by scope (#563/#495): an all-deleted scope
+  // undeletes; a live scope reverts its faces; a mixed scope
+  // gates — the two Restores are different actions and never
+  // share one click. The Deleted seat's branch scope is all-deleted.
+  const personRestoreEntry =
+    deletedMenuIds.length > 0 && deletedMenuIds.length === menuTargets.length
+      ? onUndeletePersons
+        ? [
+            {
+              label:
+                menuTargets.length > 1
+                  ? `Restore ${menuTargets.length} persons`
+                  : "Restore person",
+              onClick: () => onUndeletePersons(deletedMenuIds),
+              disabled: false,
+            },
+          ]
+        : []
+      : onRestorePersons
+        ? [
+            {
+              label:
+                menuTargets.length > 1
+                  ? `Restore ${menuTargets.length} persons`
+                  : "Restore person",
+              onClick: () => onRestorePersons(menuTargets),
+              disabled: deletedInMenu,
+            },
+          ]
+        : [];
+  const branchRestoreEntry =
+    deletedBranchIds.length > 0 && deletedBranchIds.length === branchIds.length
+      ? onUndeletePersons
+        ? [
+            {
+              label: `Restore ${branchN}`,
+              onClick: () => onUndeletePersons(deletedBranchIds),
+              disabled: false,
+            },
+          ]
+        : []
+      : onRestorePersons
+        ? [
+            {
+              label: `Restore ${branchN}`,
+              onClick: () => onRestorePersons(branchIds),
+              disabled: deletedInBranch || branchEmpty,
+            },
+          ]
+        : [];
   // §4.14: the one-person-only entries grey out for a multi-scope
   const manyInMenu = menuTargets.length > 1;
   const singleTarget = menuTargets.length === 1 ? byId.get(menuTargets[0]) : undefined;
@@ -1319,21 +1372,7 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInMenu,
                     danger: true,
                   },
-                  // #495 (§4.59): Restore — the scope is the persons'
-                  // faces; deleted persons hold no visible faces, so
-                  // the entry gates with the rest of the deleted set
-                  ...(onRestorePersons
-                    ? [
-                        {
-                          label:
-                            menuTargets.length > 1
-                              ? `Restore ${menuTargets.length} persons`
-                              : "Restore person",
-                          onClick: () => onRestorePersons(menuTargets),
-                          disabled: deletedInMenu,
-                        },
-                      ]
-                    : []),
+                  ...personRestoreEntry,
                   // #494 (§4.60): the zombie purge — offered only
                   // when the scope holds a deleted person; a mixed
                   // scope purges its deleted part only
@@ -1439,17 +1478,9 @@ function PersonTree({ tree, persons, selectedId, filter, onFilter, faceFilter, o
                     disabled: deletedInBranch || branchEmpty,
                     danger: true,
                   },
-                  // #495 (§4.59): Restore — the scope is every
-                  // face of every person in the subtree
-                  ...(onRestorePersons
-                    ? [
-                        {
-                          label: `Restore ${branchN}`,
-                          onClick: () => onRestorePersons(branchIds),
-                          disabled: deletedInBranch || branchEmpty,
-                        },
-                      ]
-                    : []),
+                  // Restore — all-deleted (Deleted seat) undeletes
+                  // (#563); live subtrees revert their faces (#495)
+                  ...branchRestoreEntry,
                   // #494 (§4.60): the Deleted seat purges every
                   // deleted person in the subtree; other branches
                   // offer it only when they hold a deleted person

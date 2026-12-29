@@ -868,8 +868,10 @@ pub fn snapshot(paths: &Paths) -> Result<Snapshot> {
                     COALESCE(SUM(link_status = 'confirmed'), 0),
                     COALESCE(SUM(link_status = 'rejected'), 0)
                FROM faces f JOIN persons p ON p.id = f.person_id
-              WHERE f.person_id IS NOT NULL AND p.state != 'deleted'
-                AND f.state != 'discarded'
+              -- #563: no state filter — a deleted person's row retains
+              -- the count of faces still linked to it (the faces
+              -- themselves stay hidden from every working view)
+              WHERE f.person_id IS NOT NULL AND f.state != 'discarded'
               GROUP BY f.person_id",
         )?;
         for row in st.query_map([], |r| {
@@ -1061,8 +1063,10 @@ fn person_rows(con: &Connection, ids: &[i64]) -> Result<Vec<Person>> {
                     COALESCE(SUM(link_status = 'confirmed'), 0),
                     COALESCE(SUM(f.link_status = 'rejected'), 0)
                FROM faces f JOIN persons p ON p.id = f.person_id
+              -- #563: as in snapshot() — deleted persons keep their
+              -- linked-face counts; only discarded faces never count
               WHERE f.person_id IS NOT NULL AND f.person_id IN ({list})
-                AND p.state != 'deleted' AND f.state != 'discarded'
+                AND f.state != 'discarded'
               GROUP BY f.person_id"
         ))?;
         for row in st.query_map([], |r| {
@@ -3881,7 +3885,7 @@ pub fn set_person_note(paths: &Paths, person_id: i64, note: &str) -> Result<Delt
 /// `RejectedN` bin is removable like any other person (gui-design 32.13):
 /// its rejected faces stay linked and hidden, and reject clustering
 /// never homes a face onto a soft-deleted bin. One transaction for
-/// the whole batch. (The hard Remove / Undelete menu is a follow-up.)
+/// the whole batch. Undelete is `restore_persons` (§4.60/#563).
 pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     let ids: HashSet<i64> = person_ids.iter().copied().collect();
     if ids.is_empty() {
@@ -3914,8 +3918,9 @@ pub fn remove_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
         [],
     )?;
     tx.commit()?;
-    // the person rows ride the delta (state changed, counts now zero); the
-    // hidden faces are dropped client-side via removed_faces.
+    // the person rows ride the delta (state changed; #563: counts
+    // retain the linked faces); the hidden faces are dropped
+    // client-side via removed_faces.
     let mut delta = delta_after(paths, &con, v1, &id_list, &[], &[], &[], Vec::new())?;
     delta.removed_faces = hidden_faces;
     Ok(delta)
@@ -3987,6 +3992,46 @@ pub fn hard_delete_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
     let mut delta = delta_after(paths, &con, v1, &[], &[], &[], &[], zombies)?;
     delta.removed_faces = discarded_faces;
     Ok(delta)
+}
+
+/// #563 (gui-design §4.60) — Undelete: flip `state='deleted'` rows
+/// back to `created` in one transaction. `person_groups` and
+/// `person_refcrops` are untouched and linked faces become visible
+/// again with their original `person_id`/`link_status`; a mixed
+/// selection restores only its deleted part, and a selection naming
+/// no deleted person is refused (the live part's Restore is the
+/// §4.59 face revert, a different action). The delta carries the
+/// restored person rows and their face rows.
+pub fn restore_persons(paths: &Paths, person_ids: &[i64]) -> Result<Delta> {
+    let ids: HashSet<i64> = person_ids.iter().copied().collect();
+    if ids.is_empty() {
+        bail!("no persons selected");
+    }
+    let v1 = data_version(paths)?;
+    let mut con = connect(paths)?;
+    let settings = get_settings(paths)?;
+    let tx = con.transaction()?;
+    let id_list: Vec<i64> = ids.into_iter().collect();
+    let p_list = ids_list(&id_list);
+    let deleted: Vec<i64> = {
+        let mut st = tx.prepare(&format!(
+            "SELECT id FROM persons WHERE id IN ({p_list}) AND state = 'deleted' ORDER BY id"
+        ))?;
+        st.query_map([], |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    if deleted.is_empty() {
+        bail!("none of the selected persons are deleted");
+    }
+    let d_list = ids_list(&deleted);
+    tx.execute(&format!("UPDATE persons SET state = 'created' WHERE id IN ({d_list})"), [])?;
+    for pid in &deleted {
+        recompute_person(&tx, *pid, &settings)?;
+        reseat(&tx, *pid)?; // §4.35: a restored seat-holder re-derives; filed persons are untouched
+    }
+    tx.commit()?;
+    // person_face_ids brings the restored faces back client-side
+    delta_after(paths, &con, v1, &deleted, &deleted, &[], &[], Vec::new())
 }
 
 /// #549 (gui-design §4.60) — the read-only count the hard-delete

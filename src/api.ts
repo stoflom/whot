@@ -290,6 +290,10 @@ export const removePersons = (personIds: number[]) =>
     Irreversible. */
 export const hardDeletePersons = (personIds: number[]) =>
   invoke<Delta>("hard_delete_persons", { personIds });
+/** #563 (§4.60) — Undelete: flip `state='deleted'` persons back to
+    `created`; faces, groups and refcrops return unchanged. */
+export const restorePersons = (personIds: number[]) =>
+  invoke<Delta>("restore_persons", { personIds });
 /** #549 (§4.60) — the read-only count the hard-delete confirmation
     states: the visible faces owned by the given persons (the faces a
     purge would discard). Never mutates. */

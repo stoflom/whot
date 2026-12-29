@@ -1345,6 +1345,16 @@ export default function App() {
   const doRemovePersons = useCallback((ids: number[]) => {
     if (ids.length > 0) setConfirmRemove(ids);
   }, []);
+  // #563 (§4.60) — Undelete: Restore Person on a soft-deleted scope
+  // flips the rows back to `created`; faces, groups and refcrops
+  // return unchanged (distinct from doRestorePersons' §4.59 face
+  // revert).
+  const doUndeletePersons = useCallback(
+    (ids: number[]) => {
+      if (ids.length > 0) void mutate(() => api.restorePersons(ids));
+    },
+    [mutate],
+  );
   // #494 (§4.60) — hard delete of zombies: the tree's Deleted-seat /
   // deleted-person menu asks; the confirmation lives in DialogHost.
   // #549: the confirmation states how many faces will be discarded —
@@ -3521,6 +3531,7 @@ export default function App() {
             onRemovePersons={doRemovePersons}
             onHardDeletePersons={doHardDeletePersons}
             onRestorePersons={doRestorePersons}
+            onUndeletePersons={doUndeletePersons}
             onRename={renameOrMerge}
             // §4.16 — group management: membership only, faces untouched
             onRenameGroup={renameGroupCmd}

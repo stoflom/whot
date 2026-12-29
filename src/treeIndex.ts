@@ -126,8 +126,8 @@ export interface TreeIndexEntry {
   /** (#433): accumulated face totals of those placements — the branch
       rows mirror the person-row badges (provisional + total). Raw
       per-person counts, so the status filter changes WHO is summed
-      (§4.10), never a counter; the `Deleted` seat stays zero because a
-      deleted person's counts are zero (§4.60). */
+      (§4.10), never a counter; the `Deleted` seat sums each deleted
+      person's retained linked-face counts (#563, §4.60). */
   total: number;
   provisional: number;
 }
