@@ -982,7 +982,7 @@ fn remove_persons_soft_deletes_400() {
     let s = db::snapshot(&p).unwrap();
     let p1 = s.persons.iter().find(|x| x.id == 1).expect("person 1 row stays");
     assert_eq!(p1.state, "deleted", "soft-deleted");
-    assert_eq!(p1.counts.total, 0, "a deleted person exposes no counts");
+    assert_eq!(p1.counts.total, 3, "#563: a deleted person retains its linked count");
     // its faces are hidden from every working view but keep their links
     assert!(s.faces.iter().all(|f| ![1, 2, 6].contains(&f.id)), "deleted person's faces are hidden");
     assert!(s.persons.iter().any(|x| x.id == 3), "other persons untouched");
@@ -2673,7 +2673,7 @@ fn delta_remove_persons_soft_delete_400() {
         .find(|x| x.id == 2)
         .expect("the deleted person rides the delta");
     assert_eq!(p2.state, "deleted");
-    assert_eq!(p2.counts.total, 0);
+    assert_eq!(p2.counts.total, 1, "#563: the delta retains the linked count");
     assert_eq!(d.removed_faces, vec![3], "the hidden face is reported");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
