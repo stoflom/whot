@@ -178,15 +178,16 @@ export function pendingPersonIds(faces: Face[]): Set<number> {
   return out;
 }
 
-/** #478 (rule 40, §4.30): Review is the provisional set by its own
-    definition, so clicking **Accepted** or **Rejected** in Review mode
-    empties the centre grid with no route out (the ‹ › step list is
-    pruned to the same emptiness). The app offers a switch to Person
-    mode instead of silently emptying it. **All** keeps the grid
-    New-only (not a dead end) and **New** is Review's own set, so
-    neither prompts. */
+/** #478 (rule 40, §4.30) + #558: Review is the provisional set by its
+    own definition, so changing the status filter to **Accepted**,
+    **Rejected** or **All** in Review mode leaves that set — the first
+    two empty the centre grid with no route out (the ‹ › step list is
+    pruned to the same emptiness), All keeps it New-only with no route
+    to the rest. The app offers a switch to Person mode instead of
+    applying silently. **New** is Review's own set, so it never prompts:
+    every filter change away from New raises the same offer (#558). */
 export function reviewSwitchNeeded(mode: Mode, next: FaceFilter): boolean {
-  return mode === "review" && (next === "confirmed" || next === "rejected");
+  return mode === "review" && next !== "provisional";
 }
 
 /** the centre pane's sections for the CURRENT view — one call per

@@ -427,8 +427,9 @@ export default function DialogHost(p: Props) {
           }}
         />
       )}
-      {/* #478 (rule 40, §4.30): the Review-mode switch offer — OK
-          switches to Person mode and applies the chosen filter; cancel
+      {/* #478 (rule 40, §4.30) + #558: the Review-mode switch offer —
+          raised by every filter change away from New in Review mode; OK
+          switches to Person mode and applies the chosen filter, cancel
           leaves Review and the filter untouched */}
       {reviewSwitchPrompt && (
         <ReviewSwitchDialog

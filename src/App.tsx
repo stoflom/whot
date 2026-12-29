@@ -1587,10 +1587,12 @@ export default function App() {
   // tree. Identity-stable (the rule)
   const changeFaceFilter = useCallback((next: FaceFilter) => {
     if (!snap || next === snap.settings.face_filter) return;
-    // #478 (rule 40, §4.30): Review is the provisional set by definition
-    // — under Accepted/Rejected the Review grid empties with no route out.
-    // Offer the switch to Person mode instead of silently emptying it;
-    // All keeps the grid New-only (not a dead end) and applies directly.
+    // #478 (rule 40, §4.30) + #558: Review is the provisional set by
+    // definition — under Accepted/Rejected the Review grid empties with
+    // no route out, and All keeps it New-only with no route to the rest.
+    // Every filter change away from New offers the switch to Person mode
+    // instead of applying silently; only New (Review's own set) applies
+    // directly.
     if (reviewSwitchNeeded(modeRef.current, next)) {
       setReviewSwitchPrompt(next);
       return;
