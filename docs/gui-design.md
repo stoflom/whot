@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.6**
+**Version: 36.0**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -1209,13 +1209,14 @@ Existing faces are never deleted or rewritten retroactively.
     `person_refcrops` rows survive, so an undelete can restore the
     person exactly. Deleted persons are **out of every working view**:
     the snapshot excludes persons in state `deleted` from the normal
-    person lists and excludes their faces from grids, counts, Review,
+    person lists and excludes their faces from grids, Review,
     image rectangles and corpora (a face is visible only while its
     owner is active). The tree renders them under a single **`Deleted`**
     seat (§4.60) — never under their real groups — where they stay
-    listed even though their faces are hidden. **Undelete / hard Remove**
-    are a planned follow-up context menu (§4.60), not part of this
-    pass. The `RejectedN` cluster persons **can be removed** like any
+    listed even though their faces are hidden, and their person rows
+    retain the count of faces still linked to them (§4.60). **Restore
+    Person** (undelete) and hard Remove live in the same context
+    menu (§4.60). The `RejectedN` cluster persons **can be removed** like any
     other person — the removal is the same soft-delete, and reject
     clustering never homes a face onto a soft-deleted bin (§4.35).
     Available from the person-tile context menu (also for a
@@ -3904,12 +3905,15 @@ paragraph and above the action row.
     added to the `persons.state` CHECK (`imported`,`created`,`deleted`);
     the DDL adds an exclusion view **`v_persons_active`** (all persons
     with `state != 'deleted'`) used by the normal person queries.
-    - **Faces stay linked**: nothing re-homes, rejects or discards a
-      deleted person's faces. The snapshot hides those faces
-      (`person_id` on an active person) so they leave every working
-      view/count/corpus; an undelete brings them back unchanged. The
-      `Deleted` tree seat (§4.35/§4.10) lists the deleted persons
-      themselves, with zero visible faces.
+    - **Faces stay linked, counts retained (#563)**: nothing re-homes,
+      rejects or discards a deleted person's faces. The snapshot and
+      deltas still hide those faces (`person_id` on an active person)
+      so they leave every grid/Review/image-rectangle/corpus, but the
+      person row's `counts` retain the number of non-discarded faces
+      still linked to the person — the `Deleted` tree seat
+      (§4.35/§4.10) shows that linked count on the row and rolls it
+      up into the branch badge. An undelete brings them back
+      unchanged.
     - **Deleted persons are out of sight everywhere else**: merge
       candidates, person stepping, the Edit dialog's name suggestions,
       the tree's normal branches and all working queries. Their
@@ -3939,13 +3943,22 @@ paragraph and above the action row.
       The purge makes the deletion final — no unowned visible debris
       is left behind, so the `personless-visible` audit (#542) no
       longer fires from a purge.
-    - **Follow-up (not this pass)**: a `Deleted`-person context menu
-      with **Undelete** (`state='created'`, groups and faces return).
-      No code is added for that entry now.
+    - **Undelete — `Restore Person` (#563)**: the person-row and
+      branch-bulk context menus offer **Restore Person** on a scope
+      of *only* `state='deleted'` persons (the `Deleted` seat's
+      bulk menu included). `restore_persons` flips those rows back
+      to `created` in one transaction — `person_groups` and
+      `person_refcrops` untouched, linked faces visible again with
+      their original `person_id`/`link_status` — and the delta
+      carries the restored person rows and their face rows. A
+      mixed scope keeps the entry gated (the live part's Restore is
+      the §4.59 face revert, a different action). Name-assignment
+      resurrection above remains as the deliberate merge route.
     - **gui-mock/tests** pin: delete → the person appears under
-      `Deleted`, its faces vanish from grids/counts/Review, the
-      `v_persons_active` view excludes it, and assigning its name
-      restores it.
+      `Deleted` with its linked-face count retained, its faces
+      vanish from grids/Review, the `v_persons_active` view excludes
+      it, assigning its name restores it, and **Restore Person**
+      undeletes it with faces, groups and refcrops intact.
 
 61. **Icon & colour language** ⇒ the table below
     is the reference; the GUI follows it exactly:
