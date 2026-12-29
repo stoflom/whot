@@ -127,6 +127,7 @@ import { isKnownPersonName } from "./personNames";
 // identities (see the rules there)
 import {
   buildSections,
+  reviewEntryNeedsNewFilter,
   reviewStepOrder,
   reviewSwitchNeeded,
   sectionsForImage as sectionsForImageOf,
@@ -980,6 +981,20 @@ export default function App() {
   // (snapRef is useSnapshotSync's mirror)
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  // (#559, rule 40, §4.30): the ONE mode-switch route — every setMode
+  // call (top-bar tabs, the return-view restore, useMergeFlow and
+  // DialogHost's switch) goes through here. Entering Review from
+  // another mode sets the status filter to New, persisted like any
+  // other filter change; the initial session restore is a useState
+  // initializer, not a switch, and re-clicking Review while already
+  // in Review leaves the filter alone. Leaving Review never forces
+  // the filter back.
+  const switchMode = useCallback((next: Mode) => {
+    setMode(next);
+    if (snap && reviewEntryNeedsNewFilter(modeRef.current, next, snap.settings.face_filter)) {
+      void mutate(() => api.setSettings({ ...snap.settings, face_filter: "provisional" }));
+    }
+  }, [snap, mutate]);
   // #459 (§4.30 drain advance): the armed drain check. A mutating act
   // that can drain the anchor (a verdict, a discard, a person remove)
   // arms it BEFORE the act — the anchor's id, the pre-act step list and
@@ -1318,7 +1333,7 @@ export default function App() {
           // there. The Rolls/Person tab clicks remain the only exit.
           setReanchor({ pid: id });
         } else {
-          setMode("person");
+          switchMode("person");
         }
         setImageId(null);
       }
@@ -1492,7 +1507,7 @@ export default function App() {
         });
         if (splitImageIdRef.current != null) setSplitImageId(null);
         setImageId(null);
-        setMode("person");
+        switchMode("person");
       });
     },
     [confirmContext]
@@ -1513,7 +1528,7 @@ export default function App() {
     confirmContext(() => {
       setSplitImageId(target.splitImageId);
       setImageId(target.imageId);
-      setMode(target.mode);
+      switchMode(target.mode);
       setPersonId(target.personId);
     }, target.personId !== personIdRef.current);
     // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
@@ -2257,7 +2272,7 @@ export default function App() {
   const openThumb = useCallback(
     (id: number) =>
       confirmContext(() => {
-        setMode("rolls");
+        switchMode("rolls");
         setImageId(id);
       }),
     [confirmContext]
@@ -2314,7 +2329,7 @@ export default function App() {
           });
         }
         setRollBranch(branch);
-        setMode("rolls");
+        switchMode("rolls");
         setImageId(null);
         if (splitImageId != null) setSplitImageId(null);
         // (#485): the Rolls route unmounts the pane (rolls browsing) —
@@ -2526,7 +2541,7 @@ export default function App() {
         sel: selRef.current,
         openImageInView: (id) =>
           confirmContext(() => {
-            setMode("rolls");
+            switchMode("rolls");
             setImageId(id);
           }),
         rotateImages,
@@ -3138,7 +3153,7 @@ export default function App() {
         // (§4.40): Review is sticky — stepping advances the anchor
         // INSIDE Review; the mode switch runs only from another mode
         // (the Rolls/Person tab clicks are the only Review exit)
-        if (mode !== "review") setMode("person");
+        if (mode !== "review") switchMode("person");
         // #447 — the centre grid follows the step: the re-anchor reveal
         // (grow-then-scroll + hold, the same idiom as the tree select)
         // keeps the toolbar index and the visible place in agreement. A
@@ -3379,7 +3394,7 @@ export default function App() {
     setError,
     setPersonId,
     setImageId,
-    setMode,
+    setMode: switchMode,
     clearFaceDrag,
     openEdit,
     modeRef,
@@ -3478,7 +3493,7 @@ export default function App() {
         personId={personId}
         imageId={imageId}
         confirmContext={confirmContext}
-        setMode={setMode}
+        setMode={switchMode}
         setImageId={setImageId}
         setSplitImageId={setSplitImageId}
         refresh={refresh}
@@ -3993,7 +4008,7 @@ export default function App() {
         setSplitImageId={setSplitImageId}
         setSelPersons={setSelPersons}
         setPersonId={setPersonId}
-        setMode={setMode}
+        setMode={switchMode}
         setInfo={setInfo}
         setError={setError}
       />    </div>

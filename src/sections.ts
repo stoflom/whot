@@ -190,6 +190,16 @@ export function reviewSwitchNeeded(mode: Mode, next: FaceFilter): boolean {
   return mode === "review" && next !== "provisional";
 }
 
+/** #559 (rule 40, §4.30): entering Review from another mode resets
+    the status filter to **New** — Review's own set, so the tree and
+    the grid agree on entry. Only an actual switch counts: already
+    being in Review (a re-clicked tab) or leaving Review never resets
+    it, and an initial session restore is not a switch at all (the
+    useState initializer bypasses switchMode). */
+export function reviewEntryNeedsNewFilter(from: Mode, to: Mode, current: FaceFilter): boolean {
+  return to === "review" && from !== "review" && current !== "provisional";
+}
+
 /** the centre pane's sections for the CURRENT view — one call per
     render-time memo in App; every branch is deterministic over the
     snapshot and the screen state. */

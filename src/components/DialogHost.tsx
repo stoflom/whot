@@ -174,7 +174,9 @@ interface Props {
   setSplitImageId: Dispatch<SetStateAction<number | null>>;
   setSelPersons: Dispatch<SetStateAction<Set<number>>>;
   setPersonId: Dispatch<SetStateAction<number | null>>;
-  setMode: Dispatch<SetStateAction<Mode>>;
+  // App's switchMode (the one mode-switch route, #559) — always a
+  // plain Mode value, never a functional update
+  setMode: (m: Mode) => void;
   setInfo: Dispatch<SetStateAction<string | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
 }
