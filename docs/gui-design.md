@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.4**
+**Version: 35.5**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -649,8 +649,15 @@ Existing faces are never deleted or rewritten retroactively.
   avatar *is* the primary face, and clicking it opens the **full-image
   focus mode** for that face's image (the same `setSplitImageId` path
   as the card double-click and the "Open full
-  image" menu entries), with the tooltip/title saying so; when the person
-  has no primary face there is nothing to open and the click stays inert.
+  image" menu entries), with the tooltip/title saying so. A person
+  with **no primary face** — a `RejectedN` bin, whose faces are all
+  rejected and hence primary-ineligible (§4.5) — falls back to its
+  **highest-confidence non-discarded face** for display and opening
+  (#560): the fallback is display-only — it never writes
+  `primary_face_id`, never enters the refcrops (§4.6) or the similarity
+  reference (§4.9, which picks the same fallback); when the person
+  holds no non-discarded face at all there is nothing to open and the
+  click stays inert.
   (Primary-face *setting* is the refcrop list above, not the avatar.)
   **The reference images are interactive**: each refcrop's
   image carries a **context menu** (right-click) and a **double-click** —
