@@ -3965,8 +3965,9 @@ def c36_review_lock(t):
     """ (§3/§4.40): there is no Review lock — the mode
     selector is the only mode surface:
     no padlock indicator, no disabled control anywhere in the top bar,
-    and nothing fires on mode entry (the status filter is tree-local,
-    §4.10, and Review is the pending set by its own definition, §4.30).
+    and nothing fires on mode entry except the #559 reset of the
+    status filter to New when entering Review (Review is the pending
+    set by its own definition, §4.30).
     The verdict witness: a verdict made OUTSIDE Review — person view with
     the focus split open — must NOT advance the context and NOT close
     the focus (any-view mark is dead) and the anchor never moves
@@ -11940,6 +11941,55 @@ def c113_review_switch_offer_558(t):
            f"seg={after_ok['seg']!r} (want Person/all)")
 
 
+def c114_review_entry_resets_filter_559(t):
+    """(#559, rule 40, §4.30): entering Review from another mode
+    resets the tree status filter to New — the initial session
+    restore is not a switch (fresh boots in Review on All and stays
+    there), and leaving Review never forces the filter back."""
+    fresh(t)   # Review baseline, filter All (initial restore: untouched)
+
+    def click_review_tab():
+        js(t, "[...document.querySelectorAll('.topbar nav button')][0].click();")
+
+    def wait_seg(want, timeout=6):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if js(t, "return " + _tree_seg_js()) == want:
+                return True
+            time.sleep(0.2)
+        return False
+
+    def tab_is(want):
+        return (js(t, "return (document.querySelector('.topbar nav button.active')"
+                      "?.textContent ?? '').trim()") or "").startswith(want)
+
+    # baseline: fresh boots in Review on All — no reset on restore
+    baseline_ok = tab_is("Review") and js(t, "return " + _tree_seg_js()) == "all"
+
+    # Person (filter All) -> Review: the filter becomes New
+    go_person_mode(t)
+    set_show_filter(t, "all")
+    click_review_tab()
+    entry_from_all = wait_seg("provisional") and tab_is("Review")
+
+    # Person (filter Accepted) -> Review: New again, not Accepted
+    go_person_mode(t)
+    set_show_filter(t, "confirmed")
+    click_review_tab()
+    entry_from_accepted = wait_seg("provisional") and tab_is("Review")
+
+    # leaving Review does not force the filter back: Person + All stays
+    go_person_mode(t)
+    set_show_filter(t, "all")
+    exit_keeps = tab_is("Person") and js(t, "return " + _tree_seg_js()) == "all"
+
+    record("C114 entering Review resets the tree filter to New (#559/rule 40, §4.30)",
+           baseline_ok and entry_from_all and entry_from_accepted and exit_keeps,
+           f"baseline Review/All={baseline_ok}; Person+All -> Review/New={entry_from_all}; "
+           f"Person+Accepted -> Review/New={entry_from_accepted}; "
+           f"exit keeps Person/All={exit_keeps}")
+
+
 def c95_branch_face_totals(t):
     """ (#433): branch rows badge accumulated face totals — the
     provisional count (shown only above zero) + the total, summed over
@@ -12573,7 +12623,7 @@ def main():
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
       c109_shortcut_keys_498, c110_description_similarity_544, c112_cluster_score_filter_548,
-      c113_review_switch_offer_558,
+      c113_review_switch_offer_558, c114_review_entry_resets_filter_559,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

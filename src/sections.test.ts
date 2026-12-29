@@ -14,7 +14,7 @@
 // face). The Description regroup (§4.24) reads the COMMITTED
 // descriptions only.
 import { describe, expect, it } from "vitest";
-import { buildSections, pendingByPerson, pendingPersonIds, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey } from "./sections";
+import { buildSections, pendingByPerson, pendingPersonIds, reviewEntryNeedsNewFilter, reviewStepOrder, reviewSwitchNeeded, sectionsForImage, sectionsPersonKey } from "./sections";
 import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
 import type { Face, ImageRow, Person, Snapshot } from "./api";
@@ -37,6 +37,28 @@ describe("reviewSwitchNeeded (#478/rule 40, §4.30, #558)", () => {
     for (const next of ["all", "provisional", "confirmed", "rejected"] as const) {
       expect(reviewSwitchNeeded("person", next)).toBe(false);
       expect(reviewSwitchNeeded("rolls", next)).toBe(false);
+    }
+  });
+});
+
+describe("reviewEntryNeedsNewFilter (#559/rule 40, §4.30)", () => {
+  // Entering Review from another mode resets the status filter to
+  // New (Review's own set); already being in Review, leaving it, or
+  // arriving already on New never resets it.
+  it("resets on entry from Person or Rolls when the filter is not New", () => {
+    for (const from of ["person", "rolls"] as const) {
+      for (const current of ["all", "confirmed", "rejected"] as const) {
+        expect(reviewEntryNeedsNewFilter(from, "review", current)).toBe(true);
+      }
+    }
+  });
+  it("does not reset when already in Review, already on New, or leaving Review", () => {
+    expect(reviewEntryNeedsNewFilter("review", "review", "all")).toBe(false);
+    expect(reviewEntryNeedsNewFilter("person", "review", "provisional")).toBe(false);
+    for (const to of ["person", "rolls"] as const) {
+      for (const current of ["all", "provisional", "confirmed", "rejected"] as const) {
+        expect(reviewEntryNeedsNewFilter("review", to, current)).toBe(false);
+      }
     }
   });
 });
