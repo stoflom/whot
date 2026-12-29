@@ -1160,17 +1160,27 @@ def person_grid_ready(t, pid, want_ids, timeout=15):
     return False
 
 
-# #478 (rule 40, §4.30): in Review, flipping the status filter to
-# Accepted/Rejected would empty the centre grid, so the app opens the
-# switch offer instead of applying — the filter only lands once the
-# offer is confirmed (OK switches to Person mode AND applies the
-# chosen filter). The helper takes the offer like a user would.
+# #478 (rule 40, §4.30) + #558: in Review, flipping the status filter
+# away from New (All/Accepted/Rejected) leaves the provisional set the
+# mode is limited to, so the app opens the switch offer instead of
+# applying — the filter only lands once the offer is confirmed (OK
+# switches to Person mode AND applies the chosen filter). The helper
+# takes the offer like a user would.
 _REVIEW_SWITCH_JS = """
   const dlg = [...document.querySelectorAll('.overlay .dialog')]
     .find(d => (d.querySelector('h3')?.textContent ?? '').trim()
       === 'Review mode');
   if (dlg) { dlg.querySelector('button.ok')?.click(); return true; }
   return false;
+"""
+
+# #558: the offer's PRESENCE without taking it — C113 asserts the offer
+# is up on the New→All flip; the helper above confirms it away for the
+# other checks.
+_REVIEW_SWITCH_SEEN_JS = """
+  return [...document.querySelectorAll('.overlay .dialog')]
+    .some(d => (d.querySelector('h3')?.textContent ?? '').trim()
+      === 'Review mode');
 """
 
 
@@ -1181,10 +1191,10 @@ def set_show_filter(t, value):
     the Rolls pane never prune.
 
     # (§4.40): nothing fires on mode entry to fight the dispatch; the
-    # retry loop only covers the async refetch landing late. #478: in
-    # Review the flip to Accepted/Rejected opens the switch offer —
-    # each poll confirms it, so the seg lands via the Person-mode
-    # switch (the offer is the app-sanctioned route, not a failure).
+    # retry loop only covers the async refetch landing late. #478/#558:
+    # in Review the flip away from New opens the switch offer — each
+    # poll confirms it, so the seg lands via the Person-mode switch
+    # (the offer is the app-sanctioned route, not a failure).
     """
     for _ in range(4):
         js(t, f"""
@@ -11863,6 +11873,73 @@ def c112_cluster_score_filter_548(t):
            f"want low={pick['lowIds']}")
 
 
+def c113_review_switch_offer_558(t):
+    """(#558, rule 40, §4.30): in Review, the New→All filter change
+    raises the SAME switch offer Accepted/Rejected get (#478) —
+    "Review mode is limited to new faces…". Cancel stays in Review with
+    the filter on New; OK switches to Person mode and applies All."""
+    fresh(t)   # Review baseline, filter All (fresh forces it)
+    set_show_filter(t, "provisional")  # New — Review's own set, no offer
+
+    def click_all_seg():
+        # direct seg click — set_show_filter would confirm the offer away
+        js(t, """
+          const b = document.querySelector('.tree-seg button[data-value="all"]');
+          if (b && !b.classList.contains('active')) b.click();
+        """)
+
+    def wait_offer():
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if js(t, _REVIEW_SWITCH_SEEN_JS):
+                return True
+            time.sleep(0.2)
+        return False
+
+    def mode_and_seg():
+        return js(t, """
+          return {
+            tab: (document.querySelector('.topbar nav button.active')?.textContent ?? '').trim(),
+            seg: """ + _tree_seg_js() + """
+          };
+        """)
+
+    # New → All: the offer must come up (like Accepted/Rejected do)
+    click_all_seg()
+    offered = wait_offer()
+    if not offered:
+        record("C113 the New→All filter change in Review raises the switch offer (#558/rule 40, §4.30)",
+               False, "the offer never appeared on the New→All flip")
+        return
+
+    # cancel: stays in Review, filter untouched (still New)
+    js(t, """
+      const d = [...document.querySelectorAll('.overlay .dialog')]
+        .find(d => (d.querySelector('h3')?.textContent ?? '').trim()
+          === 'Review mode');
+      d?.querySelector('button.cancel')?.click();
+    """)
+    time.sleep(0.5)
+    after_cancel = mode_and_seg()
+    cancel_ok = (after_cancel["tab"].startswith("Review")
+                 and after_cancel["seg"] == "provisional")
+
+    # OK: switches to Person mode and applies All
+    click_all_seg()
+    offered_again = wait_offer()
+    js(t, _REVIEW_SWITCH_JS)  # confirm (OK)
+    time.sleep(0.8)
+    after_ok = mode_and_seg()
+    ok_ok = (after_ok["tab"].startswith("Person") and after_ok["seg"] == "all")
+
+    record("C113 the New→All filter change in Review raises the switch offer (#558/rule 40, §4.30)",
+           offered and cancel_ok and offered_again and ok_ok,
+           f"offer on New→All={offered}; cancel: tab={after_cancel['tab']!r} "
+           f"seg={after_cancel['seg']!r} (want Review/provisional); "
+           f"offer again={offered_again}; OK: tab={after_ok['tab']!r} "
+           f"seg={after_ok['seg']!r} (want Person/all)")
+
+
 def c95_branch_face_totals(t):
     """ (#433): branch rows badge accumulated face totals — the
     provisional count (shown only above zero) + the total, summed over
@@ -12496,6 +12573,7 @@ def main():
       c105_full_image_roll_stepping_all_modes, c106_hard_delete_zombie,
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
       c109_shortcut_keys_498, c110_description_similarity_544, c112_cluster_score_filter_548,
+      c113_review_switch_offer_558,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

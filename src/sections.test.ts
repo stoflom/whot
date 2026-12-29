@@ -19,17 +19,18 @@ import { buildTree, orderedVisiblePersonIdsFromTree } from "./treeIndex";
 import type { SectionInputs } from "./sections";
 import type { Face, ImageRow, Person, Snapshot } from "./api";
 
-describe("reviewSwitchNeeded (#478/rule 40, §4.30)", () => {
-  // Review is the provisional set by definition: clicking Accepted or
-  // Rejected in Review mode empties the grid, so the app offers the
-  // switch to Person mode. All keeps the grid New-only; New is Review's
-  // own set — neither prompts. Outside Review, no prompt ever.
-  it("prompts for Accepted and Rejected in Review mode", () => {
+describe("reviewSwitchNeeded (#478/rule 40, §4.30, #558)", () => {
+  // Review is the provisional set by definition: changing the filter to
+  // Accepted, Rejected or All in Review mode leaves that set (the first
+  // two empty the grid; All keeps it New-only), so the app offers the
+  // switch to Person mode. New is Review's own set — it never prompts.
+  // Outside Review, no prompt ever.
+  it("prompts for All, Accepted and Rejected in Review mode", () => {
+    expect(reviewSwitchNeeded("review", "all")).toBe(true);
     expect(reviewSwitchNeeded("review", "confirmed")).toBe(true);
     expect(reviewSwitchNeeded("review", "rejected")).toBe(true);
   });
-  it("does not prompt for All or New in Review mode", () => {
-    expect(reviewSwitchNeeded("review", "all")).toBe(false);
+  it("does not prompt for New in Review mode", () => {
     expect(reviewSwitchNeeded("review", "provisional")).toBe(false);
   });
   it("never prompts outside Review mode", () => {
