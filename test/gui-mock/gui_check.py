@@ -10720,8 +10720,13 @@ def c115_restore_person_undeletes_563(t):
         """, pid_)
 
     def visible_faces(pid_):
+        # __MOCK_SNAP is the raw ground truth — a deleted person's
+        # faces stay linked there; visibility is state != 'discarded'
+        # AND owner not deleted (mock.js visibleFaces)
         return js(t, """
-          return window.__MOCK_SNAP.faces.filter(f => f.person_id === arguments[0]).length;
+          const owner = window.__MOCK_SNAP.persons.find(p => p.id === arguments[0]);
+          return owner?.state === 'deleted' ? 0 : window.__MOCK_SNAP.faces
+            .filter(f => f.person_id === arguments[0] && f.state !== 'discarded').length;
         """, pid_)
 
     pick = js(t, """
