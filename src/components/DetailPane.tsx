@@ -197,7 +197,18 @@ function RefcropThumb({
 }
 
 function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop, onRemovePerson, onUpdate, onMergeSimilar, onSelectRefcrop, onOpenRefcropImage, onOpenRefcropRoll, onOpenRefcropRollPath, onOpenFaces, facesOpen, onRematchFaces, onRestorePerson, paneGuardRef }: PersonViewProps) {
-  const primaryImg = useFaceImage(person.primary_face_id);
+  // #560 — a person with no primary face (a RejectedN bin: rejected faces
+  // are ineligible for primary, §4.5) still gets a face in the pane: the
+  // highest-confidence non-discarded face is a DISPLAY fallback only — it
+  // never writes primary_face_id and never enters refcrops or the
+  // similarity reference (the same fallback face_similarities picks).
+  const avatarFaceId = useMemo(() => {
+    if (person.primary_face_id != null) return person.primary_face_id;
+    return (snapshot?.faces ?? [])
+      .filter((f) => f.person_id === person.id && f.state !== "discarded")
+      .sort((a, b) => b.confidence - a.confidence || a.id - b.id)[0]?.id ?? null;
+  }, [person.primary_face_id, person.id, snapshot]);
+  const primaryImg = useFaceImage(avatarFaceId);
   const system = isRejectedBin(person.name); // §4.35 family
   // importer UnknownN clusters are also not merge anchors
   // (§4.28 — refused as merge targets, excluded from detection)
@@ -378,8 +389,9 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
         setPaneMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      {/* this avatar IS the primary face — clicking it opens the
-          face's full image in focus mode (the old handler called
+      {/* this avatar IS the primary face — or, for a person with no
+          primary (a RejectedN bin, #560), its display-fallback face —
+          clicking it opens the face's full image in focus mode (the old handler called
           setPrimary(primary_face_id): a self-no-op). Opening is the
           view-context-change path, honouring the confirm dialog (#123).
           #327: a real <button> (role/tabIndex/Enter like every other
@@ -387,17 +399,23 @@ function PersonView({ person, refcrops, snapshot, onOpenPrimary, onRemoveRefcrop
       <button
         type="button"
         className="dp-avatar"
-        title={person.primary_face_id ? "Open the primary face's full image (focus mode)" : undefined}
-        onClick={() => person.primary_face_id && onOpenPrimary(person.primary_face_id)}
-        disabled={!person.primary_face_id}
+        title={
+          avatarFaceId != null
+            ? person.primary_face_id != null
+              ? "Open the primary face's full image (focus mode)"
+              : "Open the person's face's full image (focus mode)"
+            : undefined
+        }
+        onClick={() => avatarFaceId != null && onOpenPrimary(avatarFaceId)}
+        disabled={avatarFaceId == null}
       >
         {primaryImg ? (
           <img
             src={primaryImg}
             alt=""
             style={rotStyle(
-              rotOf(person.primary_face_id ?? -1).rotation,
-              rotOf(person.primary_face_id ?? -1).inversion,
+              rotOf(avatarFaceId ?? -1).rotation,
+              rotOf(avatarFaceId ?? -1).inversion,
             )}
           />
         ) : (

@@ -456,7 +456,9 @@ export default function DialogHost(p: Props) {
             // next survivor (no survivor: it stays dropped — the status
             // Overview, rule 57). A non-step-holder anchor never arms —
             // the plain drop stands. Outside Review the anchor drops to
-            // the status Overview (rule 57).
+            // the status Overview (rule 57) and the MODE NEVER CHANGES
+            // (#561: forcing Review on every anchor removal made the
+            // grid jump to the top of the tree from Person mode).
             const dropAnchor = personId != null && ids.includes(personId);
             if (dropAnchor && mode === "review") armDrainAdvance();
             setConfirmRemove(null);
@@ -466,12 +468,7 @@ export default function DialogHost(p: Props) {
               return n;
             });
             if (dropAnchor) setPersonId(null);
-            // (#559): switchMode's Review entry persists the New filter
-            // through mutate — runMutation is single-flight (#521), so
-            // the switch must wait for the removal to land, or the
-            // removal would be dropped by the in-flight guard.
             await mutate(() => api.removePersons(ids), true);
-            if (dropAnchor) setMode("review");
           }}
           onCancel={() => setConfirmRemove(null)}
         />
