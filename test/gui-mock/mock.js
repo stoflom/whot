@@ -66,15 +66,23 @@
   // #208: the change stamp mirrors the backend probe's semantics — it
   // moves whenever the SNAP CONTENT changes, however that happens (a
   // command or a check's direct mutation of __MOCK_SNAP), just as any
-  // committed external write moves the real PRAGMA data_version. FNV-1a
-  // over the serialized state: deterministic and cheap enough here.
+  // committed external write moves the real PRAGMA data_version.
+  // MONOTONIC: a plain FNV hash over the serialized state is not —
+  // the new hash can be numerically smaller than the old one, and
+  // refresh()'s stale guard (s.version < applied) then discards a
+  // legitimate refresh (the tree status filter's set_settings path
+  // and the focus-probe reload both hit it). So the stamp is a
+  // counter that increments only when the serialized text differs
+  // from the last stamped text: same text ⇒ same stamp, changed
+  // text ⇒ strictly greater stamp, exactly like data_version.
+  let lastStampText = null;
+  let stampCounter = 0;
   const stampOf = (text) => {
-    let h = 2166136261;
-    for (let i = 0; i < text.length; i++) {
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619);
+    if (text !== lastStampText) {
+      lastStampText = text;
+      stampCounter++;
     }
-    return h | 0;
+    return stampCounter;
   };
   // §4.58 (#397): a discarded face leaves the VISIBLE snapshot — backend
   // parity: every face-selecting query filters `state != 'discarded'`.

@@ -6948,14 +6948,16 @@ def c60_split_close_restores_grid_scroll(t):
 
 
 def c61_full_view_verdict_lands_in_place(t):
-    """ (gui-design rule 57 / §4.30 #459): a ✓ made on a film-roll
-    card in Review is a review verdict (a split open in Review is a
-    zoom of the review — routeAccept keeps the review path): the face
-    flips, the split stays open and the Review tab stays put, and
-    when the accept DRAINS the person the drain advance moves the
-    anchor to the next pending holder (the same hand-over C100 pins
-    for renames). C36 pins the no-advance contract OUTSIDE Review
-    (the plain route)."""
+    """ (gui-design rule 57 / §4.30 #459, #539): a ✓ made on a
+    film-roll card in Review is a review verdict: the face flips, the
+    split stays open and the Review tab stays put. While a full image
+    is open the anchor follows the acted face and the drain advance
+    does NOT arm for face-card actions (#539) — so even when the
+    accept DRAINS the person, the anchor stays on the acted face's
+    person (read via the right pane, not the windowed tree row,
+    which may be unmounted after the delta). C100 pins the drain
+    advance for renames; C36 pins the no-advance contract OUTSIDE
+    Review."""
     fresh(t)
     nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
     nav[0].click()  # Review
@@ -7008,35 +7010,27 @@ def c61_full_view_verdict_lands_in_place(t):
     time.sleep(2.0)
     st = js(t, r"""
       const active = document.querySelector('.topbar nav button.active');
-      const sel = document.querySelector('.tree-person.selected');
       const snap = window.__MOCK_SNAP;
       const pid = Number(arguments[0]);
       return {
         tab: (active?.textContent ?? '').trim().split(/\s+/)[0] ?? '',
         focus: !!document.querySelector('.focus-pane'),
-        anchor: sel ? Number(sel.dataset.personId) : null,
+        // the anchor via the right pane (the windowed tree row for a
+        // drained person may be unmounted after the delta)
+        paneName: document.querySelector('.dp-person input')?.value ?? null,
         provLeft: snap.faces.filter(
           f => f.person_id === pid && f.link_status === 'provisional').length,
         faceStatus: snap.faces.find(f => f.id === Number(arguments[1]))?.link_status ?? null,
       };
     """, pick["pid"], pick["fid"])
-    # the drain advance lands on a pending holder — verify the anchor
-    # moved OFF the drained pick onto a person still holding pending
-    # faces (the step list's next holder, not a fixed id)
-    anchor_pending = js(t, r"""
-      const pid = arguments[0];
-      return pid != null && window.__MOCK_SNAP.faces.some(
-        f => f.person_id === pid && f.link_status === 'provisional');
-    """, st["anchor"])
     ok = (st["tab"] == "Review"
           and st["focus"] is True                  # the split STAYS open
-          and st["anchor"] not in (None, pick["pid"])  # drain advance moved it
-          and anchor_pending                        # …onto a pending holder
+          and st["paneName"] == pick["pname"]      # #539: anchor follows the acted face
           and st["provLeft"] == 0                  # drained…
           and st["faceStatus"] == "confirmed")     # …and the verdict landed
-    record("C61 full-view accept lands in place (#388/rule 57)", ok,
+    record("C61 full-view accept lands in place (#539/#388/rule 57)", ok,
            f"{pick['pname']} (fid {pick['fid']}): tab={st['tab']!r} "
-           f"focus={st['focus']} anchor={st['anchor']} "
+           f"focus={st['focus']} pane={st['paneName']!r} "
            f"provLeft={st['provLeft']} faceStatus={st['faceStatus']!r}")
 
 
