@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 35.2**
+**Version: 35.3**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -3016,14 +3016,16 @@ Existing faces are never deleted or rewritten retroactively.
      **Person** — the ordinary immediate switch; nothing else
      fires on exit (the right pane keeps its
      anchored person, rule 57, or shows the status Overview).
-   - **The empty-grid offer (#478)**: clicking **Accepted** or
-     **Rejected** while in Review mode would empty the grid (Review is
-     the provisional set by definition), so the app asks first —
-     *"Review mode is limited to new faces. Do you want to switch to
-     Person mode?"* with **OK** / cancel. **OK** switches to Person mode
-     and applies the chosen filter; **cancel** stays in Review with the
-     filter unchanged. **All** and **New** apply directly — All keeps the
-     grid New-only (not a dead end), so it never prompts.
+   - **The switch offer (#478, #558)**: in Review mode, changing the
+     status filter to **All**, **Accepted** or **Rejected** leaves the
+     provisional set Review is limited to — Accepted/Rejected would
+     empty the grid, All keeps it New-only with no route to the rest —
+     so the app asks first — *"Review mode is limited to new faces. Do
+     you want to switch to Person mode?"* with **OK** / cancel. **OK**
+     switches to Person mode and applies the chosen filter; **cancel**
+     stays in Review with the filter unchanged. Only **New** — Review's
+     own set — applies directly and never prompts: every filter change
+     away from New in Review mode raises the same offer (#558).
    - **Review is sticky**: neither stepping (‹ › / ← → — the anchor
      advances to the next reviewable person, the mode does not), a
      **person-tree selection**, nor a verdict ever leaves Review — a
