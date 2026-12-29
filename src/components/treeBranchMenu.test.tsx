@@ -273,10 +273,14 @@ describe("person-row context menus (#490)", () => {
     expect(item(m.items, "Remove person").disabled).toBe(false);
   });
 
-  it("a soft-deleted person: every mutating entry is gated except Hard delete", () => {
-    renderTree([
-      person(2, "Ghost", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
-    ]);
+  it("a soft-deleted person: mutating entries gated, Restore Person undeletes (#563)", () => {
+    const onUndeletePersons = vi.fn();
+    renderTree(
+      [
+        person(2, "Ghost", ["Work"], { state: "deleted", counts: { total: 2, provisional: 1, confirmed: 1, rejected: 0 } }),
+      ],
+      { onUndeletePersons },
+    );
     rightClickPerson(2);
     const m = menuItems()!;
     expect(item(m.items, "Open person").disabled).toBe(false);
@@ -285,7 +289,15 @@ describe("person-row context menus (#490)", () => {
     expect(item(m.items, "Add group…").disabled).toBe(true);
     expect(item(m.items, "Merge into…").disabled).toBe(true);
     expect(item(m.items, "Remove person").disabled).toBe(true);
-    // #494: the zombie purge is the one entry a deleted person offers
+    // #563: Restore Person is the undelete — enabled for an all-deleted scope
+    expect(item(m.items, "Restore person").disabled).toBe(false);
+    fireEvent.click(
+      Array.from(document.querySelectorAll(".ctx-item")).find(
+        (b) => (b as HTMLButtonElement).textContent === "Restore person",
+      )!,
+    );
+    expect(onUndeletePersons).toHaveBeenCalledWith([2]);
+    // #494: the zombie purge stays offered beside it
     expect(item(m.items, "Hard delete deleted person").disabled).toBe(false);
   });
 
@@ -296,21 +308,32 @@ describe("person-row context menus (#490)", () => {
     expect(m.items.map((x) => x.label)).not.toContain("Hard delete deleted person");
   });
 
-  it("#494: the Deleted seat's menu carries only the Hard delete bulk entry", () => {
+  it("#494/#563: the Deleted seat's menu offers Restore Person (undelete) and Hard delete", () => {
     const onHardDeletePersons = vi.fn();
+    const onUndeletePersons = vi.fn();
     renderTree(
       [
-        person(1, "Ghost", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
-        person(2, "Wraith", ["Work"], { state: "deleted", counts: { total: 0, provisional: 0, confirmed: 0, rejected: 0 } }),
+        person(1, "Ghost", ["Work"], { state: "deleted", counts: { total: 2, provisional: 1, confirmed: 1, rejected: 0 } }),
+        person(2, "Wraith", ["Work"], { state: "deleted", counts: { total: 1, provisional: 0, confirmed: 1, rejected: 0 } }),
         person(3, "Alice", ["Work"]),
       ],
-      { onHardDeletePersons },
+      { onHardDeletePersons, onUndeletePersons },
     );
     rightClickBranch("Deleted");
     const m = menuItems()!;
     expect(m.titles).toEqual(["Persons"]);
+    // #563: the bulk Restore undeletes every deleted person in the seat
+    expect(item(m.items, "Restore 2 persons").disabled).toBe(false);
     expect(item(m.items, "Hard delete 2 deleted persons in this branch").disabled).toBe(false);
     expect(item(m.items, "Remove all persons in this branch (2)").disabled).toBe(true);
+    fireEvent.click(
+      Array.from(document.querySelectorAll(".ctx-item")).find(
+        (b) => (b as HTMLButtonElement).textContent === "Restore 2 persons",
+      )!,
+    );
+    expect(onUndeletePersons).toHaveBeenCalledWith([1, 2]);
+    // the click closed the menu — reopen it for the Hard delete click
+    rightClickBranch("Deleted");
     fireEvent.click(
       Array.from(document.querySelectorAll(".ctx-item")).find(
         (b) => (b as HTMLButtonElement).textContent === "Hard delete 2 deleted persons in this branch",

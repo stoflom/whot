@@ -3687,3 +3687,57 @@ fn faceless_rejected_bin_in_shell_ids_is_swept_562() {
     assert!(!s.persons.iter().any(|x| x.id == 55), "the faceless bin is swept");
     std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
 }
+
+/// #563 — a soft-deleted person's counts retain its linked faces,
+/// and Restore Person undeletes it with faces, groups and refcrops
+/// intact (the delta carries the person and the restored faces).
+#[test]
+fn restore_persons_undeletes_with_counts_and_faces_563() {
+    let p = fixture_paths("restore563");
+    db::set_link_status(&p, &[1], "confirmed").unwrap();
+    db::add_refcrop(&p, 1, 1).unwrap();
+    let d = db::remove_persons(&p, &[1]).unwrap();
+    let row = d.persons.as_ref().unwrap().iter().find(|x| x.id == 1).unwrap();
+    assert_eq!(row.state, "deleted");
+    assert_eq!(row.counts.total, 3, "the remove delta retains the linked count");
+    let s = db::snapshot(&p).unwrap();
+    let deleted = s.persons.iter().find(|x| x.id == 1).unwrap();
+    assert_eq!((deleted.state.as_str(), deleted.counts.total), ("deleted", 3));
+    assert!(!s.faces.iter().any(|f| f.person_id == Some(1)), "faces stay hidden");
+    let d = db::restore_persons(&p, &[1]).unwrap();
+    let row = d.persons.as_ref().unwrap().iter().find(|x| x.id == 1).unwrap();
+    assert_eq!(row.state, "created");
+    assert_eq!(row.counts.total, 3);
+    let face_ids: Vec<i64> = d.faces.as_ref().unwrap().iter().map(|f| f.id).collect();
+    assert!(face_ids.contains(&1) && face_ids.contains(&2) && face_ids.contains(&6),
+            "restored faces ride the delta: {face_ids:?}");
+    let s = db::snapshot(&p).unwrap();
+    let back = s.persons.iter().find(|x| x.id == 1).unwrap();
+    assert_eq!(back.state, "created");
+    assert_eq!(back.groups, vec!["New".to_string()], "the seat group is unchanged");
+    for (fid, status) in [(1, "confirmed"), (2, "provisional"), (6, "provisional")] {
+        let f = s.faces.iter().find(|x| x.id == fid).expect("restored face visible");
+        assert_eq!((f.person_id, f.link_status.as_str()), (Some(1), status));
+    }
+    let con = Connection::open(&p.db).unwrap();
+    let (groups, refcrops): (i64, i64) = con.query_row(
+        "SELECT (SELECT COUNT(*) FROM person_groups WHERE person_id = 1), (SELECT COUNT(*) FROM person_refcrops WHERE person_id = 1)",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!((groups, refcrops), (1, 1), "groups and refcrops survive the round trip");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}
+
+/// #563 — restore_persons refuses a live-only selection and restores
+/// only the deleted part of a mixed one.
+#[test]
+fn restore_persons_refuses_live_and_mixed_restores_deleted_only_563() {
+    let p = fixture_paths("restore563-mixed");
+    assert!(db::restore_persons(&p, &[1]).is_err(), "a live person cannot be undeleted");
+    db::remove_persons(&p, &[2]).unwrap();
+    db::restore_persons(&p, &[1, 2]).unwrap();
+    let s = db::snapshot(&p).unwrap();
+    assert_eq!(s.persons.iter().find(|x| x.id == 2).unwrap().state, "created");
+    assert!(s.faces.iter().any(|f| f.id == 3), "the restored face is visible again");
+    std::fs::remove_dir_all(p.db.parent().unwrap()).ok();
+}

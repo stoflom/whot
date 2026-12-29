@@ -10673,8 +10673,9 @@ def c88_person_soft_delete(t):
     post_path = path_of(pid)
     cnt = count_of(pid)
     t1 = chip_total()
-    ok_a = (state == "deleted" and post_path == "Deleted" and cnt == "0")
-    record("C88 person soft-delete -> Deleted seat, faces hidden (§4.60/#400)", ok_a,
+    # #563: the Deleted row RETAINS its linked-face count (faces hidden)
+    ok_a = (state == "deleted" and post_path == "Deleted" and cnt == str(k))
+    record("C88 person soft-delete -> Deleted seat, faces hidden, count retained (§4.60/#563)", ok_a,
            f"{pname} id={pid} state={state} path {pre_path}->{post_path} "
            f"count={cnt} chips {t0}->{t1} (k={k}, fid={fid})")
 
@@ -10692,6 +10693,89 @@ def c88_person_soft_delete(t):
     record("C88b assigning the name resurrects the person (§4.60/#400)", ok_b,
            f"state {state}->{state2} path {post_path}->{post_path2} "
            f"count {cnt}->{cnt2} chips {t1}->{t2}")
+
+
+def c115_restore_person_undeletes_563(t):
+    """#563: a soft-deleted person keeps its linked-face count in the
+    Deleted seat, and the context menu's Restore Person undeletes it
+    (state -> 'created', faces visible again, groups unchanged)."""
+    fresh(t)
+    set_show_filter(t, "all")
+
+    def path_of(pid_):
+        return js(t, """
+          return document.querySelector(`.tree-person[data-person-id='${arguments[0]}']`)
+            ?.getAttribute('data-group-path') ?? null;
+        """, pid_)
+
+    def count_of(pid_):
+        return js(t, """
+          const r = document.querySelector(`.tree-person[data-person-id='${arguments[0]}']`);
+          return r?.querySelector('.tree-count.total')?.textContent.trim() ?? null;
+        """, pid_)
+
+    def state_of(pid_):
+        return js(t, """
+          return window.__MOCK_SNAP.persons.find(p => p.id === arguments[0])?.state ?? null;
+        """, pid_)
+
+    def visible_faces(pid_):
+        return js(t, """
+          return window.__MOCK_SNAP.faces.filter(f => f.person_id === arguments[0]).length;
+        """, pid_)
+
+    pick = js(t, """
+      const sys = (n) => /^(rejected|unknown)/i.test(String(n).trim());
+      const del = new Set(window.__MOCK_SNAP.persons
+        .filter(p => p.state === 'deleted').map(p => p.id));
+      const vis = window.__MOCK_SNAP.faces
+        .filter(f => f.state !== 'discarded' && f.person_id != null
+          && !del.has(f.person_id));
+      const counts = {};
+      for (const f of vis) counts[f.person_id] = (counts[f.person_id] || 0) + 1;
+      let best = null;
+      for (const p of window.__MOCK_SNAP.persons) {
+        if (sys(p.name) || p.state === 'deleted') continue;
+        const k = counts[p.id] || 0;
+        if (k > 0 && (!best || k < best.k)) best = {id: p.id, name: p.name, k: k};
+      }
+      return best;
+    """)
+    assert pick, "no non-system person with visible faces in the fixture"
+    pid, pname, k = pick["id"], pick["name"], pick["k"]
+    assert reveal_tree_person(t, pid), "the person row should mount before the delete"
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
+    ctxclick(t, row)
+    time.sleep(0.5)
+    rem = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+           if b.text.strip().startswith("Remove person")]
+    assert rem, "the person menu should offer Remove person"
+    rem[0].click()
+    time.sleep(0.6)
+    btn = t.find_elements(By.CSS_SELECTOR, ".overlay .dialog button.bad")
+    assert btn, "the confirm-remove dialog should open"
+    btn[0].click()
+    time.sleep(1.4)
+    assert reveal_tree_person(t, pid), "the deleted person should mount under Deleted"
+    ok_a = (state_of(pid) == "deleted" and path_of(pid) == "Deleted"
+            and count_of(pid) == str(k) and visible_faces(pid) == 0)
+    record("C115a deleted person retains linked count in the Deleted seat (#563)", ok_a,
+           f"{pname} id={pid} state={state_of(pid)} path={path_of(pid)} "
+           f"count={count_of(pid)} (k={k}) visible_faces={visible_faces(pid)}")
+    row = t.find_element(By.CSS_SELECTOR, f".tree-person[data-person-id='{pid}']")
+    ctxclick(t, row)
+    time.sleep(0.5)
+    res = [b for b in t.find_elements(By.CSS_SELECTOR, ".ctx-item")
+           if b.text.strip() == "Restore person"]
+    assert res, "the deleted person's menu should offer Restore person"
+    res[0].click()
+    time.sleep(1.2)
+    assert reveal_tree_person(t, pid), "the restored person should mount again"
+    ok_b = (state_of(pid) == "created" and path_of(pid) not in (None, "Deleted")
+            and count_of(pid) == str(k) and visible_faces(pid) == k)
+    record("C115b Restore Person undeletes with faces and count (#563)", ok_b,
+           f"state={state_of(pid)} path={path_of(pid)} count={count_of(pid)} "
+           f"visible_faces={visible_faces(pid)} (k={k})")
 
 
 def c89_delete_every_surface(t):
@@ -12624,6 +12708,7 @@ def main():
       c107_restore_confirmation_and_person_scope, c108_ctrl_a_selects_displayed_only,
       c109_shortcut_keys_498, c110_description_similarity_544, c112_cluster_score_filter_548,
       c113_review_switch_offer_558, c114_review_entry_resets_filter_559,
+      c115_restore_person_undeletes_563,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged

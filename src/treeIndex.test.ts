@@ -200,16 +200,16 @@ describe("indexTree (#223) — one pass answers the walks", () => {
     expect(filtered.get(a)).toMatchObject({ count: 1, total: 5, provisional: 2 });
   });
 
-  it("a deleted person's seat accumulates zero faces (§4.60)", () => {
+  it("a deleted person's seat accumulates its retained linked-face counts (#563, §4.60)", () => {
     const ghost = {
-      ...person(9, "Ghost", [], 0),
+      ...person(9, "Ghost", [], 3, 1),
       state: "deleted",
     } as Person;
     const ps = [...(fixture as Person[]), ghost];
     const tree = buildTree(ps);
     const idx = indexTree(tree, new Map(ps.map((p) => [p.id, p])), "");
     const deleted = tree.children.find((c) => c.name === "Deleted")!;
-    expect(idx.get(deleted)).toMatchObject({ count: 1, total: 0, provisional: 0 });
+    expect(idx.get(deleted)).toMatchObject({ count: 1, total: 3, provisional: 1 });
   });
 
   it("a filter matching only a deep descendant marks every ancestor", () => {
@@ -264,7 +264,7 @@ describe("orderedVisiblePersonIdsFromTree (#223)", () => {
 
 describe("buildTree — the derived Deleted seat (§4.60/#400)", () => {
   // a soft-deleted person: state='deleted' while their group rows (and
-  // faces) stay linked — the undelete follow-up restores them unchanged
+  // faces) stay linked — Restore Person (#563) restores them unchanged
   const ghost = { ...person(7, "Ghost", ["Friends"]), state: "deleted" };
   const persons = [...fixture, ghost];
 
