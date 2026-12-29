@@ -230,6 +230,7 @@ keyboard). In Review, `A` and `Enter` accept the selection, `R` rejects it.
 - **No database yet** — first-run dialog offering to build the record
   store and import the first roll in one flow (Ch. 1.1); it also shows
   the project's licence notice.
+- **Review mode** — appears when, in Review, you pick **All**, **Accepted** or **Rejected** in the status filter: "Review mode is limited to new faces. Do you want to switch to Person mode?" **OK** switches to the Person view and applies the filter you picked; **⊘** stays in Review with the filter unchanged. Only **New** — Review's own set — applies directly.
 - **Shortcuts** — the `?` dialog listing every keyboard and mouse idiom, plus a **User manual…** button that opens this manual's front page.
 - **About** — the About dialog: the project's statement and the app version
   (the version WhoT reports in its window and its package), plus a

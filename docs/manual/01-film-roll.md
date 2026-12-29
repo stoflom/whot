@@ -60,7 +60,9 @@ separate: use it only when a face is not worth keeping.
 Click **Review** in the top bar. WhoT shows the pending faces grouped by
 their `Unknown…` groups, each with a select-all box and its face count.
 Review always shows the **New** (pending) faces — that is what Review is.
-The way out of Review is choosing **Rolls** or **Person** in the top bar.
+The way out of Review is choosing **Rolls** or **Person** in the top bar;
+picking **All**, **Accepted** or **Rejected** in the status filter asks
+whether to switch to Person mode instead (Ch. 5.7).
 
 **Naming a group** (the normal flow — this accepts and names in one step):
 
