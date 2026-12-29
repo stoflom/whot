@@ -117,6 +117,8 @@ def stale_shell_rows(con: sqlite3.Connection) -> list[tuple[int, str, str, int, 
         " FROM persons p"
         " WHERE (p.name GLOB 'Unknown*'"
         "        OR LOWER(p.name) GLOB 'rejected[0-9]*')"
+        "   AND p.state != 'deleted'  -- §4.27/§4.60 (#562): a soft-deleted"
+        "        -- shell is a deliberate Remove, not an emptying"
         "   AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id"
         "                    AND f.state != 'discarded')"
         " ORDER BY p.id").fetchall()

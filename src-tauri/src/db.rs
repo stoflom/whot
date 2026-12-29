@@ -1533,6 +1533,9 @@ fn sweep_stale_shells(con: &Connection) -> Result<Vec<i64>> {
         let mut st = con.prepare(
             "SELECT id, name FROM persons
               WHERE (name GLOB 'Unknown*' OR LOWER(name) GLOB 'rejected[0-9]*')
+                AND state != 'deleted' -- §4.27/§4.60 (#562): a soft-deleted
+                  -- shell is a deliberate Remove, not an emptying — it
+                  -- survives for name-assignment resurrection
                 AND NOT EXISTS (SELECT 1 FROM faces f
                                   WHERE f.person_id = persons.id
                                     AND f.state != 'discarded')",

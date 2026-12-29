@@ -107,15 +107,17 @@
 
   // #407 (§4.27 rule 27) parity: the writer-owned family matcher and the
   // stale-shell sweep — db.rs sweep_stale_shells deletes UnknownN /
-  // RejectedN persons with zero face rows (discarded rows COUNT: the
-  // NOT EXISTS does not filter by state), and the sweep rides every
-  // writer that can empty a person — including Delete (§4.58) and
-  // Revert (§4.59).
+  // RejectedN persons with zero *visible* (non-discarded) faces, and
+  // the sweep rides every writer that can empty a person — including
+  // Delete (§4.58) and Revert (§4.59). #562: a soft-deleted shell is a
+  // deliberate Remove, not an emptying — the sweep spares it.
   const isFamilyPerson = (p) =>
     /^unknown/i.test(p.name) || /^Rejected\d+$/i.test(p.name);
   const sweepShells = () => {
     SNAP.persons = SNAP.persons.filter(
-      (p) => !isFamilyPerson(p) || SNAP.faces.some((f) => f.person_id === p.id),
+      (p) =>
+        !isFamilyPerson(p) || p.state === "deleted" ||
+        SNAP.faces.some((f) => f.person_id === p.id && f.state !== "discarded"),
     );
   };
   // #167: the import slot (mirrors importer.rs: one child at a time,
@@ -319,7 +321,7 @@
   // always confirms what it touches (incl. rejected faces). Zero-face
   // shells deleted. Group applied on create / rename-in-place (F2) — an
   // empty group seats by state (§4.35). Derived names re-derived.
-  const assignPerson = ({ faceIds, name, group }) => {
+  const assignPerson = ({ faceIds, name, group, shellIds }) => {
     const name2 = String(name ?? "").trim();
     if (!name2) throw new Error("empty name");
     if (name2.toLowerCase() === "rejected")
@@ -340,12 +342,12 @@
         p.groups = group ? [group] : [seatFor(p.id)];
         recount(); fixPrimaries(); return;
       }
-      // #178 — backend parity (db::assign_person's single_unknown): the
-      // whole scope on ONE UnknownN with a name that is NOT taken
-      // renames IN PLACE — same id (the pane/tree anchor survives);
-      // claim first, then the real group lands or the seat derives by
-      // state (⇒ Accepted once claimed)
-      if (!target && p && /^unknown/i.test(p.name)) {
+      // #178 — backend parity (db::assign_person's single_renamable):
+      // the whole scope on ONE UnknownN or RejectedN bin with a name
+      // that is NOT taken renames IN PLACE — same id (the pane/tree
+      // anchor survives); claim first, then the real group lands or
+      // the seat derives by state (⇒ Accepted once claimed)
+      if (!target && p && (/^unknown/i.test(p.name) || /^rejected\d+$/i.test(p.name))) {
         for (const f of faces) f.link_status = "confirmed";
         p.name = name2;
         p.groups = group ? [group] : [seatFor(p.id)];
@@ -361,9 +363,20 @@
       f.person_id = dest.id;
       f.link_status = "confirmed";
     }
-    for (const pid of pids) {
-      if (!SNAP.faces.some((f) => f.person_id === pid))
+    // emptied owners and explicit faceless `shellIds` (§4.28/v34.1)
+    // are deleted in-transaction (db.rs: inline for named/Unknown
+    // shells, §4.27 sweep for RejectedN) — except soft-deleted rows
+    // (§4.60) and the legacy bare `Rejected` (#562)
+    const candidates = new Set([...pids, ...(shellIds ?? [])]);
+    candidates.delete(dest.id);
+    for (const pid of candidates) {
+      const p = SNAP.persons.find((x) => x.id === pid);
+      if (!p || p.state === "deleted" || p.name === "Rejected") continue;
+      if (!SNAP.faces.some((f) => f.person_id === pid && f.state !== "discarded")) {
+        for (const f of SNAP.faces)
+          if (f.person_id === pid && f.state === "discarded") f.person_id = dest.id;
         SNAP.persons = SNAP.persons.filter((x) => x.id !== pid);
+      }
     }
     reseat(dest);
     rederiveNames(); recount(); fixPrimaries();
@@ -496,8 +509,9 @@
     // is id-ordered with a strict-greater comparison, mirroring the
     // backend's lowest-id tie-break. The real cosine rule, gap-proof seqs
     // and corrupt-vector skips are pinned in src-tauri/tests/workflow.rs.
-    // The structural rules ARE emulated: eligibility (provisional, not
-    // discarded, ACTIVE owner — UnknownN OR named, #446), the named-
+    // The structural rules ARE emulated: eligibility (provisional OR
+    // rejected, not discarded, ACTIVE owner — UnknownN, named OR
+    // RejectedN, #446/32.13), the named-
     // confirmed corpus (Unknown… and the Rejected family never target), the
     // threshold, the §4.47 no-op (a face already on the winning person AND
     // group is considered, never counted as matched), the provisional
@@ -530,8 +544,10 @@
         // ineligible faces are skipped, never touched (§4.62). #446: the
         // owner's NAME is not part of eligibility — a provisional face on a
         // NAMED person is re-judgeable too, since the corpus may have grown
-        // since the roll was imported.
-        if (f.state === "discarded" || f.link_status !== "provisional" ||
+        // since the roll was imported. Rejected faces are eligible too
+        // (32.13): a matched one un-rejects as a provisional proposal.
+        if (f.state === "discarded" ||
+            (f.link_status !== "provisional" && f.link_status !== "rejected") ||
             owner == null || owner.state === "deleted")
           continue;
         considered += 1;
