@@ -6944,8 +6944,8 @@ def c60_split_close_restores_grid_scroll(t):
             time.sleep(0.4)
             break
         time.sleep(0.3)
-    # close the split (× — the close (Esc) button in the focus header)
-    t.find_element(By.CSS_SELECTOR, '.full-image-bar button[title="close (Esc)"]').click()
+    # close the split (← person — the return button in the focus header)
+    t.find_element(By.CSS_SELECTOR, '.full-image-bar button[title="back to person"]').click()
     time.sleep(1.2)
     st = js(t, r"""
       return {focus: !!document.querySelector('.focus-pane'),
@@ -10783,6 +10783,121 @@ def c115_restore_person_undeletes_563(t):
            f"visible_faces={visible_faces(pid)} (k={k})")
 
 
+def c116_split_close_returns_open_time_person(t):
+    """ (#564, rule 37's close act): the focus split's explicit close —
+    the ← person button AND its Esc twin — hands the right pane back to
+    the person in focus when the image was opened. The §37 drift while
+    the image is open (a film-roll click on another person's face) is
+    temporary context work; the explicit close undoes it. The automatic
+    ends (§4.15 — tree select, navigation) are navigation acts and keep
+    their anchor behaviour (C59/C105 cover the view side)."""
+    fresh(t)
+    set_show_filter(t, "all")
+    nav = t.find_elements(By.CSS_SELECTOR, ".topbar nav button")
+    nav[2].click()  # Person — the person-by-person working mode
+    time.sleep(1.2)
+    pick = js(t, r"""
+      const snap = window.__MOCK_SNAP;
+      const byId = new Map(snap.faces.map(f => [f.id, f]));
+      const pname = (pid) => snap.persons.find(p => p.id === pid)?.name ?? null;
+      const cards = [...document.querySelectorAll('.face-card')]
+        .map(c => Number(c.dataset.faceId));
+      for (const cid of cards) {
+        const f = byId.get(cid);
+        if (!f || f.person_id == null) continue;
+        const other = snap.faces.find(x =>
+          x.image_id === f.image_id && x.id !== f.id &&
+          x.person_id != null && x.person_id !== f.person_id &&
+          x.link_status !== 'rejected');
+        if (other) return {cardId: cid, cardName: pname(f.person_id),
+                           otherFace: other.id, otherName: pname(other.person_id),
+                           otherPid: other.person_id};
+      }
+      return null;
+    """)
+    if pick is None:
+        record("C116 split close returns the open-time person (#564/rule 37)",
+               True, "need a card whose image holds two persons' faces — vacuous")
+        return
+
+    def pane_name():
+        # the anchor via the right pane (the windowed tree row for a
+        # person may be unmounted — C61's lesson)
+        return js(t, "return document.querySelector('.dp-person input')?.value ?? null")
+
+    def open_split():
+        card = t.find_element(By.CSS_SELECTOR,
+                              f".face-card[data-face-id='{pick['cardId']}']")
+        js(t, "arguments[0].scrollIntoView({block:'center'})", card)
+        time.sleep(0.3)
+        card.click()  # pre-click: absorb the selection re-render (C32)
+        time.sleep(0.5)
+        card = t.find_element(By.CSS_SELECTOR,
+                              f".face-card[data-face-id='{pick['cardId']}']")
+        dblclick(t, card)
+        time.sleep(1.0)
+        return js(t, "return !!document.querySelector('.focus-pane')")
+
+    def drift():
+        # §37/§4.37: the film-roll click follows the clicked face's person
+        crop = t.find_element(
+            By.CSS_SELECTOR,
+            f".film-roll .face-card[data-face-id='{pick['otherFace']}']")
+        js(t, "arguments[0].scrollIntoView({block:'center'})", crop)
+        time.sleep(0.3)
+        crop.click()
+        time.sleep(0.7)
+
+    # ── phase A: the ← person BUTTON restores ──────────────────────
+    if not open_split():
+        record("C116 split close returns the open-time person (#564/rule 37)",
+               False, "focus split did not open")
+        return
+    # the open act anchored the pane on the card's person (#450/rule 37)
+    if pane_name() != pick["cardName"]:
+        record("C116 split close returns the open-time person (#564/rule 37)",
+               False, f"open did not anchor on {pick['cardName']!r}: "
+                      f"pane={pane_name()!r}")
+        return
+    drift()
+    if pane_name() != pick["otherName"]:
+        record("C116 split close returns the open-time person (#564/rule 37)",
+               False, f"drift did not follow {pick['otherName']!r}: "
+                      f"pane={pane_name()!r}")
+        return
+    btn = t.find_element(By.CSS_SELECTOR,
+                         '.full-image-bar button[title="back to person"]')
+    label = btn.text.strip()
+    btn.click()
+    time.sleep(1.2)
+    st = js(t, "return {focus: !!document.querySelector('.focus-pane')}")
+    ok_a = (st["focus"] is False and "← person" in label
+            and pane_name() == pick["cardName"])
+    record("C116a the ← person button returns the open-time person (#564/rule 37)",
+           ok_a, f"label={label!r} drift={pick['otherName']!r} "
+                 f"after close={pane_name()!r} (want {pick['cardName']!r}) "
+                 f"focus={st['focus']}")
+
+    # ── phase B: the ESC TWIN restores ─────────────────────────────
+    if not open_split():
+        record("C116b Esc returns the open-time person (#564/rule 37)",
+               False, "focus split did not reopen")
+        return
+    drift()
+    if pane_name() != pick["otherName"]:
+        record("C116b Esc returns the open-time person (#564/rule 37)",
+               False, f"drift did not follow {pick['otherName']!r}: "
+                      f"pane={pane_name()!r}")
+        return
+    AC(t.driver).send_keys(Keys.ESCAPE).perform()
+    time.sleep(1.2)
+    st = js(t, "return {focus: !!document.querySelector('.focus-pane')}")
+    record("C116b Esc returns the open-time person (#564/rule 37)",
+           st["focus"] is False and pane_name() == pick["cardName"],
+           f"after Esc={pane_name()!r} (want {pick['cardName']!r}) "
+           f"focus={st['focus']}")
+
+
 def c89_delete_every_surface(t):
     """ (§4.58): Delete is reachable from EVERY face surface
     the face card's action row (the §4.14 effective scope: a lone card
@@ -12714,6 +12829,7 @@ def main():
       c109_shortcut_keys_498, c110_description_similarity_544, c112_cluster_score_filter_548,
       c113_review_switch_offer_558, c114_review_entry_resets_filter_559,
       c115_restore_person_undeletes_563,
+      c116_split_close_returns_open_time_person,
       r3_tree_commit_ms):
         run_guarded(holder, fn.__name__, fn)
     # hard-kill the last session: a clean quit() would hang if it wedged
