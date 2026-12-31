@@ -164,7 +164,9 @@ One bar above the picture holds everything:
 - **↔ / ↕** — mirror the picture left-right / top-bottom (its face
   rectangles mirror with it; one press of each mirrors both ways);
 - **⤓** — export the annotated picture (Ch. 1.5);
-- **× / ← back** — return to where you were.
+- **← person / ← rolls** — return to where you were; closing the
+  full-size view also hands the right pane back to the person the
+  picture was opened on.
 
 A rectangle is drawn around every visible face, colour-coded by status:
 accepted green, pending orange, rejected red and dimmed. Clicking a

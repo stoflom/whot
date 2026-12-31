@@ -244,8 +244,9 @@ labelled with the person's name. Double-clicking a face card also selects
 that face — the horizontal strip of the image's face cards below the
 picture scrolls to that card — and the right pane shows the person the
 face belongs to. Hover a rectangle
-to find its card; click a rectangle to select that face. Close with **×**
-or `Esc`.
+to find its card; click a rectangle to select that face. Close with
+**← person** or `Esc` — the right pane comes back to the person you were
+working on when the image opened.
 
 **Stepping through a roll**: with a full image open, the bar above it
 shows `‹ n/m images ›` — the arrows (or the `←`/`→` keys) walk through

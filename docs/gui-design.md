@@ -1,6 +1,6 @@
 # WhoT Face Manager — GUI Design
 
-**Version: 36.0**
+**Version: 36.1**
 
 Revision history lives in the GitHub issues; the version above is bumped
 with every change and referenced in the closing comment of the issue(s)
@@ -375,8 +375,10 @@ Existing faces are never deleted or rewritten retroactively.
   list (#486). The **⟳/⟲ stored-rotation buttons** and the **↔/↕ stored-flip buttons**
   (§4.32 — both surfaces), the **⤓ export-annotated button** (rule 51); and
   **close/back**
-  (×/Esc on the split, *← rolls* on the detail) — the only way back to
-  the grid, which returns at its saved scroll place. The path is the
+  (*← person*/Esc on the split — the return control that also hands
+  the right pane back to the person the image was opened on (rule 37,
+  #564); *← rolls* on the detail) — the only way back to the grid,
+  which returns at its saved scroll place. The path is the
   original file's location — never the `/tmp` viewer-fallback copy
   (above). The Description/Status seg stays with the **Person
   grid** toolbar only — it does not move into the full-image bar.
@@ -394,8 +396,9 @@ Existing faces are never deleted or rewritten retroactively.
   image holds at most a few hundred faces, far below the board scale
   windowing exists for), so the roll can never be blanked or sliced by
   the centre's place. All card operations keep working. The
-  regular grid is hidden while the mode is active. Closable via ×/Esc;
-  the rest of the selection and the current view survive.
+  regular grid is hidden while the mode is active. Closable via the
+  *← person* return button / Esc; the rest of the selection and the
+  current view survive.
   **The double-click itself is a selection act (#450)**: the
   double-clicked card becomes the whole selection (the plain-click
   semantics of §4.17 — `selectOnly` replaces the selection with that
@@ -2833,6 +2836,21 @@ Existing faces are never deleted or rewritten retroactively.
      navigation (a plain `setPersonId` — deliberately NOT the §4.15
      tree-row select, which yanks the centre pane), and the selection is
      untouched beyond the toggle itself.
+   - **On close — the anchor returns (#564)**: an explicit close of
+     the focus split (the *← person* return button or its `Esc` twin)
+     hands the right pane back to **the person in focus when the image
+     was opened** — the anchor at open time, after the open act's own
+     anchoring above. The drift while the image is open (rectangle/crop
+     clicks, the pane's edits) is temporary context work; the explicit
+     close undoes it. The **automatic ends** (§4.15 — a tree select, an
+     explicit navigation, a selection moving to another image) are
+     navigation acts and keep their anchor behaviour — no return.
+     **Staleness**: a recorded person merged or deleted away during the
+     session is never restored (the anchor stays where it is — never a
+     dangling person). The **image-roll step** (#486) does not re-open:
+     the open-time anchor is the one recorded at the original open. The
+     anchor move is guarded like any pane re-anchor (#485 — a pending
+     pane delta prompts through the pane-leave dialog).
    - **Guards**: `face.person_id` may be `NULL` (the column stays
      nullable; no row writes it) —
      then the anchor is left as it was (never cleared, never `setPersonId(null)`).
@@ -3774,8 +3792,10 @@ paragraph and above the action row.
 57. **The strict anchor contract** ⇒ the right pane's
    person is **one piece of state with one job**: it shows the person
    the user is working on, and it changes **only when the user
-   selects a new person** — with one automatic exception in Review:
-   the drain advance (§4.30, #459):
+   selects a new person** — with two automatic exceptions: the drain
+   advance in Review (§4.30, #459) and the explicit close of the
+   full-image focus split, which returns the anchor to the person the
+   image was opened on (§37, #564):
    - **Selection acts that anchor** — a **tree row select** (plain,
      ctrl/⌘ multi-select anchors on the first-selected person — the
      selection origin, §3), a **face-card click** in the centre grid
