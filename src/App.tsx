@@ -1341,7 +1341,7 @@ export default function App() {
       // guarded; re-selecting the same person re-anchors it, nothing lost
     }, id !== personId);
     // setSelPersons is a stable useState setter
-  }, [confirmContext, splitImageId, stepIds, personId, mode, setSelPersons]);
+  }, [confirmContext, splitImageId, stepIds, personId, mode, switchMode, setSelPersons]);
   const doRemovePersons = useCallback((ids: number[]) => {
     if (ids.length > 0) setConfirmRemove(ids);
   }, []);
@@ -1520,7 +1520,7 @@ export default function App() {
         switchMode("person");
       });
     },
-    [confirmContext]
+    [confirmContext, switchMode]
   );
   // (rule 54): the toolbar's ← back — restore the saved view
   // exactly, validated against the live snapshot (validateReturnView:
@@ -1543,7 +1543,7 @@ export default function App() {
     }, target.personId !== personIdRef.current);
     // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
     // the identity stable and the dep list honest
-  }, [snapRef, confirmContext, personIdRef]);
+  }, [snapRef, confirmContext, personIdRef, switchMode]);
   // the pane's reference-image (refcrop) routes — the
   // centre grid's own handlers, addressed by face (the refcrop row
   // carries only the face_id; the image derives from it)
@@ -2285,7 +2285,7 @@ export default function App() {
         switchMode("rolls");
         setImageId(id);
       }),
-    [confirmContext]
+    [confirmContext, switchMode]
   );
   // (rule 46/#486) — the Rolls detail's ‹/› walk the OPEN image's own
   // roll (imageRollStepFor), not the selected branch's thumbnail list:
@@ -2346,7 +2346,7 @@ export default function App() {
         // always a pane-closing navigation
       }, true),
     // snapRef is useSnapshotSync's stable mirror ref
-    [confirmContext, changeRollRoot, splitImageId, snapRef]
+    [confirmContext, changeRollRoot, splitImageId, snapRef, switchMode]
   );
   // the pane's refcrop *Open roll* / *Open roll path*
   // (the image's own routes, addressed by face); defined right below
@@ -2584,7 +2584,7 @@ export default function App() {
     },
     // (F-L4): sel/imgSel read via refs (see imageAreaMenu)
     // selRef is useSelectionState's stable member
-    [snap, branchThumbs, openMenu, confirmContext,
+    [snap, branchThumbs, openMenu, confirmContext, switchMode,
      rotateImages, flipImages, doAccept, changeSel, selRef,
      eligiblePendingOnImages, openRemoveImages, doRematch]
   );
@@ -3176,7 +3176,7 @@ export default function App() {
         // guarded; onto the same person it stays
       }, id !== personId);
     },
-    [stepIdx, stepList, splitImageId, confirmContext, mode, personId]
+    [stepIdx, stepList, splitImageId, confirmContext, mode, personId, switchMode]
   );
   // #431 — the person view's cluster stepper. ‹ › / ← → walk the
   // anchored person's sections (clusters): the counter is the cluster
