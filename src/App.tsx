@@ -328,6 +328,21 @@ export default function App() {
   const [splitImageId, setSplitImageId] = useState<number | null>(
     () => sessionInitial.splitImageId
   );
+  // (#564): the open-time anchor — the person in focus when the focus
+  // split was OPENED (rule 37's close act). Recorded on the open
+  // TRANSITION only, so the image-roll step (#486) and same-image
+  // re-opens keep the original open-time anchor; every open path
+  // batches its setPersonId with setSplitImageId, so the effect reads
+  // the post-anchor personId in the same commit. `null` (Overview) is
+  // a valid recorded value; `undefined` = no open recorded. In-memory
+  // only (not session state), like the rule-54 return view.
+  const splitOpenPersonRef = useRef<number | null | undefined>(undefined);
+  const prevSplitImageIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (splitImageId != null && prevSplitImageIdRef.current == null)
+      splitOpenPersonRef.current = personId;
+    prevSplitImageIdRef.current = splitImageId;
+  }, [splitImageId, personId, splitOpenPersonRef, prevSplitImageIdRef]);
   // reopened (gui-design, §4.40): the pending review
   // re-anchor scroll — a tree select during Review re-anchors the
   // review, and the grid scrolls to that person's section through a
@@ -1544,6 +1559,28 @@ export default function App() {
     // snapRef is useSnapshotSync's stable mirror ref — listing it keeps
     // the identity stable and the dep list honest
   }, [snapRef, confirmContext, personIdRef, switchMode]);
+  // (#564): the explicit close of the focus split — the ← person button
+  // and its Esc twin (useAppKeys' closeSplit). The right pane returns
+  // to the open-time anchor (splitOpenPersonRef, recorded on the open
+  // transition): the §37 drift while the image was open (rect/crop
+  // clicks, the pane's edits) is temporary context work. Staleness: a
+  // recorded person merged/deleted away during the session is never
+  // restored — the anchor stays where it is; `null` (Overview) restores
+  // to Overview. The anchor move is guarded like any pane re-anchor
+  // (#485): a pending pane delta prompts through the pane-leave dialog.
+  const closeSplitRestore = useCallback(() => {
+    const rec = splitOpenPersonRef.current;
+    const cur = personIdRef.current;
+    const target =
+      rec === undefined || (rec != null && !personsByIdRef.current.has(rec))
+        ? cur
+        : rec;
+    const moves = target !== cur;
+    confirmContext(() => {
+      setSplitImageId(null);
+      if (moves) setPersonId(target);
+    }, moves);
+  }, [confirmContext, personIdRef, personsByIdRef, splitOpenPersonRef]);
   // the pane's reference-image (refcrop) routes — the
   // centre grid's own handlers, addressed by face (the refcrop row
   // carries only the face_id; the image derives from it)
@@ -3344,7 +3381,9 @@ export default function App() {
     {
       hoverRef,
       lastSelRef,
-      closeSplit: () => setSplitImageId(null),
+      // (#564): Esc is the ← person button's twin — the same return
+      // (the open-time anchor), not a bare dismissal
+      closeSplit: closeSplitRestore,
     }
   );
 
@@ -3615,7 +3654,7 @@ export default function App() {
               // §4.19 — full-image focus mode: the annotated image
               // takes the pane's full width, a film roll below shows only
               // this image's faces; the regular grid returns when the mode
-              // ends (×/Esc, §4.15 selection move, explicit navigation)
+              // ends (return/Esc, §4.15 selection move, explicit navigation)
               <div className="focus-pane">
                 {/* the ONE full-image bar (focus surface) — the
                     shared image-roll stepper (rule 46/#486); the #123
@@ -3634,14 +3673,16 @@ export default function App() {
                   onFlip={(axis) => flipImg(splitRow.id, axis)}
                   onExport={() => openExport(splitRow.id)}
                   close={
+                    // (#564): the RETURN control — like the Rolls
+                    // detail's *← rolls*: closing hands the right pane
+                    // back to the person the image was opened on
+                    // (closeSplitRestore — the open-time anchor, §37)
                     <button
-                      className="ghost dismiss"
-                      onClick={() =>
-                        confirmContext(() => setSplitImageId(null))
-                      }
-                      title="close (Esc)"
+                      className="secondary"
+                      onClick={closeSplitRestore}
+                      title="back to person"
                     >
-                      ×
+                      ← person
                     </button>
                   }
                 />
